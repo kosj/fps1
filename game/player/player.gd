@@ -31,6 +31,7 @@ const SFX_STEP := preload("res://game/audio/sfx/step.ogg")
 const SFX_IMPACT := preload("res://game/audio/sfx/impact.ogg")
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
+const FovMath := preload("res://game/player/fov_math.gd")
 ## 예측 보정으로 생긴 위치 차이를 화면에서 풀어 주는 속도와, 보간하지 않고 바로 옮기는 거리.
 const CORRECTION_SMOOTHING := 12.0
 ## 근접 공격 사이의 간격과, 그중 총을 쏠 수 없는 앞부분(초).
@@ -70,6 +71,15 @@ var view_from_cmd := false
 var require_mouse_capture := true
 ## 마우스 감도 배율. - 와 = 키로 조절하고 설정 파일에 저장한다.
 var sensitivity_scale := 1.0
+## 정조준 중 시선 감도 배율(설정의 ADS 감도). 1이면 총마다 정한 기본 비율 그대로.
+var ads_sensitivity := 1.0
+## 맨눈 세로 시야각(도). 설정의 시야각(16:9 가로)을 바꿔 넣는다. 총 모델은 원래 시야처럼 보이게 맞춘다.
+var hip_fov := BASE_FOV:
+	set(value):
+		hip_fov = clampf(value, 20.0, 120.0)
+		if _view_rig != null:
+			var stretch := FovMath.view_model_scale(hip_fov, BASE_FOV)
+			_view_rig.scale = Vector3(stretch, stretch, 1.0)
 var weapon: WeaponController
 ## 주무기 번호(game/weapons/armory.gd). 무기 칸 0은 이 총, 1은 권총이다.
 var primary := Armory.DEFAULT_PRIMARY
@@ -113,6 +123,8 @@ var _damage_sources: Array = []
 var _step_distance := 0.0
 var _shape: CapsuleShape3D
 var _sounds := {}
+## 1인칭 총 모델을 담는 틀. 시야각에 맞춰 화면 방향으로만 늘인다(hip_fov).
+var _view_rig: Node3D
 var _button_actions := {
 	"jump": InputCmd.JUMP,
 	"sprint": InputCmd.SPRINT,
@@ -149,6 +161,8 @@ func _ready() -> void:
 	if is_local:
 		hud.set_health(health, MAX_HEALTH)
 		sensitivity_scale = Settings.sensitivity()
+		ads_sensitivity = Settings.ads_sensitivity()
+		hip_fov = FovMath.vertical_from_horizontal(Settings.fov())
 		if Settings.touch_enabled() and not view_from_cmd:
 			set_touch(true)
 
@@ -412,7 +426,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_touch_look(relative: Vector2) -> void:
-	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV, weapon.aim_blend)
+	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, weapon.aim_blend)
 	var sensitivity := TOUCH_LOOK_SENSITIVITY * sensitivity_scale * zoom * _assist_slow
 	add_view_rotation(-relative.x * sensitivity, -relative.y * sensitivity)
 	view_model.add_look_delta(relative)
@@ -443,7 +457,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and captured:
 		var motion := event as InputEventMouseMotion
 		var zoom := weapon.data.ads_fov / BASE_FOV
-		var ads_scale := lerpf(1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875, weapon.aim_blend)
+		var ads_scale := lerpf(
+			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * ads_sensitivity, weapon.aim_blend
+		)
 		var sensitivity := BASE_SENSITIVITY * sensitivity_scale * ads_scale
 		add_view_rotation(-motion.relative.x * sensitivity, -motion.relative.y * sensitivity)
 		view_model.add_look_delta(motion.relative)
@@ -464,7 +480,8 @@ func _process(delta: float) -> void:
 	view_model.on_floor = is_on_floor() and move_state == MoveState.NORMAL
 	view_model.visible = alive
 
-	var target_fov := lerpf(BASE_FOV, weapon.data.ads_fov, smoothstep(0.0, 1.0, aim))
+	var ads_fov := FovMath.ads_fov(hip_fov, weapon.data.ads_fov, BASE_FOV)
+	var target_fov := lerpf(hip_fov, ads_fov, smoothstep(0.0, 1.0, aim))
 	if _sprinting or move_state == MoveState.SLIDING:
 		target_fov += SPRINT_FOV_BONUS
 	_camera.fov = lerpf(_camera.fov, target_fov, clampf(delta * 14.0, 0.0, 1.0))
@@ -634,7 +651,9 @@ func _build_view() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	view_model = ViewModel.new()
-	_camera.add_child(view_model)
+	_view_rig = Node3D.new()
+	_camera.add_child(_view_rig)
+	_view_rig.add_child(view_model)
 	weapon.fired.connect(_on_fired)
 	weapon.impact.connect(_on_impact)
 	weapon.hit_confirmed.connect(show_hit)

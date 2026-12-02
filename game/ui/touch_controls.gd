@@ -16,6 +16,7 @@ const InputCmd := preload("res://game/player/input_cmd.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
+const Settings := preload("res://game/core/settings.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
@@ -51,6 +52,8 @@ func _ready() -> void:
 	# 버튼 위치의 기준인 size가 (0, 0)이 되고 버튼이 모두 화면 밖에 그려졌다. 오프셋까지 함께 맞춘다.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 버튼 불투명도(설정). HUD가 점수판을 띄울 때 흐리게 하는 modulate와 곱해진다.
+	self_modulate.a = Settings.touch_opacity()
 
 
 func _input(event: InputEvent) -> void:

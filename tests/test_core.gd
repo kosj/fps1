@@ -5,6 +5,7 @@ const Recoil := preload("res://game/weapons/recoil.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const FovMath := preload("res://game/player/fov_math.gd")
 const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
 
 
@@ -125,3 +126,59 @@ func test_asset_packs_split_light_and_heavy_assets() -> String:
 	if uid_files != [MakeAssetPack.UIDS, MakeAssetPack.LIGHT_UIDS]:
 		return "asset_pack.gd and make_asset_pack.gd disagree on uid list paths: %s" % [uid_files]
 	return ""
+
+
+## 시야각: 16:9 가로와 세로 변환, 기본값은 원래 카메라(세로 80도)와 그 정조준.
+func test_fov_settings_keep_the_old_view_and_zoom() -> String:
+	var horizontal := FovMath.horizontal_from_vertical(80.0)
+	if absf(horizontal - 112.33) > 0.05:
+		return "vertical 80 should be about 112 degrees wide at 16:9, got %.2f" % horizontal
+	if absf(FovMath.vertical_from_horizontal(horizontal) - 80.0) > 0.001:
+		return "converting back should give 80 degrees"
+	if absf(FovMath.ads_fov(80.0, 55.0, 80.0) - 55.0) > 0.001:
+		return "at the default view the rifle should aim at its own 55 degrees"
+	return ""
+
+
+## 맨눈 시야를 좁혀도 정조준은 같은 배율(반각 탄젠트 비)로 당기고, 총 모델은 모습을 유지한다.
+func test_narrow_fov_keeps_ads_zoom_and_gun_look() -> String:
+	var hip := FovMath.vertical_from_horizontal(90.0)
+	var ads := FovMath.ads_fov(hip, 55.0, 80.0)
+	var zoom_default := tan(deg_to_rad(80.0) / 2.0) / tan(deg_to_rad(55.0) / 2.0)
+	var zoom_now := tan(deg_to_rad(hip) / 2.0) / tan(deg_to_rad(ads) / 2.0)
+	if absf(zoom_default - zoom_now) > 0.001 or ads >= hip:
+		return "aiming should magnify by %.3f, got %.3f" % [zoom_default, zoom_now]
+	if absf(FovMath.view_model_scale(80.0, 80.0) - 1.0) > 0.0001:
+		return "the gun model must not change at the default view"
+	if FovMath.view_model_scale(hip, 80.0) >= 1.0:
+		return "a narrower view should squeeze the gun model to keep its look"
+	return ""
+
+
+## 새 설정들은 범위를 벗어난 값을 잘라 읽고, 저장하지 않았으면 기본값을 쓴다.
+func test_display_and_aim_settings_are_clamped() -> String:
+	var keys := [Settings.FOV, Settings.RENDER_SCALE, Settings.ADS_SENSITIVITY, Settings.TOUCH_OPACITY,
+		Settings.SHOW_FPS, Settings.LOW_GRAPHICS]
+	var saved := {}
+	for key: String in keys:
+		saved[key] = Settings.read(key, null)
+		Settings.forget(key)
+	var message := ""
+	Settings.write(Settings.LOW_GRAPHICS, true)
+	if absf(Settings.render_scale() - Settings.LOW_RENDER_SCALE) > 0.001 or Settings.show_fps():
+		message = "low graphics should default to 75 percent 3D resolution and FPS should be off"
+	Settings.write(Settings.FOV, 200.0)
+	Settings.write(Settings.RENDER_SCALE, 0.1)
+	Settings.write(Settings.ADS_SENSITIVITY, 9.0)
+	Settings.write(Settings.TOUCH_OPACITY, 0.0)
+	var values := [Settings.fov(), Settings.render_scale(), Settings.ads_sensitivity(),
+		Settings.touch_opacity()]
+	var wanted := [Settings.MAX_FOV, Settings.MIN_RENDER_SCALE, Settings.MAX_ADS_SENSITIVITY,
+		Settings.MIN_TOUCH_OPACITY]
+	if message.is_empty() and values != wanted:
+		message = "settings should clamp to %s, got %s" % [wanted, values]
+	for key: String in keys:
+		Settings.forget(key)
+		if saved[key] != null:
+			Settings.write(key, saved[key])
+	return message

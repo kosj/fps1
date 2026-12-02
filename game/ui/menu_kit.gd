@@ -96,7 +96,8 @@ static func _slider(minimum: float, maximum: float, value: float) -> HSlider:
 	slider.max_value = maximum
 	slider.step = 0.05
 	slider.value = value
-	slider.custom_minimum_size = Vector2(170.0, 24.0)
+	# 늘어나서 남는 폭을 채우므로 최소 폭은 작게 둔다(휴대폰의 두 칸 설정 화면에도 들어가게).
+	slider.custom_minimum_size = Vector2(96.0, 24.0)
 	return slider
 
 
@@ -112,6 +113,70 @@ static func sensitivity_row(on_change: Callable) -> HBoxContainer:
 		func(value: float) -> void: _apply_sensitivity(value, readout, on_change)
 	)
 	return setting_row("Look sensitivity", slider, readout)
+
+
+## 값을 고르는 슬라이더 한 줄. show(값)은 오른쪽에 보일 글자, apply(값)은 바뀔 때마다 부른다(저장 포함).
+static func slider_row(
+	caption: String, limits: Vector3, value: float, show: Callable, apply: Callable
+) -> HBoxContainer:
+	var slider := _slider(limits.x, limits.y, value)
+	slider.step = limits.z
+	var readout := _readout(show.call(value))
+	slider.value_changed.connect(
+		func(changed: float) -> void:
+			readout.text = show.call(changed)
+			apply.call(changed)
+	)
+	return setting_row(caption, slider, readout)
+
+
+## 시야각(16:9 가로 각도). Call of Duty(PC)처럼 60~120도. on_change는 새 각도를 받는다.
+static func fov_row(on_change: Callable) -> HBoxContainer:
+	var limits := Vector3(Settings.MIN_FOV, Settings.MAX_FOV, 1.0)
+	return slider_row("Field of view", limits, roundf(Settings.fov()),
+		func(value: float) -> String: return "%d°" % roundi(value),
+		func(value: float) -> void: _save_and_call(Settings.FOV, value, on_change))
+
+
+## 정조준 중 시선 감도 배율(맨눈 감도에 곱한다).
+static func ads_sensitivity_row(on_change: Callable) -> HBoxContainer:
+	var limits := Vector3(Settings.MIN_ADS_SENSITIVITY, Settings.MAX_ADS_SENSITIVITY, 0.05)
+	return slider_row("ADS sensitivity", limits, Settings.ads_sensitivity(),
+		func(value: float) -> String: return "x%.2f" % value,
+		func(value: float) -> void: _save_and_call(Settings.ADS_SENSITIVITY, value, on_change))
+
+
+## 3D 해상도 배율. 바꾸는 즉시 node가 있는 화면에 적용한다(UI는 그대로).
+static func render_scale_row(node: Node) -> HBoxContainer:
+	var limits := Vector3(Settings.MIN_RENDER_SCALE, 1.0, 0.05)
+	return slider_row("3D resolution", limits, Settings.render_scale(),
+		func(value: float) -> String: return "%d%%" % roundi(value * 100.0),
+		func(value: float) -> void:
+			Settings.write(Settings.RENDER_SCALE, value)
+			Settings.apply_render_scale(node.get_viewport()))
+
+
+## 터치 버튼 불투명도.
+static func touch_opacity_row(on_change: Callable) -> HBoxContainer:
+	var limits := Vector3(Settings.MIN_TOUCH_OPACITY, 1.0, 0.05)
+	return slider_row("Touch buttons", limits, Settings.touch_opacity(),
+		func(value: float) -> String: return "%d%%" % roundi(value * 100.0),
+		func(value: float) -> void: _save_and_call(Settings.TOUCH_OPACITY, value, on_change))
+
+
+## FPS 표시 켜기/끄기.
+static func fps_switch(on_change: Callable) -> CheckButton:
+	var toggle := switch("Show FPS", Settings.show_fps())
+	toggle.toggled.connect(
+		func(enabled: bool) -> void: _save_and_call(Settings.SHOW_FPS, enabled, on_change)
+	)
+	return toggle
+
+
+static func _save_and_call(key: String, value: Variant, on_change: Callable) -> void:
+	Settings.write(key, value)
+	if on_change.is_valid():
+		on_change.call(value)
 
 
 ## 화면 글자와 버튼 크기를 조절하는 슬라이더 한 줄. 바꾸는 즉시 전체 UI에 적용하고 저장한다.

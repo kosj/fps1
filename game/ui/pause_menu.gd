@@ -10,6 +10,7 @@ const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const LoadoutPanel := preload("res://game/ui/loadout_panel.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const FovMath := preload("res://game/player/fov_math.gd")
 ## 화면 높이가 이보다 낮으면 두 칸으로 나눈다.
 const SHORT_HEIGHT := 600.0
 const KEY_HELP := [
@@ -65,14 +66,36 @@ func _ready() -> void:
 	actions.add_child(menu_button)
 	var options := UiStyle.column(6)
 	options.mouse_filter = Control.MOUSE_FILTER_PASS
-	options.custom_minimum_size = Vector2(380.0, 0.0)
+	options.custom_minimum_size = Vector2(400.0, 0.0)
 	body.add_child(options)
-	options.add_child(UiStyle.caption("Settings", UiStyle.ACCENT))
-	options.add_child(MenuKit.sensitivity_row(_on_sensitivity_changed))
-	options.add_child(MenuKit.ui_scale_row(get_tree()))
-	options.add_child(MenuKit.touch_toggle(_on_touch_toggled))
-	options.add_child(UiStyle.caption("Controls", UiStyle.ACCENT))
-	options.add_child(_controls_help())
+	# 설정과 조작법은 탭으로 나눠 낮은 화면(가로 휴대폰)에서도 넘치지 않게 한다.
+	var tabs := UiStyle.row(6)
+	options.add_child(tabs)
+	var settings := UiStyle.column(4 if short else 6)
+	settings.mouse_filter = Control.MOUSE_FILTER_PASS
+	options.add_child(settings)
+	settings.add_child(MenuKit.sensitivity_row(_on_sensitivity_changed))
+	settings.add_child(MenuKit.ads_sensitivity_row(_on_player_value.bind("ads_sensitivity")))
+	settings.add_child(MenuKit.fov_row(_on_fov_changed))
+	settings.add_child(MenuKit.render_scale_row(self))
+	settings.add_child(MenuKit.ui_scale_row(get_tree()))
+	settings.add_child(MenuKit.touch_toggle(_on_touch_toggled))
+	settings.add_child(MenuKit.touch_opacity_row(_on_touch_opacity_changed))
+	settings.add_child(MenuKit.fps_switch(_on_fps_toggled))
+	var help := _controls_help()
+	help.visible = false
+	options.add_child(help)
+	var group := ButtonGroup.new()
+	for pair: Array in [["SETTINGS", settings], ["CONTROLS", help]]:
+		var tab := MenuKit.button(pair[0], "GhostButton")
+		tab.custom_minimum_size = Vector2(0.0, 30.0)
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.button_pressed = pair[1] == settings
+		tab.add_theme_font_size_override("font_size", UiStyle.SIZE_S)
+		tab.toggled.connect(func(on: bool) -> void: (pair[1] as Control).visible = on)
+		tabs.add_child(tab)
 
 
 ## 조작법 표: 왼쪽 열은 키(또는 터치 동작), 오른쪽 열은 하는 일.
@@ -127,6 +150,30 @@ func _on_sensitivity_changed(value: float) -> void:
 	var player = _player()
 	if player != null:
 		player.set_sensitivity(value)
+
+
+## 플레이어 속성 하나를 바로 바꾼다(ADS 감도).
+func _on_player_value(value: float, property: String) -> void:
+	var player = _player()
+	if player != null:
+		player.set(property, value)
+
+
+## 시야각(16:9 가로 각도) -> 플레이어의 세로 시야각.
+func _on_fov_changed(horizontal: float) -> void:
+	_on_player_value(FovMath.vertical_from_horizontal(horizontal), "hip_fov")
+
+
+func _on_touch_opacity_changed(value: float) -> void:
+	var player = _player()
+	if player != null and player.touch != null:
+		player.touch.self_modulate.a = value
+
+
+func _on_fps_toggled(enabled: bool) -> void:
+	var player = _player()
+	if player != null and player.hud != null:
+		player.hud.show_fps = enabled
 
 
 func _on_touch_toggled(enabled: bool) -> void:
