@@ -4,9 +4,10 @@ extends RefCounted
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 150점(game/match/domination.gd). 맵에 거점이 있어야 한다.
 ## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 25점(game/match/dog_tags.gd).
 ## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
-##   세 판마다 한 칸씩 밀어 같은 맵이 늘 같은 방식이 되지 않게 한다.
+##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
+const Catalog := preload("res://maps/catalog.gd")
 const Domination := preload("res://game/match/domination.gd")
 const DogTags := preload("res://game/match/dog_tags.gd")
 const MODES := ["tdm", "dom", "kc"]
@@ -37,10 +38,26 @@ func setup(game_mode: String, map: Node) -> void:
 		tags = DogTags.new()
 
 
-## index번째 판의 방식. 맵이 세 개씩 돌므로 세 판마다 한 칸 밀린다:
-## tdm, dom, kc, dom, kc, tdm, kc, tdm, dom, (다시 처음부터).
+## index번째 판의 방식(맵 목록 Catalog와 방식 목록 MODES 기준).
 static func rotation_mode(index: int) -> String:
-	return MODES[(index + floori(index / 3.0)) % MODES.size()]
+	return MODES[rotation_slot(index, Catalog.MAPS.size(), MODES.size())]
+
+
+## 판 번호 -> 방식 번호. 맵은 판마다 한 칸씩(index % maps) 돈다.
+## 맵 수와 방식 수가 서로소면 방식도 한 칸씩 돌면 모든 짝이 나온다. 아니면(예: 3과 3) 맵 한 바퀴마다
+## 한 칸 더 밀어(tdm, dom, kc, dom, kc, tdm, kc, tdm, dom) 맵마다 모든 방식을 한 번씩 한다.
+static func rotation_slot(index: int, maps: int, modes: int) -> int:
+	if _gcd(maps, modes) == 1:
+		return index % modes
+	return (index + floori(float(index) / maps)) % modes
+
+
+static func _gcd(a: int, b: int) -> int:
+	while b != 0:
+		var rest := a % b
+		a = b
+		b = rest
+	return a
 
 
 ## 새 판을 시작할 때(맵을 바꾼 뒤). 돌아가며 하는 중이면 다음 방식으로 바꾼다.
