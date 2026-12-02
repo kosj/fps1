@@ -1,0 +1,325 @@
+extends Control
+## 왼쪽 위 미니맵(레이더). 콜 오브 듀티의 고전 방식을 따른다.
+## - 나는 늘 가운데에서 위를 본다(지도가 내 시선에 맞춰 돈다). 옅은 부채꼴이 시야.
+## - 아군은 늘 파란 화살표로 보이고, 죽은 자리에 잠깐 X가 남는다.
+## - 적은 총을 쏠 때만 그 자리에 빨간 점이 떴다가 흐려진다(이 게임에는 소음기가 없다).
+## - 점령전 거점은 소유 팀 색 원과 글자. 보이는 범위 밖이면 가장자리에 붙인다.
+## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
+
+const UiStyle := preload("res://game/ui/ui_style.gd")
+## 미니맵 한 변이 보여 주는 거리(m).
+const VIEW_METERS := 42.0
+## 지도 이미지의 해상도(1 m당 픽셀). 휴대폰의 고해상도 화면에서도 번지지 않을 정도.
+const IMAGE_PPM := 6.0
+const IMAGE_MARGIN := 1.5
+const PING_TIME := 2.4
+const DEATH_TIME := 4.0
+const VIEW_CONE := 0.62
+const ZONE_INSET := 11.0
+const ZONE_BADGE := 9.0
+const ROOF_BOTTOM := 2.0
+const LOW_COVER := 1.6
+const GROUND := Color(0.19, 0.21, 0.24, 1.0)
+## 바닥의 옅은 격자(GRID_METERS 간격). 거리감을 준다.
+const GRID := Color(0.23, 0.25, 0.28, 1.0)
+const GRID_METERS := 8.0
+const ROOF := Color(0.27, 0.3, 0.33, 1.0)
+const COVER := Color(0.4, 0.43, 0.47, 1.0)
+const WALL := Color(0.66, 0.69, 0.73, 1.0)
+
+var _canvas: Control
+var _map: WeakRef = weakref(null)
+var _texture: ImageTexture
+## 지도 이미지 왼쪽 위 모서리의 월드 좌표(x, z).
+var _image_origin := Vector2.ZERO
+var _center := Vector2.ZERO
+var _yaw := 0.0
+var _allies: Array = []
+var _pings := {}
+var _deaths: Array = []
+var _fired_seen := {}
+var _ally_alive := {}
+var _zones: Array = []
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip_contents = true
+	_canvas = Control.new()
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.draw.connect(_draw_canvas)
+	add_child(_canvas)
+	set_side(176.0)
+
+
+## 한 변의 길이(캔버스 단위).
+func set_side(side: float) -> void:
+	custom_minimum_size = Vector2(side, side)
+	size = custom_minimum_size
+
+
+## 내 위치와 바라보는 방향(rotation.y).
+func set_view(at: Vector3, yaw: float) -> void:
+	_center = Vector2(at.x, at.z)
+	_yaw = yaw
+
+
+## 다른 참가자. 각 항목은 [id, 위치(Vector3), yaw, 아군인지, 살아 있는지, 마지막으로 쏜 시각(ms)].
+func set_others(rows: Array) -> void:
+	_allies.clear()
+	for row: Array in rows:
+		var id: int = row[0]
+		var at: Vector3 = row[1]
+		var flat := Vector2(at.x, at.z)
+		var alive: bool = row[4]
+		if row[3]:
+			if alive:
+				_allies.append([flat, float(row[2])])
+			elif _ally_alive.get(id, false):
+				_deaths.append([flat, DEATH_TIME])
+			_ally_alive[id] = alive
+			continue
+		var fired := int(row[5])
+		if alive and _fired_seen.has(id) and fired > int(_fired_seen[id]):
+			_pings[id] = [flat, PING_TIME]
+		elif not alive:
+			_pings.erase(id)
+		_fired_seen[id] = fired
+
+
+## 점령전 거점. 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지].
+func set_zones(zones: Array) -> void:
+	_zones = zones
+
+
+## 월드 좌표(x, z)를 미니맵 위 좌표로. 나는 가운데(half)에 있고 앞쪽이 위다.
+static func to_screen(
+	world: Vector2, center: Vector2, yaw: float, px_per_m: float, half: Vector2
+) -> Vector2:
+	return half + ((world - center) * px_per_m).rotated(yaw)
+
+
+func _process(delta: float) -> void:
+	_sync_map()
+	visible = _texture != null
+	for id: int in _pings.keys():
+		var ping: Array = _pings[id]
+		ping[1] = float(ping[1]) - delta
+		if float(ping[1]) <= 0.0:
+			_pings.erase(id)
+	for death: Array in _deaths:
+		death[1] = float(death[1]) - delta
+	_deaths = _deaths.filter(func(death: Array) -> bool: return float(death[1]) > 0.0)
+	_canvas.queue_redraw()
+
+
+## 맵이 바뀌면 지도 이미지를 새로 굽는다.
+func _sync_map() -> void:
+	if not is_inside_tree():
+		return
+	var map: Node = get_tree().get_first_node_in_group(&"arena")
+	if map == _map.get_ref():
+		return
+	_map = weakref(map)
+	_texture = null
+	_deaths.clear()
+	_pings.clear()
+	if map != null:
+		_bake(map.get("arena_size"), map.get("layout_boxes"))
+
+
+func _bake(arena: Vector2, boxes: Array) -> void:
+	_image_origin = image_origin(arena)
+	_texture = ImageTexture.create_from_image(layout_image(arena, boxes))
+
+
+## 지도 이미지 왼쪽 위 모서리의 월드 좌표(x, z). 경기장 가운데가 원점이다.
+static func image_origin(arena: Vector2) -> Vector2:
+	return -(arena + Vector2.ONE * IMAGE_MARGIN * 2.0) / 2.0
+
+
+## 경기장을 위에서 본 지도 이미지. 바닥, 지붕(옅게), 낮은 엄폐물, 높은 벽 순으로 칠한다.
+static func layout_image(arena: Vector2, boxes: Array) -> Image:
+	var origin := image_origin(arena)
+	var extent := -origin * 2.0
+	var image := Image.create_empty(
+		ceili(extent.x * IMAGE_PPM), ceili(extent.y * IMAGE_PPM), false, Image.FORMAT_RGBA8
+	)
+	image.fill(Color(0.0, 0.0, 0.0, 0.0))
+	image.fill_rect(_image_rect(origin, -arena / 2.0, arena), GROUND)
+	var line := 1.0 / IMAGE_PPM
+	for index in range(-int(arena.x / GRID_METERS / 2.0), int(arena.x / GRID_METERS / 2.0) + 1):
+		var x := index * GRID_METERS
+		image.fill_rect(_image_rect(origin, Vector2(x, -arena.y / 2.0), Vector2(line, arena.y)), GRID)
+	for index in range(-int(arena.y / GRID_METERS / 2.0), int(arena.y / GRID_METERS / 2.0) + 1):
+		var z := index * GRID_METERS
+		image.fill_rect(_image_rect(origin, Vector2(-arena.x / 2.0, z), Vector2(arena.x, line)), GRID)
+	# 낮은 것부터 그려 높은 벽이 위에 오게 한다. 지붕과 문 위 상인방은 건물 바닥처럼 옅게.
+	var sorted := boxes.duplicate()
+	sorted.sort_custom(func(a: Array, b: Array) -> bool: return _top(a) < _top(b))
+	for pass_roofs: bool in [true, false]:
+		for box: Array in sorted:
+			var center: Vector3 = box[0]
+			var box_size: Vector3 = box[1]
+			var bottom := center.y - box_size.y / 2.0
+			if (bottom >= ROOF_BOTTOM) != pass_roofs:
+				continue
+			var color := ROOF
+			if not pass_roofs:
+				color = COVER if _top(box) < LOW_COVER else WALL
+			var corner := Vector2(center.x - box_size.x / 2.0, center.z - box_size.z / 2.0)
+			image.fill_rect(_image_rect(origin, corner, Vector2(box_size.x, box_size.z)), color)
+	return image
+
+
+static func _top(box: Array) -> float:
+	var center: Vector3 = box[0]
+	var box_size: Vector3 = box[1]
+	return center.y + box_size.y / 2.0
+
+
+static func _image_rect(origin: Vector2, corner: Vector2, extent: Vector2) -> Rect2i:
+	var start := (corner - origin) * IMAGE_PPM
+	var finish := (corner + extent - origin) * IMAGE_PPM
+	return Rect2i(Vector2i(start.round()), Vector2i((finish - start).round()).maxi(1))
+
+
+func _draw_canvas() -> void:
+	var half := size / 2.0
+	var scale_m := size.x / VIEW_METERS
+	_canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.015, 0.86))
+	if _texture != null:
+		var image_scale := scale_m / IMAGE_PPM
+		_canvas.draw_set_transform(half, _yaw, Vector2(image_scale, image_scale))
+		_canvas.draw_texture(_texture, (_image_origin - _center) * IMAGE_PPM)
+		_canvas.draw_set_transform(Vector2.ZERO)
+	_draw_view_cone(half)
+	var points: Array = []
+	for zone: Array in _zones:
+		var world: Vector3 = zone[1]
+		points.append(to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half))
+	var spots := badge_spots(points, size, ZONE_INSET, ZONE_BADGE)
+	for index in _zones.size():
+		_draw_zone(_zones[index], spots[index], scale_m)
+	for death: Array in _deaths:
+		var at := to_screen(death[0], _center, _yaw, scale_m, half)
+		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)
+		_draw_cross(at, 4.0, Color(UiStyle.ALLY, 0.9 * fade))
+	for ally: Array in _allies:
+		var at := to_screen(ally[0], _center, _yaw, scale_m, half)
+		_draw_arrow(at, _yaw - float(ally[1]), 5.5, UiStyle.ALLY)
+	for id: int in _pings:
+		var ping: Array = _pings[id]
+		var at := to_screen(ping[0], _center, _yaw, scale_m, half)
+		var left := float(ping[1])
+		var fade := clampf(left / (PING_TIME * 0.6), 0.0, 1.0)
+		var fresh := clampf((left - PING_TIME + 0.35) / 0.35, 0.0, 1.0)
+		if fresh > 0.0:
+			_canvas.draw_arc(at, 4.0 + (1.0 - fresh) * 9.0, 0.0, TAU, 20,
+				Color(UiStyle.ENEMY, fresh * 0.8), 1.5, true)
+		_canvas.draw_circle(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
+		_canvas.draw_circle(at, 3.8, Color(UiStyle.ENEMY, fade))
+	_draw_arrow(half, 0.0, 7.0, UiStyle.ACCENT)
+	_canvas.draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), UiStyle.LINE_STRONG, false, 1.0)
+	_draw_corners()
+
+
+func _draw_view_cone(half: Vector2) -> void:
+	var reach := size.y * 0.42
+	var left := half + Vector2(0.0, -reach).rotated(-VIEW_CONE)
+	var right := half + Vector2(0.0, -reach).rotated(VIEW_CONE)
+	var inner := Color(1.0, 1.0, 1.0, 0.16)
+	var outer := Color(1.0, 1.0, 1.0, 0.0)
+	_canvas.draw_polygon(
+		PackedVector2Array([half, left, right]), PackedColorArray([inner, outer, outer])
+	)
+
+
+## 거점 표식 자리. 각 항목은 [자리, 범위 안인지]. 범위 밖이면 가장자리(inset 안쪽)에 붙이고,
+## 가까운 거점부터 놓아 가장자리에서 겹치는 표식은 가장자리를 따라 옆으로 비킨다.
+static func badge_spots(points: Array, area: Vector2, inset: float, radius: float) -> Array:
+	var low := Vector2.ONE * inset
+	var high := area - Vector2.ONE * inset
+	var distances: Array = points.map(func(point: Vector2) -> float:
+		return point.distance_to(area / 2.0))
+	var order := range(points.size())
+	order.sort_custom(func(a: int, b: int) -> bool: return distances[a] < distances[b])
+	var spots: Array = []
+	spots.resize(points.size())
+	var placed: Array = []
+	for index: int in order:
+		var raw: Vector2 = points[index]
+		var inside := Rect2(low, high - low).has_point(raw)
+		var at := raw if inside else raw.clamp(low, high)
+		for _attempt in 6:
+			if inside or not _crowded(placed, at, radius * 2.0 + 1.0):
+				break
+			var on_side := is_equal_approx(at.x, low.x) or is_equal_approx(at.x, high.x)
+			var along := Vector2(0.0, 1.0) if on_side else Vector2(1.0, 0.0)
+			if (raw - at).dot(along) < 0.0:
+				along = -along
+			at = (at + along * (radius * 2.0 + 2.0)).clamp(low, high)
+		placed.append(at)
+		spots[index] = [at, inside]
+	return spots
+
+
+static func _crowded(placed: Array, at: Vector2, gap: float) -> bool:
+	for other: Vector2 in placed:
+		if other.distance_to(at) < gap:
+			return true
+	return false
+
+
+## 거점 원과 글자. 범위 안이면 실제 크기의 원, 밖이면 가장자리의 작은 표식.
+func _draw_zone(zone: Array, spot: Array, scale_m: float) -> void:
+	var color: Color = zone[2]
+	var at: Vector2 = spot[0]
+	var radius := ZONE_BADGE
+	if spot[1]:
+		radius = maxf(4.0 * scale_m, ZONE_BADGE)
+		_canvas.draw_circle(at, radius, Color(color, 0.22 if zone[3] else 0.12))
+		_canvas.draw_arc(at, radius, 0.0, TAU, 28, Color(color, 0.85), 1.5, true)
+	else:
+		_canvas.draw_circle(at, radius, Color(0.0, 0.0, 0.0, 0.6))
+		_canvas.draw_arc(at, radius, 0.0, TAU, 20, Color(color, 0.9), 1.5, true)
+	var font := UiStyle.FONT_BOLD
+	var font_size := 12
+	var text := str(zone[0])
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := at + Vector2(-width / 2.0, font.get_ascent(font_size) * 0.5 - 1.0)
+	_canvas.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		font_size, 3, Color(0.0, 0.0, 0.0, 0.7))
+	_canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+## 위(0)에서 시계 방향으로 angle만큼 돈 화살표.
+func _draw_arrow(at: Vector2, angle: float, length: float, color: Color) -> void:
+	var points := PackedVector2Array([
+		Vector2(0.0, -length), Vector2(length * 0.72, length * 0.7),
+		Vector2(0.0, length * 0.28), Vector2(-length * 0.72, length * 0.7),
+	])
+	var outline := PackedVector2Array()
+	for index in points.size():
+		points[index] = at + points[index].rotated(angle)
+		outline.append(points[index])
+	outline.append(points[0])
+	_canvas.draw_colored_polygon(points, color)
+	_canvas.draw_polyline(outline, Color(0.0, 0.0, 0.0, 0.75), 1.2, true)
+
+
+func _draw_cross(at: Vector2, arm: float, color: Color) -> void:
+	_canvas.draw_line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), color, 2.0, true)
+	_canvas.draw_line(at + Vector2(-arm, arm), at + Vector2(arm, -arm), color, 2.0, true)
+
+
+## 모서리마다 짧은 호박색 꺾쇠(HUD 패널과 같은 느낌).
+func _draw_corners() -> void:
+	var arm := 10.0
+	var color := Color(UiStyle.ACCENT, 0.9)
+	for corner: Vector2 in [Vector2.ZERO, Vector2(size.x, 0.0), Vector2(0.0, size.y), size]:
+		var inward := Vector2(1.0 if corner.x == 0.0 else -1.0, 1.0 if corner.y == 0.0 else -1.0)
+		var tip := corner + inward
+		_canvas.draw_line(tip, tip + Vector2(arm * inward.x, 0.0), color, 2.0)
+		_canvas.draw_line(tip, tip + Vector2(0.0, arm * inward.y), color, 2.0)

@@ -319,10 +319,8 @@ func _physics_process(delta: float) -> void:
 			if _local != null:
 				_local.simulate(_next_local_cmd(delta), delta)
 	_grenades.tick(delta)
-	if _local != null and _local.touch != null:
-		_local.assist_targets = Authority.assist_targets(
-			_local, _avatars if mode == Mode.CLIENT else _peers, mode == Mode.CLIENT, _view.own_team
-		)
+	if _local != null:
+		_view.track_others(_local, _avatars if mode == Mode.CLIENT else _peers, mode == Mode.CLIENT)
 	if _exit_after > 0.0 and _elapsed >= _exit_after:
 		_finish()
 
@@ -455,6 +453,7 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 		return
 	var entry: Dictionary = _peers[id]
 	entry["fired"] = true
+	entry["fired_at"] = Time.get_ticks_msec()
 	entry["protected"] = 0.0
 	entry["swap_left"] = 0.0
 	if entry["avatar"] != null:

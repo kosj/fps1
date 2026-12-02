@@ -50,6 +50,7 @@ func _ready() -> void:
 	else:
 		_steps = [
 			[0.5, _no_mouse_lock],
+			[0.1, _hold_zone_a],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
 			[0.1, Input.action_press.bind("scoreboard")],
@@ -100,6 +101,19 @@ func _no_mouse_lock() -> void:
 	var player: Node = _game.call("local_player")
 	if player != null:
 		player.set("require_mouse_capture", false)
+
+
+## 경기 화면 캡처용: 내 플레이어를 거점 A(맵 가운데 줄)로 옮기고 맞지 않게 한다.
+## 미니맵에 맵 구조와 아군·적 표시가 넉넉히 보이고, 캡처 전에 죽지 않는다.
+func _hold_zone_a() -> void:
+	var player: Node3D = _game.call("local_player")
+	var peers: Dictionary = _game.get("_peers")
+	var map: Node = _game.get("_map")
+	if player == null or not peers.has(1) or map == null or not map.has_method("capture_zones"):
+		return
+	peers[1]["protected"] = 1.0e6
+	var zones: Array = map.call("capture_zones")
+	player.global_position = (zones[0][1] as Vector3) + Vector3.UP * 0.2
 
 
 ## 킬 로그, 경험치 알림, 피격 표시처럼 잠깐 뜨는 것들을 한꺼번에 띄운다.

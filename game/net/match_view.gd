@@ -9,6 +9,7 @@ const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const Domination := preload("res://game/match/domination.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Authority := preload("res://game/net/authority.gd")
 ## 팀 데스매치 목표 점수. game_session.gd의 SCORE_LIMIT와 같아야 한다(테스트가 확인한다).
 const TDM_SCORE_LIMIT := 30
 ## 판이 막 시작한 것으로 보는 남은 시간(초). 판 길이는 game_session.gd의 MATCH_TIME(300초).
@@ -135,6 +136,10 @@ func show_zones(parent: Node, hud, zones: Array, states: Array) -> void:
 			hud_color(int(row[2])), float(row[1])])
 	if hud != null:
 		hud.set_zones(items)
+		var spots: Array = []
+		for index in items.size():
+			spots.append([items[index][0], zones[index][1], items[index][1], items[index][2]])
+		hud.minimap.set_zones(spots)
 
 
 func show_kill(
@@ -220,7 +225,34 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK)
 		if (flags & Protocol.FLAG_FIRED) != 0:
 			avatar.play_shot()
+			avatar.set_meta("fired_at", Time.get_ticks_msec())
 	for id: int in avatars.keys():
 		if not seen.has(id):
 			avatars[id].queue_free()
 			avatars.erase(id)
+
+
+## 매 틱 다른 참가자를 살펴 터치 조준 보조 대상과 미니맵을 갱신한다.
+## others는 클라이언트면 원격 아바타(id → RemoteAvatar), 아니면 참가자 목록(id → 항목)이다.
+func track_others(local, others: Dictionary, avatars: bool) -> void:
+	if local.touch != null:
+		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
+	var hud = local.hud
+	if hud == null or hud.minimap == null:
+		return
+	var rows: Array = []
+	for id: int in others:
+		if avatars:
+			var avatar: Node3D = others[id]
+			rows.append([id, avatar.global_position, avatar.rotation.y,
+				int(avatar.get_meta("team", -1)) == own_team, avatar.get("alive"),
+				int(avatar.get_meta("fired_at", 0))])
+		else:
+			var entry: Dictionary = others[id]
+			var player: Node3D = entry["player"]
+			if player == local:
+				continue
+			rows.append([id, player.global_position, player.rotation.y,
+				int(entry["team"]) == own_team, player.get("alive"), int(entry.get("fired_at", 0))])
+	hud.minimap.set_view(local.global_position, local.rotation.y)
+	hud.minimap.set_others(rows)
