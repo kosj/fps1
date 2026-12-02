@@ -3,6 +3,13 @@ extends RefCounted
 
 const DogTags := preload("res://game/match/dog_tags.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const MatchView := preload("res://game/net/match_view.gd")
+
+
+class FakeMap:
+	extends Node
+	func capture_zones() -> Array:
+		return [["A", Vector3(1.0, 0.0, 2.0)], ["B", Vector3.ZERO], ["C", Vector3(-1.0, 0.0, -2.0)]]
 
 
 class FakeBody:
@@ -89,3 +96,57 @@ func test_rules_score_kills_by_mode() -> String:
 	if dom.mode != "tdm" or dom.objective() != null or not dom.zone_state().is_empty():
 		return "domination without zones should fall back to team deathmatch"
 	return ""
+
+
+func test_public_server_rotates_modes_against_maps() -> String:
+	var order: Array = []
+	for index in 9:
+		order.append(MatchRules.rotation_mode(index))
+	var wanted := ["tdm", "dom", "kc", "dom", "kc", "tdm", "kc", "tdm", "dom"]
+	if order != wanted:
+		return "rotation is %s" % [order]
+	# 맵은 세 개가 차례로 돈다: 아홉 판 안에 맵마다 세 방식을 한 번씩 한다.
+	for map_index in 3:
+		var modes := {}
+		for index in range(map_index, 9, 3):
+			modes[order[index]] = true
+		if modes.size() != 3:
+			return "map %d does not get every mode: %s" % [map_index, modes.keys()]
+	var rules := MatchRules.new()
+	rules.setup("rotate", null)
+	if not rules.rotating or rules.mode != "tdm":
+		return "rotation should start with team deathmatch"
+	rules.next_match(null)
+	rules.next_match(null)
+	if rules.mode != "kc" or rules.tags == null or rules.match_index != 2:
+		return "the third match should be kill confirmed, got %s" % rules.mode
+	var fixed := MatchRules.new()
+	fixed.setup("kc", null)
+	fixed.next_match(null)
+	if fixed.mode != "kc":
+		return "a chosen mode must not rotate"
+	return ""
+
+
+func test_the_view_follows_the_mode_when_it_changes() -> String:
+	var view := MatchView.new()
+	var parent := Node.new()
+	var map := FakeMap.new()
+	var message := ""
+	view.show_zones(parent, null, map, [[0, 0.0, -1], [-1, 0.0, -1], [1, 0.0, -1]])
+	view.show_tags(parent, null, [[[3, Vector3.ZERO, 1]], 0, 0])
+	if parent.get_child_count() != 4:
+		message = "expected three zone markers and a tag, got %d" % parent.get_child_count()
+	view.show_zones(parent, null, map, [])
+	view.show_tags(parent, null, [])
+	if message.is_empty() and (view.get("_domination") or view.get("_kill_confirmed")):
+		message = "the view kept the old mode after the server switched"
+	var queued := 0
+	for child in parent.get_children():
+		if child.is_queued_for_deletion():
+			queued += 1
+	if message.is_empty() and queued != 4:
+		message = "old zone and tag markers should be removed, %d of 4 were" % queued
+	parent.free()
+	map.free()
+	return message

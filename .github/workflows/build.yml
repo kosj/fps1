@@ -127,6 +127,14 @@ jobs:
             --exit-after=60 --expect-kills=3 --expect-tags=3 2>&1 | tee kc.log
           ! grep -q "SCRIPT ERROR" kc.log
 
+      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다(팀 데스매치 → 점령전 → 킬 컨펌드 → ...).
+      - name: Run rotating bot matches (public server playlist)
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=rotate \
+            --exit-after=940 --expect-matches=3 --expect-zone-captures=1 --expect-tags=1 \
+            2>&1 | tee rotate.log
+          ! grep -q "SCRIPT ERROR" rotate.log
+
       # 거점 A와 C가 막사 안에 있다: 봇이 문으로 드나들며 점령해야 한다.
       - name: Run domination bot match on Outpost
         run: |

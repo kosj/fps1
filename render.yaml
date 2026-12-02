@@ -10,5 +10,5 @@ services:
     envVars:
       - key: BOTS
         value: "4"
-      - key: MODE
-        value: tdm
+      - key: GAME_MODE
+        value: rotate

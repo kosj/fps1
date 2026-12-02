@@ -119,6 +119,17 @@ func _announce_zones(states: Array) -> void:
 	_zone_owners = owners
 
 
+## 점령전이 끝나고 다른 방식의 판이 되었을 때(서버가 판마다 방식을 바꾼다).
+func _leave_domination(hud) -> void:
+	_domination = false
+	clear_zones()
+	if announcer != null:
+		announcer.domination = false
+	if hud != null:
+		hud.set_zones([])
+		hud.minimap.set_zones([])
+
+
 ## 맵이 바뀌면 거점 표시를 지운다. 다음 show_zones가 새 맵의 거점으로 다시 만든다.
 func clear_zones() -> void:
 	_zone_owners.clear()
@@ -127,9 +138,14 @@ func clear_zones() -> void:
 	_markers.clear()
 
 
-func show_zones(parent: Node, hud, zones: Array, states: Array) -> void:
+## 점령전 거점. states가 비어 있으면(점령전이 아닌 판) 남아 있던 거점 표시를 지운다.
+## 거점 위치는 map의 capture_zones에서 읽는다.
+func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 	if states.is_empty():
+		if _domination:
+			_leave_domination(hud)
 		return
+	var zones: Array = map.call("capture_zones")
 	_domination = true
 	if announcer != null:
 		_announce_zones(states)
@@ -327,7 +343,11 @@ func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
 func show_tags(parent: Node, hud, data: Array) -> void:
 	if data.size() < 3:
 		if _kill_confirmed:
+			_kill_confirmed = false
+			_tag_counts = [-1, -1]
 			clear_tags()
+			if hud != null and hud.minimap != null:
+				hud.minimap.set_tags([])
 		return
 	_kill_confirmed = true
 	var seen := {}

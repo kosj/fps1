@@ -3,6 +3,8 @@ extends RefCounted
 ## - 팀 데스매치(tdm): 킬마다 1점, 30점.
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 150점(game/match/domination.gd). 맵에 거점이 있어야 한다.
 ## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 25점(game/match/dog_tags.gd).
+## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
+##   세 판마다 한 칸씩 밀어 같은 맵이 늘 같은 방식이 되지 않게 한다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Domination := preload("res://game/match/domination.gd")
@@ -13,10 +15,17 @@ const TDM_SCORE_LIMIT := 30
 var mode := "tdm"
 var domination: Domination
 var tags: DogTags
+## 판마다 방식을 바꾸는지와, 지금이 서버를 켠 뒤 몇 번째 판인지(0부터).
+var rotating := false
+var match_index := 0
 
 
 ## 방식을 정한다. 거점이 없는 맵에서 점령전을 고르면 팀 데스매치로 한다.
 func setup(game_mode: String, map: Node) -> void:
+	if game_mode == "rotate":
+		rotating = true
+		match_index = 0
+		game_mode = rotation_mode(0)
 	mode = "tdm"
 	domination = null
 	tags = null
@@ -26,6 +35,20 @@ func setup(game_mode: String, map: Node) -> void:
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
+
+
+## index번째 판의 방식. 맵이 세 개씩 돌므로 세 판마다 한 칸 밀린다:
+## tdm, dom, kc, dom, kc, tdm, kc, tdm, dom, (다시 처음부터).
+static func rotation_mode(index: int) -> String:
+	return MODES[(index + floori(index / 3.0)) % MODES.size()]
+
+
+## 새 판을 시작할 때(맵을 바꾼 뒤). 돌아가며 하는 중이면 다음 방식으로 바꾼다.
+func next_match(map: Node) -> void:
+	if not rotating:
+		return
+	match_index += 1
+	setup(rotation_mode(match_index), map)
 
 
 ## 맵이 바뀌었을 때: 거점은 새 맵 것으로(누적 점령 수는 유지), 군번줄은 비운다.
