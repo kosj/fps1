@@ -11,6 +11,7 @@ const Domination := preload("res://game/match/domination.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Authority := preload("res://game/net/authority.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
+const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
@@ -47,6 +48,8 @@ var _domination := false
 var _streak_status: Array = []
 ## 같은 알림이 몇 초 안에 겹치지 않게 마지막으로 알린 시각(ms).
 var _streak_said := {}
+## 연출을 시작한 공습 번호.
+var _strikes_seen := {}
 
 
 func relative_color(team: int) -> Color:
@@ -268,11 +271,13 @@ func track_others(local, others: Dictionary, avatars: bool) -> void:
 
 
 ## 킬스트릭 상태(Killstreaks.status_for)를 HUD와 미니맵에 보이고, 새로 생긴 일을 알린다.
-func show_streaks(hud, status: Array) -> void:
+## 새 공습은 parent 아래에 연출(제트기와 폭발)을 만든다.
+func show_streaks(parent: Node, hud, status: Array) -> void:
 	if hud == null or hud.streaks == null or status.size() < 6:
 		return
 	# 처음 받은 상태(접속 직후)는 알리지 않고 기준으로만 삼는다.
-	var before := _streak_status if not _streak_status.is_empty() else status
+	var first := _streak_status.is_empty()
+	var before := _streak_status if not first else status
 	_streak_status = status.duplicate()
 	hud.streaks.set_status(status)
 	hud.minimap.set_radar(float(status[2]) > 0.0, float(status[4]) > 0.0)
@@ -289,3 +294,24 @@ func show_streaks(hud, status: Array) -> void:
 			_streak_said[event[1]] = now
 			hud.show_notice(event[1])
 			hud.streaks.cue(event[2])
+	_show_strikes(parent, hud, status[6] if status.size() > 6 else [], first)
+
+
+## 공습: 미니맵에 폭격 줄을 그리고, 처음 보는 공습이면 연출을 띄우고 알린다.
+func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
+	var marks: Array = []
+	for row: Array in rows:
+		var ally := int(row[1]) == own_team
+		marks.append([row[2], ally, float(row[3])])
+		var id := int(row[0])
+		if _strikes_seen.has(id):
+			continue
+		_strikes_seen[id] = true
+		if parent != null and float(row[3]) > -0.5:
+			var fx := AirstrikeFx.new()
+			fx.setup(row[2], float(row[3]))
+			parent.add_child(fx)
+		if not first:
+			hud.show_notice("AIRSTRIKE INBOUND" if ally else "ENEMY AIRSTRIKE INBOUND")
+			hud.streaks.cue("uav" if ally else "alarm")
+	hud.minimap.set_strikes(marks)

@@ -76,11 +76,22 @@ func _physics_process(_delta: float) -> void:
 			_expect(float(status[2]) > 0.0, "pressing 3 did not launch the UAV (%s)" % [status])
 			var hud: Node = _game.call("local_player").get("hud")
 			_expect(hud.get("minimap").get("_uav"), "the minimap did not switch to UAV mode")
+			# 공습: 6킬을 더 채우고 5번 키로 부른다.
+			for kill in 6:
+				_game.get("_streaks").call("on_kill", peers[1], {})
+		64:
+			Input.action_press("streak_3")
+		67:
+			Input.action_release("streak_3")
+		70:
+			var strikes: Array = _game.get("_streaks").get("strikes")
+			_expect(strikes.size() == 1, "pressing 5 did not call the airstrike")
 		240:
 			# 봇 대전이 메뉴에서 시작한 뒤에도 오류 없이 몇 초간 돈다.
 			for failure in _failures:
 				printerr("MENU SMOKE FAIL ", failure)
 			Input.action_release("streak_1")
+			Input.action_release("streak_3")
 			Settings.write(Settings.PRIMARY, _saved_primary)
 			Settings.write(Progression.XP_KEY, _saved_xp)
 			print("menu smoke: %d failures" % _failures.size())

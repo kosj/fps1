@@ -93,7 +93,7 @@ var hud: Hud
 var touch: TouchControls
 ## 조준 보조 대상(보이는 적의 가슴 위치). 터치 조작일 때 세션이 매 틱 채운다.
 var assist_targets: Array = []
-## 누른 킬스트릭 칸(1, 2). 판정 쪽(game/match/killstreaks.gd)이 읽고 0으로 되돌린다.
+## 누른 킬스트릭 칸(1, 2, 3). 판정 쪽(game/match/killstreaks.gd)이 읽고 0으로 되돌린다.
 var streak_request := 0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -125,6 +125,7 @@ var _button_actions := {
 	"melee": InputCmd.MELEE,
 	"streak_1": InputCmd.STREAK_1,
 	"streak_2": InputCmd.STREAK_2,
+	"streak_3": InputCmd.STREAK_3,
 }
 
 @onready var _head: Node3D = $Head
@@ -218,6 +219,8 @@ func _use_equipment(pressed: int, delta: float) -> void:
 		streak_request = 1
 	elif (pressed & InputCmd.STREAK_2) != 0:
 		streak_request = 2
+	elif (pressed & InputCmd.STREAK_3) != 0:
+		streak_request = 3
 	if (pressed & InputCmd.MELEE) != 0 and melee_cooldown <= 0.0:
 		melee_cooldown = MELEE_COOLDOWN
 		if view_model != null:

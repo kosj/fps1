@@ -16,13 +16,13 @@ const KEY_HELP := [
 	["WASD", "Move"], ["SHIFT", "Sprint"], ["CTRL", "Crouch / slide while sprinting"],
 	["SPACE", "Jump / climb a ledge"], ["LMB / RMB", "Fire / aim"], ["R", "Reload"],
 	["1  2  WHEEL", "Primary / pistol"], ["G   F   V", "Frag / flash / melee"], ["TAB", "Scoreboard"],
-	["3   4", "UAV (3 kills) / counter-UAV (4 kills)"],
+	["3  4  5", "UAV (3 kills) / counter-UAV (4) / airstrike at aim (6)"],
 ]
 const TOUCH_HELP := [
 	["LEFT SIDE", "Move (push fully forward to sprint)"], ["RIGHT SIDE", "Drag to look"],
 	["FIRE", "Hold to shoot, drag to aim while firing"], ["DUCK", "Slide while sprinting"],
 	["JUMP", "Climb a ledge"], ["NUMBER BADGE", "Grenades left"],
-	["TOP RIGHT", "Killstreaks: UAV at 3 kills, counter-UAV at 4"],
+	["TOP RIGHT", "Killstreaks: UAV 3 kills, counter-UAV 4, airstrike 6 (hits where you aim)"],
 ]
 ## 계속하기를 누른 뒤 포인터 잠금이 됐는지 확인하기까지의 시간(초).
 const CAPTURE_CHECK_TIME := 0.4

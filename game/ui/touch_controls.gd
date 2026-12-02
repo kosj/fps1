@@ -5,7 +5,7 @@ extends Control
 ## - 화면 오른쪽을 끌면 시선이 돈다. 발사 버튼을 누른 채 끌어도 시선이 돈다.
 ## - 버튼: 발사, 정조준(누를 때마다 켜고 끔), 점프, 앉기(누르는 동안), 재장전, 무기 교체, 수류탄, 일시 정지,
 ##   섬광탄, 근접 공격, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다),
-##   킬스트릭 두 칸(UAV, 카운터 UAV: 오른쪽 위. 모으는 중에는 진행 막대, 준비되면 호박색).
+##   킬스트릭 세 칸(UAV, 카운터 UAV, 정밀 공습: 오른쪽 위. 모으는 중에는 진행 막대, 준비되면 호박색).
 ##
 ## 입력 해석은 handle_touch와 handle_drag에 모아 화면 없이도 테스트할 수 있게 했다.
 
@@ -95,6 +95,8 @@ func buttons() -> int:
 		bits |= InputCmd.STREAK_1
 	if _tap_left.has("streak_2"):
 		bits |= InputCmd.STREAK_2
+	if _tap_left.has("streak_3"):
+		bits |= InputCmd.STREAK_3
 	if move.y < -SPRINT_THRESHOLD:
 		bits |= InputCmd.SPRINT
 	return bits
@@ -160,7 +162,7 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
-		"reload", "grenade", "tactical", "melee", "streak_1", "streak_2":
+		"reload", "grenade", "tactical", "melee", "streak_1", "streak_2", "streak_3":
 			_tap_left[button] = TAP_HOLD_TIME
 		"jump", "crouch":
 			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다.
@@ -190,8 +192,9 @@ func _layout() -> Dictionary:
 		"melee": [Vector2(area.x - 305.0, area.y - 285.0), 36.0],
 		"pause": [Vector2(area.x - 38.0, 36.0), 24.0],
 		"score": [Vector2(area.x - 98.0, 36.0), 24.0],
-		"streak_1": [Vector2(area.x - 226.0, 36.0), 24.0],
-		"streak_2": [Vector2(area.x - 166.0, 36.0), 24.0],
+		"streak_1": [Vector2(area.x - 286.0, 36.0), 24.0],
+		"streak_2": [Vector2(area.x - 226.0, 36.0), 24.0],
+		"streak_3": [Vector2(area.x - 166.0, 36.0), 24.0],
 	}
 
 
