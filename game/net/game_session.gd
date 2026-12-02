@@ -10,7 +10,7 @@ extends Node
 ##
 ## 명령줄 인자(godot ... -- 뒤에 붙인다):
 ##   --range                     사격 연습장
-##   --mode=tdm|dom|kc           경기 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드
+##   --mode=tdm|dom|kc|rotate    경기 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 판마다 돌아가며
 ##   --difficulty=easy|normal|hard 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
 ##   --seed=<n>                  봇의 난수 씨앗을 바꾼다(균형 측정용)
@@ -576,6 +576,7 @@ func _start_new_match() -> void:
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)은 그대로 둔다.
 	var following := Catalog.next(Catalog.name_of(_map.scene_file_path))
 	_change_map(following)
+	_rules.next_match(_map)
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		if str(entry["kind"]) == "peer":
@@ -619,8 +620,7 @@ func _send_snapshots() -> void:
 func _update_local_hud() -> void:
 	var entry: Dictionary = _peers[LOCAL_ID]
 	_view.own_team = int(entry["team"])
-	if _rules.domination != null:
-		_view.show_zones(self, _local.hud, _map.call("capture_zones"), _rules.zone_state())
+	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
 	if _local.health < _last_local_health:
 		_local.hud.flash_damage()
@@ -953,8 +953,7 @@ func _apply_snapshot(
 	)
 	var show_scores: bool = not bool(status[1]) or bool(status[9])
 	_view.show_scores(_local.hud, _score_rows, multiplayer.get_unique_id(), show_scores)
-	if not (status[11] as Array).is_empty():
-		_view.show_zones(self, _local.hud, _map.call("capture_zones"), status[11])
+	_view.show_zones(self, _local.hud, _map, status[11])
 	_view.show_streaks(self, _local.hud, status[15] if status.size() > 15 else [])
 	_view.show_tags(self, _local.hud, status[16] if status.size() > 16 else [])
 	Prediction.reconcile(_local, _pending, last_seq, own, delta, stats)

@@ -18,7 +18,8 @@ COPY . .
 RUN godot --headless --import > /tmp/import.log 2>&1 || true; \
     test -d .godot/imported || (cat /tmp/import.log && exit 1)
 
-# 호스팅 서비스가 정해 주는 포트($PORT)에서 듣는다. 봇 수는 BOTS, 모드는 MODE(tdm|dom)로 바꾼다.
-ENV PORT=10000 BOTS=4 MODE=tdm
+# 호스팅 서비스가 정해 주는 포트($PORT)에서 듣는다. 봇 수는 BOTS, 경기 방식은 GAME_MODE로 바꾼다
+# (tdm|dom|kc, 기본 rotate는 판마다 돌아가며). 예전 이름 MODE는 쓰지 않는다(호스팅에 남은 MODE=tdm 무시).
+ENV PORT=10000 BOTS=4 GAME_MODE=rotate
 EXPOSE 10000
-CMD ["sh", "-c", "exec godot --headless --path /app -- --server --port=${PORT} --bots=${BOTS} --mode=${MODE}"]
+CMD ["sh", "-c", "exec godot --headless --path /app -- --server --port=${PORT} --bots=${BOTS} --mode=${GAME_MODE}"]

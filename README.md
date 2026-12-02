@@ -50,8 +50,8 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 시작 화면 없이 바로 실행하려면 명령줄 인자를 씁니다. 인자는 `--` 뒤에 붙입니다.
 
 ```
-# 서버 (화면 없이)
-godot --headless -- --server --port=7777
+# 서버 (화면 없이). --mode=tdm|dom|kc|rotate, --bots=4
+godot --headless -- --server --port=7777 --mode=rotate
 
 # 클라이언트
 godot -- --connect=127.0.0.1:7777
@@ -122,6 +122,9 @@ GODOT=godot tests/net/run_net_test.sh prediction
 `main`에 병합될 때마다 웹 빌드가 `gh-pages` 브랜치에 올라가 GitHub Pages로 서비스됩니다
 (저장소 Settings → Pages에서 Source를 "Deploy from a branch", 브랜치를 `gh-pages`로 지정).
 공개 게임 서버는 `wss://fps1-server.onrender.com`이고 메뉴의 ONLINE이 기본으로 이곳에 접속합니다.
+공개 서버는 판마다 맵과 경기 방식이 바뀝니다(팀 데스매치 → 점령전 → 킬 컨펌드를 세 판마다 한 칸씩 밀어,
+아홉 판 안에 맵마다 세 방식을 한 번씩). 서버 이미지의 `GAME_MODE`(기본 `rotate`, 또는 `tdm`/`dom`/`kc`)와
+`BOTS`로 바꿉니다.
 
 휴대폰이 새 빌드마다 다시 받는 양을 줄이려고 웹 빌드는 네 덩어리로 나뉩니다(`tools/web/build_site.sh`).
 
