@@ -9,6 +9,8 @@ const HEADSHOT_XP := 50
 ## 킬 컨펌드: 적 군번줄(Modern Warfare 2019 기준 75)과 아군 군번줄.
 const CONFIRM_XP := 75
 const DENY_XP := 50
+## 하드포인트: 점수를 얻는 하드포인트 위에서 5초마다.
+const HILL_XP := 25
 const WIN_XP := 500
 const DRAW_XP := 300
 const LOSS_XP := 200

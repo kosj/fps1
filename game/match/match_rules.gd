@@ -3,6 +3,8 @@ extends RefCounted
 ## - 팀 데스매치(tdm): 킬마다 1점, 30점.
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 150점(game/match/domination.gd). 맵에 거점이 있어야 한다.
 ## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 25점(game/match/dog_tags.gd).
+## - 하드포인트(hp): 거점 하나만 열려 60초마다 옮기고, 혼자 잡은 팀이 초당 1점, 80점
+##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
 ## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
 ##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
@@ -10,12 +12,14 @@ extends RefCounted
 const Catalog := preload("res://maps/catalog.gd")
 const Domination := preload("res://game/match/domination.gd")
 const DogTags := preload("res://game/match/dog_tags.gd")
-const MODES := ["tdm", "dom", "kc"]
+const Hardpoint := preload("res://game/match/hardpoint.gd")
+const MODES := ["tdm", "dom", "kc", "hp"]
 const TDM_SCORE_LIMIT := 30
 
 var mode := "tdm"
 var domination: Domination
 var tags: DogTags
+var hardpoint: Hardpoint
 ## 판마다 방식을 바꾸는지와, 지금이 서버를 켠 뒤 몇 번째 판인지(0부터).
 var rotating := false
 var match_index := 0
@@ -30,9 +34,14 @@ func setup(game_mode: String, map: Node) -> void:
 	mode = "tdm"
 	domination = null
 	tags = null
-	if game_mode == "dom" and map != null and map.has_method("capture_zones"):
+	hardpoint = null
+	var zones: bool = map != null and map.has_method("capture_zones")
+	if game_mode == "dom" and zones:
 		mode = "dom"
 		domination = Domination.new(map.call("capture_zones"))
+	elif game_mode == "hp" and zones:
+		mode = "hp"
+		hardpoint = Hardpoint.new(map.call("capture_zones"))
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
@@ -76,6 +85,12 @@ func change_map(map: Node) -> void:
 		domination.captures = captures
 	if tags != null:
 		tags.reset()
+	if hardpoint != null:
+		var held := hardpoint.held_time
+		var activations := hardpoint.activations
+		hardpoint = Hardpoint.new(map.call("capture_zones"))
+		hardpoint.held_time = held
+		hardpoint.activations = activations
 
 
 static func score_limit_for(game_mode: String) -> int:
@@ -84,6 +99,8 @@ static func score_limit_for(game_mode: String) -> int:
 			return Domination.SCORE_LIMIT
 		"kc":
 			return DogTags.SCORE_LIMIT
+		"hp":
+			return Hardpoint.SCORE_LIMIT
 	return TDM_SCORE_LIMIT
 
 
@@ -116,6 +133,10 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		tags.tick(peers, delta, team_scores)
 		stats["tags_confirmed"] = tags.confirmed
 		stats["tags_denied"] = tags.denied
+	if hardpoint != null:
+		hardpoint.tick(peers, delta, team_scores)
+		stats["hill_time"] = int(hardpoint.held_time)
+		stats["hill_activations"] = hardpoint.activations
 
 
 func reset() -> void:
@@ -123,11 +144,15 @@ func reset() -> void:
 		domination.reset()
 	if tags != null:
 		tags.reset()
+	if hardpoint != null:
+		hardpoint.reset()
 
 
-## 봇이 노릴 목표(거점이나 군번줄). 없으면 null.
+## 봇이 노릴 목표(거점, 군번줄, 하드포인트). 없으면 null.
 func objective():
-	return domination if domination != null else tags
+	if domination != null:
+		return domination
+	return hardpoint if hardpoint != null else tags
 
 
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).
@@ -138,3 +163,8 @@ func zone_state() -> Array:
 ## 클라이언트에 보낼 군번줄 상태(킬 컨펌드가 아니면 빈 목록).
 func tag_status(entry: Dictionary) -> Array:
 	return tags.status_for(entry) if tags != null else []
+
+
+## 클라이언트에 보낼 하드포인트 상태(하드포인트가 아니면 빈 목록).
+func hill_status(entry: Dictionary) -> Array:
+	return hardpoint.status_for(entry) if hardpoint != null else []

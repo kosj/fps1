@@ -10,7 +10,7 @@ extends Node
 ##
 ## 명령줄 인자(godot ... -- 뒤에 붙인다):
 ##   --range                     사격 연습장
-##   --mode=tdm|dom|kc|rotate    경기 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 판마다 돌아가며
+##   --mode=tdm|dom|kc|hp|rotate 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 하드포인트, 돌아가며
 ##   --difficulty=easy|normal|hard 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
 ##   --seed=<n>                  봇의 난수 씨앗을 바꾼다(균형 측정용)
@@ -94,6 +94,7 @@ var stats := {
 	"matches_finished": 0,
 	"zone_captures": 0,
 	"tags_confirmed": 0,
+	"hill_time": 0,
 }
 
 var _args := {}
@@ -612,6 +613,7 @@ func _send_snapshots() -> void:
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
 			player.weapon.slot, _rules.zone_state(), player.grenades, player.primary,
 			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
+			_rules.hill_status(entry),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -621,6 +623,7 @@ func _update_local_hud() -> void:
 	var entry: Dictionary = _peers[LOCAL_ID]
 	_view.own_team = int(entry["team"])
 	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
+	_view.show_hill(self, _local.hud, _map, _rules.hill_status(entry))
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
 	if _local.health < _last_local_health:
 		_local.hud.flash_damage()
@@ -955,6 +958,7 @@ func _apply_snapshot(
 	_view.show_scores(_local.hud, _score_rows, multiplayer.get_unique_id(), show_scores)
 	_view.show_zones(self, _local.hud, _map, status[11])
 	_view.show_streaks(self, _local.hud, status[15] if status.size() > 15 else [])
+	_view.show_hill(self, _local.hud, _map, status[17] if status.size() > 17 else [])
 	_view.show_tags(self, _local.hud, status[16] if status.size() > 16 else [])
 	Prediction.reconcile(_local, _pending, last_seq, own, delta, stats)
 

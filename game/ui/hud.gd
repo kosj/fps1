@@ -17,6 +17,7 @@ const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
 const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
+const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
 const MARGIN := 22
 const NARROW_WIDTH := 760.0
 ## 화면 높이(캔버스 단위)가 이보다 낮으면 결과와 점수판을 작게 그린다.
@@ -29,6 +30,8 @@ const TOUCH_MINIMAP_SIDE := 118.0
 var minimap: Minimap
 ## 킬스트릭 상태. 경기 진행이 Killstreaks.status_for 결과를 넣어 준다.
 var streaks: StreakPanel
+## 하드포인트 칸(점수 막대 아래). 하드포인트 판에서만 보인다.
+var hill: HillBadge
 var _root: Control
 var _crosshair: Crosshair
 var _damage: TextureRect
@@ -64,6 +67,9 @@ func _ready() -> void:
 
 	_score = ScoreBar.new()
 	_place(_score, Control.PRESET_CENTER_TOP, Vector2(0.0, 8.0))
+	hill = HillBadge.new()
+	hill.visible = false
+	_score.add_child(hill)
 	minimap = Minimap.new()
 	minimap.set_side(MINIMAP_SIDE)
 	_place(minimap, Control.PRESET_TOP_LEFT, Vector2(MARGIN, MARGIN))

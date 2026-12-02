@@ -8,10 +8,12 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Catalog := preload("res://maps/catalog.gd")
+## 경기 방식 카드: [값, 이름, 아이콘, 설명, 휴대폰(좁은 화면)용 짧은 설명].
 const MODES := [
-	["tdm", "TEAM DEATHMATCH", "skull", "First team to 30 kills"],
-	["dom", "DOMINATION", "flag", "Hold zones A B C, first to 150"],
-	["kc", "KILL CONFIRMED", "tags", "Collect dog tags, first to 25"],
+	["tdm", "TEAM DEATHMATCH", "skull", "First team to 30 kills", "30 kills"],
+	["dom", "DOMINATION", "flag", "Hold zones A B C, first to 150", "Zones A B C"],
+	["kc", "KILL CONFIRMED", "tags", "Collect dog tags, first to 25", "Dog tags"],
+	["hp", "HARDPOINT", "bullseye", "Moving zone, first to 80", "Moving zone"],
 ]
 const DIFFICULTIES := ["easy", "normal", "hard"]
 ## 맵 카드의 한 줄 소개.
@@ -87,16 +89,18 @@ func _mode_card(mode: Array, on: bool) -> Button:
 	var card := _toggle(_modes, mode[0], on)
 	card.custom_minimum_size = Vector2(0.0, 46.0 if _compact else 62.0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := UiStyle.row(12)
+	# 카드 네 장이 한 줄에 들어가도록 좁은 화면에서는 글자와 간격을 줄이고 설명을 짧게 쓴다.
+	var row := UiStyle.row(8 if _compact else 10)
 	_fill(card, row)
-	row.add_child(UiStyle.icon(mode[2], UiStyle.SIZE_XL if not _compact else UiStyle.SIZE_L,
+	row.add_child(UiStyle.icon(mode[2], UiStyle.SIZE_L if not _compact else UiStyle.SIZE_M,
 		UiStyle.ACCENT))
 	var text := UiStyle.column(0)
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_child(text)
-	text.add_child(UiStyle.label(mode[1], UiStyle.SIZE_L if not _compact else UiStyle.SIZE_M,
+	text.add_child(UiStyle.label(mode[1], UiStyle.SIZE_M if not _compact else UiStyle.SIZE_S,
 		Color.WHITE, UiStyle.display_font()))
-	text.add_child(UiStyle.label(mode[3], UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
+	text.add_child(UiStyle.label(mode[4] if _compact else mode[3], UiStyle.SIZE_XS,
+		UiStyle.TEXT_DIM))
 	return card
 
 
