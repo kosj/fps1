@@ -10,6 +10,12 @@ const Announcer := preload("res://game/audio/announcer.gd")
 const Domination := preload("res://game/match/domination.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Authority := preload("res://game/net/authority.gd")
+const Killstreaks := preload("res://game/match/killstreaks.gd")
+## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
+const STREAK_EVENTS := [
+	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
+	[5, "COUNTER-UAV ONLINE", "jam"], [4, "ENEMY COUNTER-UAV", "jam"],
+]
 ## 팀 데스매치 목표 점수. game_session.gd의 SCORE_LIMIT와 같아야 한다(테스트가 확인한다).
 const TDM_SCORE_LIMIT := 30
 ## 판이 막 시작한 것으로 보는 남은 시간(초). 판 길이는 game_session.gd의 MATCH_TIME(300초).
@@ -38,6 +44,9 @@ var _last_time := -1.0
 var _zone_owners: Array = []
 ## 점령전인지(거점 상태를 한 번이라도 받았으면).
 var _domination := false
+var _streak_status: Array = []
+## 같은 알림이 몇 초 안에 겹치지 않게 마지막으로 알린 시각(ms).
+var _streak_said := {}
 
 
 func relative_color(team: int) -> Color:
@@ -256,3 +265,27 @@ func track_others(local, others: Dictionary, avatars: bool) -> void:
 				int(entry["team"]) == own_team, player.get("alive"), int(entry.get("fired_at", 0))])
 	hud.minimap.set_view(local.global_position, local.rotation.y)
 	hud.minimap.set_others(rows)
+
+
+## 킬스트릭 상태(Killstreaks.status_for)를 HUD와 미니맵에 보이고, 새로 생긴 일을 알린다.
+func show_streaks(hud, status: Array) -> void:
+	if hud == null or hud.streaks == null or status.size() < 6:
+		return
+	# 처음 받은 상태(접속 직후)는 알리지 않고 기준으로만 삼는다.
+	var before := _streak_status if not _streak_status.is_empty() else status
+	_streak_status = status.duplicate()
+	hud.streaks.set_status(status)
+	hud.minimap.set_radar(float(status[2]) > 0.0, float(status[4]) > 0.0)
+	var gained := int(status[1]) & ~int(before[1])
+	for index in Killstreaks.KINDS.size():
+		if (gained & (1 << index)) != 0:
+			hud.show_notice(hud.streaks.ready_text(index))
+			hud.streaks.cue("ready")
+	# 효과가 새로 켜지거나 늘어난 것(1초 넘게 오른 것)만 알린다.
+	var now := Time.get_ticks_msec()
+	for event: Array in STREAK_EVENTS:
+		var said := int(_streak_said.get(event[1], -100000))
+		if float(status[event[0]]) > float(before[event[0]]) + 1.0 and now - said > 4000:
+			_streak_said[event[1]] = now
+			hud.show_notice(event[1])
+			hud.streaks.cue(event[2])

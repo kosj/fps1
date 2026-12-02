@@ -114,6 +114,56 @@ static func footstep() -> AudioStreamWAV:
 	return _to_stream(samples)
 
 
+## 레이더 탐지음: 높은 음이 짧게 미끄러져 내려가는 두 번의 삑. UAV가 적을 훑을 때.
+static func radar_ping() -> AudioStreamWAV:
+	var count := int(MIX_RATE * 0.36)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var local := fmod(t, 0.18)
+		var frequency := lerpf(1500.0, 1050.0, minf(local / 0.12, 1.0))
+		phase += TAU * frequency / MIX_RATE
+		var attack := minf(local * 300.0, 1.0)
+		var level := 0.5 if t < 0.18 else 0.3
+		samples[i] = sin(phase) * exp(-local * 26.0) * attack * level
+	return _to_stream(samples)
+
+
+## 전파 방해: 끊기는 잡음. 상대 카운터 UAV가 미니맵을 막을 때.
+static func static_burst() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	var count := int(MIX_RATE * 0.6)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var band := 0.0
+	for i in count:
+		var t := float(i) / MIX_RATE
+		band = lerpf(band, rng.randf_range(-1.0, 1.0), 0.45)
+		var gate := 1.0 if fmod(t * 23.0, 1.0) < 0.65 else 0.25
+		var fade := minf(t * 60.0, 1.0) * (1.0 - t / 0.6)
+		samples[i] = band * gate * fade * 0.55
+	return _to_stream(samples)
+
+
+## 킬스트릭을 얻었을 때: 올라가는 세 음.
+static func streak_ready() -> AudioStreamWAV:
+	var count := int(MIX_RATE * 0.42)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var notes := [784.0, 988.0, 1319.0]
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var index := mini(int(t / 0.09), notes.size() - 1)
+		var local := t - index * 0.09
+		var tail := 3.0 if index == notes.size() - 1 else 20.0
+		var value := sin(TAU * float(notes[index]) * t) + 0.3 * sin(TAU * float(notes[index]) * 2.0 * t)
+		samples[i] = value * exp(-local * tail) * minf(local * 400.0, 1.0) * 0.38
+	return _to_stream(samples)
+
+
 static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

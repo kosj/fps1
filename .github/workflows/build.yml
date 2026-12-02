@@ -109,10 +109,10 @@ jobs:
             --expect-kills=3 --expect-grenades=1 2>&1 | tee botmatch.log
           ! grep -q "SCRIPT ERROR" botmatch.log
 
-      - name: Run domination bot match (bots must capture zones)
+      - name: Run domination bot match (bots must capture zones and use killstreaks)
         run: |
           timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --exit-after=60 --expect-zone-captures=2 2>&1 | tee dom.log
+            --exit-after=60 --expect-zone-captures=2 --expect-streaks=1 2>&1 | tee dom.log
           ! grep -q "SCRIPT ERROR" dom.log
 
       - name: Run domination bot match on Compound

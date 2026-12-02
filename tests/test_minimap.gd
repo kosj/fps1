@@ -94,3 +94,24 @@ func test_zone_badges_at_the_edge_do_not_overlap() -> String:
 	if b.distance_to(c) < 19.0 or not is_equal_approx(c.x, 109.0):
 		return "C overlaps B or left the edge: %s" % c
 	return ""
+
+
+func test_uav_sweep_reveals_every_enemy_and_jamming_is_reported() -> String:
+	var minimap := Minimap.new()
+	var message := ""
+	var rows := [
+		[7, Vector3(3.0, 0.0, 4.0), 0.0, false, true, 0],
+		[9, Vector3(-30.0, 0.0, 10.0), 0.0, false, true, 0],
+		[8, Vector3(1.0, 0.0, 1.0), 0.0, true, true, 0],
+	]
+	minimap.set_others(rows)
+	minimap.set_radar(true, false)
+	minimap.call("_process", 0.05)
+	var pings: Dictionary = minimap.get("_pings")
+	if pings.size() != 2 or not pings.has(7) or not pings.has(9):
+		message = "a UAV sweep should show both enemies and no allies: %s" % [pings]
+	minimap.set_radar(false, true)
+	if message.is_empty() and not minimap.get("_jammed"):
+		message = "jamming was not kept"
+	minimap.free()
+	return message

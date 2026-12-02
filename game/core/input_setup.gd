@@ -16,6 +16,8 @@ const KEY_ACTIONS := {
 	"melee": KEY_V,
 	"weapon_1": KEY_1,
 	"weapon_2": KEY_2,
+	"streak_1": KEY_3,
+	"streak_2": KEY_4,
 	"scoreboard": KEY_TAB,
 	"sens_down": KEY_MINUS,
 	"sens_up": KEY_EQUAL,

@@ -4,6 +4,8 @@ extends Control
 ## - 아군은 늘 파란 화살표로 보이고, 죽은 자리에 잠깐 X가 남는다.
 ## - 적은 총을 쏠 때만 그 자리에 빨간 점이 떴다가 흐려진다(이 게임에는 소음기가 없다).
 ## - 점령전 거점은 소유 팀 색 원과 글자. 보이는 범위 밖이면 가장자리에 붙인다.
+## - 우리 UAV가 돌면 3초마다 훑으며 적 전원을 빨간 점으로 보인다.
+## - 상대 카운터 UAV에 방해받으면 지지직거리는 잡음만 보이고 아무것도 표시하지 않는다.
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -16,6 +18,9 @@ const PING_TIME := 2.4
 const DEATH_TIME := 4.0
 const VIEW_CONE := 0.62
 const ZONE_INSET := 11.0
+const UAV_SWEEP := 3.0
+const UAV_PING_TIME := 3.2
+const SWEEP_RING_TIME := 0.7
 const ZONE_BADGE := 9.0
 const ROOF_BOTTOM := 2.0
 const LOW_COVER := 1.6
@@ -40,6 +45,12 @@ var _deaths: Array = []
 var _fired_seen := {}
 var _ally_alive := {}
 var _zones: Array = []
+var _enemies := {}
+var _uav := false
+var _jammed := false
+var _sweep_left := 0.0
+var _sweep_age := 99.0
+var _noise := RandomNumberGenerator.new()
 
 
 func _init() -> void:
@@ -86,6 +97,18 @@ func set_others(rows: Array) -> void:
 		elif not alive:
 			_pings.erase(id)
 		_fired_seen[id] = fired
+		if alive:
+			_enemies[id] = flat
+		else:
+			_enemies.erase(id)
+
+
+## 킬스트릭 효과: 우리 UAV가 도는지, 상대 카운터 UAV에 방해받는지.
+func set_radar(uav: bool, jammed: bool) -> void:
+	if uav and not _uav:
+		_sweep_left = 0.0
+	_uav = uav
+	_jammed = jammed
 
 
 ## 점령전 거점. 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지].
@@ -111,6 +134,14 @@ func _process(delta: float) -> void:
 	for death: Array in _deaths:
 		death[1] = float(death[1]) - delta
 	_deaths = _deaths.filter(func(death: Array) -> bool: return float(death[1]) > 0.0)
+	_sweep_age += delta
+	if _uav:
+		_sweep_left -= delta
+		if _sweep_left <= 0.0:
+			_sweep_left = UAV_SWEEP
+			_sweep_age = 0.0
+			for id: int in _enemies:
+				_pings[id] = [_enemies[id], UAV_PING_TIME]
 	_canvas.queue_redraw()
 
 
@@ -189,12 +220,19 @@ func _draw_canvas() -> void:
 	var half := size / 2.0
 	var scale_m := size.x / VIEW_METERS
 	_canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.015, 0.86))
+	if _jammed:
+		_draw_jammed(half)
+		return
 	if _texture != null:
 		var image_scale := scale_m / IMAGE_PPM
 		_canvas.draw_set_transform(half, _yaw, Vector2(image_scale, image_scale))
 		_canvas.draw_texture(_texture, (_image_origin - _center) * IMAGE_PPM)
 		_canvas.draw_set_transform(Vector2.ZERO)
 	_draw_view_cone(half)
+	if _uav and _sweep_age < SWEEP_RING_TIME:
+		var grow := _sweep_age / SWEEP_RING_TIME
+		_canvas.draw_arc(half, size.x * 0.75 * grow, 0.0, TAU, 48,
+			Color(UiStyle.ENEMY, 0.5 * (1.0 - grow)), 2.0, true)
 	var points: Array = []
 	for zone: Array in _zones:
 		var world: Vector3 = zone[1]
@@ -221,8 +259,39 @@ func _draw_canvas() -> void:
 		_canvas.draw_circle(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
 		_canvas.draw_circle(at, 3.8, Color(UiStyle.ENEMY, fade))
 	_draw_arrow(half, 0.0, 7.0, UiStyle.ACCENT)
+	if _uav:
+		_draw_tag("UAV", UiStyle.ACCENT)
+	_draw_frame()
+
+
+func _draw_frame() -> void:
 	_canvas.draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), UiStyle.LINE_STRONG, false, 1.0)
 	_draw_corners()
+
+
+## 방해받는 중: 흔들리는 잡음 줄과 JAMMED 글자. 내 화살표만 남긴다.
+func _draw_jammed(half: Vector2) -> void:
+	_noise.seed = int(Engine.get_process_frames() / 3.0)
+	for _line in 34:
+		var y := _noise.randf_range(0.0, size.y)
+		var x := _noise.randf_range(-size.x * 0.3, size.x * 0.8)
+		var width := _noise.randf_range(size.x * 0.1, size.x * 0.6)
+		var shade := _noise.randf_range(0.18, 0.5)
+		_canvas.draw_rect(Rect2(x, y, width, _noise.randf_range(1.0, 3.0)),
+			Color(shade, shade, shade * 1.05, 0.55))
+	_draw_arrow(half, 0.0, 7.0, Color(UiStyle.ACCENT, 0.6))
+	_draw_tag("JAMMED", UiStyle.ENEMY)
+	_draw_frame()
+
+
+## 왼쪽 위 안쪽의 작은 글자 표(UAV, JAMMED).
+func _draw_tag(text: String, color: Color) -> void:
+	var font := UiStyle.FONT_BOLD
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var rect := Rect2(Vector2(6.0, 6.0), Vector2(width + 10.0, 16.0))
+	_canvas.draw_style_box(UiStyle.box(Color(0.0, 0.0, 0.0, 0.7), color, 1, 3), rect)
+	_canvas.draw_string(font, rect.position + Vector2(5.0, 12.0), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 
 
 func _draw_view_cone(half: Vector2) -> void:

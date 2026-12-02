@@ -285,3 +285,16 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	entry["since_damage"] = 999.0
 	entry["blind"] = 0.0
 	(entry["history"] as Array).clear()
+
+
+## 한 틱 동안 참가자의 타이머를 줄이고(피해 뒤 시간은 늘리고), 지연 보상용 위치를 기록한다.
+static func tick_entry(entry: Dictionary, tick: int, delta: float, history_size: int) -> void:
+	var player = entry["player"]
+	entry["since_damage"] = float(entry["since_damage"]) + delta
+	entry["protected"] = maxf(float(entry["protected"]) - delta, 0.0)
+	entry["swap_left"] = maxf(float(entry["swap_left"]) - delta, 0.0)
+	entry["blind"] = maxf(float(entry["blind"]) - delta, 0.0)
+	var history: Array = entry["history"]
+	history.append([tick, player.global_position, player.is_low()])
+	if history.size() > history_size:
+		history.pop_front()

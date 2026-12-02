@@ -6,7 +6,7 @@ extends Node
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_online, menu_settings, loadout / 경기: hud, scoreboard, pause, result.
+## 메뉴: menu, menu_online, menu_settings, loadout / 경기: hud, jammed, scoreboard, pause, result.
 ## 바꾼 설정은 끝날 때 되돌린다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -53,6 +53,8 @@ func _ready() -> void:
 			[0.1, _hold_zone_a],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
+			[0.1, _jam_me],
+			[0.6, _snap.bind("jammed")],
 			[0.1, Input.action_press.bind("scoreboard")],
 			[0.5, _snap.bind("scoreboard")],
 			[0.1, Input.action_release.bind("scoreboard")],
@@ -126,9 +128,26 @@ func _fill_hud() -> void:
 	view.call("show_kill", hud, 1, 1001, 0, true, 1)
 	view.call("show_kill", hud, 1003, 1002, 1, false, 1)
 	view.call("show_kill", hud, 1004, 1, 1, false, 1)
+	# 킬스트릭: 4킬로 UAV와 카운터 UAV를 얻고 UAV를 쓴다(카운터 UAV는 준비된 채로 둔다).
+	var streaks: Object = _game.get("_streaks")
+	var peers: Dictionary = _game.get("_peers")
+	if streaks != null and peers.has(1):
+		for kill in 4:
+			streaks.call("on_kill", peers[1], {})
+		streaks.call("use", peers[1], "uav")
 	hud.call("show_hit", true, false)
 	hud.call("flash_damage")
 	hud.call("set_damage_marks", [[0.8, 1.0]])
+
+
+## 상대 카운터 UAV에 미니맵이 막힌 모습. 다음 캡처 전에 되돌린다.
+func _jam_me() -> void:
+	var streaks: Object = _game.get("_streaks")
+	var peers: Dictionary = _game.get("_peers")
+	if streaks == null or not peers.has(1):
+		return
+	var jam: Array = streaks.get("jam_left")
+	jam[int(peers[1]["team"])] = 3.0
 
 
 func _pause(paused: bool) -> void:

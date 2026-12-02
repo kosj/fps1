@@ -4,7 +4,8 @@ extends Control
 ## - 화면 왼쪽을 누른 자리에 가상 스틱이 생긴다. 끝까지 앞으로 밀면 달린다.
 ## - 화면 오른쪽을 끌면 시선이 돈다. 발사 버튼을 누른 채 끌어도 시선이 돈다.
 ## - 버튼: 발사, 정조준(누를 때마다 켜고 끔), 점프, 앉기(누르는 동안), 재장전, 무기 교체, 수류탄, 일시 정지,
-##   섬광탄, 근접 공격, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다).
+##   섬광탄, 근접 공격, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다),
+##   킬스트릭 두 칸(UAV, 카운터 UAV: 오른쪽 위. 모으는 중에는 진행 막대, 준비되면 호박색).
 ##
 ## 입력 해석은 handle_touch와 handle_drag에 모아 화면 없이도 테스트할 수 있게 했다.
 
@@ -13,6 +14,8 @@ signal pause_pressed
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
+const Killstreaks := preload("res://game/match/killstreaks.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
@@ -30,6 +33,8 @@ var move := Vector2.ZERO
 var layout_size := Vector2(1280.0, 720.0)
 ## 버튼 귀퉁이에 보이는 남은 수(수류탄, 섬광탄). HUD가 넣어 준다.
 var badges := {}
+## 킬스트릭 칸의 상태("streak_1" -> StreakPanel.state_of 결과). HUD가 넣어 준다.
+var streaks := {}
 
 var _stick_index := -1
 var _stick_origin := Vector2.ZERO
@@ -86,6 +91,10 @@ func buttons() -> int:
 		bits |= InputCmd.TACTICAL
 	if _tap_left.has("melee"):
 		bits |= InputCmd.MELEE
+	if _tap_left.has("streak_1"):
+		bits |= InputCmd.STREAK_1
+	if _tap_left.has("streak_2"):
+		bits |= InputCmd.STREAK_2
 	if move.y < -SPRINT_THRESHOLD:
 		bits |= InputCmd.SPRINT
 	return bits
@@ -151,7 +160,7 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
-		"reload", "grenade", "tactical", "melee":
+		"reload", "grenade", "tactical", "melee", "streak_1", "streak_2":
 			_tap_left[button] = TAP_HOLD_TIME
 		"jump", "crouch":
 			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다.
@@ -181,6 +190,8 @@ func _layout() -> Dictionary:
 		"melee": [Vector2(area.x - 305.0, area.y - 285.0), 36.0],
 		"pause": [Vector2(area.x - 38.0, 36.0), 24.0],
 		"score": [Vector2(area.x - 98.0, 36.0), 24.0],
+		"streak_1": [Vector2(area.x - 226.0, 36.0), 24.0],
+		"streak_2": [Vector2(area.x - 166.0, 36.0), 24.0],
 	}
 
 
@@ -212,6 +223,12 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 	var fill := Color(UiStyle.ACCENT, 0.88) if active else Color(0.02, 0.025, 0.03, 0.4)
 	var ring := UiStyle.ACCENT if active else Color(1.0, 1.0, 1.0, 0.45)
 	var ink := UiStyle.ACCENT_DARK if active else Color(1.0, 1.0, 1.0, 0.94)
+	if button.begins_with("streak_"):
+		var index := int(button.trim_prefix("streak_")) - 1
+		var idle := [Killstreaks.KINDS[index], 0.0, false, 0.0, 0.0]
+		var tile := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
+		StreakPanel.draw_tile(self, tile, streaks.get(button, idle), "")
+		return
 	if button == "pause" or button == "score":
 		var rect := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 		draw_style_box(UiStyle.box(fill, ring, 2, 6), rect)

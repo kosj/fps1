@@ -13,6 +13,8 @@ const PAUSE := Vector2(1242.0, 36.0)
 const SCORE := Vector2(1182.0, 36.0)
 const FLASH := Vector2(850.0, 560.0)
 const MELEE := Vector2(975.0, 435.0)
+const UAV := Vector2(1054.0, 36.0)
+const COUNTER_UAV := Vector2(1114.0, 36.0)
 
 
 func test_left_side_drag_moves_and_sprints() -> String:
@@ -157,4 +159,19 @@ func test_flash_and_melee_buttons_tap_their_bits() -> String:
 		return "tapping FLASH should throw a flashbang"
 	if (bits & InputCmd.MELEE) == 0:
 		return "tapping MELEE should swing"
+	return ""
+
+
+func test_streak_buttons_tap_their_bits() -> String:
+	var touch := TouchControls.new()
+	touch.handle_touch(6, UAV, true)
+	touch.handle_touch(6, UAV, false)
+	var first := touch.buttons()
+	touch.handle_touch(7, COUNTER_UAV, true)
+	var second := touch.buttons()
+	touch.free()
+	if (first & InputCmd.STREAK_1) == 0 or (first & InputCmd.STREAK_2) != 0:
+		return "tapping the UAV button should use streak 1 only"
+	if (second & InputCmd.STREAK_2) == 0:
+		return "tapping the counter-UAV button should use streak 2"
 	return ""
