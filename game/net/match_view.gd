@@ -46,6 +46,7 @@ var _zone_owners: Array = []
 ## 점령전인지(거점 상태를 한 번이라도 받았으면).
 var _domination := false
 var _kill_confirmed := false
+var _mode_logged := ""
 ## 바닥의 군번줄 표시(번호 -> TagMarker)와 지금까지 센 내 확인·거부 수.
 var _tag_markers := {}
 var _tag_counts := [-1, -1]
@@ -341,6 +342,7 @@ func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
 ## 킬 컨펌드: 군번줄을 바닥에 그리고(미니맵에도), 내가 주운 수가 늘면 경험치를 준다.
 ## data는 DogTags.status_for의 결과. 비어 있으면 킬 컨펌드가 아니다.
 func show_tags(parent: Node, hud, data: Array) -> void:
+	_log_mode(data.size() >= 3)
 	if data.size() < 3:
 		if _kill_confirmed:
 			_kill_confirmed = false
@@ -390,3 +392,12 @@ func _on_tag(hud, confirmed: bool) -> void:
 		xp.on_tag(confirmed)
 	if hud != null and hud.streaks != null:
 		hud.streaks.cue("tag")
+
+
+## 방식이 바뀔 때 한 줄 남긴다(공개 서버가 판마다 방식을 바꾸는지 휴대폰 접속 검사에서 본다).
+## 한 번의 상태에서 거점(show_zones)을 본 뒤, 마지막인 군번줄 차례에 부른다.
+func _log_mode(kill_confirmed: bool) -> void:
+	var mode := "dom" if _domination else ("kc" if kill_confirmed else "tdm")
+	if mode != _mode_logged:
+		_mode_logged = mode
+		print("mode: %s" % mode)
