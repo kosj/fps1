@@ -15,8 +15,8 @@ const TILE := 46.0
 const GAP := 8.0
 const CAPTION := 18.0
 const LABEL := 15.0
-const KEYS := ["3", "4"]
-const SHORT_TITLES := {"uav": "UAV", "counter_uav": "C-UAV"}
+const KEYS := ["3", "4", "5"]
+const SHORT_TITLES := {"uav": "UAV", "counter_uav": "C-UAV", "airstrike": "STRIKE"}
 
 ## 터치 조작이면 키 안내 대신 "TAP"이라고 쓴다.
 var touch_mode := false
@@ -32,6 +32,7 @@ func _init() -> void:
 		"ready": [SfxSynth.streak_ready(), -6.0],
 		"uav": [SfxSynth.radar_ping(), -8.0],
 		"jam": [SfxSynth.static_burst(), -9.0],
+		"alarm": [SfxSynth.alarm(), -8.0],
 	}
 	for cue: String in sounds:
 		var player := AudioStreamPlayer.new()
@@ -60,8 +61,12 @@ func state_of(index: int) -> Array:
 	# 이번 목숨에서 이미 지나친 킬스트릭은 진행 막대를 비운다(한 목숨에 한 번만 얻는다).
 	var cost := float(Killstreaks.COST[kind])
 	var progress := float(_status[0]) / cost if float(_status[0]) < cost else 0.0
-	# UAV는 우리 UAV, 카운터 UAV는 상대 미니맵 방해가 도는 시간.
-	var left := float(_status[2]) if kind == "uav" else float(_status[5])
+	# UAV는 우리 UAV, 카운터 UAV는 상대 미니맵 방해가 도는 시간. 공습은 효과 시간이 없다.
+	var left := 0.0
+	if kind == "uav":
+		left = float(_status[2])
+	elif kind == "counter_uav":
+		left = float(_status[5])
 	return [kind, 1.0 if ready else progress, ready, left / Killstreaks.DURATION, left]
 
 
@@ -130,11 +135,11 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, state: Array, key: String
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.ALLY)
 
 
-## 킬스트릭 아이콘: UAV는 전파, 카운터 UAV는 전파에 빗금.
+## 킬스트릭 아이콘: UAV는 전파, 카운터 UAV는 전파에 빗금, 공습은 제트기.
 static func draw_icon(canvas: CanvasItem, kind: String, center: Vector2, extent: float,
 		color: Color) -> void:
 	var font := UiStyle.FONT_ICONS
-	var glyph := UiStyle.glyph("wifi")
+	var glyph := UiStyle.glyph("jet-fighter-up" if kind == "airstrike" else "wifi")
 	var font_size := int(extent)
 	var glyph_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var baseline := center + Vector2(-glyph_size.x * 0.5,

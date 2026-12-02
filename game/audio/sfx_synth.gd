@@ -164,6 +164,46 @@ static func streak_ready() -> AudioStreamWAV:
 	return _to_stream(samples)
 
 
+## 제트기가 낮게 지나가는 소리: 거친 저역 굉음이 커졌다가 높은 쇳소리와 함께 멀어진다.
+static func jet_flyby() -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var duration := 3.2
+	var count := int(MIX_RATE * duration)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var low := 0.0
+	var mid := 0.0
+	var phase := 0.0
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.04)
+		mid = lerpf(mid, noise, 0.35)
+		# 1.4초쯤 머리 위를 지나며 가장 크고, 지나간 뒤 음이 내려간다(도플러 느낌).
+		var near := exp(-pow((t - 1.4) / 0.55, 2.0))
+		var whine := lerpf(2300.0, 1500.0, clampf((t - 1.0) / 1.0, 0.0, 1.0))
+		phase += TAU * whine / MIX_RATE
+		var level := 0.15 + near * 0.85
+		var fade := minf(t * 3.0, 1.0) * minf((duration - t) * 2.0, 1.0)
+		samples[i] = (low * 3.2 + mid * 0.5 * near + sin(phase) * 0.08 * near) * level * fade
+	return _to_stream(samples)
+
+
+## 경보음: 두 음이 번갈아 울린다. 상대 공습이 들어올 때.
+static func alarm() -> AudioStreamWAV:
+	var count := int(MIX_RATE * 0.9)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var frequency := 880.0 if fmod(t, 0.3) < 0.15 else 660.0
+		var square := signf(sin(TAU * frequency * t)) * 0.5 + sin(TAU * frequency * t) * 0.5
+		var fade := minf(t * 80.0, 1.0) * minf((0.9 - t) * 10.0, 1.0)
+		samples[i] = square * fade * 0.28
+	return _to_stream(samples)
+
+
 static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

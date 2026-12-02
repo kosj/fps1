@@ -96,6 +96,7 @@ func test_bots_use_streaks_as_soon_as_they_earn_them() -> String:
 	var victim := _entry(0)
 	for kill in 3:
 		streaks.on_kill(bot, victim)
+	streaks.tick({1: bot, 2: victim}, 0.0)
 	if float(streaks.status_for(victim)[3]) <= 0.0:
 		return "a bot UAV should be up right away"
 	streaks.reset({1: bot, 2: victim})
@@ -110,4 +111,89 @@ func test_streak_buttons_survive_the_network() -> String:
 	var back := InputCmd.from_array(cmd.to_array())
 	if back == null or back.buttons != cmd.buttons:
 		return "streak buttons were dropped"
+	return ""
+
+
+## 땅은 y=0, x=-50~50 · z=-50~50 안에서만 맞는 가짜 광선.
+static func _ground_ray(from: Vector3, direction: Vector3) -> Variant:
+	if direction.y >= -0.01:
+		return null
+	var at := from + direction * (from.y / -direction.y)
+	return at if absf(at.x) <= 50.0 and absf(at.z) <= 50.0 else null
+
+
+func test_airstrike_lines_up_bombs_along_the_aim() -> String:
+	var aim := Vector3(0.0, -0.5, -1.0).normalized()
+	var points := Killstreaks.strike_points(Vector3(0.0, 10.0, 0.0), aim, aim, _ground_ray)
+	if points.size() != Killstreaks.BOMBS:
+		return "expected %d bombs, got %d" % [Killstreaks.BOMBS, points.size()]
+	var middle: Vector3 = points[2]
+	if not middle.is_equal_approx(Vector3(0.0, 0.0, -20.0)):
+		return "the middle bomb should land where the aim hits the ground, got %s" % middle
+	var first: Vector3 = points[0]
+	var last: Vector3 = points[-1]
+	if not first.is_equal_approx(Vector3(0.0, 0.0, -10.0)) or not last.is_equal_approx(
+			Vector3(0.0, 0.0, -30.0)):
+		return "bombs should run along the aim 5 m apart: %s" % [points]
+	# 하늘을 조준하면 STRIKE_REACH 앞 땅에 떨어진다.
+	var sky := Killstreaks.strike_points(Vector3.ZERO, Vector3.FORWARD, Vector3.FORWARD, _ground_ray)
+	if not (sky[2] as Vector3).is_equal_approx(Vector3(0.0, 0.0, -Killstreaks.STRIKE_REACH)):
+		return "aiming at the sky should still drop at reach distance, got %s" % sky[2]
+	return ""
+
+
+func test_airstrike_bombs_fall_after_the_delay_one_by_one() -> String:
+	var streaks := Killstreaks.new()
+	var points := [Vector3(1, 0, 0), Vector3(2, 0, 0), Vector3(3, 0, 0), Vector3(4, 0, 0),
+		Vector3(5, 0, 0)]
+	streaks.call_strike(7, 1, points)
+	var rows: Array = streaks.status_for(_entry(0))[6]
+	if rows.size() != 1 or int(rows[0][1]) != 1 or (rows[0][2] as Array).size() != 5:
+		return "the strike should be in the status: %s" % [rows]
+	var early := streaks.tick({}, Killstreaks.STRIKE_DELAY - 0.1)
+	if not early.is_empty():
+		return "bombs fell before the delay"
+	var first := streaks.tick({}, 0.1)
+	if first.size() != 1 or int(first[0][0]) != 7 or first[0][1] != points[0]:
+		return "the first bomb should fall on time for its caller: %s" % [first]
+	var rest: Array = []
+	for step in 10:
+		rest.append_array(streaks.tick({}, Killstreaks.BOMB_INTERVAL))
+	if rest.size() != 4 or rest[-1][1] != points[-1]:
+		return "the other four bombs should follow in order: %s" % [rest]
+	streaks.tick({}, 2.0)
+	if not streaks.strikes.is_empty():
+		return "a finished strike should be cleared"
+	return ""
+
+
+func test_airstrike_needs_a_target_and_spares_the_streak_otherwise() -> String:
+	var streaks := Killstreaks.new()
+	var me := _entry(0)
+	for kill in 6:
+		streaks.on_kill(me, _entry(1))
+	if not Killstreaks.ready_list(me).has("airstrike"):
+		return "six kills should earn an airstrike"
+	# 세계에 없는 가짜 플레이어는 노릴 곳이 없다: 쓰지 않고 남겨 둔다.
+	if streaks.use(me, "airstrike", 1, {1: me}):
+		return "an airstrike without a target should not fire"
+	if not Killstreaks.ready_list(me).has("airstrike") or not streaks.strikes.is_empty():
+		return "a failed airstrike should keep the streak"
+	return ""
+
+
+func test_bots_save_counter_uav_for_an_enemy_uav() -> String:
+	var streaks := Killstreaks.new()
+	var bot := _entry(1, "bot")
+	var victim := _entry(0)
+	var peers := {1: bot, 2: victim}
+	for kill in 4:
+		streaks.on_kill(bot, victim)
+	streaks.tick(peers, 0.0)
+	if not Killstreaks.ready_list(bot).has("counter_uav") or float(streaks.jam_left[0]) > 0.0:
+		return "a bot should hold its counter-UAV while no enemy UAV is up"
+	streaks.uav_left[0] = 10.0
+	streaks.tick(peers, 0.0)
+	if float(streaks.jam_left[0]) <= 0.0:
+		return "a bot should answer an enemy UAV with its counter-UAV"
 	return ""

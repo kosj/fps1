@@ -6,6 +6,7 @@
   아이콘 이름과 코드는 game/ui/ui_style.gd의 ICONS에 적는다.
 
     python3 tools/ui/make_fonts.py <roboto 가변 ttf> <anton ttf> <fa-solid-900.woff2> <all.css> game/ui/fonts
+    python3 tools/ui/make_fonts.py --icons-only <fa-solid-900.woff2> <all.css> game/ui/fonts
 
 WOFF2를 풀려면 파이썬 brotli 모듈이 필요하다. 없으면 이 폴더의 brotli_shim.py를 brotli.py라는 이름으로
 PYTHONPATH에 두면 Node 내장 zlib으로 푼다.
@@ -23,7 +24,7 @@ ICONS = (
     "pause table-list skull play users bullseye gear power-off lock check chevron-right chevron-left "
     "user trophy medal star xmark volume-high music display mobile-screen flag wifi clock "
     "map-location-dot person-rifle burst heart-pulse shield-halved person-running eye sliders "
-    "keyboard circle-info arrow-up arrow-down right-from-bracket ranking-star"
+    "keyboard circle-info arrow-up arrow-down right-from-bracket ranking-star jet-fighter-up"
 ).split()
 LATIN = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100))
 PUNCTUATION = [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x00D7, 0x2212,
@@ -42,18 +43,25 @@ def keep(font: TTFont, unicodes: list, features: list) -> TTFont:
     return font
 
 
+def make_icons(awesome: str, css: str, out: str) -> None:
+    codes = dict(re.findall(r'\.fa-([a-z0-9-]+)\s*\{\s*--fa:\s*"\\?([0-9a-fA-F]+)"', open(css).read()))
+    wanted = [int(codes[name], 16) for name in ICONS]
+    keep(TTFont(awesome), wanted, []).save(f"{out}/icons.ttf")
+    for name in ICONS:
+        print(f'\t"{name}": 0x{codes[name]},')
+
+
 def main() -> None:
+    if sys.argv[1] == "--icons-only":
+        make_icons(*sys.argv[2:5])
+        return
     roboto, anton, awesome, css, out = sys.argv[1:6]
     for weight, name in [(500, "Medium"), (700, "Bold")]:
         font = instancer.instantiateVariableFont(TTFont(roboto), {"wdth": 75, "wght": weight})
         keep(font, LATIN + PUNCTUATION, ["kern", "liga", "tnum", "lnum", "case"])
         font.save(f"{out}/RobotoCondensed-{name}.ttf")
     keep(TTFont(anton), LATIN + PUNCTUATION, ["kern", "liga", "tnum", "lnum"]).save(f"{out}/Anton-Regular.ttf")
-    codes = dict(re.findall(r'\.fa-([a-z0-9-]+)\s*\{\s*--fa:\s*"\\?([0-9a-fA-F]+)"', open(css).read()))
-    wanted = [int(codes[name], 16) for name in ICONS]
-    keep(TTFont(awesome), wanted, []).save(f"{out}/icons.ttf")
-    for name in ICONS:
-        print(f'\t"{name}": 0x{codes[name]},')
+    make_icons(awesome, css, out)
 
 
 if __name__ == "__main__":

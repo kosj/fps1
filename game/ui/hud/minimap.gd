@@ -6,6 +6,7 @@ extends Control
 ## - 점령전 거점은 소유 팀 색 원과 글자. 보이는 범위 밖이면 가장자리에 붙인다.
 ## - 우리 UAV가 돌면 3초마다 훑으며 적 전원을 빨간 점으로 보인다.
 ## - 상대 카운터 UAV에 방해받으면 지지직거리는 잡음만 보이고 아무것도 표시하지 않는다.
+## - 공습이 들어오면 폭격 줄과 폭탄 자리를 팀 색으로 보인다(떨어지기 직전엔 깜박인다).
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -51,6 +52,7 @@ var _jammed := false
 var _sweep_left := 0.0
 var _sweep_age := 99.0
 var _noise := RandomNumberGenerator.new()
+var _strikes: Array = []
 
 
 func _init() -> void:
@@ -109,6 +111,11 @@ func set_radar(uav: bool, jammed: bool) -> void:
 		_sweep_left = 0.0
 	_uav = uav
 	_jammed = jammed
+
+
+## 공습 표시. 각 항목은 [폭탄 지점들(Vector3), 우리 편인지, 첫 폭탄까지 남은 시간].
+func set_strikes(strikes: Array) -> void:
+	_strikes = strikes
 
 
 ## 점령전 거점. 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지].
@@ -240,6 +247,8 @@ func _draw_canvas() -> void:
 	var spots := badge_spots(points, size, ZONE_INSET, ZONE_BADGE)
 	for index in _zones.size():
 		_draw_zone(_zones[index], spots[index], scale_m)
+	for strike: Array in _strikes:
+		_draw_strike(strike, half, scale_m)
 	for death: Array in _deaths:
 		var at := to_screen(death[0], _center, _yaw, scale_m, half)
 		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)
@@ -267,6 +276,23 @@ func _draw_canvas() -> void:
 func _draw_frame() -> void:
 	_canvas.draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), UiStyle.LINE_STRONG, false, 1.0)
 	_draw_corners()
+
+
+## 폭격 줄: 지점을 잇는 굵은 선과 지점마다 고리. 떨어지기 1초 전부터 깜박이고, 떨어진 뒤 흐려진다.
+func _draw_strike(strike: Array, half: Vector2, scale_m: float) -> void:
+	var color: Color = UiStyle.ALLY if strike[1] else UiStyle.ENEMY
+	var left := float(strike[2])
+	var alpha := clampf(1.0 + left, 0.0, 1.0)
+	if left > 0.0 and left < 1.0:
+		alpha = 0.45 + 0.55 * absf(sin(left * 14.0))
+	var line := PackedVector2Array()
+	for point: Vector3 in strike[0]:
+		line.append(to_screen(Vector2(point.x, point.z), _center, _yaw, scale_m, half))
+	if line.size() >= 2:
+		_canvas.draw_polyline(line, Color(color, 0.35 * alpha), 5.0, true)
+	for at: Vector2 in line:
+		_canvas.draw_arc(at, 4.0, 0.0, TAU, 16, Color(color, alpha), 1.5, true)
+		_draw_cross(at, 2.5, Color(color, alpha))
 
 
 ## 방해받는 중: 흔들리는 잡음 줄과 JAMMED 글자. 내 화살표만 남긴다.

@@ -18,6 +18,7 @@ const KEY_ACTIONS := {
 	"weapon_2": KEY_2,
 	"streak_1": KEY_3,
 	"streak_2": KEY_4,
+	"streak_3": KEY_5,
 	"scoreboard": KEY_TAB,
 	"sens_down": KEY_MINUS,
 	"sens_up": KEY_EQUAL,

@@ -6,7 +6,8 @@ extends Node
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_online, menu_settings, loadout / 경기: hud, jammed, scoreboard, pause, result.
+## 메뉴: menu, menu_online, menu_settings, loadout
+## 경기: hud, jammed, airstrike, scoreboard, pause, result.
 ## 바꾼 설정은 끝날 때 되돌린다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -55,6 +56,8 @@ func _ready() -> void:
 			[0.6, _snap.bind("hud")],
 			[0.1, _jam_me],
 			[0.6, _snap.bind("jammed")],
+			[0.1, _call_strike],
+			[3.35, _snap.bind("airstrike")],
 			[0.1, Input.action_press.bind("scoreboard")],
 			[0.5, _snap.bind("scoreboard")],
 			[0.1, Input.action_release.bind("scoreboard")],
@@ -148,6 +151,23 @@ func _jam_me() -> void:
 		return
 	var jam: Array = streaks.get("jam_left")
 	jam[int(peers[1]["team"])] = 3.0
+
+
+## 내 앞 35 m에 우리 편 공습을 부른다(제트기와 폭발이 화면에 들어오게).
+func _call_strike() -> void:
+	var streaks: Object = _game.get("_streaks")
+	var peers: Dictionary = _game.get("_peers")
+	var player: Node3D = _game.call("local_player")
+	if streaks == null or player == null or not peers.has(1):
+		return
+	var ahead := -player.global_transform.basis.z
+	ahead.y = 0.0
+	ahead = ahead.normalized()
+	var points: Array = []
+	for index in 5:
+		var at := player.global_position + ahead * (25.0 + index * 5.0)
+		points.append(Vector3(at.x, 0.0, at.z))
+	streaks.call("call_strike", 1, int(peers[1]["team"]), points)
 
 
 func _pause(paused: bool) -> void:

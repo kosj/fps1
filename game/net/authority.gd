@@ -129,7 +129,10 @@ static func assist_targets(local, others: Dictionary, avatars: bool, own_team: i
 
 ## 폭발에 맞는 참가자와 피해. 각 항목은 [id, 피해, 맞은 자리(가슴)].
 ## 던진 사람 자신과 적만 맞고, 같은 팀은 맞지 않는다. 벽 뒤와 리스폰 보호 중인 사람은 제외한다.
-static func blast_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
+## spare_owner면 던진(부른) 사람도 다치지 않는다(공습).
+static func blast_hits(
+	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false
+) -> Array:
 	var hits: Array = []
 	var owner_entry: Dictionary = peers[owner_id]
 	for id: int in peers:
@@ -138,6 +141,8 @@ static func blast_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
 		if not player.alive or float(entry["protected"]) > 0.0:
 			continue
 		if id != owner_id and int(entry["team"]) == int(owner_entry["team"]):
+			continue
+		if id == owner_id and spare_owner:
 			continue
 		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
 		var amount := Grenades.damage_at(at.distance_to(chest))

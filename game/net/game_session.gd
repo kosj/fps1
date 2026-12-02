@@ -505,7 +505,8 @@ func _rpc_input(data: Array) -> void:
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
 	_update_match(delta)
-	_streaks.tick(_peers, delta)
+	for bomb: Array in _streaks.tick(_peers, delta):
+		_on_grenade_exploded(bomb[0], bomb[1], "airstrike")
 	var frozen := _intermission_left > 0.0
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
@@ -651,7 +652,7 @@ func _update_local_hud() -> void:
 	)
 	var show_scores: bool = not _local.alive or _intermission_left > 0.0
 	_view.show_scores(_local.hud, Authority.score_rows(_peers), LOCAL_ID, show_scores)
-	_view.show_streaks(_local.hud, _streaks.status_for(entry))
+	_view.show_streaks(self, _local.hud, _streaks.status_for(entry))
 
 
 ## 서버 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
@@ -741,7 +742,7 @@ func _on_grenade_exploded(owner_id: int, at: Vector3, kind: String) -> void:
 			elif str(entry["kind"]) == "local":
 				FlashBlind.apply(entry["player"].hud, hit[1])
 		return
-	for hit: Array in Authority.blast_hits(_peers, owner_id, at):
+	for hit: Array in Authority.blast_hits(_peers, owner_id, at, kind == "airstrike"):
 		stats["blast_hits"] += 1
 		_apply_damage(owner_id, hit[0], hit[1], false, hit[2])
 
@@ -971,7 +972,7 @@ func _apply_snapshot(
 	_view.show_scores(_local.hud, _score_rows, multiplayer.get_unique_id(), show_scores)
 	if not (status[11] as Array).is_empty():
 		_view.show_zones(self, _local.hud, _map.call("capture_zones"), status[11])
-	_view.show_streaks(_local.hud, status[15] if status.size() > 15 else [])
+	_view.show_streaks(self, _local.hud, status[15] if status.size() > 15 else [])
 	Prediction.reconcile(_local, _pending, last_seq, own, delta, stats)
 
 
@@ -981,15 +982,7 @@ func _apply_snapshot(
 ## 통계를 출력하고, --expect 조건을 검사해 종료 코드로 결과를 알린다.
 func _finish() -> void:
 	_exit_after = 0.0
-	if _local != null:
-		stats["primary"] = _local.primary
-	if _view.xp != null:
-		stats["xp"] = _view.xp.earned
-	stats["streaks_used"] = _streaks.used
-	if not _view.names.is_empty():
-		stats["names"] = _view.names.values()
-	if _remote_max_x > _remote_min_x:
-		stats["remote_travel"] = _remote_max_x - _remote_min_x
+	SessionReport.collect(stats, _local, _view, _streaks.used, _remote_max_x - _remote_min_x)
 	var role := "local"
 	if mode == Mode.SERVER:
 		role = "server"
