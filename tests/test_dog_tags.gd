@@ -99,12 +99,12 @@ func test_rules_score_kills_by_mode() -> String:
 
 
 func test_public_server_rotates_modes_against_maps() -> String:
+	# 맵이나 방식 수가 바뀌어도 처음 세 판은 팀 데스매치, 점령전, 킬 컨펌드다.
 	var order: Array = []
-	for index in 9:
+	for index in 3:
 		order.append(MatchRules.rotation_mode(index))
-	var wanted := ["tdm", "dom", "kc", "dom", "kc", "tdm", "kc", "tdm", "dom"]
-	if order != wanted:
-		return "rotation is %s" % [order]
+	if order != ["tdm", "dom", "kc"]:
+		return "rotation starts with %s" % [order]
 	# 맵 수와 방식 수가 어떻든 맵마다 모든 방식을 한 번씩 하고, 같은 방식이 연달아 나오지 않는다.
 	for counts: Array in [[3, 3], [4, 3], [3, 4], [4, 4], [6, 4], [5, 5]]:
 		var problem := _rotation_problem(counts[0], counts[1])

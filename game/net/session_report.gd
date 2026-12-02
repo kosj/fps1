@@ -33,6 +33,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-zone-captures", "zone_captures", "zone captures")
 	_at_least(failures, args, stats, "expect-streaks", "streaks_used", "killstreaks used")
 	_at_least(failures, args, stats, "expect-tags", "tags_confirmed", "dog tags confirmed")
+	_at_least(failures, args, stats, "expect-hill-time", "hill_time", "seconds of hardpoint held")
 	_at_least(failures, args, stats, "expect-matches", "matches_finished", "matches finished")
 	var held := int(stats.get("primary", -1))
 	if args.has("expect-primary") and held != int(args["expect-primary"]):

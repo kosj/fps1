@@ -13,7 +13,10 @@ const Killstreaks := preload("res://game/match/killstreaks.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
-const MODE_TITLES := {"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED"}
+const HillView := preload("res://game/match/hill_view.gd")
+const MODE_TITLES := {
+	"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED", "hp": "HARDPOINT",
+}
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
@@ -55,6 +58,8 @@ var _streak_status: Array = []
 var _streak_said := {}
 ## 연출을 시작한 공습 번호.
 var _strikes_seen := {}
+## 하드포인트 표시.
+var _hill := HillView.new()
 
 
 func relative_color(team: int) -> Color:
@@ -133,6 +138,7 @@ func _leave_domination(hud) -> void:
 
 ## 맵이 바뀌면 거점 표시를 지운다. 다음 show_zones가 새 맵의 거점으로 다시 만든다.
 func clear_zones() -> void:
+	_hill.clear_markers()
 	_zone_owners.clear()
 	for marker: Node in _markers:
 		marker.queue_free()
@@ -209,7 +215,7 @@ func show_match(hud, status: Array) -> void:
 	if hud == null:
 		return
 	var seconds := int(ceilf(float(status[3])))
-	var mode := "dom" if _domination else ("kc" if _kill_confirmed else "tdm")
+	var mode := _current_mode(_kill_confirmed)
 	var limit := MatchRules.score_limit_for(mode)
 	hud.set_match_score(own, other, seconds, limit,
 		"%s  ·  FIRST TO %d" % [MODE_TITLES[mode], limit])
@@ -397,7 +403,21 @@ func _on_tag(hud, confirmed: bool) -> void:
 ## 방식이 바뀔 때 한 줄 남긴다(공개 서버가 판마다 방식을 바꾸는지 휴대폰 접속 검사에서 본다).
 ## 한 번의 상태에서 거점(show_zones)을 본 뒤, 마지막인 군번줄 차례에 부른다.
 func _log_mode(kill_confirmed: bool) -> void:
-	var mode := "dom" if _domination else ("kc" if kill_confirmed else "tdm")
+	var mode := _current_mode(kill_confirmed)
 	if mode != _mode_logged:
 		_mode_logged = mode
 		print("mode: %s" % mode)
+
+
+## 하드포인트(Hardpoint.status_for 결과). 비어 있으면 하드포인트 판이 아니다. show_tags보다 먼저 부른다.
+func show_hill(parent: Node, hud, map: Node, data: Array) -> void:
+	_hill.show(self, parent, hud, map, data)
+
+
+## 받은 상태로 본 지금 판의 방식.
+func _current_mode(kill_confirmed: bool) -> String:
+	if _domination:
+		return "dom"
+	if _hill.active:
+		return "hp"
+	return "kc" if kill_confirmed else "tdm"

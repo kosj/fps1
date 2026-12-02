@@ -127,11 +127,18 @@ jobs:
             --exit-after=60 --expect-kills=3 --expect-tags=3 2>&1 | tee kc.log
           ! grep -q "SCRIPT ERROR" kc.log
 
-      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다(팀 데스매치 → 점령전 → 킬 컨펌드 → ...).
+      - name: Run hardpoint bot match (bots must hold the moving hill)
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=hp \
+            --exit-after=90 --expect-kills=3 --expect-hill-time=8 2>&1 | tee hp.log
+          ! grep -q "SCRIPT ERROR" hp.log
+
+      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다(팀 데스매치 → 점령전 → 킬 컨펌드 → 하드포인트).
       - name: Run rotating bot matches (public server playlist)
         run: |
           timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=rotate \
-            --exit-after=940 --expect-matches=3 --expect-zone-captures=1 --expect-tags=1 \
+            --exit-after=1250 --expect-matches=4 --expect-zone-captures=1 --expect-tags=1 \
+            --expect-hill-time=10 \
             2>&1 | tee rotate.log
           ! grep -q "SCRIPT ERROR" rotate.log
 

@@ -47,6 +47,11 @@ func on_tag(confirmed: bool) -> void:
 		_add(Progression.DENY_XP, "KILL DENIED")
 
 
+## 하드포인트 위에서 점수를 얻은 시간이 5초 쌓일 때마다.
+func on_hill() -> void:
+	_add(Progression.HILL_XP, "HARDPOINT")
+
+
 ## 판 상태를 받는다. 판이 끝나는 순간 한 번만 결과 경험치를 준다.
 func on_match_state(over: bool, own_score: int, other_score: int) -> void:
 	if over and not _match_over:

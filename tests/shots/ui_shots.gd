@@ -118,7 +118,10 @@ func _hold_zone_a() -> void:
 		return
 	peers[1]["protected"] = 1.0e6
 	var zones: Array = map.call("capture_zones")
-	player.global_position = (zones[0][1] as Vector3) + Vector3.UP * 0.2
+	# 하드포인트는 B가 먼저 열리므로 B에 선다.
+	var rules: Object = _game.get("_rules")
+	var index := 1 if rules != null and str(rules.get("mode")) == "hp" else 0
+	player.global_position = (zones[index][1] as Vector3) + Vector3.UP * 0.2
 
 
 ## 킬 로그, 경험치 알림, 피격 표시처럼 잠깐 뜨는 것들을 한꺼번에 띄운다.
