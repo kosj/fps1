@@ -34,6 +34,11 @@ const KINDS := {
 	"planks_far": ["dark_planks", 0.3, Color(0.72, 0.68, 0.64)],
 	"roof_snow": ["snow_02", 0.5, Color(0.86, 0.88, 0.92)],
 	"shed": ["box_profile_metal_sheet", 0.5, Color(0.9, 0.9, 0.9)],
+	# Harbor 맵(새 텍스처 없이 기존 것을 다른 색으로)
+	"dock": ["asphalt_02", 0.25, Color(0.58, 0.6, 0.64)],
+	"quay_wall": ["concrete_slab_wall_02", 0.476, Color(0.62, 0.65, 0.68)],
+	"shed_wall": ["container_side", 0.3, Color(0.58, 0.66, 0.68), "container_grey"],
+	"shed_roof": ["container_side", 0.3, Color(0.44, 0.47, 0.5), "container_grey"],
 }
 const PROP_DIR := "res://maps/props/"
 
