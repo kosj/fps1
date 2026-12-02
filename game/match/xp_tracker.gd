@@ -39,6 +39,14 @@ func on_kill(headshot: bool) -> void:
 		_add(Progression.HEADSHOT_XP, "HEADSHOT")
 
 
+## 킬 컨펌드에서 군번줄을 주웠을 때. confirmed면 적 군번줄(킬 확인), 아니면 아군 군번줄(킬 거부).
+func on_tag(confirmed: bool) -> void:
+	if confirmed:
+		_add(Progression.CONFIRM_XP, "KILL CONFIRMED")
+	else:
+		_add(Progression.DENY_XP, "KILL DENIED")
+
+
 ## 판 상태를 받는다. 판이 끝나는 순간 한 번만 결과 경험치를 준다.
 func on_match_state(over: bool, own_score: int, other_score: int) -> void:
 	if over and not _match_over:

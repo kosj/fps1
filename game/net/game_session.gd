@@ -10,7 +10,7 @@ extends Node
 ##
 ## 명령줄 인자(godot ... -- 뒤에 붙인다):
 ##   --range                     사격 연습장
-##   --mode=tdm|dom              경기 방식: 팀 데스매치(기본) 또는 점령전
+##   --mode=tdm|dom|kc           경기 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드
 ##   --difficulty=easy|normal|hard 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
 ##   --seed=<n>                  봇의 난수 씨앗을 바꾼다(균형 측정용)
@@ -46,7 +46,7 @@ const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
-const Domination := preload("res://game/match/domination.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const Settings := preload("res://game/core/settings.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
@@ -60,7 +60,6 @@ const DEFAULT_MAP := "res://maps/depot/depot.tscn"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
 const PENDING_LIMIT := 240
-const SCORE_LIMIT := 30
 const MATCH_TIME := 300.0
 const INTERMISSION_TIME := 8.0
 const LOCAL_ID := 1
@@ -94,6 +93,7 @@ var stats := {
 	"total_kills": 0,
 	"matches_finished": 0,
 	"zone_captures": 0,
+	"tags_confirmed": 0,
 }
 
 var _args := {}
@@ -120,8 +120,8 @@ var _intermission_left := 0.0
 var _nav_points: Array = []
 var _navigator: NavGraph
 var _last_local_health := Protocol.MAX_HEALTH
-## 점령전일 때만 있다. 판정 권한이 있는 쪽이 갱신한다.
-var _domination: Domination
+## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
+var _rules := MatchRules.new()
 var _view := MatchView.new()
 var _grenades := Grenades.new()
 var _streaks := Killstreaks.new()
@@ -191,10 +191,7 @@ func _change_map(map_name: String) -> void:
 	_load_map(Catalog.path(map_name))
 	_apply_quality()
 	_view.clear_zones()
-	if _domination != null:
-		var captures := _domination.captures
-		_domination = Domination.new(_map.call("capture_zones"))
-		_domination.captures = captures
+	_rules.change_map(_map)
 	for id: int in _peers:
 		if _peers[id]["bot"] != null:
 			_peers[id]["bot"].use_navigator(_navigator)
@@ -285,13 +282,7 @@ func _add_pause_menu() -> void:
 
 ## 점령전은 맵에 거점이 있을 때만 켠다. 없으면 팀 데스매치로 진행한다.
 func _set_game_mode(game_mode: String) -> void:
-	if game_mode != "dom" or not _map.has_method("capture_zones"):
-		return
-	_domination = Domination.new(_map.call("capture_zones"))
-
-
-func _score_limit() -> int:
-	return Domination.SCORE_LIMIT if _domination != null else SCORE_LIMIT
+	_rules.setup(game_mode, _map)
 
 
 func _apply_quality() -> void:
@@ -525,7 +516,7 @@ func _tick_authority(delta: float) -> void:
 				_shot_view_tick = float(_tick)
 				var cmd := InputCmd.new()
 				if not frozen and player.alive:
-					cmd = Authority.bot_cmd(_peers, id, _domination, _nav_points, delta)
+					cmd = Authority.bot_cmd(_peers, id, _rules.objective(), _nav_points, delta)
 				player.simulate(cmd, delta)
 			_:
 				_shot_view_tick = float(_tick)
@@ -568,16 +559,8 @@ func _update_match(delta: float) -> void:
 			_start_new_match()
 		return
 	_time_left -= delta
-	if _domination != null:
-		var positions := [[], []]
-		for id: int in _peers:
-			var player = _peers[id]["player"]
-			if player.alive:
-				positions[int(_peers[id]["team"])].append(player.global_position)
-		_domination.update(delta, positions)
-		_team_scores = [int(_domination.scores[0]), int(_domination.scores[1])]
-		stats["zone_captures"] = _domination.captures
-	var limit_reached: bool = maxi(_team_scores[0], _team_scores[1]) >= _score_limit()
+	_rules.update(delta, _peers, _team_scores, stats)
+	var limit_reached: bool = maxi(_team_scores[0], _team_scores[1]) >= _rules.score_limit()
 	if _time_left <= 0.0 or limit_reached:
 		_time_left = 0.0
 		_intermission_left = INTERMISSION_TIME
@@ -588,8 +571,7 @@ func _update_match(delta: float) -> void:
 func _start_new_match() -> void:
 	_team_scores = [0, 0]
 	_time_left = MATCH_TIME
-	if _domination != null:
-		_domination.reset()
+	_rules.reset()
 	_streaks.reset(_peers)
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)은 그대로 둔다.
 	var following := Catalog.next(Catalog.name_of(_map.scene_file_path))
@@ -627,8 +609,8 @@ func _send_snapshots() -> void:
 		var status := [
 			player.health, player.alive, player.weapon.state.ammo, entry["kills"], entry["deaths"],
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
-			player.weapon.slot, _domination.state() if _domination != null else [],
-			player.grenades, player.primary, player.flashes, _streaks.status_for(entry),
+			player.weapon.slot, _rules.zone_state(), player.grenades, player.primary,
+			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -637,8 +619,9 @@ func _send_snapshots() -> void:
 func _update_local_hud() -> void:
 	var entry: Dictionary = _peers[LOCAL_ID]
 	_view.own_team = int(entry["team"])
-	if _domination != null:
-		_view.show_zones(self, _local.hud, _map.call("capture_zones"), _domination.state())
+	if _rules.domination != null:
+		_view.show_zones(self, _local.hud, _map.call("capture_zones"), _rules.zone_state())
+	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
 	if _local.health < _last_local_health:
 		_local.hud.flash_damage()
 	_last_local_health = _local.health
@@ -702,8 +685,8 @@ func _apply_damage(
 		target_entry["deaths"] = int(target_entry["deaths"]) + 1
 		if shooter_id != target_id:
 			shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
-			if _intermission_left <= 0.0 and _domination == null:
-				_team_scores[int(shooter_entry["team"])] += 1
+			if _intermission_left <= 0.0:
+				_rules.on_kill(_team_scores, shooter_entry, target_entry, target.global_position)
 		stats["total_kills"] += 1
 		_streaks.on_kill(shooter_entry if shooter_id != target_id else {}, target_entry)
 		_announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
@@ -973,6 +956,7 @@ func _apply_snapshot(
 	if not (status[11] as Array).is_empty():
 		_view.show_zones(self, _local.hud, _map.call("capture_zones"), status[11])
 	_view.show_streaks(self, _local.hud, status[15] if status.size() > 15 else [])
+	_view.show_tags(self, _local.hud, status[16] if status.size() > 16 else [])
 	Prediction.reconcile(_local, _pending, last_seq, own, delta, stats)
 
 

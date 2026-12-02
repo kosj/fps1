@@ -12,6 +12,7 @@ const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Names := preload("res://game/core/names.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
 const EYE := Vector3(0.0, 1.6, 0.0)
 
 
@@ -286,10 +287,9 @@ func test_announcer_reports_zone_changes_but_not_resets() -> String:
 	return ""
 
 
-func test_hud_score_limit_matches_the_session() -> String:
-	var session: GDScript = load("res://game/net/game_session.gd")
-	var limit: int = session.get_script_constant_map().get("SCORE_LIMIT", -1)
-	if MatchView.TDM_SCORE_LIMIT != limit:
-		return "HUD shows first to %d but the session ends at %d" % [
-			MatchView.TDM_SCORE_LIMIT, limit]
+func test_each_mode_has_its_score_limit() -> String:
+	var limits := [MatchRules.score_limit_for("tdm"), MatchRules.score_limit_for("dom"),
+		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("unknown")]
+	if limits != [30, 150, 25, 30]:
+		return "score limits are %s" % [limits]
 	return ""

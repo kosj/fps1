@@ -138,6 +138,15 @@ func _fill_hud() -> void:
 		for kill in 4:
 			streaks.call("on_kill", peers[1], {})
 		streaks.call("use", peers[1], "uav")
+	# 킬 컨펌드면 내 앞에 적 군번줄과 아군 군번줄을 하나씩 떨어뜨린다.
+	var rules: Object = _game.get("_rules")
+	if rules != null and rules.get("tags") != null and peers.has(1):
+		var ahead := -(player as Node3D).global_transform.basis.z
+		var side := ahead.cross(Vector3.UP)
+		var feet := (player as Node3D).global_position
+		var team := int(peers[1]["team"])
+		rules.get("tags").call("drop", feet + ahead * 4.0 + side * 0.8, 1 - team)
+		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
 	hud.call("show_hit", true, false)
 	hud.call("flash_damage")
 	hud.call("set_damage_marks", [[0.8, 1.0]])

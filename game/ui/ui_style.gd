@@ -86,6 +86,7 @@ const ICONS := {
 	"right-from-bracket": 0xf2f5,
 	"ranking-star": 0xe561,
 	"jet-fighter-up": 0xe518,
+	"tags": 0xf02c,
 }
 
 static var _caps: FontVariation
