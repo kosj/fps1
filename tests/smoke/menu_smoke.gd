@@ -61,6 +61,17 @@ func _physics_process(_delta: float) -> void:
 			var player: Node = _game.call("local_player")
 			var scale: float = player.get("sensitivity_scale")
 			_expect(absf(scale - 1.5) < 0.001, "pause menu sensitivity did not reach the player")
+			# 시야각과 FPS 표시: 일시 정지 화면에서 바꾸면 바로 플레이어와 HUD에 들어간다.
+			var pause: Node = _game.call("pause_menu")
+			var default_fov: float = player.get("hip_fov")
+			_expect(absf(default_fov - 80.0) < 0.01, "default view should stay at 80 degrees tall")
+			pause.call("_on_fov_changed", 90.0)
+			var narrow: float = player.get("hip_fov")
+			_expect(narrow < 60.0 and narrow > 55.0, "FOV 90 should set about 59 degrees tall")
+			pause.call("_on_fps_toggled", true)
+			_expect(player.get("hud").get("show_fps"), "the FPS counter did not turn on")
+			pause.call("_on_fov_changed", 112.33)
+			pause.call("_on_fps_toggled", false)
 			# 킬스트릭: 3킬을 채우고 3번 키로 UAV를 쓴다.
 			player.set("require_mouse_capture", false)
 			var peers: Dictionary = _game.get("_peers")

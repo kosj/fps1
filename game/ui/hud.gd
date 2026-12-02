@@ -18,6 +18,7 @@ const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
+const Settings := preload("res://game/core/settings.gd")
 const MARGIN := 22
 const NARROW_WIDTH := 760.0
 ## 화면 높이(캔버스 단위)가 이보다 낮으면 결과와 점수판을 작게 그린다.
@@ -25,6 +26,8 @@ const SHORT_HEIGHT := 600.0
 const NOTICE_TIME := 2.0
 const MINIMAP_SIDE := 176.0
 const TOUCH_MINIMAP_SIDE := 118.0
+## FPS 표시를 새로 쓰는 간격(초). 매 프레임 바꾸면 숫자가 떨려 읽을 수 없다.
+const FPS_REFRESH := 0.5
 
 ## 왼쪽 위 미니맵. 경기 진행(match_view)이 위치와 거점을 넣어 준다.
 var minimap: Minimap
@@ -32,6 +35,12 @@ var minimap: Minimap
 var streaks: StreakPanel
 ## 하드포인트 칸(점수 막대 아래). 하드포인트 판에서만 보인다.
 var hill: HillBadge
+## 왼쪽 위 모서리의 FPS 표시(설정). 일시 정지 화면에서 바로 켜고 끈다.
+var show_fps := false:
+	set(value):
+		show_fps = value
+		if _fps != null:
+			_fps.visible = value
 var _root: Control
 var _crosshair: Crosshair
 var _damage: TextureRect
@@ -51,6 +60,8 @@ var _scoreboard: Scoreboard
 var _touch: Control
 var _frags := 2
 var _flashes := 1
+var _fps: Label
+var _fps_left := 0.0
 
 
 func _ready() -> void:
@@ -92,6 +103,11 @@ func _ready() -> void:
 	_notice.visible = false
 	_hint = _controls_hint()
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -110.0))
+	_fps = UiStyle.label("", UiStyle.SIZE_XS - 2, UiStyle.TEXT_DIM, UiStyle.FONT_BOLD)
+	_fps.add_theme_constant_override("outline_size", 3)
+	_fps.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
+	_place(_fps, Control.PRESET_TOP_LEFT, Vector2(MARGIN, 4.0))
+	show_fps = Settings.show_fps()
 
 
 ## 터치 조작용 배치. 오른쪽 아래는 버튼이 차지하므로 탄약을 오른쪽 위로 옮기고 체력은 왼쪽 아래에 둔다.
@@ -108,6 +124,7 @@ func use_touch_layout(controls: Control = null) -> void:
 	_place(_health, Control.PRESET_BOTTOM_LEFT, Vector2(MARGIN, -14.0))
 	_health.custom_minimum_size.x = 180.0
 	minimap.set_side(TOUCH_MINIMAP_SIDE)
+	_place(_fps, Control.PRESET_TOP_LEFT, Vector2(16.0, 0.0))
 	_place(minimap, Control.PRESET_TOP_LEFT, Vector2(16.0, 14.0))
 	_place(_feed, Control.PRESET_TOP_LEFT, Vector2(16.0, 14.0 + TOUCH_MINIMAP_SIDE + 8.0))
 	_feed.max_lines = 4
@@ -232,6 +249,11 @@ func show_hit(headshot: bool, killed: bool) -> void:
 
 func _process(delta: float) -> void:
 	_damage.modulate.a = maxf(_damage.modulate.a - delta * 1.6, 0.0)
+	_fps_left -= delta
+	if show_fps and _fps_left <= 0.0:
+		_fps_left = FPS_REFRESH
+		var fps := Engine.get_frames_per_second()
+		_fps.text = "%d FPS  ·  %.1f MS" % [fps, 1000.0 / maxf(fps, 1.0)]
 	_notice_left = maxf(_notice_left - delta, 0.0)
 	_notice.visible = _notice_left > 0.0
 	_notice.modulate.a = clampf(_notice_left * 3.0, 0.0, 1.0)

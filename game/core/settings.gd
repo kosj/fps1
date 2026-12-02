@@ -1,6 +1,8 @@
 extends RefCounted
 ## 사용자 설정 저장소. 감도 같은 값을 user://settings.cfg에 보관한다(웹에서는 브라우저 저장소).
 
+const FovMath := preload("res://game/player/fov_math.gd")
+
 const PATH := "user://settings.cfg"
 const SENSITIVITY := "input/sensitivity_scale"
 const BOT_COUNT := "match/bots"
@@ -24,6 +26,24 @@ const PORTRAIT_WIDTH := 780.0
 const MOBILE_UI_SCALE := 1.5
 const MIN_SENSITIVITY := 0.2
 const MAX_SENSITIVITY := 4.0
+## 정조준 중 시선 감도 배율(Call of Duty Mobile의 ADS 감도처럼 맨눈 감도와 따로).
+const ADS_SENSITIVITY := "input/ads_sensitivity"
+const MIN_ADS_SENSITIVITY := 0.5
+const MAX_ADS_SENSITIVITY := 2.0
+## 터치 버튼 불투명도.
+const TOUCH_OPACITY := "input/touch_opacity"
+const MIN_TOUCH_OPACITY := 0.3
+## 시야각: 16:9 화면의 가로 각도(도). 기본값은 원래 카메라(세로 80도)와 같은 약 112도(112.3).
+const FOV := "video/fov"
+const MIN_FOV := 60.0
+const MAX_FOV := 120.0
+const CAMERA_FOV := 80.0
+## 3D 해상도 배율(UI는 늘 원래 해상도). 저사양 그래픽이면 기본 75 %.
+const RENDER_SCALE := "video/render_scale"
+const MIN_RENDER_SCALE := 0.5
+const LOW_RENDER_SCALE := 0.75
+## 화면 왼쪽 위의 FPS 표시.
+const SHOW_FPS := "video/show_fps"
 
 static var _mobile := -1
 
@@ -116,14 +136,44 @@ static func low_graphics() -> bool:
 	return bool(read(LOW_GRAPHICS, is_mobile()))
 
 
-## 저사양 설정이면 그림자와 안티에일리어싱을 끄고 3D 해상도를 낮춘다(UI 해상도는 그대로).
+## 저사양 설정이면 그림자와 안티에일리어싱을 끈다. 3D 해상도는 render_scale을 따른다.
 static func apply_quality(map: Node, viewport: Viewport) -> void:
 	var low := low_graphics()
 	var sun := map.get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
 		sun.shadow_enabled = not low
 	viewport.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
-	viewport.scaling_3d_scale = 0.75 if low else 1.0
+	apply_render_scale(viewport)
+
+
+## 3D 해상도 배율. 직접 정하지 않았으면 저사양 그래픽일 때 LOW_RENDER_SCALE, 아니면 100 %.
+static func render_scale() -> float:
+	var fallback := LOW_RENDER_SCALE if low_graphics() else 1.0
+	return clampf(float(read(RENDER_SCALE, fallback)), MIN_RENDER_SCALE, 1.0)
+
+
+## 3D만 낮은 해상도로 그리고 늘린다(호환성 렌더러는 쌍선형만 지원한다). UI는 그대로 선명하다.
+static func apply_render_scale(viewport: Viewport) -> void:
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = render_scale()
+
+
+## 16:9 가로 시야각(도).
+static func fov() -> float:
+	var fallback := FovMath.horizontal_from_vertical(CAMERA_FOV)
+	return clampf(float(read(FOV, fallback)), MIN_FOV, MAX_FOV)
+
+
+static func ads_sensitivity() -> float:
+	return clampf(float(read(ADS_SENSITIVITY, 1.0)), MIN_ADS_SENSITIVITY, MAX_ADS_SENSITIVITY)
+
+
+static func touch_opacity() -> float:
+	return clampf(float(read(TOUCH_OPACITY, 1.0)), MIN_TOUCH_OPACITY, 1.0)
+
+
+static func show_fps() -> bool:
+	return bool(read(SHOW_FPS, false))
 
 
 static func sensitivity() -> float:

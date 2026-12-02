@@ -305,24 +305,42 @@ func _range_section() -> Control:
 	return column
 
 
+## 설정: 왼쪽은 조작(감도, 터치)과 소리, 오른쪽은 화면(시야각, 3D 해상도, UI 크기, 저사양, FPS).
 func _settings_section() -> Control:
-	var column := UiStyle.column(6 if _compact else 10)
-	column.add_child(MenuKit.sensitivity_row(Callable()))
-	column.add_child(MenuKit.ui_scale_row(get_tree()))
-	column.add_child(MenuKit.touch_toggle(Callable()))
-	low_graphics = MenuKit.switch("Low graphics (faster on phones)", Settings.low_graphics())
-	low_graphics.toggled.connect(
-		func(enabled: bool) -> void: Settings.write(Settings.LOW_GRAPHICS, enabled)
-	)
-	column.add_child(low_graphics)
+	var columns := UiStyle.row(28)
+	var gap := 6 if _compact else 10
+	var controls := UiStyle.column(gap)
+	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(controls)
+	var video := UiStyle.column(gap)
+	video.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(video)
+	controls.add_child(UiStyle.caption("Controls", UiStyle.ACCENT))
+	controls.add_child(MenuKit.sensitivity_row(Callable()))
+	controls.add_child(MenuKit.ads_sensitivity_row(Callable()))
+	controls.add_child(MenuKit.touch_toggle(Callable()))
+	controls.add_child(MenuKit.touch_opacity_row(Callable()))
+	controls.add_child(UiStyle.caption("Audio", UiStyle.ACCENT))
 	music_toggle = MenuKit.switch("Menu music", bool(Settings.read(Settings.MUSIC, true)))
 	music_toggle.toggled.connect(
 		func(enabled: bool) -> void:
 			Settings.write(Settings.MUSIC, enabled)
 			_music.refresh()
 	)
-	column.add_child(music_toggle)
-	return column
+	controls.add_child(music_toggle)
+	video.add_child(UiStyle.caption("Video", UiStyle.ACCENT))
+	video.add_child(MenuKit.fov_row(Callable()))
+	video.add_child(MenuKit.render_scale_row(self))
+	video.add_child(MenuKit.ui_scale_row(get_tree()))
+	low_graphics = MenuKit.switch("Low graphics (faster on phones)", Settings.low_graphics())
+	low_graphics.toggled.connect(
+		func(enabled: bool) -> void:
+			Settings.write(Settings.LOW_GRAPHICS, enabled)
+			Settings.apply_render_scale(get_viewport())
+	)
+	video.add_child(low_graphics)
+	video.add_child(MenuKit.fps_switch(Callable()))
+	return columns
 
 
 func _saved_primary() -> int:
