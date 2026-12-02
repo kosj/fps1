@@ -204,6 +204,25 @@ static func alarm() -> AudioStreamWAV:
 	return _to_stream(samples)
 
 
+## 군번줄을 주울 때: 얇은 금속판 두 장이 부딪히는 짧은 쨍 소리.
+static func tag_pickup() -> AudioStreamWAV:
+	var count := int(MIX_RATE * 0.32)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var partials := [[2730.0, 1.0], [4110.0, 0.6], [5960.0, 0.35]]
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var value := 0.0
+		for hit: float in [0.0, 0.07]:
+			var local := t - hit
+			if local < 0.0:
+				continue
+			for partial: Array in partials:
+				value += sin(TAU * float(partial[0]) * local) * float(partial[1]) * exp(-local * 18.0)
+		samples[i] = value * 0.22 * minf(t * 900.0, 1.0)
+	return _to_stream(samples)
+
+
 static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)

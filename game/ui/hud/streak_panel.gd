@@ -33,6 +33,7 @@ func _init() -> void:
 		"uav": [SfxSynth.radar_ping(), -8.0],
 		"jam": [SfxSynth.static_burst(), -9.0],
 		"alarm": [SfxSynth.alarm(), -8.0],
+		"tag": [SfxSynth.tag_pickup(), -7.0],
 	}
 	for cue: String in sounds:
 		var player := AudioStreamPlayer.new()

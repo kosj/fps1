@@ -7,6 +7,7 @@ extends Control
 ## - 우리 UAV가 돌면 3초마다 훑으며 적 전원을 빨간 점으로 보인다.
 ## - 상대 카운터 UAV에 방해받으면 지지직거리는 잡음만 보이고 아무것도 표시하지 않는다.
 ## - 공습이 들어오면 폭격 줄과 폭탄 자리를 팀 색으로 보인다(떨어지기 직전엔 깜박인다).
+## - 킬 컨펌드의 군번줄: 적 것은 호박색, 아군 것은 파란 마름모.
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -53,6 +54,7 @@ var _sweep_left := 0.0
 var _sweep_age := 99.0
 var _noise := RandomNumberGenerator.new()
 var _strikes: Array = []
+var _tags: Array = []
 
 
 func _init() -> void:
@@ -111,6 +113,11 @@ func set_radar(uav: bool, jammed: bool) -> void:
 		_sweep_left = 0.0
 	_uav = uav
 	_jammed = jammed
+
+
+## 군번줄 표시. 각 항목은 [위치(Vector3), 아군 것인지].
+func set_tags(tags: Array) -> void:
+	_tags = tags
 
 
 ## 공습 표시. 각 항목은 [폭탄 지점들(Vector3), 우리 편인지, 첫 폭탄까지 남은 시간].
@@ -249,6 +256,15 @@ func _draw_canvas() -> void:
 		_draw_zone(_zones[index], spots[index], scale_m)
 	for strike: Array in _strikes:
 		_draw_strike(strike, half, scale_m)
+	for tag: Array in _tags:
+		var world: Vector3 = tag[0]
+		var spot := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half)
+		var color: Color = UiStyle.ALLY if tag[1] else UiStyle.ACCENT
+		var diamond := PackedVector2Array([spot + Vector2(0, -4.5), spot + Vector2(4.5, 0),
+			spot + Vector2(0, 4.5), spot + Vector2(-4.5, 0)])
+		_canvas.draw_colored_polygon(diamond, color)
+		diamond.append(diamond[0])
+		_canvas.draw_polyline(diamond, Color(0.0, 0.0, 0.0, 0.7), 1.0, true)
 	for death: Array in _deaths:
 		var at := to_screen(death[0], _center, _yaw, scale_m, half)
 		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)

@@ -11,6 +11,7 @@ const Catalog := preload("res://maps/catalog.gd")
 const MODES := [
 	["tdm", "TEAM DEATHMATCH", "skull", "First team to 30 kills"],
 	["dom", "DOMINATION", "flag", "Hold zones A B C, first to 150"],
+	["kc", "KILL CONFIRMED", "tags", "Collect dog tags, first to 25"],
 ]
 const DIFFICULTIES := ["easy", "normal", "hard"]
 ## 맵 카드의 한 줄 소개.

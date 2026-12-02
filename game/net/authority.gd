@@ -157,8 +157,9 @@ static func blast_hits(
 
 
 ## 봇의 이번 틱 입력. 보이는 적을 고르고(가까운 적은 방향과 무관하게, 먼 적은 시야각 안에서만),
-## 점령전이면 노릴 거점과 지킬 자리를 정해 준다. domination은 점령전이 아니면 null.
-static func bot_cmd(peers: Dictionary, id: int, domination, nav_points: Array, delta: float):
+## 경기 목표가 있으면 노릴 곳(점령전 거점, 킬 컨펌드 군번줄)과 지킬 자리를 정해 준다.
+## objective는 objectives_for와 hold_zone_for가 있는 것(Domination, DogTags) 또는 null.
+static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, delta: float):
 	var entry: Dictionary = peers[id]
 	var player = entry["player"]
 	# 섬광탄에 눈이 먼 봇은 아무도 보지 못한다.
@@ -168,13 +169,15 @@ static func bot_cmd(peers: Dictionary, id: int, domination, nav_points: Array, d
 	var bot = entry["bot"]
 	var goals := nav_points
 	bot.has_hold = false
-	if domination != null:
+	if objective != null:
 		var team := int(entry["team"])
-		goals = domination.objectives_for(team, player.global_position)
-		var hold: int = domination.hold_zone_for(team, player.global_position)
+		goals = objective.objectives_for(team, player.global_position)
+		if goals.is_empty():
+			goals = nav_points
+		var hold: int = objective.hold_zone_for(team, player.global_position)
 		if hold >= 0:
 			bot.has_hold = true
-			bot.hold_point = domination.centers[hold]
+			bot.hold_point = objective.centers[hold]
 	return bot.make_cmd(
 		delta, player.eye_position(), player.global_position, player.horizontal_speed(),
 		visible, goals

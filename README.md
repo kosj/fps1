@@ -2,8 +2,10 @@
 
 Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다. Godot 4.7로 개발합니다.
 
-시작 화면에서 **봇 대전**(팀 데스매치 또는 점령전), 사격 연습장, 서버 접속 중 하나를 고릅니다.
-팀 데스매치는 30킬, 점령전은 거점 A·B·C를 차지해 150점을 먼저 얻는 쪽이 이기고 둘 다 5분 제한입니다. Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 효과음은 ElevenLabs로 만들었습니다(아래 "에셋" 참고).
+시작 화면에서 **봇 대전**(팀 데스매치, 점령전, 킬 컨펌드), 사격 연습장, 서버 접속 중 하나를 고릅니다.
+팀 데스매치는 30킬, 점령전은 거점 A·B·C를 차지해 150점, 킬 컨펌드는 쓰러진 적의 군번줄 25개를 먼저 모으는 쪽이
+이기고 모두 5분 제한입니다. 킬 컨펌드에서 아군의 군번줄을 주우면 상대 점수를 막고, 줍지 않은 군번줄은 30초 뒤 사라집니다
+(적 군번줄 +75, 아군 군번줄 +50 경험치). Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 효과음은 ElevenLabs로 만들었습니다(아래 "에셋" 참고).
 
 웹에서 바로 해 보기: https://kosj.github.io/fps1/ (화면을 클릭하면 마우스가 잠기고 조작이 시작됩니다)
 
@@ -169,7 +171,7 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 바람 소리(Outpost) | numpy로 합성한 이음매 없는 20초 반복 | `python3 tools/audio/compose_wind.py game/audio/sfx/ambience_wind.ogg` |
 | 효과음 | ElevenLabs 효과음 생성 후 잘라서 음량 맞춤 | `game/audio/sfx/README.md` |
 | UI 글꼴 | Anton(제목), Roboto Condensed(본문, 가변 글꼴에서 폭 75로 고정) — SIL OFL | `python3 tools/ui/make_fonts.py ...` (`game/ui/fonts/README.md`) |
-| UI 아이콘 | Font Awesome Free Solid에서 쓰는 49개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |
+| UI 아이콘 | Font Awesome Free Solid에서 쓰는 50개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |
 | 맵 사진(메뉴) | `views.tscn` 렌더를 480x270으로 줄임, 배경은 1280x720 | `game/ui/maps/` |
 
 AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼각형 수·UV·파일 크기를 재고,

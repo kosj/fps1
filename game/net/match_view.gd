@@ -7,18 +7,18 @@ const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
-const Domination := preload("res://game/match/domination.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Authority := preload("res://game/net/authority.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
+const TagMarker := preload("res://game/match/tag_marker.gd")
+const MODE_TITLES := {"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED"}
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
 	[5, "COUNTER-UAV ONLINE", "jam"], [4, "ENEMY COUNTER-UAV", "jam"],
 ]
-## 팀 데스매치 목표 점수. game_session.gd의 SCORE_LIMIT와 같아야 한다(테스트가 확인한다).
-const TDM_SCORE_LIMIT := 30
 ## 판이 막 시작한 것으로 보는 남은 시간(초). 판 길이는 game_session.gd의 MATCH_TIME(300초).
 const FRESH_MATCH_TIME := 295.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
@@ -45,6 +45,10 @@ var _last_time := -1.0
 var _zone_owners: Array = []
 ## 점령전인지(거점 상태를 한 번이라도 받았으면).
 var _domination := false
+var _kill_confirmed := false
+## 바닥의 군번줄 표시(번호 -> TagMarker)와 지금까지 센 내 확인·거부 수.
+var _tag_markers := {}
+var _tag_counts := [-1, -1]
 var _streak_status: Array = []
 ## 같은 알림이 몇 초 안에 겹치지 않게 마지막으로 알린 시각(ms).
 var _streak_said := {}
@@ -188,9 +192,10 @@ func show_match(hud, status: Array) -> void:
 	if hud == null:
 		return
 	var seconds := int(ceilf(float(status[3])))
-	var limit := Domination.SCORE_LIMIT if _domination else TDM_SCORE_LIMIT
-	var title := "DOMINATION" if _domination else "TEAM DEATHMATCH"
-	hud.set_match_score(own, other, seconds, limit, "%s  ·  FIRST TO %d" % [title, limit])
+	var mode := "dom" if _domination else ("kc" if _kill_confirmed else "tdm")
+	var limit := MatchRules.score_limit_for(mode)
+	hud.set_match_score(own, other, seconds, limit,
+		"%s  ·  FIRST TO %d" % [MODE_TITLES[mode], limit])
 	if bool(status[4]):
 		var outcome := "draw"
 		if own != other:
@@ -315,3 +320,53 @@ func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
 			hud.show_notice("AIRSTRIKE INBOUND" if ally else "ENEMY AIRSTRIKE INBOUND")
 			hud.streaks.cue("uav" if ally else "alarm")
 	hud.minimap.set_strikes(marks)
+
+
+## 킬 컨펌드: 군번줄을 바닥에 그리고(미니맵에도), 내가 주운 수가 늘면 경험치를 준다.
+## data는 DogTags.status_for의 결과. 비어 있으면 킬 컨펌드가 아니다.
+func show_tags(parent: Node, hud, data: Array) -> void:
+	if data.size() < 3:
+		if _kill_confirmed:
+			clear_tags()
+		return
+	_kill_confirmed = true
+	var seen := {}
+	var marks: Array = []
+	for row: Array in data[0]:
+		var id := int(row[0])
+		var ally := int(row[2]) == own_team
+		seen[id] = true
+		marks.append([row[1], ally])
+		if not _tag_markers.has(id) and parent != null:
+			var marker := TagMarker.new()
+			parent.add_child(marker)
+			marker.global_position = row[1]
+			marker.set_ally(ally)
+			_tag_markers[id] = marker
+	for id: int in _tag_markers.keys():
+		if not seen.has(id):
+			(_tag_markers[id] as Node).queue_free()
+			_tag_markers.erase(id)
+	if hud != null and hud.minimap != null:
+		hud.minimap.set_tags(marks)
+	var counts := [int(data[1]), int(data[2])]
+	# 처음 받은 수는 기준으로만 삼는다(접속 직후).
+	if _tag_counts[0] >= 0:
+		for confirm in maxi(counts[0] - int(_tag_counts[0]), 0):
+			_on_tag(hud, true)
+		for deny in maxi(counts[1] - int(_tag_counts[1]), 0):
+			_on_tag(hud, false)
+	_tag_counts = counts
+
+
+func clear_tags() -> void:
+	for marker: Node in _tag_markers.values():
+		marker.queue_free()
+	_tag_markers.clear()
+
+
+func _on_tag(hud, confirmed: bool) -> void:
+	if xp != null:
+		xp.on_tag(confirmed)
+	if hud != null and hud.streaks != null:
+		hud.streaks.cue("tag")

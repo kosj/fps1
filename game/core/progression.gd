@@ -6,6 +6,9 @@ const Settings := preload("res://game/core/settings.gd")
 const XP_KEY := "progress/xp"
 const KILL_XP := 100
 const HEADSHOT_XP := 50
+## 킬 컨펌드: 적 군번줄(Modern Warfare 2019 기준 75)과 아군 군번줄.
+const CONFIRM_XP := 75
+const DENY_XP := 50
 const WIN_XP := 500
 const DRAW_XP := 300
 const LOSS_XP := 200

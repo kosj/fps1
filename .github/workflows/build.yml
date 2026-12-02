@@ -121,6 +121,12 @@ jobs:
             --map=compound --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom2.log
           ! grep -q "SCRIPT ERROR" dom2.log
 
+      - name: Run kill confirmed bot match (bots must pick up dog tags)
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=kc \
+            --exit-after=60 --expect-kills=3 --expect-tags=3 2>&1 | tee kc.log
+          ! grep -q "SCRIPT ERROR" kc.log
+
       # 거점 A와 C가 막사 안에 있다: 봇이 문으로 드나들며 점령해야 한다.
       - name: Run domination bot match on Outpost
         run: |
