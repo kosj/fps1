@@ -107,18 +107,27 @@ func test_public_server_rotates_modes_against_maps() -> String:
 		return "rotation is %s" % [order]
 	# 맵 수와 방식 수가 어떻든 맵마다 모든 방식을 한 번씩 하고, 같은 방식이 연달아 나오지 않는다.
 	for counts: Array in [[3, 3], [4, 3], [3, 4], [4, 4], [6, 4], [5, 5]]:
-		var maps: int = counts[0]
-		var modes: int = counts[1]
-		var seen := {}
-		var last := -1
-		for index in maps * modes:
-			var slot := MatchRules.rotation_slot(index, maps, modes)
-			if slot == last:
-				return "%d maps x %d modes repeats a mode at match %d" % [maps, modes, index]
-			last = slot
-			seen["%d:%d" % [index % maps, slot]] = true
-		if seen.size() != maps * modes:
-			return "%d maps x %d modes misses some pairs: %s" % [maps, modes, seen.keys()]
+		var problem := _rotation_problem(counts[0], counts[1])
+		if not problem.is_empty():
+			return problem
+	return ""
+
+
+static func _rotation_problem(maps: int, modes: int) -> String:
+	var seen := {}
+	var last := -1
+	for index in maps * modes:
+		var slot := MatchRules.rotation_slot(index, maps, modes)
+		if slot == last:
+			return "%d maps x %d modes repeats a mode at match %d" % [maps, modes, index]
+		last = slot
+		seen["%d:%d" % [index % maps, slot]] = true
+	if seen.size() != maps * modes:
+		return "%d maps x %d modes misses some pairs: %s" % [maps, modes, seen.keys()]
+	return ""
+
+
+func test_rotation_advances_only_when_asked() -> String:
 	var rules := MatchRules.new()
 	rules.setup("rotate", null)
 	if not rules.rotating or rules.mode != "tdm":
