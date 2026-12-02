@@ -6,6 +6,9 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const LIFE := 5.0
 const MAX_LINES := 5
 
+## 한 번에 보이는 줄 수. 휴대폰에서는 아래의 이동 스틱을 가리지 않게 줄인다.
+var max_lines := MAX_LINES
+
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -29,7 +32,7 @@ func add(
 	row.add_child(_name(victim, victim_color))
 	line.set_meta("left", LIFE)
 	add_child(line)
-	while get_child_count() > MAX_LINES:
+	while get_child_count() > max_lines:
 		var oldest := get_child(0)
 		remove_child(oldest)
 		oldest.queue_free()

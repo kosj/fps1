@@ -24,10 +24,15 @@ var half_to_center: Array = []
 ## (예: 양쪽 가장자리 골목). 절반 지점과의 연결은 [half_nodes 번호, line_nodes 번호].
 var line_nodes: Array = []
 var half_to_line: Array = []
+## 미니맵이 읽는 경기장 크기([가로(x), 세로(z)])와 충돌 상자 목록([중심, 크기, 재질 종류]).
+var arena_size := Vector2.ZERO
+var layout_boxes: Array = []
 
 
 ## 바깥 벽과 구조물을 만든다. size는 경기장의 [가로(x), 세로(z)] 크기.
 func build_arena(size: Vector2, wall_height: float, wall_kind: String) -> void:
+	arena_size = size
+	add_to_group(&"arena")
 	var half_x := size.x / 2.0 + 0.5
 	var half_z := size.y / 2.0 + 0.5
 	var y := wall_height / 2.0
@@ -117,6 +122,7 @@ func mirror(point: Vector3) -> Vector3:
 
 ## 충돌이 있는 상자 구조물 하나. 그 크기의 엄폐물 모델이 있으면 모델을, 없으면 상자를 보여 준다.
 func add_box(center: Vector3, size: Vector3, kind: String) -> void:
+	layout_boxes.append([center, size, kind])
 	var body := StaticBody3D.new()
 	body.position = center
 	var visual := Surfaces.prop(kind, size)
