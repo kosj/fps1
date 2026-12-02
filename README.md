@@ -121,16 +121,18 @@ GODOT=godot tests/net/run_net_test.sh prediction
 (저장소 Settings → Pages에서 Source를 "Deploy from a branch", 브랜치를 `gh-pages`로 지정).
 공개 게임 서버는 `wss://fps1-server.onrender.com`이고 메뉴의 ONLINE이 기본으로 이곳에 접속합니다.
 
-휴대폰이 새 빌드마다 다시 받는 양을 줄이려고 웹 빌드는 세 덩어리로 나뉩니다(`tools/web/build_site.sh`).
+휴대폰이 새 빌드마다 다시 받는 양을 줄이려고 웹 빌드는 네 덩어리로 나뉩니다(`tools/web/build_site.sh`).
 
 | 덩어리 | 크기(전송) | 다시 받는 때 |
 | --- | --- | --- |
 | 엔진 `engine/<해시>/index.wasm` | 약 10 MB(gzip) | Godot 버전을 바꿀 때 |
-| 에셋 팩 `assets/<해시>.pck`: game/·maps/의 텍스처, 모델, 소리, 글꼴 | 약 26 MB | 에셋이나 가져오기 설정이 바뀔 때 |
-| 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 0.3 MB | 빌드마다 |
+| 무거운 에셋 팩 `assets/<해시>.pck`: 맵 재질, 총·캐릭터 모델, 음악 | 약 26 MB | 맵·모델 에셋이 바뀔 때 |
+| 가벼운 에셋 팩 `assets/light/<해시>.pck`: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 0.8 MB | 소리나 UI 에셋을 더할 때 |
+| 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 0.4 MB | 빌드마다 |
 
-- 에셋 팩은 Web 프리셋에서 뺀 파일들을 `tools/web/make_asset_pack.gd`가 따로 묶은 것이고,
-  게임이 켜질 때 가장 먼저 `game/core/asset_pack.gd`(자동 로드 맨 앞)가 끼워 넣습니다.
+- 에셋 팩은 Web 프리셋에서 뺀 파일들을 `tools/web/make_asset_pack.gd`가 따로 묶은 것이고(가벼운 쪽은
+  `game/audio/sfx`, `game/audio/voice`, `game/ui` 아래), 게임이 켜질 때 가장 먼저
+  `game/core/asset_pack.gd`(자동 로드 맨 앞)가 두 팩을 끼워 넣습니다.
 - 엔진과 에셋 팩은 내용 해시로 이름을 붙이고, 바뀌지 않았으면 이전 배포의 파일을 그대로 다시 올려
   브라우저 캐시가 유지됩니다. 데스크톱과 서버 빌드는 전처럼 한 팩입니다.
 - 로컬에서 웹 빌드를 확인할 때도 `tools/web/build_site.sh`로 만든 사이트 폴더를 띄워야 합니다
