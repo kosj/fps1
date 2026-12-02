@@ -368,7 +368,7 @@ func show_tags(parent: Node, hud, data: Array) -> void:
 		if not _tag_markers.has(id) and parent != null:
 			var marker := TagMarker.new()
 			parent.add_child(marker)
-			marker.global_position = row[1]
+			marker.position = row[1]
 			marker.set_ally(ally)
 			_tag_markers[id] = marker
 	for id: int in _tag_markers.keys():

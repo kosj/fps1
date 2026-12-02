@@ -34,9 +34,10 @@ func _ready() -> void:
 	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	# 아래 가운데: 조준선과 위쪽 알림(UAV ONLINE 같은 것)을 가리지 않는다.
-	_banner.offset_top = -96.0
-	_banner.offset_bottom = -96.0
+	# 아래 가운데 끝: 조준선 아래의 경험치 알림과 위쪽 알림(UAV ONLINE 같은 것)을 가리지 않는다
+	# (휴대폰처럼 낮은 화면에서도 둘 사이가 붙지 않게 바닥 가까이 둔다).
+	_banner.offset_top = -22.0
+	_banner.offset_bottom = -22.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
 	_banner_column = UiStyle.column(0)
