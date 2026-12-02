@@ -25,6 +25,12 @@ const VIEWS := {
 		[Vector3(-7, 1.6, 12), Vector3(14.5, 1.6, -2)],
 		[Vector3(-18, 1.6, 4.8), Vector3(-17, 1.2, -5)],
 	],
+	"harbor": [
+		[Vector3(-20, 26, 52), Vector3(0, 0, 0)],
+		[Vector3(8, 1.6, 31), Vector3(4, 1.8, 6)],
+		[Vector3(-20, 1.6, 14), Vector3(-21, 1.6, -8)],
+		[Vector3(4.5, 1.6, 4.5), Vector3(-5, 1.2, -4)],
+	],
 }
 var _frame := 0
 var _view := 0

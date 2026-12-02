@@ -8,6 +8,7 @@ Poly Haven의 CC0 HDRI(구름만 있는 "puresky")를 2K로 받아 ACES 근사�
 | depot_sky.jpg | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | 0.9 | (0.5947, 0.2334), 고도 48도 |
 | compound_sky.jpg | https://polyhaven.com/a/table_mountain_2_puresky | 2.2, 따뜻하게(1.12, 0.95, 0.78) | (0.6377, 0.4590), 고도 7도 |
 | outpost_sky.jpg | https://polyhaven.com/a/kloofendal_28d_misty_puresky | 0.35, 차갑게(0.95, 0.98, 1.05), 땅 색 200,205,214 | (0.4700, 0.3413), 고도 29도 |
+| harbor_sky.jpg | https://polyhaven.com/a/overcast_soil_puresky | 0.35, 살짝 차갑게(0.98, 1.0, 1.04), 땅 색 98,104,112 | (0.4690, 0.3081), 고도 34.5도(맵은 30도로 낮춤) |
 
 맵 스크립트가 maps/dressing.gd의 use_sky로 사진 속 해의 방위에 태양 조명을 맞춘다.
 

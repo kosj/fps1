@@ -21,6 +21,7 @@ const MAP_NOTES := {
 	"depot": "Container yard  ·  open lanes",
 	"compound": "Mud-brick village  ·  close quarters",
 	"outpost": "Snowy mountain base  ·  three lanes",
+	"harbor": "Overcast container dock  ·  shed in the middle",
 }
 const THUMBS := "res://game/ui/maps/%s.jpg"
 
