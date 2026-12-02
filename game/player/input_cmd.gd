@@ -11,7 +11,10 @@ const GRENADE := 64
 const MELEE := 128
 ## 전술 장비(섬광탄).
 const TACTICAL := 256
-const ALL_BUTTONS := 511
+## 킬스트릭 1, 2번 사용(UAV, 카운터 UAV).
+const STREAK_1 := 512
+const STREAK_2 := 1024
+const ALL_BUTTONS := 2047
 const PITCH_LIMIT := 1.55
 ## 무기 칸: 0 주무기, 1 권총.
 const MAX_WEAPON_SLOT := 1

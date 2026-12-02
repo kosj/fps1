@@ -61,10 +61,26 @@ func _physics_process(_delta: float) -> void:
 			var player: Node = _game.call("local_player")
 			var scale: float = player.get("sensitivity_scale")
 			_expect(absf(scale - 1.5) < 0.001, "pause menu sensitivity did not reach the player")
+			# 킬스트릭: 3킬을 채우고 3번 키로 UAV를 쓴다.
+			player.set("require_mouse_capture", false)
+			var peers: Dictionary = _game.get("_peers")
+			for kill in 3:
+				_game.get("_streaks").call("on_kill", peers[1], {})
+		50:
+			Input.action_press("streak_1")
+		53:
+			Input.action_release("streak_1")
+		60:
+			var peers: Dictionary = _game.get("_peers")
+			var status: Array = _game.get("_streaks").call("status_for", peers[1])
+			_expect(float(status[2]) > 0.0, "pressing 3 did not launch the UAV (%s)" % [status])
+			var hud: Node = _game.call("local_player").get("hud")
+			_expect(hud.get("minimap").get("_uav"), "the minimap did not switch to UAV mode")
 		240:
 			# 봇 대전이 메뉴에서 시작한 뒤에도 오류 없이 몇 초간 돈다.
 			for failure in _failures:
 				printerr("MENU SMOKE FAIL ", failure)
+			Input.action_release("streak_1")
 			Settings.write(Settings.PRIMARY, _saved_primary)
 			Settings.write(Progression.XP_KEY, _saved_xp)
 			print("menu smoke: %d failures" % _failures.size())

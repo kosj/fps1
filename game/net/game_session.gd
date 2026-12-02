@@ -67,6 +67,7 @@ const LOCAL_ID := 1
 const MatchView := preload("res://game/net/match_view.gd")
 const Vitals := preload("res://game/match/vitals.gd")
 const SpawnPicker := preload("res://game/match/spawn_picker.gd")
+const Killstreaks := preload("res://game/match/killstreaks.gd")
 
 ## 한 번이라도 경기에서 시작 화면으로 나왔는지. 화면을 다시 불러와도 남는다.
 static var _left_game := false
@@ -123,6 +124,7 @@ var _last_local_health := Protocol.MAX_HEALTH
 var _domination: Domination
 var _view := MatchView.new()
 var _grenades := Grenades.new()
+var _streaks := Killstreaks.new()
 var _difficulty := "normal"
 # 클라이언트 전용
 var _seq := 0
@@ -502,6 +504,7 @@ func _rpc_input(data: Array) -> void:
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
 	_update_match(delta)
+	_streaks.tick(_peers, delta)
 	var frozen := _intermission_left > 0.0
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
@@ -510,10 +513,6 @@ func _tick_authority(delta: float) -> void:
 			entry["respawn"] = float(entry["respawn"]) - delta
 			if float(entry["respawn"]) <= 0.0:
 				_respawn(id, entry)
-		entry["since_damage"] = float(entry["since_damage"]) + delta
-		entry["protected"] = maxf(float(entry["protected"]) - delta, 0.0)
-		entry["swap_left"] = maxf(float(entry["swap_left"]) - delta, 0.0)
-		entry["blind"] = maxf(float(entry["blind"]) - delta, 0.0)
 		player.health = Vitals.regenerate(
 			player.health, Protocol.MAX_HEALTH, float(entry["since_damage"]), delta
 		)
@@ -533,10 +532,7 @@ func _tick_authority(delta: float) -> void:
 					cmd.move = Vector2.ZERO
 					cmd.buttons = 0
 				player.simulate(cmd, delta)
-		var history: Array = entry["history"]
-		history.append([_tick, player.global_position, player.is_low()])
-		if history.size() > HISTORY_SIZE:
-			history.pop_front()
+		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry["avatar"] != null:
 			entry["avatar"].set_pose(player.is_low(), player.alive)
 	if mode == Mode.SERVER and _tick % Protocol.SNAPSHOT_INTERVAL == 0:
@@ -592,6 +588,7 @@ func _start_new_match() -> void:
 	_time_left = MATCH_TIME
 	if _domination != null:
 		_domination.reset()
+	_streaks.reset(_peers)
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)은 그대로 둔다.
 	var following := Catalog.next(Catalog.name_of(_map.scene_file_path))
 	_change_map(following)
@@ -629,7 +626,7 @@ func _send_snapshots() -> void:
 			player.health, player.alive, player.weapon.state.ammo, entry["kills"], entry["deaths"],
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
 			player.weapon.slot, _domination.state() if _domination != null else [],
-			player.grenades, player.primary, player.flashes,
+			player.grenades, player.primary, player.flashes, _streaks.status_for(entry),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -653,6 +650,7 @@ func _update_local_hud() -> void:
 	)
 	var show_scores: bool = not _local.alive or _intermission_left > 0.0
 	_view.show_scores(_local.hud, Authority.score_rows(_peers), LOCAL_ID, show_scores)
+	_view.show_streaks(_local.hud, _streaks.status_for(entry))
 
 
 ## 서버 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
@@ -705,6 +703,7 @@ func _apply_damage(
 			if _intermission_left <= 0.0 and _domination == null:
 				_team_scores[int(shooter_entry["team"])] += 1
 		stats["total_kills"] += 1
+		_streaks.on_kill(shooter_entry if shooter_id != target_id else {}, target_entry)
 		_announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
 	if str(target_entry["kind"]) == "peer":
 		_rpc_damaged.rpc_id(target_id, shooter.global_position)
@@ -971,6 +970,7 @@ func _apply_snapshot(
 	_view.show_scores(_local.hud, _score_rows, multiplayer.get_unique_id(), show_scores)
 	if not (status[11] as Array).is_empty():
 		_view.show_zones(self, _local.hud, _map.call("capture_zones"), status[11])
+	_view.show_streaks(_local.hud, status[15] if status.size() > 15 else [])
 	Prediction.reconcile(_local, _pending, last_seq, own, delta, stats)
 
 
@@ -984,6 +984,7 @@ func _finish() -> void:
 		stats["primary"] = _local.primary
 	if _view.xp != null:
 		stats["xp"] = _view.xp.earned
+	stats["streaks_used"] = _streaks.used
 	if not _view.names.is_empty():
 		stats["names"] = _view.names.values()
 	if _remote_max_x > _remote_min_x:

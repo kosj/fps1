@@ -31,10 +31,12 @@ func _ready() -> void:
 	add_child(_awards)
 	var style := UiStyle.stripe_box(Color(0.03, 0.035, 0.045, 0.82), UiStyle.ACCENT, 4)
 	_banner = UiStyle.panel(UiStyle.margins(style, 22, 10))
-	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	# 점수 막대(거점 표시 포함) 바로 아래: 조준선을 가리지 않게 화면 위쪽에 띄운다.
-	_banner.position.y += 112.0
+	_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# 아래 가운데: 조준선과 위쪽 알림(UAV ONLINE 같은 것)을 가리지 않는다.
+	_banner.offset_top = -96.0
+	_banner.offset_bottom = -96.0
 	_banner.modulate.a = 0.0
 	add_child(_banner)
 	_banner_column = UiStyle.column(0)

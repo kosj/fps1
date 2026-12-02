@@ -2,7 +2,7 @@ extends CanvasLayer
 ## 전투 HUD. 배치(데스크톱 1280x720 기준, 가로 휴대폰은 약 1040x480):
 ## - 위 가운데: 점수판(아군·시간·적, 목표 점수 막대, 경기 방식, 점령전 거점)
 ## - 왼쪽 위: 미니맵과 그 아래 킬 로그 / 왼쪽 아래: 체력
-## - 오른쪽 아래: 무기·탄약·수류탄(터치에서는 오른쪽 위)
+## - 오른쪽 아래: 킬스트릭과 무기·탄약·수류탄(터치에서는 탄약이 오른쪽 위, 킬스트릭은 터치 버튼)
 ## - 가운데: 조준선과 히트마커, 죽었을 때 KILLED BY 카드, 판이 끝나면 결과와 점수판
 ## 모양은 ui_style.gd의 토큰을 따른다. 웹 빌드의 글꼴에 한글이 없어 문구는 영문이다.
 
@@ -16,6 +16,7 @@ const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
 const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
+const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const MARGIN := 22
 const NARROW_WIDTH := 760.0
 ## 화면 높이(캔버스 단위)가 이보다 낮으면 결과와 점수판을 작게 그린다.
@@ -26,6 +27,8 @@ const TOUCH_MINIMAP_SIDE := 118.0
 
 ## 왼쪽 위 미니맵. 경기 진행(match_view)이 위치와 거점을 넣어 준다.
 var minimap: Minimap
+## 킬스트릭 상태. 경기 진행이 Killstreaks.status_for 결과를 넣어 준다.
+var streaks: StreakPanel
 var _root: Control
 var _crosshair: Crosshair
 var _damage: TextureRect
@@ -70,6 +73,8 @@ func _ready() -> void:
 	_place(_ammo, Control.PRESET_BOTTOM_RIGHT, Vector2(-MARGIN, -MARGIN + 4))
 	_health = HealthBar.new()
 	_place(_health, Control.PRESET_BOTTOM_LEFT, Vector2(MARGIN, -MARGIN))
+	streaks = StreakPanel.new()
+	_place(streaks, Control.PRESET_BOTTOM_RIGHT, Vector2(-MARGIN, -112.0))
 
 	_death = DeathCard.new()
 	_place(_death, Control.PRESET_CENTER, Vector2(0.0, 110.0))
@@ -89,6 +94,9 @@ func use_touch_layout(controls: Control = null) -> void:
 	_touch = controls
 	if _touch != null:
 		_touch.set("badges", {"grenade": _frags, "tactical": _flashes})
+		streaks.changed.connect(func(states: Dictionary) -> void: _touch.set("streaks", states))
+	streaks.touch_mode = true
+	streaks.visible = false
 	_ammo.set_compact(true)
 	_place(_ammo, Control.PRESET_TOP_RIGHT, Vector2(-MARGIN, 70.0))
 	_place(_health, Control.PRESET_BOTTOM_LEFT, Vector2(MARGIN, -14.0))
