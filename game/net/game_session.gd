@@ -184,10 +184,11 @@ func _load_map(path: String) -> void:
 
 ## 경기 중에 맵을 바꾼다(판 사이의 맵 순환, 서버가 알려 준 맵). 같은 맵이면 아무것도 하지 않는다.
 func _change_map(map_name: String) -> void:
+	# 같은 맵이어도 남긴다: 접속 확인(CI의 휴대폰 접속 검사)이 이 줄을 본다.
+	print("map: %s" % map_name)
 	if Catalog.path(map_name) == _map.scene_file_path:
 		return
 	_load_map(Catalog.path(map_name))
-	print("map: %s" % map_name)
 	_apply_quality()
 	_view.clear_zones()
 	if _domination != null:

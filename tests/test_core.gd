@@ -5,6 +5,7 @@ const Recoil := preload("res://game/weapons/recoil.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
 
 
 func test_spring_returns_to_target() -> String:
@@ -105,4 +106,22 @@ func test_asset_pack_registers_unknown_uids() -> String:
 		return "expected only the unknown uid to be added, added %d path %s" % [added, path]
 	if kept != "res://already.png":
 		return "a known uid must keep its path, got %s" % kept
+	return ""
+
+
+## 웹 에셋 팩 나누기: 소리·음성·UI는 가벼운 팩, 맵·모델·음악은 무거운 팩. UID 목록 경로는 양쪽이 같아야 한다.
+func test_asset_packs_split_light_and_heavy_assets() -> String:
+	var light := ["res://game/audio/voice/victory.ogg", "res://game/audio/sfx/step.ogg",
+		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg"]
+	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/plywood_diff.jpg",
+		"res://game/weapons/models/rifle_vk7.glb", "res://game/uix/not_ui.png"]
+	for path: String in light:
+		if not MakeAssetPack.is_light(path):
+			return "%s should go to the light pack" % path
+	for path: String in heavy:
+		if MakeAssetPack.is_light(path):
+			return "%s should go to the heavy pack" % path
+	var uid_files: Array = AssetPack.PACKS.values()
+	if uid_files != [MakeAssetPack.UIDS, MakeAssetPack.LIGHT_UIDS]:
+		return "asset_pack.gd and make_asset_pack.gd disagree on uid list paths: %s" % [uid_files]
 	return ""

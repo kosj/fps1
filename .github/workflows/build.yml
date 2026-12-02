@@ -188,9 +188,10 @@ jobs:
           page=$(curl -s "$base/$version/index.html")
           engine=$(echo "$page" | grep -oE 'engine/[0-9a-f]+' | head -1 || true)
           assets=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | head -1 || true)
-          echo "live build: $version engine: ${engine:-none} assets: ${assets:-none}"
+          light=$(echo "$page" | grep -oE 'assets/light/[0-9a-f]+\.pck' | head -1 || true)
+          echo "live build: $version engine: ${engine:-none} assets: ${assets:-none} light: ${light:-none}"
           files="$version/index.pck"
-          if [ -n "$engine" ]; then files="$files $engine/index.wasm $engine/index.js $assets"
+          if [ -n "$engine" ]; then files="$files $engine/index.wasm $engine/index.js $assets $light"
           else files="$files $version/index.wasm $version/index.js"; fi
           for f in $files; do
             curl -s -o /dev/null -D /tmp/headers -H 'Accept-Encoding: gzip, deflate, br' \
