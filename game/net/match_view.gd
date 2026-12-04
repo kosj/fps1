@@ -16,6 +16,7 @@ const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
+const DeathCam := preload("res://game/player/death_cam.gd")
 const MODE_TITLES := {
 	"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED", "hp": "HARDPOINT",
 }
@@ -42,6 +43,11 @@ var names := {}
 var announcer: Announcer
 ## 화면 주인의 메달(더블 킬, 복수 같은 것).
 var medals := Medals.new()
+## 내가 죽은 사정(Authority.death_info: 죽인 사람, 원인, 무기, 그 사람의 체력, 거리, 헤드샷, 팀).
+## 살아 있거나, 자폭했거나, 옛 서버라 모르면 빈 목록. 사망 카드와 데스캠이 쓴다.
+var death_info: Array = []
+## 데스캠을 켠 횟수(자동 검사 보고).
+var death_cams := 0
 
 var _markers: Array = []
 ## 나를 마지막으로 죽인 사람. 리스폰을 기다리는 동안 보여 준다.
@@ -69,6 +75,10 @@ var _own_objective := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
 var _rows: Array = []
 var _own_id := 0
+## 데스캠과 그동안 쉬는 플레이어 카메라, 지금 죽어 있는지.
+var _death_cam: DeathCam
+var _player_camera: Camera3D
+var _dead := false
 
 
 func relative_color(team: int) -> Color:
@@ -264,7 +274,7 @@ func show_match(hud, status: Array) -> void:
 		hud.set_result(outcome, own, other, xp.summary() if xp != null else "", _podium())
 	else:
 		hud.set_result("", 0, 0, "")
-	hud.set_death(not bool(status[4]) and not bool(status[7]), _killed_by)
+	_show_death(hud, not bool(status[4]) and not bool(status[7]))
 
 
 ## 점수판. rows는 Authority.score_rows 줄([id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]).
@@ -273,7 +283,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	learn_names(rows)
 	_own_id = own_id
 	_check_captures(rows, own_id)
-	var shown := force or Input.is_action_pressed("scoreboard")
+	var shown := (force and not _death_focus()) or Input.is_action_pressed("scoreboard")
 	var lines: Array = []
 	if shown:
 		for row: Array in rows:
@@ -330,6 +340,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 ## 매 틱 다른 참가자를 살펴 터치 조준 보조 대상과 미니맵을 갱신한다.
 ## others는 클라이언트면 원격 아바타(id → RemoteAvatar), 아니면 참가자 목록(id → 항목)이다.
 func track_others(local, others: Dictionary, avatars: bool) -> void:
+	_update_death_cam(local, others, avatars)
 	if local.touch != null:
 		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
 	var hud = local.hud
@@ -476,3 +487,46 @@ func _current_mode(kill_confirmed: bool) -> String:
 	if _hill.active:
 		return "hp"
 	return "kc" if kill_confirmed else "tdm"
+
+
+## 죽었을 때의 카드: 죽인 사람(팀 색)과 무기·남은 체력·거리·헤드샷.
+func _show_death(hud, dead: bool) -> void:
+	_dead = dead
+	var info := death_info if dead and death_info.size() > 6 else []
+	var killer := _killed_by
+	var color := UiStyle.ENEMY
+	if not info.is_empty():
+		color = hud_color(int(info[6]))
+		if killer.is_empty():
+			killer = name_of(int(info[0]), -1)
+	hud.set_death(dead, killer, info, color)
+
+
+## 죽은 뒤 데스캠이 죽인 사람을 비추는 동안. Call of Duty처럼 점수판을 저절로 띄우지 않는다
+## (Tab이나 점수판 버튼으로는 볼 수 있다). 자폭이나 사정을 모르면(옛 서버) 예전처럼 띄운다.
+func _death_focus() -> bool:
+	return _dead and death_info.size() > 6 and not _was_over
+
+
+## 죽인 사람이 보이면 데스캠을 켜고, 살아나거나 판이 끝나면 플레이어 카메라로 돌아간다.
+## 자폭이나 사정을 모르면(옛 서버) 켜지 않는다.
+func _update_death_cam(local, others: Dictionary, avatars: bool) -> void:
+	var killer_id := int(death_info[0]) if death_info.size() > 6 else -1
+	if local.alive or _was_over or killer_id < 0:
+		if _death_cam != null:
+			if is_instance_valid(_player_camera):
+				_player_camera.make_current()
+			_death_cam.queue_free()
+			_death_cam = null
+		return
+	var eye: Camera3D = local.get_viewport().get_camera_3d()
+	if _death_cam != null or eye == null or not others.has(killer_id):
+		return
+	_player_camera = eye
+	_death_cam = DeathCam.new()
+	death_cams += 1
+	local.get_parent().add_child(_death_cam)
+	var killer: Node3D = others[killer_id] if avatars else others[killer_id]["player"]
+	_death_cam.start(eye.global_transform, local.global_position, eye.fov, killer,
+		name_of(killer_id, -1), hud_color(int(death_info[6])))
+	_death_cam.make_current()

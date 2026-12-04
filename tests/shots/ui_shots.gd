@@ -7,7 +7,8 @@ extends Node
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
 ## 메뉴: menu, menu_online, menu_settings, loadout
-## 경기: hud, jammed, airstrike, scoreboard, pause, result.
+## 경기: hud, jammed, airstrike, death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard,
+## pause, result.
 ## 바꾼 설정은 끝날 때 되돌린다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -58,6 +59,9 @@ func _ready() -> void:
 			[0.6, _snap.bind("jammed")],
 			[0.1, _call_strike],
 			[3.35, _snap.bind("airstrike")],
+			[0.1, _die],
+			[1.2, _snap.bind("death")],
+			[1.0, _snap.bind("death_follow")],
 			[0.1, Input.action_press.bind("scoreboard")],
 			[0.5, _snap.bind("scoreboard")],
 			[0.1, Input.action_release.bind("scoreboard")],
@@ -182,6 +186,25 @@ func _call_strike() -> void:
 		var at := player.global_position + ahead * (25.0 + index * 5.0)
 		points.append(Vector3(at.x, 0.0, at.z))
 	streaks.call("call_strike", 1, int(peers[1]["team"]), points)
+
+
+## 적 봇 하나를 내 앞 오른쪽 14 m에 두고 그 봇이 나를 헤드샷으로 쓰러뜨린다(데스캠이 돌아 비춘다).
+func _die() -> void:
+	var player: Node3D = _game.call("local_player")
+	var peers: Dictionary = _game.get("_peers")
+	if player == null or not peers.has(1):
+		return
+	for id: int in peers:
+		if int(peers[id]["team"]) == int(peers[1]["team"]):
+			continue
+		var ahead := -player.global_transform.basis.z
+		ahead.y = 0.0
+		var side := ahead.normalized().cross(Vector3.UP)
+		var killer: Node3D = peers[id]["player"]
+		killer.global_position = player.global_position + ahead.normalized() * 12.0 + side * 7.0
+		peers[1]["protected"] = 0.0
+		_game.call("_apply_damage", id, 1, 1000.0, true, player.global_position + Vector3.UP * 1.6)
+		return
 
 
 func _pause(paused: bool) -> void:

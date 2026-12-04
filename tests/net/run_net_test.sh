@@ -15,10 +15,13 @@ mkdir -p "$OUT"
 
 SERVER_FLAGS="--server --port=$PORT --map=$MAP --exit-after=17 --expect-players=2"
 SHOOTER_FLAGS="--expect-hit-ratio=0.4"
+# 맞아 쓰러진 쪽은 서버가 보낸 사망 정보로 데스캠을 켜야 한다(죽인 사람을 비춘다).
+STRAFER_FLAGS="--expect-death-cams=1"
 if [ "$VARIANT" = "nolagcomp" ]; then
   # 지연 보상을 끄면 같은 조건에서 거의 맞지 않아야 한다. 테스트가 실제로 지연 보상을 검증하는지 확인한다.
   SERVER_FLAGS="$SERVER_FLAGS --no-lagcomp"
   SHOOTER_FLAGS="--max-hit-ratio=0.3"
+  STRAFER_FLAGS=""
 fi
 
 if [ "$VARIANT" = "prediction" ]; then
@@ -49,7 +52,7 @@ timeout 120 "$GODOT" --headless -- $SERVER_FLAGS > "$OUT/server.log" 2>&1 &
 SERVER_PID=$!
 sleep 3
 timeout 120 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --map=$MAP --bot=strafer \
-  --net-delay-ms=50 --exit-after=12 --max-corrections=40 > "$OUT/strafer.log" 2>&1 &
+  --net-delay-ms=50 --exit-after=12 --max-corrections=40 $STRAFER_FLAGS > "$OUT/strafer.log" 2>&1 &
 STRAFER_PID=$!
 sleep 1
 timeout 120 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --map=$MAP --bot=shooter \

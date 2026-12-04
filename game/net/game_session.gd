@@ -614,7 +614,7 @@ func _send_snapshots() -> void:
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
 			player.weapon.slot, _rules.zone_state(), player.grenades, player.primary,
 			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
-			_rules.hill_status(entry),
+			_rules.hill_status(entry), entry.get("death", []),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -623,6 +623,7 @@ func _send_snapshots() -> void:
 func _update_local_hud() -> void:
 	var entry: Dictionary = _peers[LOCAL_ID]
 	_view.own_team = int(entry["team"])
+	_view.death_info = entry.get("death", [])
 	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
 	_view.show_hill(self, _local.hud, _map, _rules.hill_status(entry))
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
@@ -673,8 +674,9 @@ func _resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void
 
 
 ## 피해를 주고, 죽으면 점수와 킬 알림까지 처리한다. 총과 수류탄이 함께 쓴다.
+## cause는 총이면 비우고, 그 밖에는 "frag", "airstrike", "melee"(사망 카드에 보인다).
 func _apply_damage(
-	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3
+	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := ""
 ) -> void:
 	var shooter_entry: Dictionary = _peers[shooter_id]
 	var shooter = shooter_entry["player"]
@@ -687,6 +689,7 @@ func _apply_damage(
 		target.alive = false
 		target_entry["respawn"] = Protocol.RESPAWN_TIME
 		target_entry["deaths"] = int(target_entry["deaths"]) + 1
+		target_entry["death"] = Authority.death_info(_peers, shooter_id, target_id, cause, headshot)
 		if shooter_id != target_id:
 			shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
 			if _intermission_left <= 0.0:
@@ -731,7 +734,7 @@ func _on_grenade_exploded(owner_id: int, at: Vector3, kind: String) -> void:
 		return
 	for hit: Array in Authority.blast_hits(_peers, owner_id, at, kind == "airstrike"):
 		stats["blast_hits"] += 1
-		_apply_damage(owner_id, hit[0], hit[1], false, hit[2])
+		_apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind)
 
 
 ## 근접 공격: 판정은 서버(와 혼자 하는 경기)에서만 한다.
@@ -741,7 +744,7 @@ func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
 	var hit := Authority.melee_target(_peers, id, origin, direction)
 	if not hit.is_empty():
 		stats["melee_hits"] += 1
-		_apply_damage(id, hit[0], Authority.MELEE_DAMAGE, false, hit[1])
+		_apply_damage(id, hit[0], Authority.MELEE_DAMAGE, false, hit[1], "melee")
 
 
 func _announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -> void:
@@ -937,6 +940,7 @@ func _apply_snapshot(
 	stats["snapshots"] += 1
 	_latest_tick = maxi(_latest_tick, tick)
 	_view.own_team = int(status[5])
+	_view.death_info = status[18] if status.size() > 18 else []
 
 	_view.update_avatars(self, _avatars, tick, others)
 

@@ -284,6 +284,23 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 	}
 
 
+## 죽은 사람에게 보낼 사망 정보(사망 카드와 데스캠):
+## [죽인 사람 id, 원인, 무기 번호, 죽인 사람의 남은 체력, 거리(m), 헤드샷, 죽인 사람의 팀].
+## 원인은 "gun"(이때만 무기 번호가 뜻을 가진다), "frag", "airstrike", "melee". 자폭이면 빈 목록.
+static func death_info(
+	peers: Dictionary, shooter_id: int, target_id: int, cause: String, headshot: bool
+) -> Array:
+	if shooter_id == target_id or not peers.has(shooter_id) or not peers.has(target_id):
+		return []
+	var shooter = peers[shooter_id]["player"]
+	var target = peers[target_id]["player"]
+	var distance: float = shooter.global_position.distance_to(target.global_position)
+	return [
+		shooter_id, "gun" if cause.is_empty() else cause, int(shooter.weapon.weapon_id()),
+		ceili(shooter.health), roundi(distance), headshot, int(peers[shooter_id]["team"]),
+	]
+
+
 ## 리스폰: 체력, 자세, 로드아웃, 탄약, 수류탄을 되돌리고 보호 시간을 준다(자리는 세션이 정한다).
 static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	var player = entry["player"]
@@ -300,6 +317,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	entry["swap_left"] = SWAP_TIME
 	entry["since_damage"] = 999.0
 	entry["blind"] = 0.0
+	entry["death"] = []
 	(entry["history"] as Array).clear()
 
 
