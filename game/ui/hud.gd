@@ -3,7 +3,7 @@ extends CanvasLayer
 ## - 위 가운데: 점수판(아군·시간·적, 목표 점수 막대, 경기 방식, 점령전 거점)
 ## - 왼쪽 위: 미니맵과 그 아래 킬 로그 / 왼쪽 아래: 체력
 ## - 오른쪽 아래: 킬스트릭과 무기·탄약·수류탄(터치에서는 탄약이 오른쪽 위, 킬스트릭은 터치 버튼)
-## - 가운데: 조준선과 히트마커, 죽었을 때 KILLED BY 카드, 판이 끝나면 결과와 점수판
+## - 가운데: 조준선과 히트마커, 판이 끝나면 결과와 점수판 / 아래 가운데: 죽었을 때 KILLED BY 카드
 ## 모양은 ui_style.gd의 토큰을 따른다. 웹 빌드의 글꼴에 한글이 없어 문구는 영문이다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -28,6 +28,10 @@ const MINIMAP_SIDE := 176.0
 const TOUCH_MINIMAP_SIDE := 118.0
 ## FPS 표시를 새로 쓰는 간격(초). 매 프레임 바꾸면 숫자가 떨려 읽을 수 없다.
 const FPS_REFRESH := 0.5
+## 사망 카드를 화면 아래에서 띄우는 높이(체력 막대와 탄약 줄 위). 낮은 화면(휴대폰)에서는
+## 데스캠이 비추는 적의 발을 가리지 않게 더 내린다(양옆은 흐려진 터치 버튼뿐이다).
+const DEATH_CARD_LIFT := 92.0
+const DEATH_CARD_LIFT_SHORT := 40.0
 
 ## 왼쪽 위 미니맵. 경기 진행(match_view)이 위치와 거점을 넣어 준다.
 var minimap: Minimap
@@ -93,8 +97,9 @@ func _ready() -> void:
 	streaks = StreakPanel.new()
 	_place(streaks, Control.PRESET_BOTTOM_RIGHT, Vector2(-MARGIN, -112.0))
 
+	# 아래 가운데: 가운데의 점수판(죽으면 잠시 뒤 저절로 뜬다)과 데스캠이 비추는 적을 가리지 않는다.
 	_death = DeathCard.new()
-	_place(_death, Control.PRESET_CENTER, Vector2(0.0, 110.0))
+	_place(_death, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -DEATH_CARD_LIFT))
 	_death.visible = false
 	_notice = UiStyle.panel(UiStyle.margins(UiStyle.box(Color(0, 0, 0, 0.6)), 14, 5))
 	_notice_label = UiStyle.label("", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.caps_font())
@@ -150,10 +155,20 @@ func set_match_score(mine: int, theirs: int, seconds: int, limit: int, mode_titl
 
 
 ## 죽었을 때의 KILLED BY 카드. killer가 비어 있으면 RESPAWNING만.
-func set_death(dead: bool, killer: String) -> void:
-	_death.visible = dead
+## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색.
+## 휴대폰처럼 낮은 화면에서 점수판을 열면(지난 프레임 기준) 겹치지 않게 카드를 숨긴다.
+func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.ENEMY) -> void:
+	var board_up := _scoreboard != null and _scoreboard.visible and _is_short()
+	_death.visible = dead and not board_up
+	# 죽어 있는 동안은 조준선을 지운다(데스캠이 죽인 사람을 가운데에 비춘다).
+	_crosshair.visible = not dead
 	if dead:
-		_death.show_killer(killer)
+		var short := _is_short()
+		if short != _death.compact:
+			_death.compact = short
+			var lift := DEATH_CARD_LIFT_SHORT if short else DEATH_CARD_LIFT
+			_place(_death, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -lift))
+		_death.show_killer(killer, info, color)
 
 
 ## 판 결과. outcome이 비어 있으면 숨긴다(victory, defeat, draw).
@@ -261,13 +276,14 @@ func _process(delta: float) -> void:
 	_notice_left = maxf(_notice_left - delta, 0.0)
 	_notice.visible = _notice_left > 0.0
 	_notice.modulate.a = clampf(_notice_left * 3.0, 0.0, 1.0)
-	# 점수판이나 결과가 떠 있으면 터치 버튼을 흐리게 해 가리지 않게 한다(버튼은 그대로 눌린다).
+	# 점수판이나 결과가 떠 있거나 죽어 있으면(사망 카드) 터치 버튼을 흐리게 해 가리지 않게 한다
+	# (버튼은 그대로 눌린다).
 	var board := _scoreboard != null and _scoreboard.visible
-	var covered := board or (_result != null and _result.visible)
+	var covered := board or (_result != null and _result.visible) or _death.visible
 	if _touch != null:
 		_touch.modulate.a = move_toward(_touch.modulate.a, 0.22 if covered else 1.0, delta * 6.0)
 	# 경험치 알림 같은 팝업은 그 화면들과 사망 카드에 겹치지 않게 숨긴다.
-	var hide_popups := covered or (_death != null and _death.visible)
+	var hide_popups := covered
 	for popup in get_tree().get_nodes_in_group(&"hud_popups"):
 		if popup is CanvasItem and is_ancestor_of(popup):
 			(popup as CanvasItem).visible = not hide_popups

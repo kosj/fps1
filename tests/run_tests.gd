@@ -19,6 +19,7 @@ const SUITES := {
 	"dog_tags": preload("res://tests/test_dog_tags.gd"),
 	"hardpoint": preload("res://tests/test_hardpoint.gd"),
 	"scores": preload("res://tests/test_scores.gd"),
+	"death": preload("res://tests/test_death.gd"),
 }
 
 
@@ -31,7 +32,9 @@ func _init() -> void:
 			var method_name: String = method["name"]
 			if not method_name.begins_with("test_"):
 				continue
-			var message: String = suite.call(method_name)
+			# 실행 중 스크립트 오류가 나면 문자열 대신 null이 온다. 통과로 세지 않는다.
+			var result: Variant = suite.call(method_name)
+			var message := str(result) if result is String else "script error (no result)"
 			if message.is_empty():
 				passed += 1
 			else:

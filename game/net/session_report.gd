@@ -14,6 +14,7 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 		stats["names"] = view.names.values()
 	if remote_span > 0.0:
 		stats["remote_travel"] = remote_span
+	stats["death_cams"] = view.death_cams
 
 
 ## 만족하지 못한 조건의 설명 목록을 돌려준다. 비어 있으면 통과.
@@ -36,6 +37,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-tags", "tags_confirmed", "dog tags confirmed")
 	_at_least(failures, args, stats, "expect-hill-time", "hill_time", "seconds of hardpoint held")
 	_at_least(failures, args, stats, "expect-matches", "matches_finished", "matches finished")
+	_at_least(failures, args, stats, "expect-death-cams", "death_cams", "death cams shown")
 	var held := int(stats.get("primary", -1))
 	if args.has("expect-primary") and held != int(args["expect-primary"]):
 		failures.append("holding primary %d, wanted %s" % [held, args["expect-primary"]])

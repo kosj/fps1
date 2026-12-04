@@ -1,33 +1,155 @@
 extends VBoxContainer
-## 죽었을 때 가운데 아래에 뜨는 카드: KILLED BY / 이름 / RESPAWNING...
+## 죽었을 때 화면 아래 가운데에 뜨는 카드.
+##   KILLED BY / 죽인 사람(팀 색) / [무기 그림] 무기 · 남은 체력 · 거리 · HEADSHOT
+##   RESPAWNING...
+## 사정(Authority.death_info)을 모르면(자폭, 옛 서버) 이름 또는 RESPAWNING만 보인다.
+## TF2의 데스캠 화면처럼 죽인 사람의 이름, 남은 체력, 무기를 보여 준다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Armory := preload("res://game/weapons/armory.gd")
+## 총이 아닌 원인의 이름과 아이콘(ui_style.gd의 ICONS).
+const CAUSES := {
+	"frag": ["FRAG", "bomb"],
+	"airstrike": ["AIRSTRIKE", "jet-fighter-up"],
+	"melee": ["MELEE", "hand-fist"],
+}
 
+## 작은 화면(휴대폰)에서는 글자와 무기 그림을 줄인다.
+var compact := false:
+	set(value):
+		compact = value
+		_apply_size()
+
+var _panel: PanelContainer
+var _style: StyleBoxFlat
 var _caption: Label
 var _name: Label
+var _facts: HBoxContainer
+var _weapon: TextureRect
+var _cause_icon: Label
+var _cause: Label
+var _health: Label
+var _distance: Label
+var _small_icons: Array = []
+var _headshot: Label
 var _respawn: Label
 var _dots := 0.0
+
+
+## 원인의 이름: 총이면 무기 이름, 그 밖에는 FRAG, AIRSTRIKE, MELEE. info는 Authority.death_info.
+static func cause_title(info: Array) -> String:
+	if info.size() < 3:
+		return ""
+	var cause := str(info[1])
+	if CAUSES.has(cause):
+		return str(CAUSES[cause][0])
+	var weapon := int(info[2])
+	if cause != "gun" or weapon < 0 or weapon >= Armory.WEAPONS.size():
+		return cause.to_upper()
+	return Armory.title(weapon).to_upper()
+
+
+## 원인의 아이콘 이름(ui_style.gd). 총이면 빈 문자열(무기 그림을 쓴다).
+static func cause_glyph(info: Array) -> String:
+	if info.size() < 2 or not CAUSES.has(str(info[1])):
+		return ""
+	return str(CAUSES[str(info[1])][1])
+
+
+## 남은 체력 글: "64 HP". 죽인 사람도 이미 쓰러졌으면 KILLER DOWN.
+static func health_text(info: Array) -> String:
+	if info.size() < 4:
+		return ""
+	var health := int(info[3])
+	return "%d HP" % health if health > 0 else "KILLER DOWN"
+
+
+## 거리 글: "23 M".
+static func distance_text(info: Array) -> String:
+	return "%d M" % int(info[4]) if info.size() >= 5 else ""
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_CENTER
-	add_theme_constant_override("separation", 0)
-	_caption = UiStyle.caption("KILLED BY", UiStyle.TEXT_DIM, UiStyle.SIZE_S)
+	add_theme_constant_override("separation", 6)
+	# 위쪽 띠는 죽인 사람의 팀 색이다.
+	_style = UiStyle.box(UiStyle.HUD_PANEL)
+	_style.border_width_top = 3
+	UiStyle.margins(_style, 18, 7)
+	_panel = UiStyle.panel(_style)
+	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	add_child(_panel)
+	var column := UiStyle.column(1)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	_panel.add_child(column)
+	_caption = UiStyle.caption("KILLED BY", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	_name = UiStyle.label("", UiStyle.SIZE_XL, UiStyle.ENEMY, UiStyle.display_font())
-	_respawn = UiStyle.caption("RESPAWNING", UiStyle.TEXT, UiStyle.SIZE_S)
-	for label: Label in [_caption, _name, _respawn]:
+	for label: Label in [_caption, _name]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-		label.add_theme_constant_override("outline_size", 4)
-		add_child(label)
+		column.add_child(label)
+	_facts = UiStyle.row(10)
+	_facts.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(_facts)
+	_weapon = TextureRect.new()
+	_weapon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_weapon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_weapon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cause_icon = UiStyle.icon("bomb", UiStyle.SIZE_M, UiStyle.TEXT)
+	_cause = UiStyle.caption("", UiStyle.TEXT, UiStyle.SIZE_S)
+	_health = UiStyle.caption("", UiStyle.TEXT_DIM, UiStyle.SIZE_S)
+	_distance = UiStyle.caption("", UiStyle.TEXT_DIM, UiStyle.SIZE_S)
+	_headshot = UiStyle.caption("HEADSHOT", UiStyle.ACCENT, UiStyle.SIZE_S)
+	_small_icons = [
+		UiStyle.icon("heart-pulse", UiStyle.SIZE_S, UiStyle.TEXT_DIM),
+		UiStyle.icon("location-crosshairs", UiStyle.SIZE_S, UiStyle.TEXT_DIM),
+	]
+	for node: Control in [
+		_weapon, _cause_icon, _cause, UiStyle.spacer(4.0), _small_icons[0], _health,
+		UiStyle.spacer(4.0), _small_icons[1], _distance, _headshot,
+	]:
+		_facts.add_child(node)
+	_respawn = UiStyle.caption("RESPAWNING", UiStyle.TEXT, UiStyle.SIZE_S)
+	_respawn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_respawn.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	_respawn.add_theme_constant_override("outline_size", 4)
+	add_child(_respawn)
+	_apply_size()
 
 
-## killer가 비어 있으면 RESPAWNING만 보인다.
-func show_killer(killer: String) -> void:
+## killer가 비어 있으면 RESPAWNING만 보인다. info는 Authority.death_info(비어 있으면 이름만),
+## color는 죽인 사람의 팀 색.
+func show_killer(killer: String, info: Array = [], color := UiStyle.ENEMY) -> void:
+	_panel.visible = not killer.is_empty()
 	_name.text = killer
-	_caption.visible = not killer.is_empty()
-	_name.visible = not killer.is_empty()
+	_name.add_theme_color_override("font_color", color)
+	_style.border_color = color
+	_facts.visible = info.size() > 5
+	if not _facts.visible:
+		return
+	var glyph := cause_glyph(info)
+	_weapon.visible = glyph.is_empty() and str(info[1]) == "gun"
+	if _weapon.visible:
+		_weapon.texture = Armory.ICONS[clampi(int(info[2]), 0, Armory.ICONS.size() - 1)]
+	_cause_icon.visible = not glyph.is_empty()
+	_cause_icon.text = UiStyle.glyph(glyph)
+	_cause.text = cause_title(info)
+	_health.text = health_text(info)
+	_distance.text = distance_text(info)
+	_headshot.visible = bool(info[5])
+
+
+func _apply_size() -> void:
+	if _name == null:
+		return
+	_name.add_theme_font_size_override("font_size", UiStyle.SIZE_L if compact else UiStyle.SIZE_XL)
+	_weapon.custom_minimum_size = Vector2(56.0, 22.0) if compact else Vector2(72.0, 28.0)
+	var size := UiStyle.SIZE_XS if compact else UiStyle.SIZE_S
+	for label: Label in [_cause, _health, _distance, _headshot]:
+		label.add_theme_font_size_override("font_size", size)
+	for icon: Label in _small_icons:
+		icon.add_theme_font_size_override("font_size", size)
+	_cause_icon.add_theme_font_size_override("font_size", size + 2)
 
 
 func _process(delta: float) -> void:
