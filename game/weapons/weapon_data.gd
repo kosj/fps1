@@ -20,15 +20,20 @@ extends Resource
 @export var sight_height := 0.085
 ## 정조준할 때 눈에서 총 원점까지의 거리(m). 개머리판이 긴 총은 줄여서 눈을 뒤쪽에 둔다.
 @export var aim_distance := 0.2
-## 1인칭 손 위치(총 원점 기준, m). 오른손은 손잡이, 왼손은 총열 덮개 아래를 받친다.
-@export var grip_point := Vector3(0.0, -0.1, 0.07)
-@export var support_point := Vector3(0.0, -0.085, -0.28)
+## 1인칭 손목 위치(총 원점 기준, m). 오른손은 손잡이를 쥐고, 왼손은 총열 덮개를 왼쪽 아래에서 감싼다.
+@export var grip_point := Vector3(0.02, -0.1, 0.07)
+@export var support_point := Vector3(-0.022, -0.085, -0.21)
+## 오른팔 팔꿈치 자리와 오른손 비틀기(도. 90이면 손등이 오른쪽을 본다).
+@export var grip_elbow := Vector3(0.14, -0.3, 0.5)
+@export var grip_roll := 90.0
 ## 지향 사격 때 총 위치를 기본 자리에서 옮기는 양(m). 작은 권총은 위로, 가운데로 당긴다.
 @export var hip_offset := Vector3.ZERO
-## 왼팔 팔꿈치 자리와 왼손 비틀기(도). 소총은 손바닥을 위로 해 총열 덮개를 받치고(180),
-## 권총은 오른손을 옆에서 감싼다.
-@export var support_elbow := Vector3(-0.3, -0.15, 0.2)
-@export var support_roll := 180.0
+## 왼팔 팔꿈치 자리와 왼손 비틀기(도). 소총은 왼쪽 아래에서 올라온 팔로 손바닥을 위로 조금 비틀어
+## 덮개를 감싸고(192: 손가락이 덮개 오른쪽을 감아 오른다), 권총은 오른손을 왼쪽에서 감싼다(270).
+@export var support_elbow := Vector3(-0.22, -0.28, 0.06)
+@export var support_roll := 192.0
+## 왼손도 손잡이를 쥐는 모양(권총을 두 손으로 감싸 쥘 때). 아니면 덮개를 받치는 모양.
+@export var support_grips := false
 ## 조준경이 화면을 가리는 총은 정조준 중에 모델을 숨긴다.
 @export var hide_when_aimed := false
 

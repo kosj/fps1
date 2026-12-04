@@ -8,7 +8,9 @@
 script = ExtResource("1_data")
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
-support_point = Vector3(0, -0.08, -0.36)
+support_roll = 195.0
+support_elbow = Vector3(-0.22, -0.28, -0.03)
+support_point = Vector3(-0.022, -0.085, -0.3)
 sight_height = 0.056
 aim_distance = 0.13
 hide_when_aimed = false

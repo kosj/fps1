@@ -23,10 +23,7 @@ const DIP_IN := 0.12
 const DIP_HOLD := 0.42
 const TOTAL := 0.7
 ## 손 안의 수류탄 자리(팔 모델 기준, 손바닥 안쪽).
-const HELD_AT := Vector3(0.0, -0.07, -0.085)
-
-## 팔 색(view_model과 같은 군복 색).
-var tint := Color(0.5, 0.52, 0.44)
+const HELD_AT := Vector3(0.0, -0.042, -0.1)
 
 var _time := TOTAL
 var _scale := 1.0
@@ -116,14 +113,7 @@ func _build_arm() -> void:
 	if _arm is MeshInstance3D:
 		meshes.append(_arm)
 	for found_mesh in meshes:
-		var mesh := found_mesh as MeshInstance3D
-		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		for surface in mesh.mesh.get_surface_count():
-			var material := mesh.mesh.surface_get_material(surface)
-			if material is StandardMaterial3D:
-				var tinted := (material as StandardMaterial3D).duplicate() as StandardMaterial3D
-				tinted.albedo_color = tint
-				mesh.set_surface_override_material(surface, tinted)
+		(found_mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_held["frag"] = _frag()
 	_held["flash"] = _flash()
 	for held: Node3D in _held.values():

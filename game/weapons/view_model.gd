@@ -26,11 +26,9 @@ const ARMS := preload("res://game/weapons/models/arms.glb")
 const Effects := preload("res://game/fx/effects.gd")
 const EJECT_TIME := 0.09
 const EJECT_PORT := Vector3(0.03, 0.02, -0.08)
-## 팔꿈치 위치(총 원점 기준). 손목에서 이쪽으로 팔이 뻗는다.
-const ELBOW_RIGHT := Vector3(0.14, -0.3, 0.5)
-## 손목 축을 기준으로 손을 돌리는 각도(도). 오른손은 손잡이를 쥐게 세우고, 왼손은 손바닥이 위로.
-const ARM_TINT := Color(0.5, 0.52, 0.44)
-const ROLL_RIGHT := 90.0
+## 총 색 텍스처에 곱하는 값(sRGB). 구운 텍스처가 밝아 한낮 맵 조명에서 총이 은색처럼 떠서,
+## 검은 폴리머와 짙은 쇠 색이 되게 누른다(선형으로 약 0.15배).
+const GUN_ALBEDO := Color(0.42, 0.42, 0.42)
 
 var aim_blend := 0.0
 var sprint_target := 0.0
@@ -53,6 +51,9 @@ var _model: Node3D
 var _placeholder: Node3D
 var _arm_right: Node3D
 var _arm_left: Node3D
+var _arm_left_grip: Node3D
+## 지금 총에 쓰는 왼손(_arm_left 또는 _arm_left_grip).
+var _left_active: Node3D
 var _left_rest_y := 0.0
 var _mag: Node3D
 var _action: Node3D
@@ -88,7 +89,7 @@ func set_weapon(data: Resource) -> void:
 	_model = scene.instantiate() as Node3D
 	add_child(_model)
 	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
-		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_darken(mesh as MeshInstance3D)
 	_mag = _model.find_child("mag", true, false) as Node3D
 	_action = _model.find_child("action", true, false) as Node3D
 	_mag_rest = _mag.position if _mag != null else Vector3.ZERO
@@ -139,7 +140,6 @@ func play_melee() -> void:
 func play_throw(kind: String, release: float) -> void:
 	if _throw_rig == null:
 		_throw_rig = ThrowRig.new()
-		_throw_rig.tint = ARM_TINT
 		var holder: Node = get_parent() if get_parent() != null else self
 		holder.add_child(_throw_rig)
 	_throw_rig.play(kind, release)
@@ -190,8 +190,8 @@ func _process(delta: float) -> void:
 	if _arm_right != null:
 		_arm_right.visible = shown
 		# 왼손은 재장전 때 탄창을 따라 내려갔다 올라온다.
-		_arm_left.visible = shown
-		_arm_left.position.y = _left_rest_y + MAG_DROP.y * 0.8 * reload_curve
+		_left_active.visible = shown
+		_left_active.position.y = _left_rest_y + MAG_DROP.y * 0.8 * reload_curve
 
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	var flashing := _flash_left > 0.0
@@ -232,16 +232,36 @@ func _place_arms(data: Resource) -> void:
 		add_child(arms)
 		_arm_right = arms.find_child("arm_r", true, false) as Node3D
 		_arm_left = arms.find_child("arm_l", true, false) as Node3D
+		_arm_left_grip = arms.find_child("arm_l_grip", true, false) as Node3D
+		# 던지는 손(hand_throw)은 throw_rig가 따로 쓴다.
+		var spare := arms.find_child("hand_throw", true, false)
+		if spare != null:
+			spare.free()
 		for found in arms.find_children("*", "MeshInstance3D", true, false):
-			var mesh := found as MeshInstance3D
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			# 밝은 회색 군복 텍스처를 어두운 국방색으로 눌러 총과 어울리게 한다.
-			var material := mesh.mesh.surface_get_material(0).duplicate() as StandardMaterial3D
-			material.albedo_color = ARM_TINT
-			mesh.set_surface_override_material(0, material)
-	_aim_arm(_arm_right, ELBOW_RIGHT, data.get("grip_point"), ROLL_RIGHT)
-	_aim_arm(_arm_left, data.get("support_elbow"), data.get("support_point"), data.get("support_roll"))
-	_left_rest_y = _arm_left.position.y if _arm_left != null else 0.0
+			(found as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_aim_arm(_arm_right, data.get("grip_elbow"), data.get("grip_point"), data.get("grip_roll"))
+	# 왼손은 총에 따라 덮개를 받치는 손과 손잡이를 감싸 쥐는 손 가운데 하나만 보인다.
+	if _arm_left_grip != null:
+		var grips := bool(data.get("support_grips"))
+		var unused := _arm_left if grips else _arm_left_grip
+		unused.visible = false
+		_left_active = _arm_left_grip if grips else _arm_left
+	else:
+		_left_active = _arm_left
+	_aim_arm(_left_active, data.get("support_elbow"), data.get("support_point"),
+		data.get("support_roll"))
+	_left_rest_y = _left_active.position.y if _left_active != null else 0.0
+
+
+## 총 부품의 그림자를 끄고 색을 GUN_ALBEDO만큼 누른다(재질은 복사해서 바꾼다).
+static func _darken(mesh: MeshInstance3D) -> void:
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for surface in mesh.mesh.get_surface_count():
+		var material := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+		if material != null:
+			var darker := material.duplicate() as StandardMaterial3D
+			darker.albedo_color = material.albedo_color * GUN_ALBEDO
+			mesh.set_surface_override_material(surface, darker)
 
 
 ## 팔 모델(원점이 손목, -Z가 손끝 방향)을 팔꿈치에서 손 위치로 뻗게 놓는다.
