@@ -47,6 +47,16 @@ func on_tag(confirmed: bool) -> void:
 		_add(Progression.DENY_XP, "KILL DENIED")
 
 
+## 점령전에서 거점을 점령했을 때(그 순간 거점 안에 있었으면).
+func on_capture() -> void:
+	_add(Progression.CAPTURE_XP, "CAPTURE")
+
+
+## 메달(game/match/medals.gd). 경험치 알림 줄에 메달 모양으로 뜬다.
+func on_medal(medal: String, amount: int) -> void:
+	_add(amount, medal, true)
+
+
 ## 하드포인트 위에서 점수를 얻은 시간이 5초 쌓일 때마다.
 func on_hill() -> void:
 	_add(Progression.HILL_XP, "HARDPOINT")
@@ -72,7 +82,7 @@ func summary() -> String:
 	return line
 
 
-func _add(amount: int, reason: String) -> void:
+func _add(amount: int, reason: String, medal := false) -> void:
 	var before := level()
 	xp += amount
 	earned += amount
@@ -83,7 +93,7 @@ func _add(amount: int, reason: String) -> void:
 		return
 	# 판 결과 경험치는 결과 화면의 한 줄이 대신 알린다(가운데 결과 글씨와 겹치지 않게).
 	if not _match_over_award(reason):
-		_feed.show_award("+%d  %s" % [amount, reason])
+		_feed.show_award("+%d  %s" % [amount, reason], medal)
 	for reached in range(before + 1, level() + 1):
 		var names: Array = Progression.unlocked_at(reached).map(
 			func(weapon_id: int) -> String: return Armory.title(weapon_id)

@@ -157,7 +157,10 @@ func set_death(dead: bool, killer: String) -> void:
 
 
 ## 판 결과. outcome이 비어 있으면 숨긴다(victory, defeat, draw).
-func set_result(outcome: String, mine: int, theirs: int, xp_line: String) -> void:
+## podium은 상위 3명([[이름, 아군인지, 점수, 킬, 데스, 나인지], ...]). 비어 있으면 없다.
+func set_result(
+	outcome: String, mine: int, theirs: int, xp_line: String, podium: Array = []
+) -> void:
 	if outcome.is_empty():
 		if _result != null:
 			_dim.visible = false
@@ -169,13 +172,14 @@ func set_result(outcome: String, mine: int, theirs: int, xp_line: String) -> voi
 		_stack.add_child(_result)
 		_stack.move_child(_result, 0)
 	_result.compact = _is_short()
-	_result.show_result(outcome, mine, theirs, xp_line)
+	_result.show_result(outcome, mine, theirs, xp_line, podium)
 	_dim.visible = true
 	_result.visible = true
 
 
-## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지]. 내 팀이 왼쪽에 온다.
-func set_scoreboard(shown: bool, lines: Array, own_team: int) -> void:
+## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 내 팀이 왼쪽에 온다.
+## objective는 목표 칸 머리글(CAPS, TAGS, TIME). 팀 데스매치는 비워 칸을 없앤다.
+func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -> void:
 	if _scoreboard == null:
 		if not shown:
 			return
@@ -185,7 +189,7 @@ func set_scoreboard(shown: bool, lines: Array, own_team: int) -> void:
 	_scoreboard.visible = shown
 	if shown:
 		_scoreboard.compact = _is_short()
-		_scoreboard.set_lines(lines, own_team)
+		_scoreboard.set_lines(lines, own_team, objective)
 
 
 func flash_damage() -> void:

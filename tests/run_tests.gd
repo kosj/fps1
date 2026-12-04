@@ -18,6 +18,7 @@ const SUITES := {
 	"killstreaks": preload("res://tests/test_killstreaks.gd"),
 	"dog_tags": preload("res://tests/test_dog_tags.gd"),
 	"hardpoint": preload("res://tests/test_hardpoint.gd"),
+	"scores": preload("res://tests/test_scores.gd"),
 }
 
 

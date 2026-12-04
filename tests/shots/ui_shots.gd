@@ -131,8 +131,10 @@ func _fill_hud() -> void:
 		return
 	var view: Object = _game.get("_view")
 	var hud: Node = player.get("hud")
+	# 첫 킬(FIRST BLOOD), 우리 편을 죽인 적을 곧바로(DOUBLE KILL, AVENGER), 그리고 내가 죽는다.
 	view.call("show_kill", hud, 1, 1001, 0, true, 1)
 	view.call("show_kill", hud, 1003, 1002, 1, false, 1)
+	view.call("show_kill", hud, 1, 1003, 0, false, 1)
 	view.call("show_kill", hud, 1004, 1, 1, false, 1)
 	# 킬스트릭: 4킬로 UAV와 카운터 UAV를 얻고 UAV를 쓴다(카운터 UAV는 준비된 채로 둔다).
 	var streaks: Object = _game.get("_streaks")
@@ -204,14 +206,13 @@ func _show_result() -> void:
 	var hud: Node = player.get("hud")
 	# 경기는 멈춰도 HUD는 실제처럼 돌아야 한다(결과가 뜨면 터치 버튼이 흐려진다).
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
-	view.call("show_match", hud, [0, 30, 24, 0.0, true, 14, 6, true])
-	var rows: Array = _game.call("score_rows") if _game.has_method("score_rows") else []
-	if rows.is_empty():
-		rows = [
-			[1, 0, 14, 6, false, "Soldier3777"], [1001, 0, 9, 7, true, "Viper"],
-			[1002, 1, 8, 9, true, "Rook"], [1003, 1, 11, 8, true, "Ghost"],
-		]
+	# 점수판 줄을 먼저 받아야 결과 화면에 상위 3명이 나온다(실제로는 매 프레임 둘 다 부른다).
+	var rows: Array = [
+		[1, 0, 14, 6, false, "Soldier3777", 2150, 3], [1001, 0, 9, 7, true, "Viper", 1100, 1],
+		[1002, 1, 8, 9, true, "Rook", 1000, 2], [1003, 1, 11, 8, true, "Ghost", 1300, 0],
+	]
 	view.call("show_scores", hud, rows, 1, true)
+	view.call("show_match", hud, [0, 30, 24, 0.0, true, 14, 6, true])
 
 
 func _finish() -> void:

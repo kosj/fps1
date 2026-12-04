@@ -8,6 +8,7 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 		stats["primary"] = local.primary
 	if view.xp != null:
 		stats["xp"] = view.xp.earned
+	stats["medals"] = view.medals.earned
 	stats["streaks_used"] = streaks_used
 	if not view.names.is_empty():
 		stats["names"] = view.names.values()

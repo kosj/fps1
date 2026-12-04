@@ -7,6 +7,7 @@ const HitMath := preload("res://game/combat/hit_math.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const MatchScore := preload("res://game/match/match_score.gd")
 ## 리스폰 뒤 이 시간(초) 안에, 아직 쏘지 않았으면 로드아웃을 바로 바꿀 수 있다.
 const SWAP_TIME := 6.0
 ## 근접 공격: 닿는 거리(m), 시선에서 벗어나도 되는 각도(라디안), 피해(체력 100이라 한 번에 쓰러진다).
@@ -72,7 +73,8 @@ static func find_target(
 	return [best_id, best_distance, best_headshot]
 
 
-## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름]이고 킬이 많은 순이다.
+## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]이고 점수가 높은 순이다
+## (점수와 목표는 game/match/match_score.gd).
 static func score_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -80,9 +82,15 @@ static func score_rows(peers: Dictionary) -> Array:
 		rows.append([
 			id, int(entry["team"]), int(entry["kills"]), int(entry["deaths"]),
 			str(entry["kind"]) == "bot", str(entry["name"]),
+			MatchScore.score_of(entry), MatchScore.objective_of(entry),
 		])
-	rows.sort_custom(func(a: Array, b: Array) -> bool: return int(a[2]) > int(b[2]))
+	MatchScore.sort_rows(rows)
 	return rows
+
+
+## 새 판: 킬, 데스, 점령, 군번줄, 하드포인트 시간을 0으로.
+static func reset_match_stats(entry: Dictionary) -> void:
+	MatchScore.reset(entry)
 
 
 ## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀]. 발사 표시는 읽으면서 지운다.

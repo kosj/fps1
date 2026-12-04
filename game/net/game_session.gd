@@ -582,13 +582,12 @@ func _start_new_match() -> void:
 		var entry: Dictionary = _peers[id]
 		if str(entry["kind"]) == "peer":
 			_rpc_map.rpc_id(id, following)
-		entry["kills"] = 0
-		entry["deaths"] = 0
+		Authority.reset_match_stats(entry)
 		_respawn(id, entry)
 	_send_scores()
 
 
-## 점수판은 킬이 날 때 함께 보내지만, 누가 들어오거나 나갈 때와 새 판이 시작될 때도 맞춰 준다.
+## 점수판은 킬과 함께, 들어오고 나갈 때, 새 판에, 그리고 1초마다(목표 점수) 보낸다.
 func _send_scores() -> void:
 	for id: int in _peers:
 		if str(_peers[id]["kind"]) == "peer":
@@ -601,6 +600,8 @@ func _respawn(id: int, entry: Dictionary) -> void:
 
 
 func _send_snapshots() -> void:
+	if _tick % Protocol.SCORE_INTERVAL == 0:
+		_send_scores()
 	var rows := Authority.snapshot_rows(_peers)
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
