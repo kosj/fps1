@@ -178,7 +178,7 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 무기 아이콘 | 같은 스크립트의 직교 옆모습 렌더(배경 투명) | `... build_weapons.py -- <임시 폴더> --icons game/ui/icons` (잘라서 384x168로 줄인다) |
 | 엄폐물 | Blender 스크립트 모델링(맵에서 쓰는 크기별) | `blender -b --python tools/asset_pipeline/build_props.py -- maps/props` |
 | 병사 | Varco 3D: 이미지 → 3D → 리깅 → 소총 동작 8종 | `merge_character.py`로 동작별 GLB를 하나로 합침 |
-| 1인칭 팔 | Varco 손가락 리깅에서 손가락을 굽혀 잘라냄 | `extract_arms.py` |
+| 1인칭 팔 | Blender 스크립트: 메타볼로 빚은 장갑 손(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손)과 주름진 소매 | `blender -b --python tools/asset_pipeline/build_arms.py -- game/weapons/models/arms.glb` |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
 | 바람 소리(Outpost) | numpy로 합성한 이음매 없는 20초 반복 | `python3 tools/audio/compose_wind.py game/audio/sfx/ambience_wind.ogg` |
@@ -191,6 +191,9 @@ AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼
 기준은 `docs/asset_quality.md`를 따릅니다. 각진 물체는 AI 메시 대신 스크립트로 모델링합니다.
 
 휴대폰 확인: `tests/web/phone_check.mjs`가 웹 빌드를 헤드리스 크롬의 휴대폰 에뮬레이션으로 열어 메뉴와 게임 화면을 찍습니다(사용법은 파일 머리말).
+
+손 자세 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --script res://tests/shots/grip_views.gd -- --out=/tmp/grip`
+가 무기 5종의 손을 플레이어 시점·옆·아래에서 찍습니다(손 자리는 무기 데이터의 `grip_*`, `support_*`).
 
 화면 확인: 창이 없는 환경에서도 `xvfb-run godot --rendering-driver opengl3 res://tests/shots/shots.tscn -- --out=build/shots`
 로 무기별 지향/정조준 화면을 PNG로 저장할 수 있습니다.
