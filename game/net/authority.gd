@@ -179,6 +179,7 @@ static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, de
 	var bot = entry["bot"]
 	var goals := nav_points
 	bot.has_hold = false
+	bot.throwables = Vector2i(int(player.grenades), int(player.flashes))
 	if objective != null:
 		var team := int(entry["team"])
 		goals = objective.objectives_for(team, player.global_position)

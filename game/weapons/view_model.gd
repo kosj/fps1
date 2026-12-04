@@ -5,6 +5,7 @@ extends Node3D
 
 const Spring := preload("res://game/core/spring.gd")
 const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
+const ThrowRig := preload("res://game/weapons/throw_rig.gd")
 const HIP_POSITION := Vector3(0.17, -0.17, -0.3)
 const ADS_POSITION := Vector3(0.0, -0.085, -0.2)
 const SPRINT_ROTATION := Vector3(-0.2, 0.55, 0.1)
@@ -14,6 +15,9 @@ const RELOAD_TILT := Vector3(0.5, 0.0, -0.35)
 const MELEE_TIME := 0.38
 const MELEE_REACH := Vector3(-0.09, 0.03, -0.17)
 const MELEE_TWIST := Vector3(0.25, 0.85, 0.55)
+## 수류탄을 던지는 동안 총을 오른쪽 아래로 내려 비켜 둔다.
+const THROW_DIP := Vector3(0.06, -0.3, 0.06)
+const THROW_DIP_TILT := Vector3(-0.7, 0.3, 0.4)
 const MUZZLE_POSITION := Vector3(0.0, 0.0, -0.72)
 const FLASH_TIME := 0.045
 const MAG_DROP := Vector3(0.0, -0.22, 0.03)
@@ -60,6 +64,8 @@ var _hip_position := HIP_POSITION
 var _hide_when_aimed := false
 ## 총구 불빛 세기. 소음기는 화염이 거의 없다.
 var _flash_energy := 2.5
+## 수류탄 던지는 팔(처음 던질 때 만든다). 총과 따로 움직이도록 총의 형제로 붙인다.
+var _throw_rig: ThrowRig
 
 
 func _ready() -> void:
@@ -129,6 +135,16 @@ func play_melee() -> void:
 	_melee_left = MELEE_TIME
 
 
+## 수류탄 던지기. release는 누른 뒤 손을 놓을 때까지(초): 실제로 수류탄이 나가는 순간과 맞춘다.
+func play_throw(kind: String, release: float) -> void:
+	if _throw_rig == null:
+		_throw_rig = ThrowRig.new()
+		_throw_rig.tint = ARM_TINT
+		var holder: Node = get_parent() if get_parent() != null else self
+		holder.add_child(_throw_rig)
+	_throw_rig.play(kind, release)
+
+
 func _process(delta: float) -> void:
 	_sprint_blend = move_toward(_sprint_blend, sprint_target, delta * 6.0)
 	var hip_weight := 1.0 - aim_blend
@@ -153,11 +169,14 @@ func _process(delta: float) -> void:
 
 	var base := _hip_position.lerp(_ads_position, smoothstep(0.0, 1.0, aim_blend))
 	var spring_offset := _position_spring.update(Vector3.ZERO, delta)
+	var dip := _throw_rig.gun_dip() if _throw_rig != null else 0.0
 	position = base + bob + RELOAD_DROP * reload_curve + MELEE_REACH * melee_curve + spring_offset
+	position += THROW_DIP * dip
 
 	var sprint_pose := SPRINT_ROTATION * _sprint_blend * hip_weight
 	var spring_rotation := _rotation_spring.update(Vector3.ZERO, delta)
 	rotation = sprint_pose + RELOAD_TILT * reload_curve + MELEE_TWIST * melee_curve + spring_rotation
+	rotation += THROW_DIP_TILT * dip
 
 	# 부품 움직임: 재장전 중간에 탄창이 빠졌다 들어오고, 쏠 때 노리쇠(펌프)가 뒤로 밀린다.
 	_action_kick = move_toward(_action_kick, 0.0, delta * 9.0)

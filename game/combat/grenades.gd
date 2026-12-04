@@ -7,11 +7,18 @@ signal exploded(owner_id: int, at: Vector3, kind: String)
 
 const Effects := preload("res://game/fx/effects.gd")
 const SOUND := preload("res://game/audio/sfx/explosion.ogg")
-const THROW_SPEED := 15.0
+## 던지는 힘. 눈높이에서 정면으로 던지면 17 m쯤, 20도 위로 32 m쯤, 가장 멀리(40도쯤) 39 m쯤
+## 날아가 처음 땅에 닿는다(Warzone 수류탄이 약 30 m, 튀어서 50 m까지 가는 것을 맵 크기에 맞춰 줄였다).
+const THROW_SPEED := 20.0
 ## 조준 방향보다 조금 위로 던져 포물선을 만든다.
-const THROW_LIFT := 3.2
+const THROW_LIFT := 4.0
 const GRAVITY := 14.0
-const FUSE := 2.4
+## 손을 놓은 뒤 터질 때까지. 가장 멀리 던져도(약 2.5초) 땅에 닿은 뒤 터진다.
+const FUSE := 3.2
+## 던진 자리: 눈에서 시선 방향으로 이만큼 앞.
+const HAND_REACH := 0.4
+## 가장 멀리 날아가는 던지기 각도(라디안, 약 40도). 이보다 위로 던지면 오히려 덜 간다.
+const BEST_PITCH := 0.7
 ## 벽과 바닥에 튈 때 남는 속도 비율.
 const BOUNCE := 0.38
 const RADIUS := 6.5
@@ -22,7 +29,7 @@ const BODY_RADIUS := 0.07
 const PER_LIFE := 2
 ## 섬광탄: 목숨당 개수, 더 짧은 신관, 효과가 미치는 거리, 완전히 맞았을 때 눈이 머는 시간(초).
 const FLASH_PER_LIFE := 1
-const FLASH_FUSE := 1.6
+const FLASH_FUSE := 1.8
 const FLASH_RADIUS := 22.0
 const FLASH_TIME := 4.0
 
@@ -39,11 +46,39 @@ static func damage_at(distance: float) -> float:
 	return MAX_DAMAGE * falloff
 
 
+## 눈높이에서 pitch(라디안, 위가 +) 방향으로 던졌을 때, 눈보다 height(m)만큼 높은 곳(아래면 음수)에
+## 처음 닿을 때까지의 수평 거리. 닿지 못하면(너무 높은 곳) 0.
+static func carry(pitch: float, height: float) -> float:
+	var forward := THROW_SPEED * cos(pitch)
+	var rise := THROW_SPEED * sin(pitch) + THROW_LIFT
+	var drop := height - HAND_REACH * sin(pitch)
+	var root := rise * rise - 2.0 * GRAVITY * drop
+	if root < 0.0:
+		return 0.0
+	return HAND_REACH * cos(pitch) + forward * (rise + sqrt(root)) / GRAVITY
+
+
+## 수평 distance(m), 높이 차 height(m, 눈 기준) 떨어진 곳에 떨어뜨리려면 조준할 각도(낮은 쪽 해).
+## 너무 멀면 가장 멀리 가는 각도. 봇이 수류탄을 겨눌 때 쓴다.
+static func launch_pitch(distance: float, height: float) -> float:
+	var low := -1.2
+	var high := BEST_PITCH
+	if carry(high, height) <= distance:
+		return high
+	for step in 30:
+		var middle := (low + high) * 0.5
+		if carry(middle, height) < distance:
+			low = middle
+		else:
+			high = middle
+	return (low + high) * 0.5
+
+
 func throw(owner_id: int, origin: Vector3, direction: Vector3, kind := "frag") -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = _mesh_for(kind)
 	add_child(body)
-	body.global_position = origin + direction * 0.4
+	body.global_position = origin + direction * HAND_REACH
 	var fuse := FLASH_FUSE if kind == "flash" else FUSE
 	_live.append([owner_id, body, direction * THROW_SPEED + Vector3.UP * THROW_LIFT, fuse, kind])
 

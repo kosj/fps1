@@ -10,6 +10,14 @@ extends RefCounted
 ## 이 거리(m) 안의 적은 근접 공격으로 친다.
 const MELEE_DISTANCE := 1.7
 const InputCmd := preload("res://game/player/input_cmd.gd")
+const Grenades := preload("res://game/combat/grenades.gd")
+## 수류탄을 던지는 거리(m, 발끼리 수평). 가까우면 총이 낫고, 멀면 빗나가기 쉽다.
+const THROW_MIN := 8.0
+const THROW_MAX := 30.0
+## 튀고 구르는 거리를 생각해 목표보다 이만큼(비율) 앞에 떨어뜨린다.
+const THROW_SHORT := 0.85
+## 던지는 버튼을 누른 뒤 손을 놓을 때까지 던질 각도를 붙들고 있는 시간(초).
+const THROW_AIM_TIME := 0.45
 const AIM_HEIGHT := 1.0
 const WAYPOINT_RADIUS := 2.0
 const CHASE_TIME := 4.0
@@ -32,6 +40,8 @@ var weapon_slot := 0
 ## 지켜야 할 지점(점령 중인 거점). has_hold가 켜져 있으면 교전 중에도 이 근처를 벗어나지 않는다.
 var has_hold := false
 var hold_point := Vector3.ZERO
+## 남은 수류탄과 섬광탄(x, y). 다 쓰면 던지려고 겨누지 않는다.
+var throwables := Vector2i(2, 1)
 ## 맵의 이동 그래프(NavGraph). 있으면 목적지까지 그래프를 따라가고, 없으면 직선으로 간다.
 var navigator: RefCounted = null
 
@@ -51,6 +61,9 @@ var _strafe := 1.0
 var _strafe_left := 0.0
 var _path: Array = []
 var _grenade_wait := 8.0
+## 수류탄을 겨누는 중이면 남은 시간과 던질 각도.
+var _throw_aim_left := 0.0
+var _throw_pitch := 0.0
 var _path_goal := Vector3.INF
 
 
@@ -126,14 +139,25 @@ func _fight(cmd: InputCmd, delta: float, eye: Vector3, feet: Vector3, enemies: A
 	var to_target := target + Vector3.UP * AIM_HEIGHT - eye
 	var wanted_yaw := atan2(-to_target.x, -to_target.z)
 	var wanted_pitch := atan2(to_target.y, Vector2(to_target.x, to_target.z).length())
-	_turn_toward(wanted_yaw + _error.x, wanted_pitch + _error.y, delta)
 
 	var distance := feet.distance_to(target)
-	# 가끔, 적당한 거리의 적에게 수류탄을 던진다.
+	# 가끔, 적당한 거리의 적에게 수류탄을 던진다. 포물선이 적 발밑 조금 앞에 떨어지는 각도로
+	# 시선을 들고, 손을 놓을 때까지(THROW_AIM_TIME) 그 각도를 붙든다.
 	_grenade_wait -= delta
-	var throws := _grenade_wait <= 0.0 and distance > 8.0 and distance < 22.0 and _seen_time > 0.6
+	_throw_aim_left = maxf(_throw_aim_left - delta, 0.0)
+	var throws := (
+		_grenade_wait <= 0.0 and distance > THROW_MIN and distance < THROW_MAX and _seen_time > 0.6
+		and throwables.x + throwables.y > 0
+	)
 	if throws:
 		_grenade_wait = _rng.randf_range(14.0, 28.0)
+		_throw_aim_left = THROW_AIM_TIME
+		var ground := _flat_distance(feet, target) * THROW_SHORT
+		_throw_pitch = Grenades.launch_pitch(ground, target.y - eye.y)
+	if _throw_aim_left > 0.0:
+		_turn_toward(wanted_yaw, _throw_pitch, delta)
+	else:
+		_turn_toward(wanted_yaw + _error.x, wanted_pitch + _error.y, delta)
 	_strafe_left -= delta
 	if _strafe_left <= 0.0:
 		_strafe_left = _rng.randf_range(0.8, 2.0)
@@ -156,8 +180,9 @@ func _fight(cmd: InputCmd, delta: float, eye: Vector3, feet: Vector3, enemies: A
 	if _seen_time >= reaction_time and off_target <= fire_cone + _error.length():
 		cmd.buttons |= InputCmd.FIRE
 	if throws:
-		# 셋 중 하나는 섬광탄(남아 있을 때만 실제로 던져진다).
-		cmd.buttons |= InputCmd.TACTICAL if _rng.randf() < 0.33 else InputCmd.GRENADE
+		# 셋 중 하나는 섬광탄. 한쪽을 다 썼으면 남은 쪽을 던진다.
+		var flash := throwables.y > 0 and (throwables.x <= 0 or _rng.randf() < 0.33)
+		cmd.buttons |= InputCmd.TACTICAL if flash else InputCmd.GRENADE
 	if distance < MELEE_DISTANCE:
 		# 코앞의 적은 총보다 근접 공격이 빠르다.
 		cmd.buttons |= InputCmd.MELEE
