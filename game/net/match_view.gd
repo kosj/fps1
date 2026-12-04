@@ -46,6 +46,8 @@ var medals := Medals.new()
 ## 내가 죽은 사정(Authority.death_info: 죽인 사람, 원인, 무기, 그 사람의 체력, 거리, 헤드샷, 팀).
 ## 살아 있거나, 자폭했거나, 옛 서버라 모르면 빈 목록. 사망 카드와 데스캠이 쓴다.
 var death_info: Array = []
+## 내가 마지막으로 죽인 사정(같은 꼴). 킬 수가 늘 때 LONGSHOT 메달을 정한다.
+var last_kill: Array = []
 ## 데스캠을 켠 횟수(자동 검사 보고).
 var death_cams := 0
 
@@ -72,6 +74,8 @@ var _strikes_seen := {}
 var _hill := HillView.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
+## 지난번에 본 내 킬 수(LONGSHOT을 셀 기준). 음수면 아직 못 봤다.
+var _own_kills := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
 var _rows: Array = []
 var _own_id := 0
@@ -223,6 +227,15 @@ func show_kill(
 	)
 
 
+## 내 킬 수가 늘었으면 서버가 알려 준 마지막 킬(last_kill)로 거리 메달을 정한다.
+## 처음 본 킬 수와 판이 바뀌어 줄어든 수는 기준으로만 삼는다.
+func _check_kill_detail(kills: int) -> void:
+	if _own_kills >= 0 and kills > _own_kills and last_kill.size() > 6 and xp != null:
+		for medal: String in medals.on_kill_detail(str(last_kill[1]), int(last_kill[4])):
+			xp.on_medal(medal, Medals.xp_for(medal))
+	_own_kills = kills
+
+
 ## 결과 화면의 상위 3명. 팀은 화면 주인 기준 아군인지로 바꾼다.
 func _podium() -> Array:
 	var top := MatchScore.podium(_rows, names, _own_id)
@@ -252,6 +265,7 @@ func show_match(hud, status: Array) -> void:
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
 		xp.on_match_state(bool(status[4]), own, other)
+	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= FRESH_MATCH_TIME
 	if not bool(status[4]) and (_was_over or fresh):

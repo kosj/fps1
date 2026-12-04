@@ -615,7 +615,7 @@ func _send_snapshots() -> void:
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
 			player.weapon.slot, _rules.zone_state(), player.grenades, player.loadout_code,
 			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
-			_rules.hill_status(entry), entry.get("death", []),
+			_rules.hill_status(entry), entry.get("death", []), entry.get("last_kill", []),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -625,6 +625,7 @@ func _update_local_hud() -> void:
 	var entry: Dictionary = _peers[LOCAL_ID]
 	_view.own_team = int(entry["team"])
 	_view.death_info = entry.get("death", [])
+	_view.last_kill = entry.get("last_kill", [])
 	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
 	_view.show_hill(self, _local.hud, _map, _rules.hill_status(entry))
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
@@ -692,6 +693,7 @@ func _apply_damage(
 		target_entry["deaths"] = int(target_entry["deaths"]) + 1
 		target_entry["death"] = Authority.death_info(_peers, shooter_id, target_id, cause, headshot)
 		if shooter_id != target_id:
+			shooter_entry["last_kill"] = target_entry["death"]
 			shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
 			if _intermission_left <= 0.0:
 				_rules.on_kill(_team_scores, shooter_entry, target_entry, target.global_position)
@@ -943,6 +945,7 @@ func _apply_snapshot(
 	_latest_tick = maxi(_latest_tick, tick)
 	_view.own_team = int(status[5])
 	_view.death_info = status[18] if status.size() > 18 else []
+	_view.last_kill = status[19] if status.size() > 19 else []
 
 	_view.update_avatars(self, _avatars, tick, others)
 

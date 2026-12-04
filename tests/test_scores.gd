@@ -131,6 +131,19 @@ func test_revenge_avenger_comeback_and_kingslayer() -> String:
 	return ""
 
 
+func test_longshot_needs_a_far_gun_kill() -> String:
+	var medals := Medals.new()
+	if medals.on_kill_detail("gun", Medals.LONGSHOT_DISTANCE) != ["LONGSHOT"]:
+		return "a gun kill at the longshot distance is a longshot"
+	if not medals.on_kill_detail("gun", 12).is_empty():
+		return "a close kill is not a longshot"
+	if not medals.on_kill_detail("airstrike", 50).is_empty():
+		return "only gun kills count as longshots"
+	if medals.earned != 1:
+		return "earned count is %d" % medals.earned
+	return ""
+
+
 func test_scoreboard_shows_score_and_objective_columns() -> String:
 	var board := Scoreboard.new()
 	var lines := [
