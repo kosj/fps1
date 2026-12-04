@@ -163,13 +163,16 @@ jobs:
           ! grep -q "SCRIPT ERROR" dom4.log
 
       # 서버가 다른 맵을 돌리면 클라이언트가 따라 바꾸고, 클라이언트가 고른 로드아웃(저격총)을 서버가 받아 준다.
+      # 부착물: 레드 닷 + 소음기 + 확장 탄창(빌드 13)을 보내면, 저격총은 붙박이 조준경이라 서버가 레드 닷을
+      # 빼고(빌드 12) 돌려준다.
       - name: Client follows the server's map and gets its loadout
         run: |
           timeout 60 ~/godot/godot --headless -- --server --port=7790 --map=compound --bots=3 \
             --exit-after=24 > mapserver.log 2>&1 &
           sleep 4
           timeout 60 ~/godot/godot --headless -- --connect=127.0.0.1:7790 --bot=shooter \
-            --primary=3 --expect-primary=3 --exit-after=14 2>&1 | tee mapclient.log
+            --primary=3 --expect-primary=3 --build=13 --expect-build=12 --exit-after=14 \
+            2>&1 | tee mapclient.log
           grep -q "map: compound" mapclient.log
           grep -q "NETTEST client:shooter ok" mapclient.log
           ! grep -q "SCRIPT ERROR" mapclient.log

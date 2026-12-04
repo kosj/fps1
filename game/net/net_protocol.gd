@@ -25,3 +25,6 @@ const FLAG_FIRED := 4
 ## 들고 있는 무기 번호(game/weapons/armory.gd, 0~7)는 플래그의 4~6번 비트에 싣는다.
 const SLOT_SHIFT := 4
 const SLOT_MASK := 7
+## 들고 있는 총에 소음기가 있다(game/weapons/attachments.gd). 총소리가 작고 미니맵에 뜨지 않는다.
+## 예전 클라이언트는 무기 번호를 SLOT_MASK로 잘라 읽으므로 이 비트를 모르고 지나간다.
+const FLAG_SUPPRESSED := 128

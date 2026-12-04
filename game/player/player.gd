@@ -83,6 +83,9 @@ var hip_fov := BASE_FOV:
 var weapon: WeaponController
 ## 주무기 번호(game/weapons/armory.gd). 무기 칸 0은 이 총, 1은 권총이다.
 var primary := Armory.DEFAULT_PRIMARY
+## 주무기의 부착물(빌드 코드)과, 주무기와 합친 로드아웃 코드(game/weapons/attachments.gd).
+var build := 0
+var loadout_code := Armory.DEFAULT_PRIMARY
 ## 남은 수류탄. 클라이언트에서는 서버가 알려 주는 값으로 맞춘다.
 var grenades := 2:
 	set(value):
@@ -157,7 +160,7 @@ func _ready() -> void:
 		_build_view()
 	else:
 		_camera.current = false
-	weapon.setup(self, Armory.loadout(primary))
+	weapon.setup(self, Armory.loadout(primary, build))
 	if is_local:
 		hud.set_health(health, MAX_HEALTH)
 		sensitivity_scale = Settings.sensitivity()
@@ -349,15 +352,19 @@ func restore_state(state: Array) -> void:
 	global_position = state[0]
 
 
-## 주무기를 바꾼다(권총은 늘 함께 든다). 같은 주무기면 아무것도 하지 않는다.
-func set_primary(id: int) -> void:
-	id = Armory.valid_primary(id)
-	if id == primary:
+## 주무기와 부착물을 바꾼다(권총은 늘 함께 든다). code는 로드아웃 코드(주무기 번호만 줘도 된다).
+## 같은 총, 같은 부착물이면 아무것도 하지 않는다.
+func set_primary(code: int) -> void:
+	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
+	var parts := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
+	if id == primary and parts == build:
 		return
 	primary = id
+	build = parts
+	loadout_code = Armory.Attachments.pack(primary, build)
 	_selected_slot = 0
 	if weapon != null and weapon.loadout.size() > 0:
-		weapon.set_loadout(Armory.loadout(primary))
+		weapon.set_loadout(Armory.loadout(primary, build))
 
 
 ## 서버가 알려 준 체력, 생존 여부, 탄약, 주무기를 반영한다.
@@ -702,6 +709,8 @@ func _on_weapon_changed(data: Resource) -> void:
 	view_model.set_weapon(data)
 	view_model.play_reload(WeaponController.SWITCH_TIME)
 	var shot := data.get("shot_sound") as AudioStream
+	if bool(data.get("suppressed")):
+		shot = SfxSynth.suppressed_shot()
 	if shot != null:
 		(_sounds["shot"] as AudioStreamPlayer).stream = shot
 

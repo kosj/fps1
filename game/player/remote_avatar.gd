@@ -5,6 +5,7 @@ extends Node3D
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
+const SfxSynth := preload("res://game/audio/sfx_synth.gd")
 const FLASH_TIME := 0.05
 const TRACER_LENGTH := 45.0
 const SOLDIER := preload("res://game/player/models/soldier.glb")
@@ -34,6 +35,8 @@ var _animation: AnimationPlayer
 var _material: StandardMaterial3D
 var _tint := Color(0.75, 0.25, 0.2)
 var _shot_audio: AudioStreamPlayer3D
+## 소음기 총소리(처음 들을 때 만든다).
+var _quiet_audio: AudioStreamPlayer3D
 var _last_position := Vector3.ZERO
 var _has_last := false
 var _skeleton: Skeleton3D
@@ -167,15 +170,20 @@ func set_weapon(id: int) -> void:
 	_rifle.add_child(_flash)
 
 
-func play_shot() -> void:
+## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).
+func play_shot(quiet := false) -> void:
 	if _shot_audio == null or not _shot_audio.is_inside_tree():
 		return
-	_shot_audio.play()
+	if quiet:
+		_quiet_player().play()
+	else:
+		_shot_audio.play()
 	if _flash == null or not visible:
 		return
 	# 총구 화염과, 바라보는 방향으로 뻗는 예광탄. 어디서 쏘는지 눈으로 알 수 있게 한다.
-	_flash_left = FLASH_TIME
-	Effects.show_flash(_flash)
+	if not quiet:
+		_flash_left = FLASH_TIME
+		Effects.show_flash(_flash)
 	var from := _flash.global_position
 	var to := from - global_transform.basis.z * TRACER_LENGTH
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
@@ -183,6 +191,18 @@ func play_shot() -> void:
 	if not wall.is_empty():
 		to = wall["position"]
 	Effects.tracer(get_tree().current_scene, from, to)
+
+
+func _quiet_player() -> AudioStreamPlayer3D:
+	if _quiet_audio == null:
+		_quiet_audio = AudioStreamPlayer3D.new()
+		_quiet_audio.stream = SfxSynth.suppressed_shot()
+		_quiet_audio.unit_size = 4.0
+		_quiet_audio.max_distance = 35.0
+		_quiet_audio.max_polyphony = 4
+		_quiet_audio.position.y = 1.4
+		add_child(_quiet_audio)
+	return _quiet_audio
 
 
 func set_color(color: Color) -> void:

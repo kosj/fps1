@@ -5,6 +5,9 @@ extends Node
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const Progression := preload("res://game/core/progression.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
+## 건스미스에서 저격총에 다는 것: 확장 탄창(붙박이 조준경이라 레드 닷은 무시된다).
+const SNIPER_BUILD := 9
 
 var _game: Node
 var _tick := 0
@@ -12,11 +15,14 @@ var _failures := PackedStringArray()
 ## 테스트가 바꾼 설정을 끝날 때 되돌린다(같은 기기의 다른 테스트와 실제 플레이에 남지 않게).
 var _saved_primary: Variant
 var _saved_xp: Variant
+var _saved_build: Variant
 
 
 func _ready() -> void:
 	_saved_primary = Settings.read(Settings.PRIMARY, 0)
 	_saved_xp = Settings.read(Progression.XP_KEY, 0)
+	_saved_build = Settings.read(Attachments.SETTING % 3, null)
+	Settings.forget(Attachments.SETTING % 3)
 	Settings.write(Progression.XP_KEY, 0)
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
@@ -40,6 +46,12 @@ func _physics_process(_delta: float) -> void:
 				var needed := Progression.level_start(Progression.unlock_level(3))
 				Settings.write(Progression.XP_KEY, needed)
 				var panel: Node = menu.call("open_loadout")
+				# 건스미스: 저격총에 레드 닷(못 단다)과 확장 탄창을 고르고 EQUIP으로 장착한다.
+				panel.call("open_gunsmith", 3)
+				panel.call("_choose", 0, Attachments.RED_DOT)
+				panel.call("_choose", 2, 1)
+				_expect(Attachments.saved_build(3) == SNIPER_BUILD,
+					"gunsmith saved build %d for the sniper" % Attachments.saved_build(3))
 				panel.call("pick", 3)
 				menu.get("bot_count").set("value", 3)
 				menu.get("play_button").emit_signal("pressed")
@@ -50,6 +62,11 @@ func _physics_process(_delta: float) -> void:
 			if _game.call("local_player") != null:
 				var primary: int = _game.call("local_player").get("primary")
 				_expect(primary == 3, "the loadout chosen in the menu was not used (primary %d)" % primary)
+				var local: Node = _game.call("local_player")
+				var magazine: int = local.get("weapon").get("loadout")[0].get("magazine_size")
+				_expect(int(local.get("build")) == SNIPER_BUILD and magazine == 7,
+					"the gunsmith build was not used (build %s, magazine %d)" % [local.get("build"),
+					magazine])
 			var count: int = _game.call("participant_count")
 			_expect(count == 4, "expected the player and 3 bots, found %d participants" % count)
 			var pause: Node = _game.call("pause_menu")
@@ -105,6 +122,10 @@ func _physics_process(_delta: float) -> void:
 			Input.action_release("streak_3")
 			Settings.write(Settings.PRIMARY, _saved_primary)
 			Settings.write(Progression.XP_KEY, _saved_xp)
+			if _saved_build == null:
+				Settings.forget(Attachments.SETTING % 3)
+			else:
+				Settings.write(Attachments.SETTING % 3, _saved_build)
 			print("menu smoke: %d failures" % _failures.size())
 			get_tree().quit(1 if _failures.size() > 0 else 0)
 

@@ -409,7 +409,7 @@ func _add_bots(count: int) -> void:
 		var bot := CombatBot.new(bot_seed, entry["player"].rotation.y)
 		# 봇은 소총, 기관단총, 산탄총을 든다(저격총은 봇의 조준 방식과 맞지 않아 뺀다).
 		# 팀이 번갈아 배정되므로 둘씩 같은 무기를 줘서 양 팀의 무기 구성을 맞춘다.
-		Authority.choose_primary(entry, (index >> 1) % 3)
+		Authority.choose_primary(entry, Authority.bot_loadout(index))
 		bot.navigator = _navigator
 		bot.set_difficulty(_difficulty)
 		entry["bot"] = bot
@@ -442,18 +442,19 @@ func _add_participant(id: int, kind: String) -> Dictionary:
 	return entry
 
 
-## 참가자가 발사했을 때: 다른 사람에게 총소리를 들려주고, 리스폰 보호를 푼다.
+## 참가자가 발사했을 때: 총소리를 들려주고(소음기면 작게, 미니맵에 안 뜨게) 리스폰 보호를 푼다.
 func _on_participant_fired(_kick: Vector2, id: int) -> void:
 	if not _peers.has(id):
 		return
 	var entry: Dictionary = _peers[id]
 	entry["fired"] = true
-	entry["fired_at"] = Time.get_ticks_msec()
+	var quiet: bool = entry["player"].weapon.data.suppressed
+	entry["fired_at"] = int(entry.get("fired_at", 0)) if quiet else Time.get_ticks_msec()
 	entry["protected"] = 0.0
 	entry["swap_left"] = 0.0
 	if entry["avatar"] != null:
 		entry["avatar"].set_weapon(entry["player"].weapon.weapon_id())
-		entry["avatar"].play_shot()
+		entry["avatar"].play_shot(quiet)
 
 
 ## 팀 스폰 중 살아 있는 적에게서 가장 먼 곳을 고른다.
@@ -612,7 +613,7 @@ func _send_snapshots() -> void:
 		var status := [
 			player.health, player.alive, player.weapon.state.ammo, entry["kills"], entry["deaths"],
 			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
-			player.weapon.slot, _rules.zone_state(), player.grenades, player.primary,
+			player.weapon.slot, _rules.zone_state(), player.grenades, player.loadout_code,
 			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
 			_rules.hill_status(entry), entry.get("death", []),
 		]
@@ -859,23 +860,24 @@ func _rpc_damaged(from: Vector3) -> void:
 ## 서버에 접속 중이면 서버가 정하므로 false를 돌려주고, 바뀐 결과는 스냅샷으로 받는다.
 func choose_primary(id: int) -> bool:
 	Settings.write(Settings.PRIMARY, id)
+	var code := Armory.Attachments.saved_code(id)
 	if mode == Mode.CLIENT:
-		_rpc_loadout.rpc_id(1, id)
+		_rpc_loadout.rpc_id(1, code)
 	elif mode == Mode.RANGE and _local != null:
-		_local.set_primary(id)
+		_local.set_primary(code)
 		return true
 	elif _peers.has(LOCAL_ID):
-		return Authority.choose_primary(_peers[LOCAL_ID], id)
+		return Authority.choose_primary(_peers[LOCAL_ID], code)
 	return false
 
 
-## 고른 주무기. 테스트용 스크립트 봇(--bot)은 저장된 설정과 상관없이 --primary(없으면 기본)를 쓴다.
-## 사람은 레벨이 모자라 잠긴 총을 고를 수 없다.
+## 고른 주무기와 부착물(로드아웃 코드). 테스트용 스크립트 봇(--bot)은 설정 대신 --primary와
+## --build(부착물 빌드 코드)를 쓴다. 사람은 레벨이 모자라 잠긴 총을 고를 수 없다.
 func _saved_primary() -> int:
 	if _bot != null:
-		return int(_args.get("primary", Armory.DEFAULT_PRIMARY))
+		return Armory.Attachments.pack(int(_args.get("primary", 0)), int(_args.get("build", 0)))
 	var saved := int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY))
-	return Progression.allowed_primary(saved, Armory.DEFAULT_PRIMARY)
+	return Armory.Attachments.saved_code(Progression.allowed_primary(saved, Armory.DEFAULT_PRIMARY))
 
 
 ## 경험치와 아나운서(연습장 제외). 테스트용 스크립트 봇과 화면 없는 실행은 경험치를 세기만 하고
@@ -947,7 +949,7 @@ func _apply_snapshot(
 	if _local == null:
 		return
 	# 새 버전을 올리는 몇 분 동안은 예전 서버가 주무기 칸 없이 보낼 수 있다.
-	var server_primary: int = status[13] if status.size() > 13 else _local.primary
+	var server_primary: int = status[13] if status.size() > 13 else _local.loadout_code
 	_local.apply_net_status(
 		float(status[0]), bool(status[1]), int(status[2]), int(status[10]), server_primary
 	)

@@ -6,6 +6,8 @@ extends RefCounted
 static func collect(stats: Dictionary, local, view, streaks_used: int, remote_span: float) -> void:
 	if local != null:
 		stats["primary"] = local.primary
+		stats["build"] = local.build
+		stats["magazine"] = local.weapon.loadout[0].magazine_size
 	if view.xp != null:
 		stats["xp"] = view.xp.earned
 	stats["medals"] = view.medals.earned
@@ -41,6 +43,10 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	var held := int(stats.get("primary", -1))
 	if args.has("expect-primary") and held != int(args["expect-primary"]):
 		failures.append("holding primary %d, wanted %s" % [held, args["expect-primary"]])
+	# 부착물(빌드 코드)도 서버가 돌려준 값이어야 한다.
+	var build := int(stats.get("build", -1))
+	if args.has("expect-build") and build != int(args["expect-build"]):
+		failures.append("primary build %d, wanted %s" % [build, args["expect-build"]])
 	if args.has("max-corrections"):
 		var allowed := int(args["max-corrections"])
 		if int(stats["corrections"]) > allowed:

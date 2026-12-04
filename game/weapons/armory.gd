@@ -2,6 +2,7 @@ extends RefCounted
 ## 무기 목록과 로드아웃(주무기 하나 + 권총).
 ## 무기 번호(id)는 네트워크로 주고받고 설정에 저장하므로 순서를 바꾸지 말고 뒤에만 붙인다.
 
+const Attachments := preload("res://game/weapons/attachments.gd")
 const WEAPONS := [
 	preload("res://game/weapons/data/rifle_vk7.tres"),
 	preload("res://game/weapons/data/smg_kestrel.tres"),
@@ -39,11 +40,15 @@ static func valid_primary(id: int) -> int:
 
 
 ## 로드아웃의 무기 데이터: [주무기, 권총]. 무기 칸 0이 주무기, 1이 권총이다.
-static func loadout(primary: int) -> Array:
-	return [WEAPONS[valid_primary(primary)], WEAPONS[SIDEARM]]
+## build는 주무기의 부착물(game/weapons/attachments.gd의 빌드 코드).
+static func loadout(primary: int, build := 0) -> Array:
+	return [Attachments.apply(WEAPONS[valid_primary(primary)], build), WEAPONS[SIDEARM]]
 
 
+## 무기 번호. 부착물을 단 사본이면 원래 데이터의 번호.
 static func id_of(data: Resource) -> int:
+	if data != null and data.get("base") != null:
+		data = data.get("base")
 	return WEAPONS.find(data)
 
 
@@ -51,9 +56,9 @@ static func title(id: int) -> String:
 	return str(WEAPONS[id].get("display_name"))
 
 
-## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작].
-static func stats(id: int) -> Array:
-	var data: Resource = WEAPONS[id]
+## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작]. build는 부착물.
+static func stats(id: int, build := 0) -> Array:
+	var data: Resource = Attachments.apply(WEAPONS[id], build)
 	var shot := float(data.get("damage")) * int(data.get("pellets"))
 	var rpm := 60.0 / float(data.get("fire_interval"))
 	var reach := float(data.get("falloff_start"))

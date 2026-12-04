@@ -6,14 +6,19 @@ extends Node
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_online, menu_settings, loadout
-## 경기: hud, jammed, airstrike, death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard,
-## pause, result.
+## 메뉴: menu, menu_online, menu_settings, loadout, gunsmith
+## 경기: hud, ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), jammed, airstrike,
+## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
 ## 바꾼 설정은 끝날 때 되돌린다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
+## 캡처용 부착물: 소총은 홀로그래픽 + 소음기 + 확장 탄창, 기관단총은 레드 닷 + 보정기.
+const RIFLE_BUILD := 14
+const SMG_BUILD := 7
+const RED_DOT_BUILD := 7
 
 var _args := {}
 var _game: Node
@@ -22,6 +27,7 @@ var _prefix := ""
 var _saved := {}
 var _steps: Array = []
 var _wait := 0.0
+var _panel: Node
 
 
 func _ready() -> void:
@@ -30,10 +36,13 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	var phone := _args.has("phone")
 	_prefix = "phone_" if phone else "desktop_"
-	for key: String in [Settings.TOUCH_MODE, Settings.UI_SCALE]:
+	for key: String in [Settings.TOUCH_MODE, Settings.UI_SCALE, Attachments.SETTING % 0,
+			Attachments.SETTING % 1]:
 		_saved[key] = Settings.read(key, "")
 	Settings.write(Settings.TOUCH_MODE, "on" if phone else "off")
 	Settings.write(Settings.UI_SCALE, 1.5 if phone else 1.0)
+	Attachments.save_build(0, RIFLE_BUILD)
+	Attachments.save_build(1, SMG_BUILD)
 	Settings._mobile = 1 if phone else 0
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
@@ -47,14 +56,24 @@ func _ready() -> void:
 			[0.1, _menu_section.bind("play")],
 			[0.1, _open_loadout],
 			[0.8, _snap.bind("loadout")],
+			[0.1, func() -> void: _panel.call("open_gunsmith", 0)],
+			[0.6, _snap.bind("gunsmith")],
 			[0.1, _finish],
 		]
 	else:
 		_steps = [
 			[0.5, _no_mouse_lock],
 			[0.1, _hold_zone_a],
+			[0.1, _fit.bind(RIFLE_BUILD)],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
+			[0.1, Input.action_press.bind("aim")],
+			[0.8, _snap.bind("ads")],
+			[0.1, Input.action_release.bind("aim")],
+			[0.1, _fit.bind(RED_DOT_BUILD)],
+			[0.6, Input.action_press.bind("aim")],
+			[0.8, _snap.bind("ads_reddot")],
+			[0.1, Input.action_release.bind("aim")],
 			[0.1, _jam_me],
 			[0.6, _snap.bind("jammed")],
 			[0.1, _call_strike],
@@ -103,7 +122,14 @@ func _menu_section(section: String) -> void:
 func _open_loadout() -> void:
 	var menu: Node = _game.call("menu")
 	if menu != null:
-		menu.call("open_loadout")
+		_panel = menu.call("open_loadout")
+
+
+## 경기 중에 소총 부착물을 바꾼다(build는 빌드 코드).
+func _fit(build: int) -> void:
+	var player: Node = _game.call("local_player")
+	if player != null:
+		player.call("set_primary", Attachments.pack(0, build))
 
 
 func _no_mouse_lock() -> void:
