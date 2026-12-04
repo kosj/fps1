@@ -31,6 +31,14 @@ const VIEWS := {
 		[Vector3(-20, 1.6, 14), Vector3(-21, 1.6, -8)],
 		[Vector3(4.5, 1.6, 4.5), Vector3(-5, 1.2, -4)],
 	],
+	"refinery": [
+		[Vector3(-22, 26, 56), Vector3(0, 0, 0)],
+		[Vector3(0, 1.6, 34), Vector3(0, 1.4, 8)],
+		[Vector3(-28.5, 1.6, 25), Vector3(-29, 1.6, -10)],
+		[Vector3(-14, 1.6, 17), Vector3(-24, 2.0, 15)],
+		[Vector3(7, 1.6, 7), Vector3(-6, 2.0, -3)],
+		[Vector3(13, 1.6, 23), Vector3(24, 1.4, 10)],
+	],
 }
 var _frame := 0
 var _view := 0

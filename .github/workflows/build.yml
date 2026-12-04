@@ -104,6 +104,12 @@ jobs:
             -- --map=harbor 2>&1 | tee map4.log
           ! grep -q "SCRIPT ERROR" map4.log
 
+      - name: Check the Refinery map
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
+            -- --map=refinery 2>&1 | tee map5.log
+          ! grep -q "SCRIPT ERROR" map5.log
+
       - name: Run menu smoke test
         run: |
           timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/menu_smoke.tscn 2>&1 | tee menu.log
@@ -143,7 +149,7 @@ jobs:
       - name: Run rotating bot matches (public server playlist)
         run: |
           timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=rotate \
-            --exit-after=1250 --expect-matches=4 --expect-zone-captures=1 --expect-tags=1 \
+            --exit-after=1600 --expect-matches=5 --expect-zone-captures=1 --expect-tags=1 \
             --expect-hill-time=10 \
             2>&1 | tee rotate.log
           ! grep -q "SCRIPT ERROR" rotate.log
@@ -161,6 +167,13 @@ jobs:
           timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
             --map=harbor --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom4.log
           ! grep -q "SCRIPT ERROR" dom4.log
+
+      # 거점 A는 저장 탱크 마당 앞, C는 하역장 앞이다: 봇이 탱크 사이 틈과 가장자리 길로 돌아 점령해야 한다.
+      - name: Run domination bot match on Refinery
+        run: |
+          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
+            --map=refinery --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom5.log
+          ! grep -q "SCRIPT ERROR" dom5.log
 
       # 서버가 다른 맵을 돌리면 클라이언트가 따라 바꾸고, 클라이언트가 고른 로드아웃(저격총)을 서버가 받아 준다.
       # 부착물: 레드 닷 + 소음기 + 확장 탄창(빌드 13)을 보내면, 저격총은 붙박이 조준경이라 서버가 레드 닷을

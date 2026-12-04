@@ -106,7 +106,7 @@ func test_public_server_rotates_modes_against_maps() -> String:
 	if order != ["tdm", "dom", "kc"]:
 		return "rotation starts with %s" % [order]
 	# 맵 수와 방식 수가 어떻든 맵마다 모든 방식을 한 번씩 하고, 같은 방식이 연달아 나오지 않는다.
-	for counts: Array in [[3, 3], [4, 3], [3, 4], [4, 4], [6, 4], [5, 5]]:
+	for counts: Array in [[3, 3], [4, 3], [3, 4], [4, 4], [5, 4], [6, 4], [5, 5]]:
 		var problem := _rotation_problem(counts[0], counts[1])
 		if not problem.is_empty():
 			return problem

@@ -22,6 +22,7 @@ const MAP_NOTES := {
 	"compound": "Mud-brick village  ·  close quarters",
 	"outpost": "Snowy mountain base  ·  three lanes",
 	"harbor": "Overcast container dock  ·  shed in the middle",
+	"refinery": "Evening refinery  ·  tank farm and pipe racks",
 }
 const THUMBS := "res://game/ui/maps/%s.jpg"
 
