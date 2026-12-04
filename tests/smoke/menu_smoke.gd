@@ -21,7 +21,7 @@ var _saved_build: Variant
 func _ready() -> void:
 	_saved_primary = Settings.read(Settings.PRIMARY, 0)
 	_saved_xp = Settings.read(Progression.XP_KEY, 0)
-	_saved_build = Settings.read(Attachments.SETTING % 3, null)
+	_saved_build = Settings.read(Attachments.SETTING % 3, "")
 	Settings.forget(Attachments.SETTING % 3)
 	Settings.write(Progression.XP_KEY, 0)
 	_game = MAIN_SCENE.instantiate()
@@ -122,7 +122,7 @@ func _physics_process(_delta: float) -> void:
 			Input.action_release("streak_3")
 			Settings.write(Settings.PRIMARY, _saved_primary)
 			Settings.write(Progression.XP_KEY, _saved_xp)
-			if _saved_build == null:
+			if str(_saved_build) == "":
 				Settings.forget(Attachments.SETTING % 3)
 			else:
 				Settings.write(Attachments.SETTING % 3, _saved_build)

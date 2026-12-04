@@ -23,6 +23,8 @@ var hardpoint: Hardpoint
 ## 판마다 방식을 바꾸는지와, 지금이 서버를 켠 뒤 몇 번째 판인지(0부터).
 var rotating := false
 var match_index := 0
+## 앞 판들의 하드포인트 점수 시간. 돌아가며 하다 새 하드포인트 판이 열려도 통계가 줄지 않게 한다.
+var _hill_before := 0.0
 
 
 ## 방식을 정한다. 거점이 없는 맵에서 점령전을 고르면 팀 데스매치로 한다.
@@ -34,6 +36,8 @@ func setup(game_mode: String, map: Node) -> void:
 	mode = "tdm"
 	domination = null
 	tags = null
+	if hardpoint != null:
+		_hill_before += hardpoint.held_time
 	hardpoint = null
 	var zones: bool = map != null and map.has_method("capture_zones")
 	if game_mode == "dom" and zones:
@@ -137,7 +141,7 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		stats["tags_denied"] = tags.denied
 	if hardpoint != null:
 		hardpoint.tick(peers, delta, team_scores)
-		stats["hill_time"] = int(hardpoint.held_time)
+		stats["hill_time"] = int(_hill_before + hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
 
 
