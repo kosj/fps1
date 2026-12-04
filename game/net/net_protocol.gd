@@ -5,6 +5,9 @@ const DEFAULT_PORT := 7777
 const TICK_RATE := 60
 ## 서버가 스냅샷을 보내는 간격(틱). 2틱이면 초당 30회.
 const SNAPSHOT_INTERVAL := 2
+## 점수판을 보내는 간격(틱). 킬 때도 보내지만 점령·하드포인트 점수는 킬 없이 오르므로 1초마다 맞춘다.
+## SNAPSHOT_INTERVAL의 배수여야 한다(스냅샷을 보낼 때 함께 확인한다).
+const SCORE_INTERVAL := 60
 ## 다른 플레이어를 이만큼 과거 시점으로 보간해 그린다(틱). 6틱은 100ms.
 const INTERP_TICKS := 6
 ## 지연 보상으로 되감을 수 있는 최대 틱. 18틱은 300ms.

@@ -125,7 +125,9 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 			var player = peers[id]["player"]
 			if player.alive:
 				positions[int(peers[id]["team"])].append(player.global_position)
+		var owners_before := domination.owners.duplicate()
 		domination.update(delta, positions)
+		_credit_captures(owners_before, peers)
 		team_scores[0] = int(domination.scores[0])
 		team_scores[1] = int(domination.scores[1])
 		stats["zone_captures"] = domination.captures
@@ -137,6 +139,20 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		hardpoint.tick(peers, delta, team_scores)
 		stats["hill_time"] = int(hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
+
+
+## 거점 주인이 바뀐 순간 그 거점 안에 살아 있던 새 주인 팀 사람에게 점령 1회를 준다(점수판 CAPS).
+func _credit_captures(owners_before: Array, peers: Dictionary) -> void:
+	for index in owners_before.size():
+		var team := int(domination.owners[index])
+		if team == Domination.NEUTRAL or team == int(owners_before[index]):
+			continue
+		for id: int in peers:
+			var entry: Dictionary = peers[id]
+			var player = entry["player"]
+			if int(entry["team"]) == team and player.alive \
+					and domination.zone_at(player.global_position) == index:
+				entry["captures"] = int(entry.get("captures", 0)) + 1
 
 
 func reset() -> void:

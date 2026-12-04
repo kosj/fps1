@@ -1,12 +1,17 @@
 extends Control
-## 경험치 알림: 조준선 오른쪽 아래에 "+100 KILL" 같은 줄이 톡 튀어나왔다가 사라지고,
-## 레벨이 오르면 화면 위쪽에 LEVEL UP 카드(새로 풀린 무기 포함)를 띄운다.
+## 경험치 알림: 조준선 아래 가운데에 "+100 KILL" 같은 줄(메달은 메달 표시와 큰 이름)이
+## 톡 튀어나왔다가 사라지고, 레벨이 오르면 화면 아래 가운데에 LEVEL UP 카드(새로 풀린 무기 포함)를
+## 띄운다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const AWARD_TIME := 1.7
 const BANNER_TIME := 3.5
 const POP_TIME := 0.16
 const MAX_AWARDS := 4
+## 이보다 낮은 화면(휴대폰 가로)에서는 알림을 3줄까지만 두고 레벨 업 카드를 한 줄로 줄인다
+## (둘이 겹치지 않게. hud.gd와 같은 값).
+const SHORT_HEIGHT := 600.0
+const MAX_AWARDS_SHORT := 3
 
 var _awards: VBoxContainer
 var _banner: PanelContainer
@@ -44,44 +49,67 @@ func _ready() -> void:
 	_banner.add_child(_banner_column)
 
 
-## text는 "+100  KILL" 모양(점수와 이유를 두 칸 띄어 쓴다).
-func show_award(text: String) -> void:
+## text는 "+100  KILL" 모양(점수와 이유를 두 칸 띄어 쓴다). medal이면 메달 표시를 붙이고
+## 이름을 크게 쓴다(DOUBLE KILL 같은 것).
+func show_award(text: String, medal := false) -> void:
 	var parts := text.split("  ", false, 1)
 	var row := UiStyle.row(8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	if medal:
+		row.add_child(_medal_badge())
 	var amount := UiStyle.label(parts[0], UiStyle.SIZE_L + 2, UiStyle.ACCENT, UiStyle.FONT_DISPLAY)
 	row.add_child(_outline(amount))
 	if parts.size() > 1:
 		var reason := UiStyle.label(parts[1].strip_edges(), UiStyle.SIZE_S, UiStyle.TEXT,
 			UiStyle.caps_font())
+		if medal:
+			reason = UiStyle.label(parts[1].strip_edges(), UiStyle.SIZE_L, Color.WHITE,
+				UiStyle.display_font())
 		reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(_outline(reason))
 	row.set_meta("left", AWARD_TIME)
 	_awards.add_child(row)
 	row.pivot_offset = Vector2(row.get_combined_minimum_size().x * 0.5, 14.0)
 	row.scale = Vector2(1.35, 1.35)
-	while _awards.get_child_count() > MAX_AWARDS:
+	var limit := MAX_AWARDS_SHORT if _short() else MAX_AWARDS
+	while _awards.get_child_count() > limit:
 		var oldest := _awards.get_child(0)
 		_awards.remove_child(oldest)
 		oldest.queue_free()
 
 
-## names는 이 레벨에서 풀린 무기 이름들.
+## names는 이 레벨에서 풀린 무기 이름들. 휴대폰처럼 낮은 화면에서는 한 줄짜리로 띄워
+## 조준선 아래의 경험치·메달 알림(최대 MAX_AWARDS줄)과 겹치지 않게 한다.
 func show_level_up(level: int, names: Array) -> void:
 	for child in _banner_column.get_children():
 		child.queue_free()
+	var short := _short()
+	var holder: BoxContainer = _banner_column
+	UiStyle.margins(_banner.get_theme_stylebox("panel"), 22.0, 4.0 if short else 10.0)
+	_banner.offset_top = -8.0 if short else -22.0
+	_banner.offset_bottom = _banner.offset_top
+	if short:
+		holder = UiStyle.row(14)
+		_banner_column.add_child(holder)
 	var caption := UiStyle.caption("LEVEL UP", UiStyle.ACCENT, UiStyle.SIZE_S)
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_column.add_child(caption)
-	var title := UiStyle.label("LEVEL %d" % level, UiStyle.SIZE_XXL, Color.WHITE,
-		UiStyle.display_font())
+	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	holder.add_child(caption)
+	var title := UiStyle.label("LEVEL %d" % level, UiStyle.SIZE_XL if short else UiStyle.SIZE_XXL,
+		Color.WHITE, UiStyle.display_font())
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner_column.add_child(title)
+	holder.add_child(title)
 	for weapon_name: String in names:
-		var unlocked := UiStyle.caption("NEW WEAPON  %s  ·  LOADOUT" % weapon_name, UiStyle.TEXT, 13)
+		var text := ("NEW  %s" if short else "NEW WEAPON  %s  ·  LOADOUT") % weapon_name
+		var unlocked := UiStyle.caption(text, UiStyle.TEXT, 13)
 		unlocked.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_banner_column.add_child(unlocked)
+		unlocked.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		holder.add_child(unlocked)
 	_banner_left = BANNER_TIME
+
+
+func _short() -> bool:
+	return get_viewport_rect().size.y < SHORT_HEIGHT
 
 
 func _process(delta: float) -> void:
@@ -95,6 +123,16 @@ func _process(delta: float) -> void:
 			child.queue_free()
 	_banner_left = maxf(_banner_left - delta, 0.0)
 	_banner.modulate.a = clampf(_banner_left / 0.5, 0.0, 1.0)
+
+
+## 메달 표시: 호박색 테두리 상자 안의 메달 아이콘.
+static func _medal_badge() -> Control:
+	var style := UiStyle.box(Color(0.03, 0.035, 0.045, 0.7), UiStyle.ACCENT, 2)
+	var badge := UiStyle.panel(UiStyle.margins(style, 5, 1))
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var icon := UiStyle.icon("medal", UiStyle.SIZE_M, UiStyle.ACCENT)
+	badge.add_child(icon)
+	return badge
 
 
 static func _outline(label: Label) -> Label:

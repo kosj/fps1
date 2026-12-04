@@ -9,6 +9,8 @@ const HEADSHOT_XP := 50
 ## 킬 컨펌드: 적 군번줄(Modern Warfare 2019 기준 75)과 아군 군번줄.
 const CONFIRM_XP := 75
 const DENY_XP := 50
+## 점령전: 거점을 점령한 순간 그 안에 있던 사람마다.
+const CAPTURE_XP := 200
 ## 하드포인트: 점수를 얻는 하드포인트 위에서 5초마다.
 const HILL_XP := 25
 const WIN_XP := 500

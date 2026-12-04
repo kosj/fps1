@@ -14,6 +14,8 @@ const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
+const MatchScore := preload("res://game/match/match_score.gd")
+const Medals := preload("res://game/match/medals.gd")
 const MODE_TITLES := {
 	"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED", "hp": "HARDPOINT",
 }
@@ -60,6 +62,13 @@ var _streak_said := {}
 var _strikes_seen := {}
 ## 하드포인트 표시.
 var _hill := HillView.new()
+## 화면 주인의 메달(더블 킬, 복수 같은 것).
+var medals := Medals.new()
+## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
+var _own_objective := -1
+## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
+var _rows: Array = []
+var _own_id := 0
 
 
 func relative_color(team: int) -> Color:
@@ -88,6 +97,7 @@ func name_of(id: int, own_id: int) -> String:
 
 ## 점수판 줄([id, 팀, 킬, 데스, 봇 여부, 이름])에서 이름을 배운다.
 func learn_names(rows: Array) -> void:
+	_rows = rows
 	for row: Array in rows:
 		if row.size() > 5:
 			names[int(row[0])] = str(row[5])
@@ -186,6 +196,11 @@ func show_kill(
 ) -> void:
 	if xp != null and killer == own_id and victim != own_id:
 		xp.on_kill(headshot)
+	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
+	var leader := _leader(killer_team if killer == victim else 1 - killer_team)
+	for medal: String in medals.on_kill(killer, victim, killer_team, own_id, own_team, leader, now):
+		if xp != null:
+			xp.on_medal(medal, Medals.xp_for(medal))
 	if victim == own_id:
 		_killed_by = "" if killer == own_id else name_of(killer, own_id)
 	if hud == null:
@@ -198,6 +213,25 @@ func show_kill(
 	)
 
 
+## 결과 화면의 상위 3명. 팀은 화면 주인 기준 아군인지로 바꾼다.
+func _podium() -> Array:
+	var top := MatchScore.podium(_rows, names, _own_id)
+	for entry: Array in top:
+		entry[1] = int(entry[1]) == own_team
+	return top
+
+
+## team에서 점수가 가장 높은 사람(KINGSLAYER 메달). 모두 0점이면 -1.
+func _leader(team: int) -> int:
+	var best := -1
+	var best_score := 0
+	for row: Array in _rows:
+		if int(row[1]) == team and MatchScore.row_score(row) > best_score:
+			best = int(row[0])
+			best_score = MatchScore.row_score(row)
+	return best
+
+
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].
 func show_match(hud, status: Array) -> void:
 	var team: int = status[0]
@@ -208,6 +242,10 @@ func show_match(hud, status: Array) -> void:
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
 		xp.on_match_state(bool(status[4]), own, other)
+	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
+	var fresh := _last_time < 0.0 and float(status[3]) >= FRESH_MATCH_TIME
+	if not bool(status[4]) and (_was_over or fresh):
+		medals.reset()
 	if announcer != null:
 		_announce(bool(status[4]), float(status[3]), own, other)
 	_was_over = bool(status[4])
@@ -223,15 +261,18 @@ func show_match(hud, status: Array) -> void:
 		var outcome := "draw"
 		if own != other:
 			outcome = "victory" if own > other else "defeat"
-		hud.set_result(outcome, own, other, xp.summary() if xp != null else "")
+		hud.set_result(outcome, own, other, xp.summary() if xp != null else "", _podium())
 	else:
 		hud.set_result("", 0, 0, "")
 	hud.set_death(not bool(status[4]) and not bool(status[7]), _killed_by)
 
 
-## 점수판. rows는 [id, 팀, 킬, 데스, 봇 여부, 이름]. 죽었거나 판이 끝났을 때(force), 또는 Tab을 누르는 동안 보인다.
+## 점수판. rows는 Authority.score_rows 줄([id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]).
+## 죽었거나 판이 끝났을 때(force), 또는 Tab을 누르는 동안 보인다.
 func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	learn_names(rows)
+	_own_id = own_id
+	_check_captures(rows, own_id)
 	var shown := force or Input.is_action_pressed("scoreboard")
 	var lines: Array = []
 	if shown:
@@ -239,8 +280,22 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var id := int(row[0])
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
-				bool(row[4])])
-	hud.set_scoreboard(shown, lines, own_team)
+				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row)])
+	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
+	hud.set_scoreboard(shown, lines, own_team, objective)
+
+
+## 점령전에서 내 점령 수(점수판 목표 칸)가 오르면 경험치. 처음 본 수와 판이 바뀌어 줄어든 수는
+## 기준으로만 삼는다.
+func _check_captures(rows: Array, own_id: int) -> void:
+	for row: Array in rows:
+		if int(row[0]) != own_id:
+			continue
+		var captured := MatchScore.row_objective(row)
+		if _own_objective >= 0 and _domination and xp != null:
+			for capture in maxi(captured - _own_objective, 0):
+				xp.on_capture()
+		_own_objective = captured
 
 
 ## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.

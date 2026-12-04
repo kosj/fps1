@@ -1,0 +1,183 @@
+extends RefCounted
+## 점수판 점수와 목표 칸, 점령 기록, 판마다 초기화, 메달, 결과 화면 상위 3명.
+
+const MatchScore := preload("res://game/match/match_score.gd")
+const Medals := preload("res://game/match/medals.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
+const Authority := preload("res://game/net/authority.gd")
+const Progression := preload("res://game/core/progression.gd")
+const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
+const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
+
+
+class FakeMap:
+	extends Node
+	func capture_zones() -> Array:
+		return [["A", Vector3(20.0, 0.0, 0.0)], ["B", Vector3.ZERO], ["C", Vector3(-20.0, 0.0, 0.0)]]
+
+
+class FakeBody:
+	extends RefCounted
+	var alive := true
+	var global_position := Vector3.ZERO
+
+
+static func _entry(team: int, at: Vector3, entry_name: String) -> Dictionary:
+	var body := FakeBody.new()
+	body.global_position = at
+	return {
+		"team": team, "player": body, "kills": 0, "deaths": 0, "kind": "bot", "name": entry_name,
+	}
+
+
+func test_score_counts_kills_and_objectives() -> String:
+	var entry := {"kills": 3, "deaths": 2, "captures": 1, "confirms": 2, "denies": 1,
+		"hill_time": 10.6}
+	var expected := (3 * Progression.KILL_XP + Progression.CAPTURE_XP + 2 * Progression.CONFIRM_XP
+		+ Progression.DENY_XP + 53)
+	if MatchScore.score_of(entry) != expected:
+		return "score %d, expected %d" % [MatchScore.score_of(entry), expected]
+	if MatchScore.objective_of(entry) != 1 + 2 + 1 + 10:
+		return "objective %d" % MatchScore.objective_of(entry)
+	MatchScore.reset(entry)
+	if MatchScore.score_of(entry) != 0 or int(entry["kills"]) != 0 or int(entry["deaths"]) != 0:
+		return "a new match should start every count at zero: %s" % [entry]
+	if MatchScore.objective_title("dom") != "CAPS" or MatchScore.objective_title("tdm") != "":
+		return "objective titles are wrong"
+	return ""
+
+
+func test_score_rows_sort_by_score_not_kills() -> String:
+	var fragger := _entry(0, Vector3.ZERO, "FRAGGER")
+	fragger["kills"] = 4
+	var holder := _entry(1, Vector3.ZERO, "HOLDER")
+	holder["kills"] = 2
+	holder["captures"] = 2
+	var rows := Authority.score_rows({1: fragger, 2: holder})
+	if int(rows[0][0]) != 2 or rows[0].size() != 8:
+		return "the objective player (600) should lead the kill player (400): %s" % [rows]
+	if MatchScore.row_score(rows[0]) != 600 or MatchScore.row_objective(rows[0]) != 2:
+		return "row score or objective is wrong: %s" % [rows[0]]
+	# 예전 서버의 6칸 줄은 킬로 점수를 셈한다.
+	if MatchScore.row_score([1, 0, 3, 1, false, "OLD"]) != 300:
+		return "old rows should fall back to kills"
+	return ""
+
+
+func test_capturing_a_zone_credits_the_players_inside() -> String:
+	var map := FakeMap.new()
+	var rules := MatchRules.new()
+	rules.setup("dom", map)
+	var inside := _entry(0, Vector3(0.5, 0.0, 0.5), "INSIDE")
+	var outside := _entry(0, Vector3(10.0, 0.0, 0.0), "OUTSIDE")
+	var dead := _entry(0, Vector3.ZERO, "DEAD")
+	(dead["player"] as FakeBody).alive = false
+	var enemy := _entry(1, Vector3(-20.0, 0.0, 0.0), "ENEMY")
+	var peers := {1: inside, 2: outside, 3: dead, 4: enemy}
+	var scores := [0, 0]
+	var stats := {}
+	for step in 80:
+		rules.update(0.1, peers, scores, stats)
+	map.free()
+	if int(inside.get("captures", 0)) != 1:
+		return "the player on B should have one capture: %s" % [inside.get("captures")]
+	if int(outside.get("captures", 0)) != 0 or int(dead.get("captures", 0)) != 0:
+		return "only living players inside the zone capture it"
+	if int(enemy.get("captures", 0)) != 1:
+		return "the enemy alone on C should capture it once: %s" % [enemy.get("captures")]
+	return ""
+
+
+func test_multi_kills_chain_inside_the_window() -> String:
+	var medals := Medals.new()
+	medals.reset()
+	var got: Array = []
+	got.append(medals.on_kill(1, 10, 0, 1, 0, -1, 1.0))
+	got.append(medals.on_kill(1, 11, 0, 1, 0, -1, 2.5))
+	got.append(medals.on_kill(1, 12, 0, 1, 0, -1, 5.0))
+	got.append(medals.on_kill(1, 13, 0, 1, 0, -1, 20.0))
+	if not got[0].has("FIRST BLOOD"):
+		return "the first kill of a match is first blood: %s" % [got]
+	if not got[1].has("DOUBLE KILL") or not got[2].has("TRIPLE KILL"):
+		return "kills within the window should chain: %s" % [got]
+	if not got[2].has("BERSERKER"):
+		return "three kills without dying is berserker: %s" % [got]
+	if got[3].has("DOUBLE KILL") or got[3].has("FIRST BLOOD"):
+		return "a late kill should not chain: %s" % [got]
+	return ""
+
+
+func test_revenge_avenger_comeback_and_kingslayer() -> String:
+	var medals := Medals.new()
+	# 판 중간에 들어왔으니(reset 없음) 첫 킬 메달은 없다.
+	medals.on_kill(20, 2, 1, 1, 0, -1, 0.0)
+	for death in 3:
+		medals.on_kill(20, 1, 1, 1, 0, -1, 1.0 + death)
+	var revenge := medals.on_kill(1, 20, 0, 1, 0, 20, 10.0)
+	if revenge.has("FIRST BLOOD"):
+		return "joining mid-match should not give first blood"
+	for medal: String in ["REVENGE", "COMEBACK", "KINGSLAYER"]:
+		if not revenge.has(medal):
+			return "missing %s in %s" % [medal, revenge]
+	medals.on_kill(21, 3, 1, 1, 0, -1, 30.0)
+	var avenge := medals.on_kill(1, 21, 0, 1, 0, -1, 32.0)
+	if not avenge.has("AVENGER") or avenge.has("REVENGE"):
+		return "killing a teammate's killer soon after is avenger: %s" % [avenge]
+	medals.on_kill(22, 4, 1, 1, 0, -1, 40.0)
+	if medals.on_kill(1, 22, 0, 1, 0, -1, 50.0).has("AVENGER"):
+		return "avenger has a time limit"
+	if Medals.xp_for("DOUBLE KILL") <= 0 or Medals.xp_for("NOT A MEDAL") != 0:
+		return "medal xp lookup is wrong"
+	return ""
+
+
+func test_scoreboard_shows_score_and_objective_columns() -> String:
+	var board := Scoreboard.new()
+	var lines := [
+		[0, "ME", 2, 1, true, false, 400, 1], [0, "MATE", 3, 0, false, true, 700, 2],
+		[1, "THEM", 1, 2, false, true, 100, 0],
+	]
+	board.set_lines(lines, 0, "CAPS")
+	var mine: VBoxContainer = board._columns[0]
+	# 머리글, 칸 이름, 두 줄.
+	if mine.get_child_count() != 4:
+		board.free()
+		return "own column should have header, headings and two rows"
+	var first_row: Control = mine.get_child(2)
+	var texts := _texts(first_row)
+	board.free()
+	if texts != ["MATE", "BOT", "700", "3", "0", "2"]:
+		return "the higher score should be first with score and objective: %s" % [texts]
+	return ""
+
+
+func test_result_banner_shows_the_podium() -> String:
+	var rows := [
+		[1, 0, 5, 1, false, "ACE", 900, 2], [2, 1, 3, 2, true, "BOT", 300, 0],
+		[3, 0, 0, 4, true, "ZERO", 0, 0], [4, 1, 4, 0, true, "SECOND", 400, 0],
+	]
+	var podium := MatchScore.podium(rows, {1: "ACE"}, 1)
+	if podium.size() != 3 or str(podium[0][0]) != "ACE" or not bool(podium[0][5]):
+		return "podium should be the top three by score: %s" % [podium]
+	if str(podium[1][0]) != "SECOND":
+		return "second place is by score: %s" % [podium]
+	var banner := ResultBanner.new()
+	banner.show_result("victory", 30, 20, "", podium)
+	var cards: HBoxContainer = banner._podium
+	var count := cards.get_child_count()
+	var first := _texts(cards.get_child(0))
+	banner.free()
+	if count != 3 or not first.has("MVP") or not first.has("ACE"):
+		return "the banner should show three cards with the MVP first: %s" % [first]
+	return ""
+
+
+static func _texts(node: Node) -> Array:
+	var found: Array = []
+	for child in node.get_children():
+		if child is Label:
+			var text := (child as Label).text
+			if text.length() > 1 or text.is_valid_int():
+				found.append(text)
+		found.append_array(_texts(child))
+	return found
