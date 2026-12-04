@@ -40,6 +40,8 @@ var xp: XpTracker
 var names := {}
 ## 아나운서. 사람이 화면을 보는 경기에서만 있다.
 var announcer: Announcer
+## 화면 주인의 메달(더블 킬, 복수 같은 것).
+var medals := Medals.new()
 
 var _markers: Array = []
 ## 나를 마지막으로 죽인 사람. 리스폰을 기다리는 동안 보여 준다.
@@ -62,8 +64,6 @@ var _streak_said := {}
 var _strikes_seen := {}
 ## 하드포인트 표시.
 var _hill := HillView.new()
-## 화면 주인의 메달(더블 킬, 복수 같은 것).
-var medals := Medals.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
