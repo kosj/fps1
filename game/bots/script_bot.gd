@@ -6,9 +6,11 @@ const InputCmd := preload("res://game/player/input_cmd.gd")
 const STRAFE_PERIOD := 3.0
 const AIM_HEIGHT := 1.0
 const FIRE_DELAY := 1.0
+const THROW_PERIOD := 2.5
 
 ## "idle", "strafer"(좌우 왕복), "shooter"(가장 가까운 적을 조준 사격),
-## "runner"(달리기, 슬라이딩, 점프, 앉기를 섞어 이동 예측을 시험).
+## "runner"(달리기, 슬라이딩, 점프, 앉기를 섞어 이동 예측을 시험),
+## "thrower"(THROW_PERIOD마다 앞쪽 위로 수류탄과 섬광탄을 번갈아 던짐).
 var kind := "idle"
 
 var _time := 0.0
@@ -30,6 +32,13 @@ func make_cmd(delta: float, eye: Vector3, targets: Array) -> InputCmd:
 			_aim_and_fire(cmd, delta, eye, targets)
 		"runner":
 			_run_course(cmd)
+		"thrower":
+			cmd.pitch = 0.3
+			var phase := fmod(_time, THROW_PERIOD * 2.0)
+			if phase < 0.05:
+				cmd.buttons = InputCmd.GRENADE
+			elif absf(phase - THROW_PERIOD) < 0.025:
+				cmd.buttons = InputCmd.TACTICAL
 	return cmd
 
 

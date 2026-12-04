@@ -32,6 +32,7 @@ const SFX_IMPACT := preload("res://game/audio/sfx/impact.ogg")
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
+const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
 ## 예측 보정으로 생긴 위치 차이를 화면에서 풀어 주는 속도와, 보간하지 않고 바로 옮기는 거리.
 const CORRECTION_SMOOTHING := 12.0
 ## 근접 공격 사이의 간격과, 그중 총을 쏠 수 없는 앞부분(초).
@@ -124,6 +125,8 @@ var _visual_offset := Vector3.ZERO
 ## 최근에 나를 맞힌 위치들. 각 항목은 [위치, 남은 표시 시간].
 var _damage_sources: Array = []
 var _step_distance := 0.0
+## 수류탄을 던지는 동작(팔을 젖혔다가 놓기까지의 시간).
+var _throw := GrenadeThrow.new()
 var _shape: CapsuleShape3D
 var _sounds := {}
 ## 1인칭 총 모델을 담는 틀. 시야각에 맞춰 화면 방향으로만 늘인다(hip_fov).
@@ -215,35 +218,50 @@ func is_low() -> bool:
 
 
 ## 달리기와 난간 넘기 중에는 조준과 발사를 막는다.
+## 수류탄을 던지는 동안에도 막는다.
 func blocks_weapon() -> bool:
-	var swinging := melee_cooldown > MELEE_COOLDOWN - MELEE_BUSY
+	var swinging := melee_cooldown > MELEE_COOLDOWN - MELEE_BUSY or _throw.busy()
 	return _sprinting or move_state == MoveState.MANTLING or not alive or swinging
 
 
 ## 수류탄(G), 섬광탄(F), 근접 공격(V). 예측을 다시 돌릴 때는 부르지 않는다(한 번만 일어나야 한다).
+## 수류탄은 누르면 팔을 젖히고 GrenadeThrow.RELEASE초 뒤, 그때의 시선 방향으로 손을 놓는다.
 func _use_equipment(pressed: int, delta: float) -> void:
 	melee_cooldown = maxf(melee_cooldown - delta, 0.0)
+	var aim := -_head.global_transform.basis.z
+	var released := _throw.tick(delta)
+	if not released.is_empty():
+		grenade_thrown.emit(eye_position(), aim, released)
+		if view_model != null:
+			_play("throw")
 	if move_state == MoveState.MANTLING or not alive:
 		return
-	var aim := -_head.global_transform.basis.z
-	if (pressed & InputCmd.GRENADE) != 0 and grenades > 0:
+	var hand_free := not _throw.busy() and melee_cooldown <= MELEE_COOLDOWN - MELEE_BUSY
+	if hand_free and (pressed & InputCmd.GRENADE) != 0 and grenades > 0:
 		grenades -= 1
-		grenade_thrown.emit(eye_position(), aim, "frag")
-	if (pressed & InputCmd.TACTICAL) != 0 and flashes > 0:
+		_start_throw("frag")
+	elif hand_free and (pressed & InputCmd.TACTICAL) != 0 and flashes > 0:
 		flashes -= 1
-		grenade_thrown.emit(eye_position(), aim, "flash")
+		_start_throw("flash")
 	if (pressed & InputCmd.STREAK_1) != 0:
 		streak_request = 1
 	elif (pressed & InputCmd.STREAK_2) != 0:
 		streak_request = 2
 	elif (pressed & InputCmd.STREAK_3) != 0:
 		streak_request = 3
-	if (pressed & InputCmd.MELEE) != 0 and melee_cooldown <= 0.0:
+	if (pressed & InputCmd.MELEE) != 0 and melee_cooldown <= 0.0 and not _throw.busy():
 		melee_cooldown = MELEE_COOLDOWN
 		if view_model != null:
 			view_model.play_melee()
 			_play("melee")
 		melee_swung.emit(eye_position(), aim)
+
+
+func _start_throw(kind: String) -> void:
+	_throw.start(kind)
+	if view_model != null:
+		view_model.play_throw(kind, GrenadeThrow.RELEASE)
+		_play("pin")
 
 
 ## 반동을 시점에 적용할지. 시선을 입력에서 받는 플레이어는 적용하지 않는다.
@@ -305,6 +323,7 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 	if not alive:
 		velocity = Vector3.ZERO
 		_sprinting = false
+		_throw.cancel()
 		return
 	match move_state:
 		MoveState.MANTLING:
@@ -655,6 +674,8 @@ func _build_view() -> void:
 	_add_sound("reload", SFX_RELOAD, 2, -6.0)
 	_add_sound("step", SFX_STEP, 3, -10.0)
 	_add_sound("melee", SfxSynth.whoosh(), 2, -7.0)
+	_add_sound("throw", SfxSynth.whoosh(), 2, -5.0)
+	_add_sound("pin", SfxSynth.click(0.9, 0.035), 2, -12.0)
 	hud = Hud.new()
 	add_child(hud)
 	view_model = ViewModel.new()

@@ -2,12 +2,16 @@ extends Node3D
 ## 화면 캡처 도구. 실제 맵에 플레이어를 세우고 무기별로 지향/정조준 화면을 PNG로 저장한다.
 ## 사람이 보는 화면을 사람이 없는 환경에서 확인하기 위한 것으로, 창이 필요하다(xvfb 가능).
 ## 실행: godot res://tests/shots/shots.tscn -- --out=build/shots
+## --throw(또는 --throw=flash)를 주면 수류탄(섬광탄)을 던지는 동작을 여러 장으로 찍는다
+## (프레임 간격이 일정하도록 --fixed-fps 60과 함께 쓴다).
 
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
 const MAP_SCENE := preload("res://maps/depot/depot.tscn")
 const Armory := preload("res://game/weapons/armory.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const SETTLE_FRAMES := 50
+## 던지기 버튼을 누른 뒤 찍을 프레임(60 fps 기준: 0.07초 ~ 0.8초).
+const THROW_FRAMES := [4, 9, 14, 18, 21, 25, 30, 38, 48]
 
 ## 찍을 무기: 주무기 네 가지와 권총(game/weapons/armory.gd 번호).
 var _weapons := [0, 1, 2, 3, 4]
@@ -15,6 +19,8 @@ var _player: CharacterBody3D
 var _out := "build/shots"
 var _frame := 0
 var _step := 0
+## 찍을 던지기 종류("grenade" 또는 "tactical" 동작). 비어 있으면 무기별 화면을 찍는다.
+var _throw_action := ""
 
 
 func _ready() -> void:
@@ -25,6 +31,8 @@ func _ready() -> void:
 			# 일부 무기만 찍는다: --weapons=4 또는 --weapons=0,4
 			var listed := arg.trim_prefix("--weapons=").split(",")
 			_weapons = Array(listed).map(func(x: String) -> int: return int(x))
+		elif arg.begins_with("--throw"):
+			_throw_action = "tactical" if arg.ends_with("=flash") else "grenade"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
 	var map := MAP_SCENE.instantiate()
 	add_child(map)
@@ -61,6 +69,9 @@ func _add_avatar(at: Vector3, yaw: float, low: bool, color: Color, speed: float)
 
 func _process(_delta: float) -> void:
 	_frame += 1
+	if not _throw_action.is_empty():
+		_throw_shots()
+		return
 	if _frame < SETTLE_FRAMES:
 		return
 	_frame = 0
@@ -86,6 +97,19 @@ func _process(_delta: float) -> void:
 		Input.action_release("aim")
 		_equip(_weapons[weapon])
 	_step += 1
+
+
+## 던지기 버튼을 한 번 누르고, 누른 뒤 THROW_FRAMES마다 찍는다.
+func _throw_shots() -> void:
+	var since := _frame - SETTLE_FRAMES
+	if since == 0:
+		Input.action_press(_throw_action)
+	elif since == 2:
+		Input.action_release(_throw_action)
+	if THROW_FRAMES.has(since):
+		_save("throw_%02d" % since)
+	if since > THROW_FRAMES[THROW_FRAMES.size() - 1]:
+		get_tree().quit()
 
 
 ## 무기를 든다: 주무기는 로드아웃을 바꾸고 1번, 권총은 2번.
