@@ -7,6 +7,7 @@ const MAPS := [
 	["compound", "Compound", "res://maps/compound/compound.tscn"],
 	["outpost", "Outpost", "res://maps/outpost/outpost.tscn"],
 	["harbor", "Harbor", "res://maps/harbor/harbor.tscn"],
+	["refinery", "Refinery", "res://maps/refinery/refinery.tscn"],
 ]
 
 

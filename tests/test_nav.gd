@@ -74,6 +74,6 @@ func test_map_rotation_visits_every_map() -> String:
 		seen.append(current)
 	if seen.slice(0, names.size()) != names or current != names[0]:
 		return "rotation should visit %s in order, got %s" % [names, seen]
-	if names != ["depot", "compound", "outpost", "harbor"]:
-		return "catalog should rotate Depot, Compound, Outpost, Harbor, got %s" % [names]
+	if names != ["depot", "compound", "outpost", "harbor", "refinery"]:
+		return "catalog should rotate Depot, Compound, Outpost, Harbor, Refinery, got %s" % [names]
 	return ""

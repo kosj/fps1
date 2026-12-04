@@ -39,6 +39,13 @@ const KINDS := {
 	"quay_wall": ["concrete_slab_wall_02", 0.476, Color(0.62, 0.65, 0.68)],
 	"shed_wall": ["container_side", 0.3, Color(0.58, 0.66, 0.68), "container_grey"],
 	"shed_roof": ["container_side", 0.3, Color(0.44, 0.47, 0.5), "container_grey"],
+	# Refinery 맵(새 텍스처 없이): 콘크리트 바닥과 벽, 흰 칠 저장 탱크, 노란 칠 철골, 청회색 펌프 기계
+	"plant_ground": ["cracked_concrete_wall", 0.22, Color(0.56, 0.57, 0.59)],
+	"plant_wall": ["concrete_slab_wall_02", 0.476, Color(0.6, 0.62, 0.66)],
+	"plant_slab": ["cracked_concrete_wall", 0.5, Color(0.48, 0.49, 0.5)],
+	"tank": ["", 1.0, Color(0.82, 0.83, 0.82)],
+	"rack_steel": ["", 1.0, Color(0.8, 0.6, 0.12)],
+	"machine": ["container_side", 0.6, Color(0.32, 0.42, 0.55), "container_grey"],
 }
 const PROP_DIR := "res://maps/props/"
 

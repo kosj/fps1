@@ -48,8 +48,9 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 | Compound | 해 질 녘의 흙벽 주택 단지 (48 x 64 m) | 가운데 지붕 있는 건물(거점 B)을 두고 가까이 붙는다 |
 | Outpost | 안개 낀 겨울 아침의 산속 전초기지 (56 x 72 m) | 양옆 통나무 막사(거점 A, C), 가운데 광장(B), 막사 바깥 골목까지 세 갈래 길 |
 | Harbor | 흐린 늦은 오후의 항만 컨테이너 부두 (60 x 76 m) | 가운데 철판 창고(거점 B)와 양옆 안벽 통로(A, C)를 2단 컨테이너 줄이 나눈다 |
+| Refinery | 맑은 저녁 햇빛의 정유 공장 (64 x 80 m) | 머리 위 배관 다리 밑 펌프 자리(거점 B), 올라설 수 있는 하역장(A 쪽)과 둥근 저장 탱크 마당(C 쪽), 양쪽 가장자리의 54 m 긴 시야 길 |
 
-판이 끝나면 다음 맵으로 넘어간다(Depot → Compound → Outpost → Harbor → Depot).
+판이 끝나면 다음 맵으로 넘어간다(Depot → Compound → Outpost → Harbor → Refinery → Depot).
 
 ## 멀티플레이 실행
 
@@ -160,7 +161,7 @@ game/                 core, movement, player, weapons, combat, match, bots, net,
 game/weapons/models/  총기와 1인칭 팔 GLB
 game/player/models/   병사 GLB (동작 8종 포함)
 game/audio/sfx/       효과음 OGG
-maps/                 맵 씬(depot, compound, outpost, harbor), maps/catalog.gd(맵 목록), maps/arena_base.gd(대칭 맵 공통),
+maps/                 맵 씬(depot, compound, outpost, harbor, refinery), maps/catalog.gd(맵 목록), maps/arena_base.gd(대칭 맵 공통),
                       maps/textures(재질), maps/props(엄폐물 GLB)
 tests/                단위 테스트, smoke, 네트워크 테스트, shots(화면 캡처)
 tools/asset_pipeline/ 에셋 제작 스크립트 (Blender, 하늘)
@@ -199,7 +200,7 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
 `--phone`과 `--resolution 1688x780`을 주면 가로 휴대폰(터치 조작, UI 150%)처럼 찍습니다.
 
 맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 다섯 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
-맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.43, Compound 0.15, Outpost 0.23, Harbor 0.33).
+맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.43, Compound 0.15, Outpost 0.23, Harbor 0.33, Refinery 0.42).
 3D 해상도별 프레임 비용: `xvfb-run godot --rendering-driver opengl3 --fixed-fps 60 --resolution 1688x780 res://tests/shots/perf_probe.tscn -- --scale=0.6 --bots=5`(같은 기계에서 `--scale=1`과 번갈아 비교).
 
 ## 코드 규칙
