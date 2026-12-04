@@ -169,7 +169,7 @@ jobs:
             --map=harbor --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom4.log
           ! grep -q "SCRIPT ERROR" dom4.log
 
-      # 거점 A는 저장 탱크 마당 앞, C는 하역장 앞이다: 봇이 탱크 사이 틈과 가장자리 길로 돌아 점령해야 한다.
+      # 거점 A는 하역장 앞, C는 저장 탱크 마당 앞이다: 봇이 탱크 사이 틈과 가장자리 길로 돌아 점령해야 한다.
       - name: Run domination bot match on Refinery
         run: |
           timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
