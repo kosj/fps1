@@ -20,10 +20,12 @@ const chrome = spawn('google-chrome', [
 ], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;
-for (let i = 0; i < 50 && !target; i++) {
+// 처음 뜨는 크롬은 CI에서 15초 넘게 걸릴 때가 있어 1분까지 기다린다.
+for (let i = 0; i < 200 && !target; i++) {
   await sleep(300);
   try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((t) => t.type === 'page'); } catch {}
 }
+if (!target) { console.log('chrome did not open a page within 60 s'); chrome.kill(); process.exit(1); }
 const ws = new WebSocket(target.webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
 let id = 0; const pending = new Map(); const logs = [];
