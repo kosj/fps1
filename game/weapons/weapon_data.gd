@@ -64,3 +64,13 @@ extends Resource
 ## 이 시간(초) 동안 쏘지 않으면 패턴이 처음으로 돌아간다.
 @export var recoil_reset_time := 0.35
 @export var ads_recoil_scale := 0.75
+
+## 부착물(game/weapons/attachments.gd)을 단 사본에서만 바뀐다. 원래 데이터는 모두 기본값이다.
+## base는 원래 데이터, build는 빌드 코드, optic·muzzle은 고른 번호다.
+var base: Resource
+var build := 0
+var optic := 0
+var muzzle := 0
+var extended_mag := false
+## 소음기: 쏴도 적 미니맵에 뜨지 않고 총소리가 작다.
+var suppressed := false

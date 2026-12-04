@@ -329,8 +329,11 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
 		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK)
 		if (flags & Protocol.FLAG_FIRED) != 0:
-			avatar.play_shot()
-			avatar.set_meta("fired_at", Time.get_ticks_msec())
+			# 소음기는 작은 소리만 나고 미니맵에 뜨지 않는다.
+			var quiet := (flags & Protocol.FLAG_SUPPRESSED) != 0
+			avatar.play_shot(quiet)
+			if not quiet:
+				avatar.set_meta("fired_at", Time.get_ticks_msec())
 	for id: int in avatars.keys():
 		if not seen.has(id):
 			avatars[id].queue_free()

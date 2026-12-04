@@ -1,0 +1,210 @@
+extends RefCounted
+## 총기 부착물(Call of Duty 건스미스를 줄인 것). 주무기마다 세 칸을 고른다.
+## - 조준경: 가늠자(기본) / 레드 닷 / 홀로그래픽. 조준점이 깔끔하고 살짝 더 당겨 보이지만
+##   정조준이 조금 느려진다. 저격총은 붙박이 조준경이라 고를 수 없다.
+## - 총구: 없음 / 소음기(쏴도 적 미니맵에 안 뜨고 소리가 작다. 사거리가 줄고 정조준이 느려진다) /
+##   보정기(반동, 특히 위로 튀는 반동이 준다. 정조준이 조금 느려진다).
+## - 탄창: 기본 / 확장(탄이 1/3 많다. 재장전과 정조준이 느려진다).
+## 모든 부착물이 정조준을 늦춰서, 다 다는 것이 늘 좋지는 않다(건스미스의 주고받기).
+##
+## 세 칸은 정수 하나(빌드 코드: 조준경 + 총구 × 3 + 탄창 × 9, 0~17)로 주고받고,
+## 네트워크와 설정에서는 주무기 번호와 합친 로드아웃 코드(주무기 + 빌드 × 16)를 쓴다.
+## 빌드가 0이면 로드아웃 코드가 주무기 번호와 같아서 예전 서버·클라이언트와도 통한다.
+## 능력치는 서버와 클라이언트가 같은 함수(apply)로 바꾸므로 서버가 판정을 정한다.
+
+const Settings := preload("res://game/core/settings.gd")
+const OPTICS := ["IRON SIGHTS", "RED DOT", "HOLOGRAPHIC"]
+const MUZZLES := ["NONE", "SUPPRESSOR", "COMPENSATOR"]
+const MAGAZINES := ["STANDARD", "EXTENDED"]
+## 카드에 붙일 짧은 이름(기본값은 안 쓴다).
+const SHORT := {
+	"RED DOT": "RED DOT", "HOLOGRAPHIC": "HOLO", "SUPPRESSOR": "SUPPRESSOR",
+	"COMPENSATOR": "COMP", "EXTENDED": "EXT. MAG",
+}
+## 건스미스 화면의 설명(좋은 점 · 나쁜 점).
+const NOTES := {
+	"IRON SIGHTS": "Clear view, fastest aim",
+	"RED DOT": "Clean dot, slight zoom  ·  slower aim",
+	"HOLOGRAPHIC": "Ring reticle, more zoom  ·  slower aim",
+	"NONE": "Loud, shows you on the enemy minimap",
+	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  less range, slower aim",
+	"COMPENSATOR": "Less recoil, mostly vertical  ·  slower aim",
+	"STANDARD": "Fast reload",
+	"EXTENDED": "A third more ammo  ·  slower reload and aim",
+}
+const SLOT_NAMES := ["OPTIC", "MUZZLE", "MAGAZINE"]
+const SLOT_COUNTS := [3, 3, 2]
+const BUILD_COUNT := 18
+## 로드아웃 코드에서 주무기 번호가 차지하는 자리(16 = 4비트).
+const PRIMARY_SPAN := 16
+
+const NO_OPTIC := 0
+const RED_DOT := 1
+const HOLO := 2
+const SUPPRESSOR := 1
+const COMPENSATOR := 2
+
+## 조준경: 정조준 시간(초)을 더하고, 정조준 시야각에 곱한다.
+const OPTIC_ADS_TIME := [0.0, 0.015, 0.025]
+const OPTIC_ZOOM := [1.0, 0.95, 0.9]
+## 소음기: 피해가 줄기 시작하는 거리와 최소 피해 거리에 곱한다.
+const SUPPRESSOR_RANGE := 0.85
+const MUZZLE_ADS_TIME := [0.0, 0.02, 0.015]
+## 보정기: 반동 패턴의 좌우와 상승에 곱한다.
+const COMPENSATOR_RECOIL := Vector2(0.9, 0.8)
+## 확장 탄창: 탄 수 × 4/3(반올림), 재장전 시간에 곱하고, 정조준 시간을 더한다.
+const EXTENDED_RATIO := 4.0 / 3.0
+const EXTENDED_RELOAD := 1.15
+const EXTENDED_ADS_TIME := 0.025
+## 고른 부착물을 저장하는 설정 이름(주무기마다). game/core/settings.gd와 같은 "섹션/이름" 형식.
+const SETTING := "loadout/build_%d"
+
+## 무기 번호와 빌드 코드로 만든 사본. 리스폰마다 새로 만들지 않는다.
+static var _cache := {}
+
+
+static func build_code(optic: int, muzzle: int, magazine: int) -> int:
+	return (
+		clampi(optic, 0, SLOT_COUNTS[0] - 1)
+		+ clampi(muzzle, 0, SLOT_COUNTS[1] - 1) * 3
+		+ clampi(magazine, 0, SLOT_COUNTS[2] - 1) * 9
+	)
+
+
+## 빌드 코드 → [조준경, 총구, 탄창]. 범위 밖이면 기본(모두 0).
+static func parts(build: int) -> Array:
+	if build < 0 or build >= BUILD_COUNT:
+		build = 0
+	return [build % 3, (build / 3) % 3, build / 9]
+
+
+## 한 칸만 바꾼 빌드 코드.
+static func with_part(build: int, slot: int, choice: int) -> int:
+	var chosen := parts(build)
+	chosen[slot] = choice
+	return build_code(chosen[0], chosen[1], chosen[2])
+
+
+static func pack(primary: int, build: int) -> int:
+	if build < 0 or build >= BUILD_COUNT:
+		build = 0
+	return primary + build * PRIMARY_SPAN
+
+
+## 로드아웃 코드의 주무기 번호. 범위 밖 코드는 -1(받는 쪽이 기본 주무기로 바꾼다).
+static func primary_of(code: int) -> int:
+	if code < 0 or code >= PRIMARY_SPAN * BUILD_COUNT:
+		return -1
+	return code % PRIMARY_SPAN
+
+
+static func build_of(code: int) -> int:
+	if code < 0 or code >= PRIMARY_SPAN * BUILD_COUNT:
+		return 0
+	return code / PRIMARY_SPAN
+
+
+## 이 무기에 고를 수 있는 선택지 수. 붙박이 조준경(정조준하면 모델을 숨기는 총)은 조준경이 없다.
+static func choices(data: Resource, slot: int) -> int:
+	if slot == 0 and bool(data.get("hide_when_aimed")):
+		return 1
+	return SLOT_COUNTS[slot]
+
+
+## 고를 수 없는 부착물은 기본으로 되돌린 빌드 코드.
+static func allowed(data: Resource, build: int) -> int:
+	var chosen := parts(build)
+	for slot in chosen.size():
+		if int(chosen[slot]) >= choices(data, slot):
+			chosen[slot] = 0
+	return build_code(chosen[0], chosen[1], chosen[2])
+
+
+## 부착물을 단 무기 데이터. 빌드 0이면 원래 데이터를 그대로 돌려준다.
+## 사본의 base는 원래 데이터(무기 번호를 찾을 때 쓴다).
+static func apply(data: Resource, build: int) -> Resource:
+	build = allowed(data, build)
+	if build == 0:
+		return data
+	var key := "%s:%d" % [data.resource_path, build]
+	if _cache.has(key):
+		return _cache[key]
+	var made: Resource = data.duplicate()
+	var chosen := parts(build)
+	var optic := int(chosen[0])
+	var muzzle := int(chosen[1])
+	var extended := int(chosen[2]) == 1
+	made.set("base", data)
+	made.set("build", build)
+	made.set("optic", optic)
+	made.set("muzzle", muzzle)
+	made.set("extended_mag", extended)
+	made.set("suppressed", muzzle == SUPPRESSOR)
+	var ads_time: float = float(data.get("ads_time")) + OPTIC_ADS_TIME[optic] + MUZZLE_ADS_TIME[muzzle]
+	made.set("ads_fov", float(data.get("ads_fov")) * float(OPTIC_ZOOM[optic]))
+	if optic != NO_OPTIC:
+		made.set("sight_height", optic_center(data, optic))
+	if muzzle == SUPPRESSOR:
+		made.set("falloff_start", float(data.get("falloff_start")) * SUPPRESSOR_RANGE)
+		made.set("falloff_end", float(data.get("falloff_end")) * SUPPRESSOR_RANGE)
+	elif muzzle == COMPENSATOR:
+		var pattern := PackedVector2Array()
+		for kick: Vector2 in data.get("recoil_pattern"):
+			pattern.append(kick * COMPENSATOR_RECOIL)
+		made.set("recoil_pattern", pattern)
+	if extended:
+		made.set("magazine_size", extended_size(int(data.get("magazine_size"))))
+		made.set("reload_time", float(data.get("reload_time")) * EXTENDED_RELOAD)
+		ads_time += EXTENDED_ADS_TIME
+	made.set("ads_time", ads_time)
+	_cache[key] = made
+	return made
+
+
+static func extended_size(size: int) -> int:
+	return roundi(size * EXTENDED_RATIO)
+
+
+## 조준경 조준점의 높이(총열 축 기준, m). 창 아래 끝이 가늠자 위에 오도록 올려 둔다
+## (가늠자가 창을 가리지 않는다. 정조준하면 총이 그만큼 아래로 내려가 앞이 더 잘 보인다).
+static func optic_center(data: Resource, optic: int) -> float:
+	var raise := 0.02 if optic == RED_DOT else 0.022
+	return float(data.get("sight_height")) + raise
+
+
+## 카드에 보여 줄 짧은 부착물 목록. 아무것도 없으면 빈 문자열.
+static func summary(build: int) -> String:
+	var chosen := parts(build)
+	var names := PackedStringArray()
+	var lists := [OPTICS, MUZZLES, MAGAZINES]
+	for slot in chosen.size():
+		if int(chosen[slot]) > 0:
+			names.append(str(SHORT.get(lists[slot][chosen[slot]], "")))
+	return "  ·  ".join(names)
+
+
+static func choice_name(slot: int, choice: int) -> String:
+	var lists := [OPTICS, MUZZLES, MAGAZINES]
+	return str(lists[slot][choice])
+
+
+static func note(slot: int, choice: int) -> String:
+	return str(NOTES.get(choice_name(slot, choice), ""))
+
+
+## 봇의 빌드: 번호마다 다르게 골고루(소음기 단 봇은 미니맵에 안 뜬다).
+static func bot_build(index: int) -> int:
+	return (index * 7 + 3) % BUILD_COUNT
+
+
+static func saved_build(primary: int) -> int:
+	return int(Settings.read(SETTING % primary, 0))
+
+
+static func save_build(primary: int, build: int) -> void:
+	Settings.write(SETTING % primary, build)
+
+
+## 저장된 부착물을 더한 로드아웃 코드.
+static func saved_code(primary: int) -> int:
+	return pack(primary, saved_build(primary))

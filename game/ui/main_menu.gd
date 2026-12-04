@@ -53,6 +53,8 @@ var _sections := {}
 var _nav := {}
 var _nav_group := ButtonGroup.new()
 var _loadout_label: Label
+## 고른 주무기의 부착물(game/weapons/attachments.gd).
+var _fitted_label: Label
 var _music: MenuMusic
 
 
@@ -284,6 +286,8 @@ func _loadout_section() -> Control:
 	text.add_child(UiStyle.caption("Primary"))
 	_loadout_label = UiStyle.label("", UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())
 	text.add_child(_loadout_label)
+	_fitted_label = UiStyle.caption("", UiStyle.ACCENT)
+	text.add_child(_fitted_label)
 	text.add_child(UiStyle.caption("Sidearm  %s" % Armory.title(Armory.SIDEARM), UiStyle.TEXT_DIM))
 	loadout_button = MenuKit.icon_button("CHANGE WEAPON", "gun")
 	loadout_button.pressed.connect(open_loadout)
@@ -351,6 +355,10 @@ func _saved_primary() -> int:
 func _show_loadout(picture: TextureRect = null) -> void:
 	var primary := _saved_primary()
 	_loadout_label.text = Armory.title(primary).to_upper()
+	var build := Armory.Attachments.allowed(Armory.WEAPONS[primary],
+		Armory.Attachments.saved_build(primary))
+	var fitted := Armory.Attachments.summary(build)
+	_fitted_label.text = fitted if fitted else "No attachments"
 	if picture == null:
 		for node in _sections.get("loadout", self).find_children("*", "TextureRect", true, false):
 			if node.has_meta("primary_picture"):

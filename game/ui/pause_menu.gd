@@ -126,7 +126,9 @@ func _on_primary_chosen(id: int) -> void:
 	var player = _player()
 	if player != null and player.hud != null:
 		var when := "" if now else "  (next spawn)"
-		player.hud.show_notice("LOADOUT: %s%s" % [Armory.title(id), when])
+		var fitted := Armory.Attachments.summary(Armory.Attachments.saved_build(id))
+		var weapon := Armory.title(id) + ("  ·  " + fitted if fitted else "")
+		player.hud.show_notice("LOADOUT: %s%s" % [weapon, when])
 
 
 func _process(delta: float) -> void:

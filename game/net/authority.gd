@@ -107,6 +107,8 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 			flags |= Protocol.FLAG_FIRED
 			peers[id]["fired"] = false
 		flags |= (int(player.weapon.weapon_id()) & Protocol.SLOT_MASK) << Protocol.SLOT_SHIFT
+		if player.weapon.data.suppressed:
+			flags |= Protocol.FLAG_SUPPRESSED
 		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"]])
 	return rows
 
@@ -192,14 +194,22 @@ static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, de
 	)
 
 
-## 주무기를 고른다. 막 태어나 아직 쏘지 않았으면 바로 바꾸고 true, 아니면 다음 리스폰 때 바꾸고 false.
-static func choose_primary(entry: Dictionary, id: int) -> bool:
-	entry["primary"] = Armory.valid_primary(id)
+## 주무기와 부착물을 고른다. code는 로드아웃 코드(game/weapons/attachments.gd, 주무기 번호만 줘도 된다).
+## 막 태어나 아직 쏘지 않았으면 바로 바꾸고 true, 아니면 다음 리스폰 때 바꾸고 false.
+static func choose_primary(entry: Dictionary, code: int) -> bool:
+	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
+	var build := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
+	entry["primary"] = Armory.Attachments.pack(id, build)
 	var player = entry["player"]
 	if player.alive and float(entry["swap_left"]) > 0.0:
 		player.set_primary(int(entry["primary"]))
 		return true
 	return false
+
+
+## 봇의 로드아웃 코드: 번호에 따라 소총, 기관단총, 산탄총과 서로 다른 부착물.
+static func bot_loadout(index: int) -> int:
+	return Armory.Attachments.pack((index >> 1) % 3, Armory.Attachments.bot_build(index))
 
 
 ## 섬광탄에 눈이 머는 참가자와 정도(0~1). 각 항목은 [id, 정도].
@@ -267,7 +277,7 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"protected": 0.0,
 		"swap_left": SWAP_TIME,
 		"blind": 0.0,
-		"primary": player.primary,
+		"primary": player.loadout_code,
 		"kind": kind,
 		"player": player,
 		"team": team,

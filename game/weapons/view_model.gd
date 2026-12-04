@@ -4,6 +4,7 @@ extends Node3D
 ## 모델은 tools/asset_pipeline/build_weapons.py로 만든 GLB이고, 없으면 임시 상자 모델을 쓴다.
 
 const Spring := preload("res://game/core/spring.gd")
+const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
 const HIP_POSITION := Vector3(0.17, -0.17, -0.3)
 const ADS_POSITION := Vector3(0.0, -0.085, -0.2)
 const SPRINT_ROTATION := Vector3(-0.2, 0.55, 0.1)
@@ -57,6 +58,8 @@ var _action_kick := 0.0
 var _ads_position := ADS_POSITION
 var _hip_position := HIP_POSITION
 var _hide_when_aimed := false
+## 총구 불빛 세기. 소음기는 화염이 거의 없다.
+var _flash_energy := 2.5
 
 
 func _ready() -> void:
@@ -86,8 +89,12 @@ func set_weapon(data: Resource) -> void:
 	_action_rest = _action.position if _action != null else Vector3.ZERO
 	var muzzle := _model.find_child("muzzle", true, false) as Node3D
 	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
+	# 부착물(조준경, 총구 장치, 확장 탄창). 총구 장치를 달면 화염이 그 끝으로 옮겨 간다.
+	muzzle_at = AttachmentParts.attach(_model, data, muzzle_at)
+	_flash_energy = 0.4 if bool(data.get("suppressed")) else 2.5
 	if _muzzle_mesh != null:
 		_muzzle_mesh.position = muzzle_at
+		_muzzle_mesh.scale = Vector3.ONE * (0.3 if bool(data.get("suppressed")) else 1.0)
 		_muzzle_light.position = muzzle_at
 	_place_arms(data)
 	_hip_position = HIP_POSITION + (data.get("hip_offset") as Vector3)
@@ -172,7 +179,7 @@ func _process(delta: float) -> void:
 	_muzzle_mesh.visible = flashing
 	_eject_left = maxf(_eject_left - delta, 0.0)
 	_shells.emitting = _eject_left > 0.0
-	_muzzle_light.light_energy = 2.5 if flashing else 0.0
+	_muzzle_light.light_energy = _flash_energy if flashing else 0.0
 
 
 func _build_placeholder_rifle() -> void:

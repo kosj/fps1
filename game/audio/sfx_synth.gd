@@ -4,6 +4,8 @@ extends RefCounted
 
 const MIX_RATE := 22050
 
+static var _suppressed: AudioStreamWAV
+
 
 ## 총성: 날카로운 초기 노이즈 + 저역 몸통 + 짧은 저주파 타격.
 static func gunshot() -> AudioStreamWAV:
@@ -22,6 +24,34 @@ static func gunshot() -> AudioStreamWAV:
 		var thump := sin(TAU * 70.0 * t) * exp(-t * 30.0) * 0.7
 		samples[i] = crack + body + thump
 	return _to_stream(samples)
+
+
+## 소음기 총성: 큰 폭음 없이 짧고 둔한 "퓻"(걸러진 바람 소리 + 낮은 둔탁음)과 노리쇠 금속음.
+## 무기를 바꿀 때마다 부르므로 한 번만 만든다.
+static func suppressed_shot() -> AudioStreamWAV:
+	if _suppressed != null:
+		return _suppressed
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 13
+	var count := int(MIX_RATE * 0.16)
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var low := 0.0
+	var band := 0.0
+	for i in count:
+		var t := float(i) / MIX_RATE
+		var noise := rng.randf_range(-1.0, 1.0)
+		low = lerpf(low, noise, 0.22)
+		band = lerpf(band, low, 0.35)
+		var puff := (low - band * 0.7) * exp(-t * 60.0) * 1.3
+		var thud := sin(TAU * 110.0 * t) * exp(-t * 50.0) * 0.4
+		var bolt := t - 0.03
+		var clack := 0.0
+		if bolt > 0.0:
+			clack = (sin(TAU * 2300.0 * bolt) * 0.5 + noise * 0.5) * exp(-bolt * 180.0) * 0.22
+		samples[i] = puff + thud + clack
+	_suppressed = _to_stream(samples)
+	return _suppressed
 
 
 ## 짧은 감쇠 사인음. 히트마커와 처치 확인음에 쓴다.
