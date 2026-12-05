@@ -88,8 +88,6 @@ func set_weapon(data: Resource) -> void:
 		_placeholder = null
 	_model = scene.instantiate() as Node3D
 	add_child(_model)
-	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
-		_darken(mesh as MeshInstance3D)
 	_mag = _model.find_child("mag", true, false) as Node3D
 	_action = _model.find_child("action", true, false) as Node3D
 	_mag_rest = _mag.position if _mag != null else Vector3.ZERO
@@ -98,6 +96,8 @@ func set_weapon(data: Resource) -> void:
 	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
 	# 부착물(조준경, 총구 장치, 확장 탄창). 총구 장치를 달면 화염이 그 끝으로 옮겨 간다.
 	muzzle_at = AttachmentParts.attach(_model, data, muzzle_at)
+	for mesh in _model.find_children("*", "MeshInstance3D", true, false):
+		_darken(mesh as MeshInstance3D)
 	_flash_energy = 0.4 if bool(data.get("suppressed")) else 2.5
 	if _muzzle_mesh != null:
 		_muzzle_mesh.position = muzzle_at
