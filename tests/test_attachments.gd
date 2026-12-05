@@ -175,10 +175,56 @@ func test_view_model_parts_move_the_muzzle() -> String:
 	var start := Vector3(0.0, 0.012, -0.725)
 	var muzzle := AttachmentParts.attach(model, data, start)
 	var optic := model.find_child("optic", false, false) != null
-	var parts := model.get_child_count()
+	var can := model.find_child("suppressor", false, false) as MeshInstance3D
+	var made := can != null and can.mesh != null
 	model.free()
 	if muzzle.z > start.z - 0.1:
 		return "the suppressor should move the muzzle forward (%s)" % [muzzle]
-	if not optic or parts < 3:
+	if not optic or not made:
 		return "the red dot and suppressor should be added to the model"
 	return ""
+
+
+## 조준경 몸통(attachments.glb)의 레일 고정대 밑면이 총마다 레일 윗면 바로 아래(턱 깊이)에 온다.
+## 조준점 높이(sight_height)나 레일 높이를 바꾸고 모델을 다시 굽지 않으면 여기서 걸린다.
+func test_optic_bodies_sit_on_each_rail() -> String:
+	for id: int in AttachmentParts.MOUNTS:
+		for optic: int in [Attachments.RED_DOT, Attachments.HOLO]:
+			var build := Attachments.build_code(optic, 0, 0)
+			var data: Resource = Attachments.apply(Armory.WEAPONS[id], build)
+			var center := float(data.get("sight_height"))
+			var part := AttachmentParts.optic_part(optic, id, center)
+			var mesh := AttachmentParts.part_mesh(part)
+			if mesh == null:
+				return "attachments.glb has no %s" % part
+			var bottom := center + mesh.get_aabb().position.y
+			var rail := float(AttachmentParts.MOUNTS[id][0]) - AttachmentParts.CLAMP_DEPTH
+			if absf(bottom - rail) > 0.001:
+				return "%s clamps at %.4f, the rail wants %.4f" % [part, bottom, rail]
+	return ""
+
+
+## 확장 탄창: 소총은 mag 메시가 더 긴 mag_ext로 바뀌고, 안 달면 mag_ext가 없어진다.
+## 산탄총(움직이는 탄창 없음)은 관형 탄창 연장을 몸통에 그대로 둔다.
+func test_extended_mag_swaps_in_the_longer_magazine() -> String:
+	var result := ""
+	for extended: int in [0, 1]:
+		var data: Resource = Attachments.apply(Armory.WEAPONS[RIFLE],
+			Attachments.build_code(0, 0, extended))
+		var model := (data.get("model") as PackedScene).instantiate() as Node3D
+		var mag := model.find_child("mag", true, false) as MeshInstance3D
+		var plain := mag.mesh
+		var longer := (model.find_child("mag_ext", true, false) as MeshInstance3D).mesh
+		AttachmentParts.attach(model, data, Vector3.ZERO)
+		var left := model.find_child("mag_ext", true, false) != null
+		var deeper := longer.get_aabb().position.y < plain.get_aabb().position.y - 0.03
+		if left or mag.mesh != (longer if extended else plain) or not deeper:
+			result = "the rifle magazine swap went wrong (extended %d)" % extended
+		model.free()
+	var shotgun: Resource = Attachments.apply(Armory.WEAPONS[2], Attachments.build_code(0, 0, 1))
+	var gun := (shotgun.get("model") as PackedScene).instantiate() as Node3D
+	AttachmentParts.attach(gun, shotgun, Vector3.ZERO)
+	if gun.find_child("mag_ext", true, false) == null:
+		result = "the shotgun should keep its tube extension"
+	gun.free()
+	return result
