@@ -7,7 +7,7 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 이기고 모두 5분 제한입니다. 킬 컨펌드에서 아군의 군번줄을 주우면 상대 점수를 막고, 줍지 않은 군번줄은 30초 뒤 사라집니다
 (적 군번줄 +75, 아군 군번줄 +50 경험치). 하드포인트는 거점 A·B·C 가운데 한 곳만 열려(B → A → C 순서, 시작 5초 뒤)
 60초마다 옮기고, 옮기기 10초 전에 다음 자리를 알립니다. 한 팀만 안에 있으면 초당 1점, 두 팀이 함께 있으면 경합이라
-아무도 점수를 얻지 못하며 80점(원작 250점을 5분 판에 맞춤)을 먼저 얻는 쪽이 이깁니다(하드포인트 위 5초마다 +25 경험치). Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 효과음은 ElevenLabs로 만들었습니다(아래 "에셋" 참고).
+아무도 점수를 얻지 못하며 80점(원작 250점을 5분 판에 맞춤)을 먼저 얻는 쪽이 이깁니다(하드포인트 위 5초마다 +25 경험치). Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 효과음·음악은 ElevenLabs와 VARCO Sound로 만들었습니다(아래 "에셋" 참고).
 
 웹에서 바로 해 보기: https://kosj.github.io/fps1/ (화면을 클릭하면 마우스가 잠기고 조작이 시작됩니다)
 
@@ -182,7 +182,8 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
 | 바람 소리(Outpost) | numpy로 합성한 이음매 없는 20초 반복 | `python3 tools/audio/compose_wind.py game/audio/sfx/ambience_wind.ogg` |
-| 효과음 | ElevenLabs 효과음 생성 후 잘라서 음량 맞춤 | `game/audio/sfx/README.md` |
+| 효과음 | ElevenLabs·VARCO Sound 효과음 생성 후 쓸 구간을 잘라 음량 맞춤(VARCO 배경음은 looping으로 이음매를 맞춘 반복음) | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |
+| 메뉴 음악 | VARCO Sound 음악 생성(약 3분)에서 92초를 골라 이음매 없이 반복 | `python3 tools/audio/loop_music.py <원본.mp3> game/audio/music/menu_loop.ogg 36.05 128.15` |
 | UI 글꼴 | Anton(제목), Roboto Condensed(본문, 가변 글꼴에서 폭 75로 고정) — SIL OFL | `python3 tools/ui/make_fonts.py ...` (`game/ui/fonts/README.md`) |
 | UI 아이콘 | Font Awesome Free Solid에서 쓰는 50개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |
 | 맵 사진(메뉴) | `views.tscn` 렌더를 480x270으로 줄임, 배경은 1280x720 | `game/ui/maps/` |

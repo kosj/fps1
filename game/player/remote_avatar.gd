@@ -6,6 +6,10 @@ extends Node3D
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const SUPPRESSED_SOUND := preload("res://game/audio/sfx/suppressed.ogg")
+## 멀리서 쏜 총소리(날카로운 파열음 뒤에 건물 사이로 울리는 메아리). 듣는 사람(카메라)과
+## 이보다 멀면 가까운 발사음 대신 이것을 낸다. 거리를 귀로 가늠할 수 있게 한다.
+const DISTANT_SOUND := preload("res://game/audio/sfx/shot_distant.ogg")
+const DISTANT_RANGE := 40.0
 ## 발소리 변형(내 발소리와 같은 VARCO 소리). 걸음마다 하나를 골라 3D로 낸다.
 const STEP_SOUNDS := [
 	preload("res://game/audio/sfx/step_1.ogg"),
@@ -50,6 +54,7 @@ var _shot_audio: AudioStreamPlayer3D
 ## 소음기 총소리(처음 들을 때 만든다).
 var _quiet_audio: AudioStreamPlayer3D
 var _step_audio: AudioStreamPlayer3D
+var _far_audio: AudioStreamPlayer3D
 var _step_left := STEP_DISTANCE
 var _last_position := Vector3.ZERO
 var _has_last := false
@@ -197,6 +202,8 @@ func play_shot(quiet := false) -> void:
 		return
 	if quiet:
 		_quiet_player().play()
+	elif _listener_distance() > DISTANT_RANGE:
+		_far_player().play()
 	else:
 		_shot_audio.play()
 	if _flash == null or not visible:
@@ -212,6 +219,25 @@ func play_shot(quiet := false) -> void:
 	if not wall.is_empty():
 		to = wall["position"]
 	Effects.tracer(get_tree().current_scene, from, to)
+
+
+func _listener_distance() -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return 0.0
+	return camera.global_position.distance_to(global_position)
+
+
+func _far_player() -> AudioStreamPlayer3D:
+	if _far_audio == null:
+		_far_audio = AudioStreamPlayer3D.new()
+		_far_audio.stream = DISTANT_SOUND
+		_far_audio.unit_size = 40.0
+		_far_audio.max_distance = 180.0
+		_far_audio.max_polyphony = 3
+		_far_audio.position.y = 1.4
+		add_child(_far_audio)
+	return _far_audio
 
 
 func _quiet_player() -> AudioStreamPlayer3D:

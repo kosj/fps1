@@ -31,3 +31,11 @@
 | land / slide / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동 |
 | pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비 |
 | bounce / flashbang | 수류탄 튀는 쇳소리 / 섬광탄 파열음 | 수류탄 3D |
+| streak_ready / uav / jam / alarm / tag | 킬스트릭 준비 비프 / UAV 소나 핑 / 재밍 잡음 / 경보 두 번 / 인식표 줍기 | 킬스트릭·인식표 알림 |
+| jet_flyby | 전투기 저공 통과(도플러) | 공습 |
+| medal / level_up | 메달 금속 차임 / 레벨 업 신스 상승음 | 경험치 알림 |
+| ui_click | 메뉴 버튼 딸깍 | 모든 메뉴 버튼(자동 로드 UiSound) |
+| shot_distant | 멀리서 들리는 총성과 건물 사이 메아리 | 40 m보다 먼 다른 사람의 발사 |
+| ambience_refinery / ambience_harbor / ambience_yard | 정유 시설 기계음·증기 / 항구 물결·갈매기 / 컨테이너 야적장 바람 | 맵 배경음(VARCO looping으로 이음매를 맞춘 반복음) |
+
+귀울림(섬광탄)과 예비 총성만 `game/audio/sfx_synth.gd`로 합성한다.
