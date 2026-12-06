@@ -1,13 +1,17 @@
-[gd_resource type="Resource" load_steps=4 format=3]
+[gd_resource type="Resource" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://game/weapons/models/smg_kestrel.glb" id="2_model"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_smg.ogg" id="3_shot"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/mag_in.ogg" id="s_mag_in"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
 
 [resource]
 script = ExtResource("1_data")
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
+reload_start_sound = ExtResource("s_mag_out")
+reload_end_sound = ExtResource("s_mag_in")
 support_elbow = Vector3(-0.22, -0.28, 0.1)
 support_point = Vector3(-0.022, -0.08, -0.17)
 sight_height = 0.08

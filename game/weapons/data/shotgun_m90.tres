@@ -1,13 +1,20 @@
-[gd_resource type="Resource" load_steps=4 format=3]
+[gd_resource type="Resource" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://game/weapons/models/shotgun_m90.glb" id="2_model"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_shotgun.ogg" id="3_shot"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/pump.ogg" id="s_pump"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/shell_in.ogg" id="s_shell_in"]
 
 [resource]
 script = ExtResource("1_data")
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
+reload_start_sound = ExtResource("s_shell_in")
+reload_mid_sound = ExtResource("s_shell_in")
+reload_end_sound = ExtResource("s_pump")
+cycle_sound = ExtResource("s_pump")
+reload_mid_count = 3
 support_roll = 195.0
 support_elbow = Vector3(-0.22, -0.28, -0.03)
 support_point = Vector3(-0.022, -0.085, -0.3)
