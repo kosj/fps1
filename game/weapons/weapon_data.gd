@@ -12,6 +12,13 @@ extends Resource
 @export_group("Sound")
 ## 발사음. 비우면 합성음을 쓴다.
 @export var shot_sound: AudioStream
+## 장전 소리: 시작(탄창 빼기), 중간(reload_mid_count번 고르게, 산탄 한 발씩 넣기), 끝(끼우고 장전).
+@export var reload_start_sound: AudioStream
+@export var reload_mid_sound: AudioStream
+@export var reload_mid_count := 0
+@export var reload_end_sound: AudioStream
+## 쏜 뒤 손으로 넘기는 소리(산탄총 펌프, 저격총 노리쇠). 비우면 내지 않는다.
+@export var cycle_sound: AudioStream
 
 @export_group("Model")
 ## 1인칭 모델(GLB). body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.

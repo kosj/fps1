@@ -22,6 +22,7 @@ const SUITES := {
 	"death": preload("res://tests/test_death.gd"),
 	"attachments": preload("res://tests/test_attachments.gd"),
 	"grenades": preload("res://tests/test_grenades.gd"),
+	"sounds": preload("res://tests/test_sounds.gd"),
 }
 
 

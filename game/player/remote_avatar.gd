@@ -5,7 +5,19 @@ extends Node3D
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
-const SfxSynth := preload("res://game/audio/sfx_synth.gd")
+const SUPPRESSED_SOUND := preload("res://game/audio/sfx/suppressed.ogg")
+## 발소리 변형(내 발소리와 같은 VARCO 소리). 걸음마다 하나를 골라 3D로 낸다.
+const STEP_SOUNDS := [
+	preload("res://game/audio/sfx/step_1.ogg"),
+	preload("res://game/audio/sfx/step_2.ogg"),
+	preload("res://game/audio/sfx/step_3.ogg"),
+	preload("res://game/audio/sfx/step_4.ogg"),
+	preload("res://game/audio/sfx/step_5.ogg"),
+	preload("res://game/audio/sfx/step_6.ogg"),
+]
+## 이만큼(m) 걸을 때마다 발소리. 앉아 걷거나 천천히 걸으면 내지 않는다.
+const STEP_DISTANCE := 2.4
+const STEP_MIN_SPEED := 3.0
 const FLASH_TIME := 0.05
 const TRACER_LENGTH := 45.0
 const SOLDIER := preload("res://game/player/models/soldier.glb")
@@ -37,6 +49,8 @@ var _tint := Color(0.75, 0.25, 0.2)
 var _shot_audio: AudioStreamPlayer3D
 ## 소음기 총소리(처음 들을 때 만든다).
 var _quiet_audio: AudioStreamPlayer3D
+var _step_audio: AudioStreamPlayer3D
+var _step_left := STEP_DISTANCE
 var _last_position := Vector3.ZERO
 var _has_last := false
 var _skeleton: Skeleton3D
@@ -89,6 +103,7 @@ func _process(delta: float) -> void:
 	var local := global_transform.basis.inverse() * velocity
 	_play_movement(Vector2(local.x, local.z))
 	_hold_rifle()
+	_step(velocity, delta)
 
 
 ## 모델을 만든다. 트리에 넣지 않고 쓰는 테스트에서도 호출할 수 있다.
@@ -119,6 +134,12 @@ func build() -> void:
 	_shot_audio.max_polyphony = 4
 	_shot_audio.position.y = 1.4
 	add_child(_shot_audio)
+	_step_audio = AudioStreamPlayer3D.new()
+	_step_audio.unit_size = 3.0
+	_step_audio.max_distance = 28.0
+	_step_audio.max_polyphony = 2
+	_step_audio.volume_db = -4.0
+	add_child(_step_audio)
 	set_weapon(0)
 
 
@@ -196,13 +217,27 @@ func play_shot(quiet := false) -> void:
 func _quiet_player() -> AudioStreamPlayer3D:
 	if _quiet_audio == null:
 		_quiet_audio = AudioStreamPlayer3D.new()
-		_quiet_audio.stream = SfxSynth.suppressed_shot()
+		_quiet_audio.stream = SUPPRESSED_SOUND
 		_quiet_audio.unit_size = 4.0
 		_quiet_audio.max_distance = 35.0
 		_quiet_audio.max_polyphony = 4
 		_quiet_audio.position.y = 1.4
 		add_child(_quiet_audio)
 	return _quiet_audio
+
+
+## 달리는 적의 발소리. 위치를 귀로 알 수 있게 한다(앉아 걷기와 공중은 조용하다).
+func _step(velocity: Vector3, delta: float) -> void:
+	var speed := Vector2(velocity.x, velocity.z).length()
+	if low or speed < STEP_MIN_SPEED or absf(velocity.y) > 2.0 or _step_audio == null:
+		return
+	_step_left -= speed * delta
+	if _step_left > 0.0 or not _step_audio.is_inside_tree():
+		return
+	_step_left = STEP_DISTANCE
+	_step_audio.stream = STEP_SOUNDS.pick_random()
+	_step_audio.pitch_scale = randf_range(0.93, 1.07)
+	_step_audio.play()
 
 
 func set_color(color: Color) -> void:

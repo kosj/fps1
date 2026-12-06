@@ -22,13 +22,15 @@ const ViewModel := preload("res://game/weapons/view_model.gd")
 const Hud := preload("res://game/ui/hud.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
-const SfxSynth := preload("res://game/audio/sfx_synth.gd")
+const PlayerAudio := preload("res://game/player/player_audio.gd")
 const Effects := preload("res://game/fx/effects.gd")
 ## ElevenLabs로 만든 효과음. 맞음/처치 알림음은 짧은 합성음을 그대로 쓴다.
-const SFX_DRY := preload("res://game/audio/sfx/dry.ogg")
-const SFX_RELOAD := preload("res://game/audio/sfx/reload.ogg")
-const SFX_STEP := preload("res://game/audio/sfx/step.ogg")
-const SFX_IMPACT := preload("res://game/audio/sfx/impact.ogg")
+## 탄착음(콘크리트) 변형. 맞은 자리에서 하나를 골라 낸다.
+const IMPACT_SOUNDS := [
+	preload("res://game/audio/sfx/impact_1.ogg"),
+	preload("res://game/audio/sfx/impact_2.ogg"),
+	preload("res://game/audio/sfx/impact_3.ogg"),
+]
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
@@ -128,7 +130,11 @@ var _step_distance := 0.0
 ## 수류탄을 던지는 동작(팔을 젖혔다가 놓기까지의 시간).
 var _throw := GrenadeThrow.new()
 var _shape: CapsuleShape3D
-var _sounds := {}
+## 내 캐릭터의 소리(다른 사람의 캐릭터는 null).
+var _audio: PlayerAudio
+## 소리를 낸 마지막 이동 상태와, 공중에서 가장 빨리 떨어진 속도(착지음).
+var _heard_state := 0
+var _fall_speed := 0.0
 ## 1인칭 총 모델을 담는 틀. 시야각에 맞춰 화면 방향으로만 늘인다(hip_fov).
 var _view_rig: Node3D
 var _button_actions := {
@@ -232,8 +238,7 @@ func _use_equipment(pressed: int, delta: float) -> void:
 	var released := _throw.tick(delta)
 	if not released.is_empty():
 		grenade_thrown.emit(eye_position(), aim, released)
-		if view_model != null:
-			_play("throw")
+		_play("throw")
 	if move_state == MoveState.MANTLING or not alive:
 		return
 	var hand_free := not _throw.busy() and melee_cooldown <= MELEE_COOLDOWN - MELEE_BUSY
@@ -253,7 +258,7 @@ func _use_equipment(pressed: int, delta: float) -> void:
 		melee_cooldown = MELEE_COOLDOWN
 		if view_model != null:
 			view_model.play_melee()
-			_play("melee")
+			_play("swing")
 		melee_swung.emit(eye_position(), aim)
 
 
@@ -261,7 +266,7 @@ func _start_throw(kind: String) -> void:
 	_throw.start(kind)
 	if view_model != null:
 		view_model.play_throw(kind, GrenadeThrow.RELEASE)
-		_play("pin")
+	_play("pin")
 
 
 ## 반동을 시점에 적용할지. 시선을 입력에서 받는 플레이어는 적용하지 않는다.
@@ -338,6 +343,7 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 	_use_equipment(pressed, delta)
 	weapon.tick(cmd, pressed, delta)
 	_update_footsteps(delta)
+	_update_motion_sounds()
 
 
 ## 예측 보정과 스냅샷에 쓰는 이동 상태 전체.
@@ -399,6 +405,7 @@ func apply_net_status(
 	if absf(new_health - health) > 0.01:
 		if is_local and new_health < health:
 			hud.flash_damage()
+			_play("hurt")
 		health = new_health
 		health_changed.emit(health)
 		if is_local:
@@ -665,17 +672,27 @@ func _update_footsteps(delta: float) -> void:
 		_play("step")
 
 
+## 미끄러지기·난간 넘기를 시작할 때와 땅에 내려설 때 소리를 낸다(예측을 다시 돌릴 때는 안 부른다).
+func _update_motion_sounds() -> void:
+	if _audio == null:
+		return
+	if move_state != _heard_state:
+		_heard_state = move_state
+		if move_state == MoveState.SLIDING:
+			_audio.play("slide")
+		elif move_state == MoveState.MANTLING:
+			_audio.play("vault")
+	if is_on_floor():
+		if _fall_speed > 0.0:
+			_audio.landed(_fall_speed)
+		_fall_speed = 0.0
+	else:
+		_fall_speed = maxf(_fall_speed, -velocity.y)
+
+
 func _build_view() -> void:
-	_add_sound("shot", SfxSynth.gunshot(), 6, -4.0)
-	_add_sound("hit", SfxSynth.tone(1800.0, 0.06, 45.0), 4, -6.0)
-	_add_sound("headshot", SfxSynth.tone(2600.0, 0.08, 40.0), 4, -5.0)
-	_add_sound("kill", SfxSynth.kill_confirm(), 2, -4.0)
-	_add_sound("dry", SFX_DRY, 2, -8.0)
-	_add_sound("reload", SFX_RELOAD, 2, -6.0)
-	_add_sound("step", SFX_STEP, 3, -10.0)
-	_add_sound("melee", SfxSynth.whoosh(), 2, -7.0)
-	_add_sound("throw", SfxSynth.whoosh(), 2, -5.0)
-	_add_sound("pin", SfxSynth.click(0.9, 0.035), 2, -12.0)
+	_audio = PlayerAudio.new()
+	add_child(_audio)
 	hud = Hud.new()
 	add_child(hud)
 	view_model = ViewModel.new()
@@ -692,23 +709,14 @@ func _build_view() -> void:
 	weapon.weapon_changed.connect(_on_weapon_changed)
 
 
-func _add_sound(key: String, stream: AudioStream, polyphony: int, volume_db: float) -> void:
-	var player := AudioStreamPlayer.new()
-	player.stream = stream
-	player.max_polyphony = polyphony
-	player.volume_db = volume_db
-	add_child(player)
-	_sounds[key] = player
-
-
 func _play(key: String) -> void:
-	var player: AudioStreamPlayer = _sounds[key]
-	player.play()
+	if _audio != null:
+		_audio.play(key)
 
 
 func _on_fired(kick_deg: Vector2) -> void:
 	view_model.kick(kick_deg)
-	_play("shot")
+	_audio.shot(weapon.data)
 
 
 func _on_impact(point: Vector3, normal: Vector3) -> void:
@@ -716,7 +724,7 @@ func _on_impact(point: Vector3, normal: Vector3) -> void:
 	var mark := Effects.impact(get_parent(), point, normal)
 	# 탄착음은 맞은 자리에서 난다. 탄흔이 사라질 때 함께 정리된다.
 	var sound := AudioStreamPlayer3D.new()
-	sound.stream = SFX_IMPACT
+	sound.stream = IMPACT_SOUNDS.pick_random()
 	sound.unit_size = 6.0
 	sound.max_distance = 60.0
 	sound.pitch_scale = randf_range(0.9, 1.15)
@@ -729,11 +737,8 @@ func _on_weapon_changed(data: Resource) -> void:
 	hud.set_reloading(false)
 	view_model.set_weapon(data)
 	view_model.play_reload(WeaponController.SWITCH_TIME)
-	var shot := data.get("shot_sound") as AudioStream
-	if bool(data.get("suppressed")):
-		shot = SfxSynth.suppressed_shot()
-	if shot != null:
-		(_sounds["shot"] as AudioStreamPlayer).stream = shot
+	_audio.set_weapon(data)
+	_audio.play("equip")
 
 
 func _nudge_sensitivity(factor: float) -> void:
@@ -745,9 +750,9 @@ func _nudge_sensitivity(factor: float) -> void:
 func _on_reload_started(duration: float) -> void:
 	view_model.play_reload(duration)
 	hud.set_reloading(true)
-	_play("reload")
+	_audio.reload_started(weapon.data, duration)
 
 
 func _on_reload_finished() -> void:
 	hud.set_reloading(false)
-	_play("reload")
+	_audio.reload_finished(weapon.data)
