@@ -8,7 +8,7 @@ VARCO는 한 파일에 같은 소리를 여러 번(테이크 여러 개) 담아 
 
 MANIFEST: 이름 → (구간 목록, 옵션). 구간은 (파일, 시작 초, 끝 초, 붙일 시각 초).
 옵션: peak(dB, 기본 -3), fade(끝 페이드 ms, 기본 30), hp(고역 통과 Hz), lp(저역 통과 Hz),
-loop(True면 자르지 않고 그대로 반복용으로 저장), stereo(True면 스테레오 유지).
+loop(True면 자르지 않고 그대로 반복용으로 저장).
 """
 import os
 import subprocess
@@ -52,6 +52,23 @@ MANIFEST = {
     "throw": ([("cloth_whoosh_3.wav", 0.02, 0.3, 0.0)], {"peak": -4, "fade": 60}),
     "bounce": ([("grenade_bounce_2.wav", 0.05, 0.24, 0.0)], {"peak": -3}),
     "flashbang": ([("flashbang_bang_1.wav", 0.02, 1.6, 0.0)], {"peak": -1, "fade": 400}),
+    # 킬스트릭·메달·메뉴
+    "streak_ready": ([("radio_alert_2.wav", 0.07, 0.5, 0.0)], {"peak": -4, "fade": 60}),
+    "uav": ([("sonar_ping_3.wav", 0.02, 2.0, 0.0)], {"peak": -4, "fade": 600}),
+    "jam": ([("radio_jam_2.wav", 0.02, 1.0, 0.0)], {"peak": -6, "fade": 150}),
+    "alarm": ([("klaxon_alarm_1.wav", 0.0, 0.38, 0.0),
+               ("klaxon_alarm_1.wav", 2.74, 3.12, 0.5)], {"peak": -4, "fade": 120}),
+    "tag": ([("tag_clink_1.wav", 0.0, 0.25, 0.0),
+             ("tag_clink_4.wav", 4.12, 4.42, 0.12)], {"peak": -4, "fade": 80}),
+    "jet_flyby": ([("jet_flyby_3.wav", 0.9, 5.6, 0.0)], {"peak": -2, "fade": 800}),
+    "medal": ([("medal_chime_4.wav", 0.1, 0.9, 0.0)], {"peak": -4, "fade": 200}),
+    "level_up": ([("level_up_3.wav", 0.2, 4.3, 0.0)], {"peak": -3, "fade": 700}),
+    "ui_click": ([("button_click_4.wav", 0.02, 0.14, 0.0)], {"peak": -4, "fade": 20}),
+    "shot_distant": ([("distant_gunshot_4.wav", 0.04, 1.3, 0.0)], {"peak": -3, "fade": 300}),
+    # 맵 배경음: VARCO 반복(looping) 결과를 자르지 않고 그대로 반복용으로 쓴다.
+    "ambience_refinery": ([("refinery_ambience_2_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
+    "ambience_harbor": ([("harbor_ambience_3_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
+    "ambience_yard": ([("depot_ambience_2_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
 }
 # 발소리: 한 파일에 든 여러 걸음을 하나씩 잘라 변형으로 쓴다(자동으로 찾는다).
 STEP_SOURCES = ["boot_step_2.wav", "boot_step_1.wav"]
@@ -88,6 +105,15 @@ def tighten(seg):
 
 
 def render(parts, opts, src):
+    if opts.get("loop"):
+        # 반복용: 앞뒤를 자르거나 페이드하지 않는다(VARCO looping이 이음매를 맞춰 준다). 다만
+        # 끝 50 ms에 처음 50 ms를 겹쳐 이음매에서 파형이 끊기지 않게 하고, 피크만 맞춘다.
+        x = load(os.path.join(src, parts[0][0]))
+        n = int(RATE * 0.05)
+        out = x[n:].copy()
+        ramp = np.linspace(0.0, np.pi / 2, n)
+        out[-n:] = x[-n:] * np.cos(ramp) + x[:n] * np.sin(ramp)
+        return out * 10 ** (opts.get("peak", -3) / 20) / (np.abs(out).max() + 1e-12)
     pieces = []
     for name, a, b, at in parts:
         x = load(os.path.join(src, name))

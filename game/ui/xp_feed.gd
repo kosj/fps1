@@ -12,11 +12,16 @@ const MAX_AWARDS := 4
 ## (둘이 겹치지 않게. hud.gd와 같은 값).
 const SHORT_HEIGHT := 600.0
 const MAX_AWARDS_SHORT := 3
+## 메달과 레벨 업 소리(VARCO Sound).
+const MEDAL_SOUND := preload("res://game/audio/sfx/medal.ogg")
+const LEVEL_SOUND := preload("res://game/audio/sfx/level_up.ogg")
 
 var _awards: VBoxContainer
 var _banner: PanelContainer
 var _banner_column: VBoxContainer
 var _banner_left := 0.0
+var _medal_sound: AudioStreamPlayer
+var _level_sound: AudioStreamPlayer
 
 
 func _ready() -> void:
@@ -24,6 +29,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# hud가 점수판·사망·결과 화면을 띄우는 동안 이 알림을 숨긴다.
 	add_to_group(&"hud_popups")
+	_medal_sound = _sound(MEDAL_SOUND, -9.0)
+	_level_sound = _sound(LEVEL_SOUND, -7.0)
 	# 조준선 바로 아래 가운데. 오른쪽은 휴대폰의 터치 버튼이 차지한다.
 	_awards = UiStyle.column(0)
 	_awards.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -57,6 +64,7 @@ func show_award(text: String, medal := false) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	if medal:
 		row.add_child(_medal_badge())
+		_medal_sound.play()
 	var amount := UiStyle.label(parts[0], UiStyle.SIZE_L + 2, UiStyle.ACCENT, UiStyle.FONT_DISPLAY)
 	row.add_child(_outline(amount))
 	if parts.size() > 1:
@@ -81,6 +89,7 @@ func show_award(text: String, medal := false) -> void:
 ## names는 이 레벨에서 풀린 무기 이름들. 휴대폰처럼 낮은 화면에서는 한 줄짜리로 띄워
 ## 조준선 아래의 경험치·메달 알림(최대 MAX_AWARDS줄)과 겹치지 않게 한다.
 func show_level_up(level: int, names: Array) -> void:
+	_level_sound.play()
 	for child in _banner_column.get_children():
 		child.queue_free()
 	var short := _short()
@@ -139,3 +148,12 @@ static func _outline(label: Label) -> Label:
 	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.7))
 	label.add_theme_constant_override("outline_size", 5)
 	return label
+
+
+func _sound(stream: AudioStream, volume_db: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.volume_db = volume_db
+	player.max_polyphony = 2
+	add_child(player)
+	return player

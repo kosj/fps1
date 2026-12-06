@@ -5,7 +5,7 @@ extends Node3D
 
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Effects := preload("res://game/fx/effects.gd")
-const SfxSynth := preload("res://game/audio/sfx_synth.gd")
+const ROAR_SOUND := preload("res://game/audio/sfx/jet_flyby.ogg")
 const BLAST_SOUND := preload("res://game/audio/sfx/explosion.ogg")
 const ALTITUDE := 28.0
 const JET_SPEED := 95.0
@@ -46,7 +46,7 @@ func _ready() -> void:
 		add_child(jet)
 		_jets.append(jet)
 	_roar = AudioStreamPlayer3D.new()
-	_roar.stream = SfxSynth.jet_flyby()
+	_roar.stream = ROAR_SOUND
 	_roar.unit_size = 45.0
 	_roar.max_distance = 400.0
 	_roar.volume_db = 4.0

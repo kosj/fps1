@@ -9,7 +9,14 @@ extends Control
 signal changed(states: Dictionary)
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
-const SfxSynth := preload("res://game/audio/sfx_synth.gd")
+## 킬스트릭 알림 소리(VARCO Sound, game/audio/sfx/README.md): 이름 → [소리, 음량 dB].
+const CUES := {
+	"ready": [preload("res://game/audio/sfx/streak_ready.ogg"), -6.0],
+	"uav": [preload("res://game/audio/sfx/uav.ogg"), -8.0],
+	"jam": [preload("res://game/audio/sfx/jam.ogg"), -10.0],
+	"alarm": [preload("res://game/audio/sfx/alarm.ogg"), -10.0],
+	"tag": [preload("res://game/audio/sfx/tag.ogg"), -7.0],
+}
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const TILE := 46.0
 const GAP := 8.0
@@ -28,17 +35,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var count := Killstreaks.KINDS.size()
 	custom_minimum_size = Vector2(TILE * count + GAP * (count - 1), CAPTION + TILE + LABEL)
-	var sounds := {
-		"ready": [SfxSynth.streak_ready(), -6.0],
-		"uav": [SfxSynth.radar_ping(), -8.0],
-		"jam": [SfxSynth.static_burst(), -9.0],
-		"alarm": [SfxSynth.alarm(), -8.0],
-		"tag": [SfxSynth.tag_pickup(), -7.0],
-	}
-	for cue: String in sounds:
+	for cue: String in CUES:
 		var player := AudioStreamPlayer.new()
-		player.stream = sounds[cue][0]
-		player.volume_db = sounds[cue][1]
+		player.stream = CUES[cue][0]
+		player.volume_db = CUES[cue][1]
 		add_child(player)
 		_cues[cue] = player
 

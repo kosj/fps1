@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.7", "Forward Plus")
 AssetPack="*res://game/core/asset_pack.gd"
 UiTheme="*res://game/ui/ui_theme.gd"
 InputSetup="*res://game/core/input_setup.gd"
+UiSound="*res://game/audio/ui_sound.gd"
 
 [display]
 
