@@ -1,4 +1,4 @@
-# FPS1
+# IRONYARD
 
 Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다. Godot 4.7로 개발합니다.
 
@@ -67,9 +67,9 @@ godot --headless -- --server --port=7777 --mode=rotate
 godot -- --connect=127.0.0.1:7777
 ```
 
-- 내보낸 Windows 빌드는 `fps1.exe -- --connect=호스트:포트`로 접속합니다.
+- 내보낸 Windows 빌드는 `ironyard.exe -- --connect=호스트:포트`로 접속합니다.
 - 웹 빌드는 주소 뒤에 `?connect=호스트:포트`를 붙입니다. HTTPS 페이지에서는 `?connect=wss://주소` 형식의 TLS 서버가 필요합니다.
-- Linux 서버 빌드(`fps1-linux-server`)는 인자 없이 실행해도 서버로 동작합니다.
+- Linux 서버 빌드(`ironyard-linux-server`)는 인자 없이 실행해도 서버로 동작합니다.
 - 인자 없이 실행하면 시작 화면이 나옵니다. `--bots=7`을 붙이면 메뉴 없이 봇 7명과 바로 대전합니다.
 - `--range`를 붙이면 더미를 쏘는 사격 연습장입니다.
 - 서버에 `--bots=5`를 붙이면 빈자리를 봇으로 채웁니다. 첫 사람까지 6명(3대3)이 되고, 사람이 더 들어오면 봇이 하나씩 비켜 줍니다.
@@ -132,9 +132,9 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 
 | 프리셋 | 렌더러 | 산출물 |
 | --- | --- | --- |
-| Windows Desktop | Forward+ | `fps1-windows` |
-| Web | Compatibility (WebGL 2) | `fps1-web` |
-| Linux Server | 헤드리스 | `fps1-linux-server` |
+| Windows Desktop | Forward+ | `ironyard-windows` |
+| Web | Compatibility (WebGL 2) | `ironyard-web` |
+| Linux Server | 헤드리스 | `ironyard-linux-server` |
 
 웹 빌드는 HTTPS 또는 localhost에서 열어야 합니다.
 
