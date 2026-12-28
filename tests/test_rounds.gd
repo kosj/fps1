@@ -282,7 +282,14 @@ func test_survival_ends_when_every_defender_is_out() -> String:
 		peers[id]["kind"] = "bot"
 		if int(peers[id]["team"]) == Survival.PLAYERS:
 			peers[id]["player"].alive = false
-	return "" if Roster.is_over(made[0], peers, made[2]) else "nobody is left to defend"
+	if not Roster.is_over(made[0], peers, made[2]):
+		return "nobody is left to defend"
+	for id: int in peers.keys():
+		if int(peers[id]["team"]) == Survival.PLAYERS:
+			peers.erase(id)
+	if Roster.is_over(made[0], peers, made[2]):
+		return "an empty server should wait for people"
+	return ""
 
 
 static func _member(kind: String, team: int, alive: bool, kills: int) -> Dictionary:

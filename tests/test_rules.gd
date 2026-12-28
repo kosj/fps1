@@ -213,7 +213,7 @@ func test_announcer_reports_zone_changes_but_not_resets() -> String:
 func test_each_mode_has_its_score_limit() -> String:
 	var limits := [MatchRules.score_limit_for("tdm"), MatchRules.score_limit_for("dom"),
 		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("hp")]
-	if limits != [45, 200, 35, 100]:
+	if limits != [45, 200, 25, 100]:
 		return "score limits for six players are %s" % [limits]
 	# 킬로 이기는 방식은 사람이 많을수록 목표가 높다.
 	if MatchRules.score_limit_for("tdm", 12) != 75 or MatchRules.score_limit_for("tdm", 2) != 20:
