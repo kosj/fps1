@@ -191,6 +191,9 @@ static func warm(tree: SceneTree) -> void:
 ## 한 번 읽은 파일을 쥐고 있는다(놓으면 틀 때마다 다시 읽는다).
 static func stream(path: String) -> AudioStream:
 	if not _bank.has(path):
+		# 웹에서 아직 받지 못한 음성과 음악(game/core/asset_pack.gd)은 이번만 조용히 넘어간다.
+		if not ResourceLoader.exists(path):
+			return null
 		_bank[path] = load(path) as AudioStream
 	return _bank[path]
 

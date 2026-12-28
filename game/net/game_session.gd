@@ -43,6 +43,8 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const FrameGovernor := preload("res://game/core/frame_governor.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
 const NetClient := preload("res://game/net/net_client.gd")
 const NetServer := preload("res://game/net/net_server.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
@@ -169,6 +171,11 @@ func _ready() -> void:
 		window.size_changed.connect(rescale)
 	_args = LaunchArgs.parse()
 	LaunchArgs.seed_luck(_args)
+	var governor := FrameGovernor.new()
+	governor.strained.connect(_on_strained)
+	add_child(governor)
+	if DisplayServer.get_name() != "headless":
+		GunModels.warm_up(Armory.WEAPONS.map(func(gun: Resource) -> String: return gun.model_path))
 	add_child(_grenades)
 	_grenades.exploded.connect(_on_grenade_exploded)
 	if _left_game:
@@ -399,6 +406,12 @@ func _return_to_menu() -> void:
 	multiplayer.multiplayer_peer = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()
+
+
+## 기기가 벅차면 봇이 판단을 덜 자주 한다. 혼자 하는 경기에서만: 서버의 봇은 접속한 기기와 상관없다.
+func _on_strained(on: bool) -> void:
+	var tired := on and mode == Mode.LOCAL_MATCH
+	_director.brain_ticks = BotDirector.TIRED_BRAIN_TICKS if tired else BotDirector.BRAIN_TICKS
 
 
 func _physics_process(delta: float) -> void:

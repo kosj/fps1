@@ -2,8 +2,9 @@ extends Node
 ## 성능 기록. 주소에 ?perf=1을 붙이거나 --perf로 켜면 PERIOD초마다 한 줄을 콘솔에 남긴다.
 ## 휴대폰에서도 원격 디버깅 없이 비교할 수 있게 화면 왼쪽 아래에도 같은 줄을 보여 준다.
 ##   PERF 57.8 fps | frame p50 16.7 p95 18.1 p99 33.4 ms | slow 0.3 % | script 3.1 physics 4.2 ms |
-##   tick 1.2 ms | draws 212 tris 184k | video 143 MB | net 3.9 kB/s
-## script와 physics는 지난 1초에서 가장 느린 한 번이고, tick은 60Hz 규칙·봇 계산 한 번의 평균이다.
+##   tick 1.2 ms | draws 212 tris 184k | scale 75 % | video 143 MB | net 3.9 kB/s
+## script와 physics는 지난 1초에서 가장 느린 한 번이고, tick은 60Hz 규칙·봇 계산 한 번의 평균이다. scale은 3D 해상도 배율(벅차면
+## frame_governor.gd가 낮춘다).
 
 const TickProbe := preload("res://game/core/tick_probe.gd")
 const PERIOD := 5.0
@@ -54,6 +55,7 @@ func _process(delta: float) -> void:
 	line += " | draws %d tris %dk" % [
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)]
+	line += " | scale %d %%" % roundi(get_viewport().scaling_3d_scale * 100.0)
 	line += " | video %d MB | net %.1f kB/s" % [
 		int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0),
 		received_bytes / 1000.0 / _passed]

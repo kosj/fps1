@@ -9,6 +9,8 @@ const OldSave := preload("res://game/core/old_save.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const PerfLog := preload("res://game/core/perf_log.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
+const Armory := preload("res://game/weapons/armory.gd")
 const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
 
 
@@ -126,7 +128,7 @@ func test_links_only_carry_known_values() -> String:
 
 
 func test_asset_packs_split_light_and_heavy_assets() -> String:
-	var light := ["res://game/audio/voice/victory.ogg", "res://game/audio/sfx/step.ogg",
+	var light := ["res://game/audio/sfx/step.ogg", "res://game/ui/icons/rifle_vk7.png",
 		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg"]
 	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/plywood_diff.jpg",
 		"res://game/weapons/models/rifle_vk7.glb", "res://game/uix/not_ui.png"]
@@ -155,6 +157,61 @@ func test_map_assets_go_to_packs_shared_by_their_maps() -> String:
 	if groups["heavy"] != ["res://game/weapons/models/rifle.glb", "res://maps/props/pin.glb",
 			"res://maps/textures/unused.jpg"]:
 		return "heavy pack holds %s" % [groups["heavy"]]
+	return ""
+
+
+## 처음 보는 데 필요 없는 것(음악, 음성, 처음 드는 총이 아닌 총)은 뒤에서 하나씩 받는다.
+func test_only_the_first_guns_are_in_the_boot_download() -> String:
+	var models := "res://game/weapons/models/"
+	var sources: Array[String] = ["res://game/audio/music/menu_loop.ogg",
+		"res://game/audio/music/victory.ogg", "res://game/audio/voice/uav_ready.ogg",
+		models + "arms.glb", models + "rifle_vk7.glb", models + "rifle_vk7_rifle_vk7_albedo.jpg",
+		models + "sniper_lr12.glb", models + "sniper_lr12_sniper_lr12_albedo.jpg"]
+	var groups: Dictionary = MakeAssetPack.split(sources, {})
+	if groups["heavy"] != ["res://game/audio/music/victory.ogg", models + "arms.glb",
+			models + "rifle_vk7.glb", models + "rifle_vk7_rifle_vk7_albedo.jpg"]:
+		return "the boot download holds %s" % [groups["heavy"]]
+	if groups["gun_sniper_lr12"].size() != 2:
+		return "the sniper rifle and its picture were separated: %s" % [groups]
+	var order := MakeAssetPack.later_packs(groups.keys())
+	return "" if order == ["music", "voice", "gun_sniper_lr12"] else "downloaded as %s" % [order]
+
+
+## 늦게 받는 파일을 스크립트가 preload하거나 장면이 바로 물고 있으면, 데스크톱에서는 되고 웹에서만 깨진다.
+func test_nothing_loads_a_late_asset_at_boot() -> String:
+	var sources := _files("res://game", ["glb", "jpg", "png", "ogg", "wav"])
+	var groups: Dictionary = MakeAssetPack.split(sources, {})
+	var late := {}
+	for pack: String in MakeAssetPack.later_packs(groups.keys()):
+		for source: String in groups[pack]:
+			late[source] = pack
+	if late.size() < 20:
+		return "only %d late assets were found" % late.size()
+	for file in _files("res://game", ["gd", "tscn", "tres"]) + _files("res://maps", ["gd", "tscn"]):
+		var text := FileAccess.get_file_as_string(file)
+		for source: String in late:
+			if text.contains('preload("%s")' % source) or text.contains('path="%s"' % source):
+				return "%s needs %s at boot, but the web gets it later" % [file, source]
+	return ""
+
+
+## 아직 오지 않은 총은 소총이 대신하고, 정조준하면 그 총의 조준선 자리에 소총의 조준선이 온다.
+func test_a_gun_that_has_not_arrived_is_held_as_a_rifle() -> String:
+	var missing := "res://game/weapons/models/not_there_yet.glb"
+	var held := GunModels.scene(missing)
+	if held == null or held != GunModels.scene(GunModels.STAND_IN):
+		return "nothing stands in for a missing gun"
+	var rifle: Resource = Armory.WEAPONS[0]
+	if rifle.model_path != GunModels.STAND_IN or rifle.sight_height != GunModels.STAND_IN_SIGHT:
+		return "the stand-in is not the starting rifle any more"
+	if absf(GunModels.lift(missing, 0.056) + GunModels.STAND_IN_SIGHT - 0.056) > 0.0001:
+		return "the stand-in's sights are off the aim line"
+	for data: Resource in Armory.WEAPONS:
+		if not GunModels.arrived(data.model_path) or GunModels.lift(data.model_path, 0.05) != 0.0:
+			return "%s is missing on this machine" % data.model_path
+		var pack := GunModels.pack_of(data.model_path)
+		if GunModels.path_of(pack) != data.model_path:
+			return "%s would be looked for in %s" % [data.model_path, GunModels.path_of(pack)]
 	return ""
 
 
@@ -239,3 +296,13 @@ func test_the_save_file_follows_the_new_game_name() -> String:
 	if not moved or text != "xp=1200":
 		return "the old save was not brought over: '%s'" % text
 	return "a newer save was overwritten" if again or kept != "xp=1500" else ""
+
+
+static func _files(folder: String, extensions: Array) -> Array[String]:
+	var found: Array[String] = []
+	for name in DirAccess.get_files_at(folder):
+		if name.get_extension() in extensions:
+			found.append(folder.path_join(name))
+	for sub in DirAccess.get_directories_at(folder):
+		found.append_array(_files(folder.path_join(sub), extensions))
+	return found

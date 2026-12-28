@@ -16,6 +16,7 @@ const DeathClips := preload("res://game/player/death_clips.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
 const FLASH_TIME := 0.05
 ## 다른 병사의 총구 화염 배율(멀리서도 쏘는 것이 보이게).
 const FLASH_SIZE := 1.7
@@ -203,6 +204,14 @@ func set_weapon(id: int, attachments := 0) -> void:
 	_flash = Effects.muzzle_flash(FLASH_SIZE)
 	_flash.position = GunLook.prepare(_rifle, _data, false)
 	_rifle.add_child(_flash)
+
+
+## 늦게 받은 총 모델이 왔다(asset_pack.gd). 대신 든 소총을 바꿔 든다.
+func late_asset(pack: String) -> void:
+	if _data != null and pack == GunModels.pack_of(_data.model_path):
+		var code := _weapon_code
+		_weapon_code = -1
+		set_weapon(Attachments.primary_of(code), Attachments.build_of(code))
 
 
 ## 같은 프로세스에 있는 플레이어(봇)의 자세와 총을 그대로 따른다.
