@@ -520,7 +520,7 @@ func _place_at(player, spawn: Transform3D) -> void:
 func next_cmd(delta: float) -> InputCmd:
 	if _bot == null:
 		return _local.gather_cmd()
-	var targets: Array = _client.target_positions() if _client != null else []
+	var targets: Array = _client.target_positions(_view.own_team) if _client != null else []
 	return _bot.make_cmd(delta, _local.eye_position(), targets)
 
 

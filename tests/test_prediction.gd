@@ -98,6 +98,19 @@ func test_wrong_prediction_is_replayed_from_the_server_state() -> String:
 	return "" if int(stats["corrections"]) == 1 else "%d corrections" % int(stats["corrections"])
 
 
+func test_the_same_answer_twice_is_one_correction() -> String:
+	# 새 입력이 닿기 전에 서버가 같은 답을 한 번 더 보냈다. 입력 다음을 이은 틱(coasted)이 있어도 같다.
+	for coasted: int in [0, 2]:
+		var made := _run(6)
+		var stats := _stats()
+		var own := [Vector3(40.0, 0.0, 0.0), Vector3.ZERO, 0]
+		Prediction.reconcile(made[0], made[1], 3, own, TICK, stats, coasted, true)
+		Prediction.reconcile(made[0], made[1], 3, own, TICK, stats, coasted)
+		if int(stats["corrections"]) != 0 or float(stats["max_error"]) > 0.001:
+			return "the second answer counted: %s" % stats
+	return ""
+
+
 func test_a_change_of_move_state_is_corrected() -> String:
 	var made := _run(2)
 	var stats := _stats()

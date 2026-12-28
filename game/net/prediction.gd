@@ -34,6 +34,10 @@ static func reconcile(
 	stats["corrections"] += 0 if placed else 1
 	var before: Vector3 = local.global_position
 	_replay(local, pending, at + 1, own, delta)
+	# 여기까지의 예측은 서버의 답으로 바꿔 둔다. 새 입력이 닿기 전에 같은 답이 또 오면(회선이 고르지 않을 때)
+	# 이미 고친 예전 자리와 다시 견주게 된다.
+	for index in at + 1:
+		pending[index][2] = own.duplicate()
 	local.add_visual_offset(before - local.global_position)
 
 

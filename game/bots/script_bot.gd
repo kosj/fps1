@@ -37,9 +37,9 @@ var _time := 0.0
 var _tracking_time := 0.0
 ## 마지막으로 표를 보낸 때(접속한 뒤의 초).
 var _voted_at := -VOTE_EVERY
-## hunter가 갈 길, 마지막으로 나아간 자리와 때.
+## hunter가 갈 길, 다음 지점에 가장 가까웠던 거리, 마지막으로 가까워진 때.
 var _route: Array = []
-var _was_at := Vector3.INF
+var _closest := INF
 var _moved_at := 0.0
 
 
@@ -117,19 +117,21 @@ func _run_course(cmd: InputCmd) -> void:
 		cmd.buttons = InputCmd.CROUCH
 
 
-## 정해진 길을 뛰어 따라간다. 막히면 뛰어오르고, 그래도 막히면 다른 길로 간다.
+## 정해진 길을 뛰어 따라간다. 다음 지점에 가까워지지 않으면 옆으로 비켜서 보고, 그래도 안 되면 길을 새로 찾는다
+## (모서리에 걸렸거나, 리스폰으로 길에서 멀어졌다).
 func _wander(cmd: InputCmd, feet: Vector3) -> void:
-	while not _route.is_empty():
-		var gap: Vector3 = _route[0] - feet
-		if Vector2(gap.x, gap.z).length() > ARRIVED:
-			break
+	var gap := _gap(feet)
+	while gap < ARRIVED:
 		_route.pop_front()
-	if feet.distance_to(_was_at) > 0.5:
-		_was_at = feet
+		_closest = INF
+		gap = _gap(feet)
+	if gap < _closest - 0.3:
+		_closest = gap
 		_moved_at = _time
 	var stuck := _time - _moved_at
 	if _route.is_empty() or stuck > STUCK_AFTER * 3.0:
 		_route = way.call(feet) if way.is_valid() else []
+		_closest = INF
 		_moved_at = _time
 	if _route.is_empty():
 		return
@@ -137,8 +139,18 @@ func _wander(cmd: InputCmd, feet: Vector3) -> void:
 	cmd.yaw = atan2(-to.x, -to.z)
 	cmd.move = Vector2(0.0, -1.0)
 	cmd.buttons = InputCmd.SPRINT
-	if stuck > STUCK_AFTER and fmod(stuck, 0.5) < 0.1:
-		cmd.buttons |= InputCmd.JUMP
+	if stuck > STUCK_AFTER:
+		cmd.move = Vector2(1.0 if fmod(_time, 4.0) < 2.0 else -1.0, -0.4)
+		if fmod(stuck, 0.5) < 0.1:
+			cmd.buttons |= InputCmd.JUMP
+
+
+## 다음 지점까지의 거리(바닥에서 잰 것). 길이 없으면 INF.
+func _gap(feet: Vector3) -> float:
+	if _route.is_empty():
+		return INF
+	var gap: Vector3 = _route[0] - feet
+	return Vector2(gap.x, gap.z).length()
 
 
 ## 보이는 적 가운데 가장 가까운 쪽을 겨누고, wait초 뒤부터 끊어 쏜다. 보이는 적이 없으면 false.

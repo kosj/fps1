@@ -129,12 +129,13 @@ func remote_span() -> float:
 	return maxf(_high.x - _low.x, _high.z - _low.z)
 
 
-## 살아 있는 다른 참가자의 위치(테스트용 봇이 겨눈다).
-func target_positions() -> Array:
+## 살아 있는 적의 위치(테스트용 봇이 겨눈다).
+func target_positions(own_team: int) -> Array:
 	var found: Array = []
 	for id: int in avatars:
-		if (avatars[id] as RemoteAvatar).alive:
-			found.append((avatars[id] as RemoteAvatar).position)
+		var avatar: RemoteAvatar = avatars[id]
+		if avatar.alive and int(avatar.get_meta("team", -1)) != own_team:
+			found.append(avatar.position)
 	return found
 
 

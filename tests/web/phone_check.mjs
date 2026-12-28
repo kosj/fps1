@@ -73,6 +73,8 @@ for (let left = Number(process.env.MENU_WAIT ?? 25000); left > 0; left -= 1000) 
   if (untilText && logs.filter((l) => l.includes(untilText)).length >= Number(untilCount)) break;
   await sleep(Math.min(left, 1000));
 }
+// 느린 기기 흉내는 여기까지다: GPU가 없는 기계에서 늦춘 채로 화면을 찍으면 몇 분이 걸린다.
+if (process.env.CPU) await send('Emulation.setCPUThrottlingRate', { rate: 1 });
 await shot('menu');
 const info = await send('Runtime.evaluate', { expression: `JSON.stringify({w: innerWidth, h: innerHeight, coarse: matchMedia('(pointer: coarse)').matches, touch: navigator.maxTouchPoints, gl: (()=>{const c=document.createElement('canvas').getContext('webgl2'); return c ? [c.getParameter(c.VERSION), !!c.getExtension('WEBGL_compressed_texture_astc'), !!c.getExtension('WEBGL_compressed_texture_etc'), !!c.getExtension('WEBGL_compressed_texture_s3tc'), !!c.getExtension('EXT_texture_compression_bptc')] : null})()})`, returnByValue: true });
 console.log('PAGE', info.result?.value);
