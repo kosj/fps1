@@ -5,8 +5,9 @@
 #   - 좌우로 움직이는 봇의 예측 보정 횟수가 적다(예측과 서버 결과가 일치)
 #   - 사격 봇이 움직이는 상대를 맞힌다(지연 보상이 동작)
 #   - 버전이 다르면 돌려보내고, 입력을 두 배로 보내도 두 배로 움직이지 못한다(door)
+#   - 서버의 맵과 로드아웃을 따라간다(map)
 #   - 커스텀 게임 규칙이 클라이언트까지 전해진다(custom)
-# 사용법: tests/net/run_net_test.sh [lagcomp|nolagcomp|prediction|door|custom]
+# 사용법: tests/net/run_net_test.sh [lagcomp|nolagcomp|prediction|door|custom|map]
 set -u
 GODOT="${GODOT:-godot}"
 VARIANT="${1:-lagcomp}"
@@ -69,6 +70,24 @@ if [ "$VARIANT" = "custom" ]; then
   CLIENT_PID=$!
   wait $CLIENT_PID || STATUS=1
   wait $SERVER_PID || STATUS=1
+  report server client
+  exit $STATUS
+fi
+
+if [ "$VARIANT" = "map" ]; then
+  # 서버가 다른 맵을 돌리면 클라이언트가 따라 바꾸고, 고른 로드아웃(저격총)을 서버가 받아 준다.
+  # 부착물: 레드 닷 + 소음기 + 확장 탄창(빌드 13)을 보내면, 저격총은 붙박이 조준경이라 서버가
+  # 레드 닷을 빼고(빌드 12) 돌려준다.
+  timeout 120 "$GODOT" --headless -- --server --port=$PORT --map=compound --bots=3 \
+    --exit-after=22 > "$OUT/server.log" 2>&1 &
+  SERVER_PID=$!
+  sleep 4
+  timeout 60 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --bot=shooter --primary=3 \
+    --expect-primary=3 --build=13 --expect-build=12 --exit-after=12 > "$OUT/client.log" 2>&1 &
+  CLIENT_PID=$!
+  wait $CLIENT_PID || STATUS=1
+  wait $SERVER_PID || STATUS=1
+  grep -q "map: compound" "$OUT/client.log" || STATUS=1
   report server client
   exit $STATUS
 fi

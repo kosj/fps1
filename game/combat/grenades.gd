@@ -96,8 +96,9 @@ func throw(
 ) -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = _mesh_for(kind)
+	# 이 노드는 늘 원점에 있다.
+	body.position = origin + direction * HAND_REACH
 	add_child(body)
-	body.global_position = origin + direction * HAND_REACH
 	var fuse := FLASH_FUSE if kind == "flash" else FUSE - cooked
 	var velocity := direction * THROW_SPEED + Vector3.UP * THROW_LIFT
 	_live.append([owner_id, body, velocity, fuse, kind, team])
@@ -107,7 +108,7 @@ func throw(
 func threats(at: Vector3) -> Array:
 	var found: Array = []
 	for item: Array in _live:
-		var where: Vector3 = (item[1] as Node3D).global_position
+		var where: Vector3 = (item[1] as Node3D).position
 		var ally := int(item[5]) == viewer_team and viewer_team >= 0 and int(item[0]) != viewer_id
 		if str(item[4]) == "frag" and not ally and where.distance_to(at) < WARN_RANGE:
 			found.append([where, float(item[3])])
@@ -142,6 +143,13 @@ func _mesh_for(kind: String) -> Mesh:
 
 func count() -> int:
 	return _live.size()
+
+
+## 날아가던 것을 터뜨리지 않고 치운다(판이나 맵이 바뀔 때).
+func clear() -> void:
+	for item: Array in _live:
+		(item[1] as Node).queue_free()
+	_live.clear()
 
 
 ## 한 틱 진행한다. 세션이 물리 틱마다 부른다(일시 정지 중에는 부르지 않는다).
