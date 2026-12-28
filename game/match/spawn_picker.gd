@@ -16,8 +16,8 @@ const WORLD_MASK := 1
 const FAR_ENOUGH := 34.0
 const NEAR_ENEMY := 16.0
 const NEAR_PENALTY := 60.0
-## 적이 이 거리 안에서 이 자리를 볼 수 있으면(벽이 가리지 않으면) 깎는 점수.
-const SIGHT_RANGE := 55.0
+## 적이 이 거리 안에서 이 자리를 볼 수 있으면(벽이 가리지 않으면) 깎는 점수. 긴 길이 50 m를 넘으므로 그보다 멀리 본다.
+const SIGHT_RANGE := 75.0
 const SIGHT_PENALTY := 30.0
 const CROWD_RADIUS := 2.0
 const CROWD_PENALTY := 90.0
