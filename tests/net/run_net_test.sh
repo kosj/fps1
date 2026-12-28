@@ -212,10 +212,12 @@ soak)
   # 자리가 찬 판(12명). 회선은 저마다 다르고(지연 20~75ms, 지터 25ms), 넷에 하나는 가끔 막힌다. 한도는
   # 넉넉히 잡은 것이다(혼자 겨루는 rough는 낡은 화면 5 %, 보정 20번). 프로세스가 제 속도로 돌지 못했으면 한도는
   # 보지 않고(session_report.gd의 fair) 접속, 킬, 버려진 입력, 스크립트 오류만 본다.
+  # 바쁜 컴퓨터에서는 열셋이 뜨는 데만 2분이 걸린다: STARTING으로 그만큼 기다려 준다.
   LONG="${SECONDS_LONG:-120}"
-  LIMIT=$((LONG * 2 + 60))
+  STARTING="${STARTING:-20}"
+  LIMIT=$((LONG * 2 + 40 + STARTING))
   export LIMIT
-  WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + 20)) \
+  WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + STARTING)) \
     --expect-players=12 --expect-kills=10 --expect-server-hits=60 --max-late=10 \
     --max-tick-ms="${MAX_TICK_MS:-8}"
   # 실제로는 저마다 다른 기계에 있을 열두 명이 서버의 CPU를 빼앗지 않게 양보시킨다.
