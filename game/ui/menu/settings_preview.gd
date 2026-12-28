@@ -6,7 +6,7 @@ const CrosshairStyle := preload("res://game/ui/crosshair_style.gd")
 const PICTURE := preload("res://game/ui/maps/outpost.jpg")
 const ICONS := {
 	"controls": "computer-mouse", "keys": "keyboard", "touch": "hand-pointer", "video": "eye",
-	"audio": "volume-high",
+	"audio": "volume-high", "credits": "heart",
 }
 
 var _topic := "controls"

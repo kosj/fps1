@@ -141,7 +141,6 @@ func _ready() -> void:
 	for part: Control in _parts.values():
 		_root.add_child(part)
 	_parts["notices"] = _notices
-	_parts["markers"] = _markers
 	streaks.changed.connect(func(states: Dictionary) -> void:
 		if _touch != null:
 			_touch.set("streaks", states))
@@ -188,6 +187,7 @@ func _arrange() -> void:
 		if is_ancestor_of(popup):
 			popup.set("spot", _award_spot(canvas))
 	HudLayout.arrange(_parts, canvas, UiScreen.insets(self), buttons)
+	_markers.reach = HudLayout.marker_reach(buttons, canvas)
 
 
 ## 경험치 알림이 뜨는 곳: 조준선 아래. 휴대폰은 단추를 피해, 가로로 들면 단추 반대쪽 옆, 세로로 들면 위.

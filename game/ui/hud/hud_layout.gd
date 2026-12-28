@@ -56,7 +56,6 @@ static func arrange(
 	# 작은 화면에서 죽으면 체력과 탄약을 감추므로 그 자리를 쓴다.
 	place(parts["death"], Control.PRESET_CENTER_BOTTOM,
 		Vector2(0.0, -bottom - (0.0 if small else 64.0)))
-	parts["markers"].reach = ObjectiveMarkers.REACH
 	if touch:
 		_arrange_touch(parts, canvas, Vector4(left, inset.y, right, bottom), buttons)
 	else:
@@ -111,7 +110,6 @@ static func _arrange_touch(
 	var under := edge.y + NOTICE_TOP
 	above = TouchLayout.free_span(buttons, under, under + NOTICE_HEIGHT, middle, limits)
 	parts["notices"].room = 2.0 * minf(center - above.x, above.y - center)
-	parts["markers"].reach = _marker_reach(buttons, canvas, limits)
 	if tall:
 		parts["tip"].room = parts["notices"].room
 		return
@@ -122,9 +120,12 @@ static func _arrange_touch(
 	place(parts["tip"], Control.PRESET_CENTER_BOTTOM, Vector2(strip - middle, -edge.w - STRIP - 6.0))
 
 
-## 거점 방향 표시가 붙는 타원(objective_markers.gd의 reach): 단추 안쪽으로 좁힌다.
-static func _marker_reach(buttons: Dictionary, canvas: Vector2, limits: Vector2) -> Vector3:
+## 거점 방향 표시가 붙는 타원(objective_markers.gd의 reach). 터치 단추가 있으면 그 안쪽으로 좁힌다.
+static func marker_reach(buttons: Dictionary, canvas: Vector2) -> Vector3:
+	if buttons.is_empty():
+		return ObjectiveMarkers.REACH
 	var middle := canvas * 0.5
+	var limits := Vector2(0.0, canvas.x)
 	var tall := 0.3 if canvas.y > canvas.x else 0.42
 	var half := middle.y * tall
 	var span := TouchLayout.free_span(buttons, middle.y - half, middle.y + half, middle.x, limits)
