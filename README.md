@@ -141,7 +141,9 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 - `soak`: 나쁜 회선의 열두 명이 맵을 뛰어다니며 2분을 겨룹니다. 총으로 맞히고 쓰러뜨린 수, 보정의 수와 거리, 낡은 화면, 서버의 틱 시간에 한도가 있습니다(코어 넷이 필요해 따로 부릅니다)
 - 웹 빌드: `tests/web/check_build.sh`가 휴대폰 크기의 크롬으로 메뉴에서 경기까지 들어가 봅니다
 - 성능: `--perf`(웹은 `?perf=1`)를 붙이면 5초마다 프레임 시간, 그리기 수, 통신량을 찍습니다. `tests/web/perf_check.sh`가
-  그 줄을 모아 예산과 견줍니다
+  그 줄을 모아 예산과 견줍니다. CI는 맵 다섯과, 네 배 느린 휴대폰 흉내 하나를 봅니다
+- 브라우저 엔진: `tests/web/engine_check.mjs`가 크롬, Firefox, WebKit에서 경기를 시작하고 그림과 소리의 길을 봅니다
+  (엔진이 없으면 건너뛴다고 적습니다)
 
 `main` 브랜치에 푸시하거나 PR을 열면 GitHub Actions가 린트, 단위 테스트, 내보내기를 수행합니다.
 결과물은 Actions 실행 페이지의 Artifacts에서 받습니다. 배포는 Windows에서 실행해 보는 것까지 모든 검사를 지난
