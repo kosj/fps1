@@ -8,11 +8,14 @@ const DEFAULT := "concrete"
 const FAMILIES := {
 	"container": "metal", "barrels": "metal", "warehouse": "metal", "roof": "metal",
 	"shed": "metal", "shed_glass": "concrete", "deck": "metal", "machine": "metal",
-	"tank": "metal", "rack": "metal", "rail": "metal",
+	"tank": "metal", "rack": "metal", "rail": "metal", "column": "metal", "beacon": "metal",
+	"radar": "metal", "water_tower": "metal",
 	"crate": "wood", "planks": "wood", "ground": "dirt", "snow": "snow", "roof_snow": "snow",
 }
 ## 상자에서 이만큼(m) 떨어진 점까지 그 상자에 닿은 것으로 본다.
 const REACH := 0.18
+## 발밑은 조금 더 멀리 본다. 비탈은 토막 낸 상자로 적혀 있어 실제 바닥과 높이가 어긋난다.
+const FLOOR_REACH := 0.32
 const CELL := 4.0
 
 static var _map_id := 0
@@ -37,9 +40,9 @@ static func at(map: Node, point: Vector3, floor_only := false) -> String:
 		return DEFAULT
 	var boxes: Array = map.get("layout_boxes")
 	if map.get_instance_id() != _map_id or boxes.size() != _box_count:
-		_index(map.get_instance_id(), boxes)
+		_index(map, boxes)
 	var found := _ground(map)
-	var nearest := REACH
+	var nearest := FLOOR_REACH if floor_only else REACH
 	for box: Array in _cells.get(_cell(point), []):
 		var gap := _gap(point, box, floor_only)
 		if gap < nearest:
@@ -70,13 +73,32 @@ static func map_name(map: Node) -> String:
 	return script.resource_path.get_file().get_basename() if script != null else ""
 
 
-static func _index(id: int, boxes: Array) -> void:
-	_map_id = id
+## 계단과 비탈은 상자에 "ramp"라고만 적혀 있다. 맵의 목록(half_ramps: [낮은 끝, 높은 끝, 너비, 재질, 모양])과
+## 그것을 180도 돌린 짝 가운데 가장 가까운 것의 재질을 쓴다.
+static func ramp_kind(ramps: Variant, point: Vector3) -> String:
+	var found := ""
+	var nearest := INF
+	if not ramps is Array:
+		return found
+	for ramp: Array in ramps:
+		for turn: Vector3 in [Vector3.ONE, Vector3(-1.0, 1.0, -1.0)]:
+			var on := Geometry3D.get_closest_point_to_segment(point, ramp[0] * turn, ramp[1] * turn)
+			if on.distance_to(point) < nearest:
+				nearest = on.distance_to(point)
+				found = str(ramp[3])
+	return found
+
+
+static func _index(map: Node, boxes: Array) -> void:
+	_map_id = map.get_instance_id()
 	_box_count = boxes.size()
 	_cells.clear()
 	for box: Array in boxes:
 		if box.size() < 3 or not box[2] is String:
 			continue
+		var entry := box
+		if box[2] == "ramp":
+			entry = [box[0], box[1], ramp_kind(map.get("half_ramps"), box[0])]
 		var half: Vector3 = box[1] * 0.5 + Vector3.ONE * REACH
 		var from := _cell(box[0] - half)
 		var to := _cell(box[0] + half)
@@ -85,7 +107,7 @@ static func _index(id: int, boxes: Array) -> void:
 				var key := Vector2i(x, z)
 				if not _cells.has(key):
 					_cells[key] = []
-				_cells[key].append(box)
+				_cells[key].append(entry)
 
 
 static func _cell(point: Vector3) -> Vector2i:

@@ -136,6 +136,29 @@ func test_ambience_finds_its_places_on_the_map() -> String:
 	return "" if sky.y > 10.0 else "a missing kind should fall back to the sky"
 
 
+## 맵을 다시 지으면 재질이 사라질 수 있다. 자리의 소리가 찾는 재질이 맵의 글에 있어야 한다.
+func test_every_ambience_place_is_on_its_map() -> String:
+	for map_name: String in Ambience.SPOTS:
+		var text := FileAccess.get_file_as_string("res://maps/%s/%s.gd" % [map_name, map_name])
+		for row: Dictionary in Ambience.SPOTS[map_name]:
+			var kind: String = row["at"]
+			# 컨테이너는 arena_base.gd의 상수(CONTAINER, STACK)로 적기도 한다.
+			var named := kind == "container" and (text.contains("CONTAINER") or text.contains("STACK"))
+			if kind != "sky" and not named and not text.contains("\"" + kind):
+				return "%s has nothing made of %s" % [map_name, row["at"]]
+	return ""
+
+
+func test_stairs_sound_like_what_they_are_made_of() -> String:
+	var ramps := [[Vector3(4, 0, 4), Vector3(8, 3, 4), 2.0, "planks", "steps"],
+		[Vector3(-4, 0, 9), Vector3(-9, 3, 9), 2.0, "deck", "slope"]]
+	if SurfaceSound.ramp_kind(ramps, Vector3(-6.0, 1.5, -4.0)) != "planks":
+		return "the turned copy of the wooden stairs should be wood"
+	if SurfaceSound.ramp_kind(ramps, Vector3(-6.0, 1.0, 9.0)) != "deck":
+		return "the slope should be metal"
+	return "" if SurfaceSound.ramp_kind(null, Vector3.ZERO).is_empty() else "no ramps, no kind"
+
+
 func test_the_heart_beats_faster_when_health_is_low() -> String:
 	if PlayerAudio.heart_gap(60.0, 100.0) > 0.0 or PlayerAudio.heart_gap(0.0, 100.0) > 0.0:
 		return "a healthy or dead player should hear no heartbeat"

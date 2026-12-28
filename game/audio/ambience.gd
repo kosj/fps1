@@ -31,12 +31,12 @@ const SPOTS := {
 	],
 	"depot": [
 		{"sound": "amb_creak", "count": 2, "at": "container", "every": [12, 28], "db": -13.0},
-		{"sound": "amb_cable", "count": 2, "at": "warehouse", "every": [12, 26], "db": -15.0},
+		{"sound": "amb_cable", "count": 2, "at": "shed", "every": [12, 26], "db": -15.0},
 		{"sound": "amb_crow", "count": 2, "at": "sky", "every": [18, 40], "db": -15.0, "range": "far"},
 	],
 	"compound": [
 		{"sound": "amb_crow", "count": 2, "at": "sky", "every": [12, 30], "db": -14.0, "range": "far"},
-		{"sound": "amb_creak", "count": 2, "at": "container", "every": [16, 34], "db": -14.0},
+		{"sound": "amb_creak", "count": 2, "at": "water_tower", "every": [16, 34], "db": -14.0},
 		{"sound": "amb_cable", "count": 2, "at": "roof", "every": [14, 30], "db": -15.0},
 	],
 	"outpost": [
