@@ -11,7 +11,7 @@ const VIEWS := {
 		[Vector3(-26, 26, 48), Vector3(0, 0, 0)],
 		[Vector3(0, 1.6, 27), Vector3(0, 2.4, 0)],
 		[Vector3(-27, 1.6, 24), Vector3(-18, 1.4, 8)],
-		[Vector3(14, 4.8, 8), Vector3(-6, 1.5, -4)],
+		[Vector3(10.5, 4.8, 1), Vector3(-14, 2.0, 8)],
 		[Vector3(20, 1.6, 20), Vector3(20, 3.0, 4)],
 		[Vector3(7, 1.6, 5), Vector3(0, 4.0, 0)],
 	],
