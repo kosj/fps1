@@ -255,22 +255,28 @@ func _aim(on: bool) -> void:
 		Input.action_release("aim")
 
 
-## 색 조합을 바꾸고, 뜰 때의 색을 그대로 쓰는 킬 로그를 새로 띄운다.
+## 색 조합을 바꾸고(일시 정지 화면에서 바꾼 것처럼), 뜰 때의 색을 그대로 쓰는 킬 로그를 새로 띄운다.
 func _palette(name_of: String) -> void:
 	Options.store("palette", name_of)
 	var player: Node = _game.call("local_player")
+	if player == null:
+		return
+	_game.call("_recolor_avatars")
+	var hud: Node = player.get("hud")
 	var view: Object = _game.get("_view")
-	if player != null:
-		view.call("show_kill", player.get("hud"), 1, 1001, 0, false, 1)
-		view.call("show_kill", player.get("hud"), 1003, 1002, 1, false, 1)
-		view.call("show_kill", player.get("hud"), 1004, 1, 1, false, 1)
+	var foes := _bots(false)
+	var own := int(view.get("own_team"))
+	view.call("show_kill", hud, 1, foes[0], own, false, 1)
+	view.call("show_kill", hud, foes[1], _bots(true)[0], 1 - own, false, 1)
+	view.call("show_kill", hud, foes[0], 1, 1 - own, false, 1)
 
 
-## 체력이 조금만 남은 모습.
+## 적에게 맞아 체력이 조금만 남은 모습.
 func _hurt() -> void:
-	var player: Node = _game.call("local_player")
+	var player: Node3D = _game.call("local_player")
 	if player != null:
-		player.set("health", 18.0)
+		(_game.get("_combat") as Object).call("apply_damage", _bots(false)[0], 1,
+			float(player.get("health")) - 18.0, false, player.global_position + Vector3.UP * 1.2)
 
 
 ## 경기 화면 캡처용: 내 플레이어를 거점 A(맵 가운데 줄)로 옮기고 맞지 않게 한다.
@@ -289,6 +295,13 @@ func _hold_zone_a() -> void:
 	player.global_position = (zones[index][1] as Vector3) + Vector3.UP * 0.2
 
 
+## 우리 편(ours) 또는 적 봇들의 번호.
+func _bots(ours: bool) -> Array:
+	var peers: Dictionary = _game.get("_peers")
+	return peers.keys().filter(func(id: int) -> bool:
+		return id != 1 and (int(peers[id]["team"]) == int(peers[1]["team"])) == ours)
+
+
 ## 킬 로그, 경험치 알림, 피격 표시처럼 잠깐 뜨는 것들을 한꺼번에 띄운다.
 func _fill_hud() -> void:
 	var player: Node = _game.call("local_player")
@@ -297,10 +310,12 @@ func _fill_hud() -> void:
 	var view: Object = _game.get("_view")
 	var hud: Node = player.get("hud")
 	# 첫 킬(FIRST BLOOD), 우리 편을 죽인 적을 곧바로(DOUBLE KILL, AVENGER), 그리고 내가 죽는다.
-	view.call("show_kill", hud, 1, 1001, 0, true, 1)
-	view.call("show_kill", hud, 1003, 1002, 1, false, 1)
-	view.call("show_kill", hud, 1, 1003, 0, false, 1)
-	view.call("show_kill", hud, 1004, 1, 1, false, 1)
+	var foes := _bots(false)
+	var own := int(view.get("own_team"))
+	view.call("show_kill", hud, 1, foes[0], own, true, 1)
+	view.call("show_kill", hud, foes[1], _bots(true)[0], 1 - own, false, 1)
+	view.call("show_kill", hud, 1, foes[1], own, false, 1)
+	view.call("show_kill", hud, foes[2 % foes.size()], 1, 1 - own, false, 1)
 	# 킬스트릭: 4킬로 UAV와 카운터 UAV를 얻고 UAV를 쓴다(카운터 UAV는 준비된 채로 둔다).
 	var streaks: Object = _game.get("_streaks")
 	var peers: Dictionary = _game.get("_peers")
