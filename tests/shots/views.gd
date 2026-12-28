@@ -2,7 +2,7 @@ extends Node3D
 ## 맵 그래픽 비교용 고정 시점 캡처. 그래픽을 다듬기 전후를 같은 자리에서 비교한다.
 ## 실행: godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views
 ## 장마다 하늘 자리를 희게 칠한 <이름>_sky.png도 남긴다(밝기 검사 check_luma.py가 하늘을 뺀다).
-## --views=1,3은 그 장만, --low는 저사양 그래픽으로 찍는다.
+## 장마다 그리기 호출과 삼각형 수를 VIEW 줄로 적는다. --views=1,3은 그 장만, --low는 저사양 그래픽으로 찍는다.
 const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
@@ -114,6 +114,9 @@ func _process(_delta: float) -> void:
 	var path := "%s/%s_%d" % [_out, _map_name, _shown[_view]]
 	if not _masking:
 		image.save_png(path + ".png")
+		print("VIEW %s %d draws %d tris %d" % [_map_name, _shown[_view],
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 		_mask(true)
 		return
 	image.resize(image.get_width() / 2, image.get_height() / 2, Image.INTERPOLATE_NEAREST)

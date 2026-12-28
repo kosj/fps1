@@ -32,3 +32,4 @@ game/ui/maps/*.jpg -filter -diff -merge -text
 # UI 글꼴(각 수십 KB, 쓰는 글자만 남김).
 *.ttf binary
 maps/props/kit_*.jpg -filter -diff -merge -text
+maps/props/*.png -filter -diff -merge -text

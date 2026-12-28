@@ -50,8 +50,8 @@ void fragment() {
 		}
 		vec3 color = tint * paint;
 		color *= 0.82 + 0.36 * mix(marks.r, fine.r, 0.35);
-		float rust = smoothstep(0.62, 0.95, marks.b * 0.75 + fine.g * 0.4) * 0.8;
-		rust = max(rust, smoothstep(0.8, 0.97, fine.g) * 0.7);
+		float rust = smoothstep(0.66, 1.05, marks.b * 0.75 + fine.g * 0.4) * 0.6;
+		rust = max(rust, smoothstep(0.84, 0.99, fine.g) * 0.5);
 #ifndef FAR
 		vec3 light = baked_light(at, n);
 		float open = light.x;

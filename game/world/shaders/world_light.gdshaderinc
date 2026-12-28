@@ -30,7 +30,7 @@ global uniform vec4 actor_frame;
 // 그림자 지도의 깊이 범위(m). 카메라는 가운데에서 이 절반만큼 해 쪽에 있다.
 const float SUN_RANGE = 160.0;
 // 하늘이 전혀 보이지 않는 자리에도 남기는 하늘빛의 몫.
-const float ROOM_LIGHT = 0.36;
+const float ROOM_LIGHT = 0.44;
 
 varying vec3 world_position;
 varying vec3 world_normal;

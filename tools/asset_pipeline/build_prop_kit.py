@@ -258,6 +258,9 @@ def bake_occlusion(mesh):
     verts = [v.co.copy() for v in mesh.vertices]
     tree = BVHTree.FromPolygons(verts, [tuple(p.vertices) for p in mesh.polygons])
     colors = mesh.color_attributes["color"]
+    # 내보낼 때 활성 색만 나간다. bmesh에서 온 색은 활성이 아니라서, 정하지 않으면 소품이 모두 하얗다.
+    mesh.color_attributes.active_color_index = mesh.color_attributes.find("color")
+    mesh.color_attributes.render_color_index = mesh.color_attributes.find("color")
     golden = math.pi * (3 - math.sqrt(5))
     known = {}
     for poly in mesh.polygons:
@@ -374,7 +377,7 @@ def cable_reel(p):
             angle = k * math.pi / 3
             side = -0.036 if x < 0 else 0.036
             p.box((x + side, math.cos(angle) * 0.3, 0.55 + math.sin(angle) * 0.3), (0.02, 0.1, 0.4), OLD_WOOD,
-                  "board", turn=(angle + math.pi / 2, 0, 0), bevel=0.003)
+                  "board", turn=(angle + math.pi / 2, 0, 0), bevel=0)
     p.lathe((-0.27, 0, 0.55), [(0.40, 0), (0.42, 0.18), (0.41, 0.36), (0.40, 0.54)], BLACK, "coil",
             turn=(0, math.pi / 2, 0), sides=20)
     for x in (-0.35, 0.35):
@@ -403,7 +406,7 @@ def gas_bottles(p):
         p.tube([(x, 0.13, 0.05), (x, 0.13, 1.1)], 0.018, DARK, sides=6)
     for z in (0.45, 0.95):
         p.box((0, 0.13, z), (0.74, 0.02, 0.05), DARK, bevel=0.004)
-        p.box((0, -0.135, z), (0.74, 0.012, 0.03), DARK, bevel=0.003)
+        p.box((0, -0.135, z), (0.74, 0.012, 0.03), DARK, bevel=0)
     for k, color in enumerate((GREEN, RUST, STEEL)):
         x = -0.235 + 0.235 * k
         p.lathe((x, 0, 0.055), [(0.108, 0), (0.108, 1.12), (0.095, 1.2), (0.055, 1.27), (0.04, 1.28), (0.04, 1.34),
@@ -439,7 +442,7 @@ def power_box(p):
     p.box((0, 0, 1.37), (0.86, 0.42, 0.05), STEEL, bevel=0.015)
     for x in (-0.195, 0.195):
         p.box((x, -0.184, 0.72), (0.36, 0.012, 1.14), STEEL, "plain", bevel=0.005)
-        p.box((x, -0.192, 0.34), (0.24, 0.01, 0.16), STEEL, "vents", bevel=0.003)
+        p.box((x, -0.192, 0.34), (0.24, 0.01, 0.16), STEEL, "vents", bevel=0)
     p.box((0.03, -0.196, 0.8), (0.03, 0.02, 0.14), DARK, bevel=0.006)
     p.box((-0.2, -0.193, 1.02), (0.2, 0.004, 0.13), WHITE, "labels", label="volt", bevel=0)
 
@@ -448,7 +451,7 @@ def air_unit(p):
     p.box((0, 0, 0.38), (0.92, 0.36, 0.64), WHITE, "plain", bevel=0.02)
     p.lathe((-0.16, -0.182, 0.38), [(0.27, 0.0), (0.27, 0.012), (0.24, 0.014), (0.235, -0.0), (0, -0.0)],
             [WHITE, WHITE, DARK, DARK], ["plain", "plain", "coil", "coil"], turn=(math.pi / 2, 0, 0), sides=18)
-    p.box((0.32, -0.184, 0.38), (0.2, 0.01, 0.5), WHITE, "vents", bevel=0.003)
+    p.box((0.32, -0.184, 0.38), (0.2, 0.01, 0.5), WHITE, "vents", bevel=0)
     for x in (-0.34, 0.34):
         p.box((x, 0, 0.03), (0.06, 0.38, 0.06), DARK, bevel=0.006)
     p.tube([(0.46, 0.1, 0.2), (0.52, 0.1, 0.2), (0.54, 0.1, 0.03)], 0.02, BLACK, sides=6)
@@ -530,7 +533,7 @@ def hand_truck(p):
     p.tube([(-0.16, 0.24, 1.26), (0.16, 0.24, 1.26)], 0.018, BLACK, sides=6)
     for z in (0.35, 0.65, 0.95):
         p.box((0, 0.02 + z * 0.1, z), (0.4, 0.02, 0.05), RED, bevel=0.004)
-    p.box((0, -0.12, 0.03), (0.46, 0.3, 0.014), STEEL, bevel=0.003)
+    p.box((0, -0.12, 0.03), (0.46, 0.3, 0.014), STEEL, bevel=0)
     p.tube([(-0.25, 0.12, 0.14), (0.25, 0.12, 0.14)], 0.014, STEEL, sides=6)
 
 
@@ -636,7 +639,7 @@ def duct(p):
     p.box((0, -0.24, 1.0), (0.46, 0.46, 2.0), STEEL, "panel", bevel=0.012)
     for z in (0.04, 1.0, 1.96):
         p.box((0, -0.24, z), (0.52, 0.52, 0.05), STEEL, bevel=0.006)
-    p.box((0, -0.472, 0.42), (0.34, 0.012, 0.3), STEEL, "vents", bevel=0.003)
+    p.box((0, -0.472, 0.42), (0.34, 0.012, 0.3), STEEL, "vents", bevel=0)
 
 
 def wall_pipes(p):
@@ -654,7 +657,7 @@ def scaffold(p):
     for x in (-1.0, 1.0):
         for y in (-0.4, 0.4):
             p.tube([(x, y, 0.02), (x, y, 2.0)], 0.024, STEEL, sides=6)
-            p.box((x, y, 0.01), (0.14, 0.14, 0.02), DARK, bevel=0.003)
+            p.box((x, y, 0.01), (0.14, 0.14, 0.02), DARK, bevel=0)
         for z in (0.35, 1.0, 1.55):
             p.tube([(x, -0.4, z), (x, 0.4, z)], 0.02, STEEL, sides=6)
     p.tube([(-1.0, 0.42, 0.3), (1.0, 0.42, 1.75)], 0.018, STEEL, sides=6)
@@ -663,7 +666,48 @@ def scaffold(p):
         p.box((0, -0.27 + 0.27 * k, 1.9), (2.16, 0.25, 0.045), OLD_WOOD, "board", bevel=0.005)
 
 
+def pallet_lean(p):
+    """벽(원점, 앞이 -Y)에 비스듬히 기댄 팔레트."""
+    frame = Matrix.Translation((0, -0.34, 0.03)) @ Matrix.Rotation(-0.28, 4, "X")
+    for k in range(6):
+        at = frame @ Vector((0, -0.066, 0.09 + 0.2 * k))
+        p.box(at, (1.0, 0.022, 0.15), WOOD if k % 3 else OLD_WOOD, "board", turn=(-0.28, 0, 0), bevel=0.004)
+    for x in (-0.44, 0, 0.44):
+        at = frame @ Vector((x, 0.0, 0.59))
+        p.box(at, (0.09, 0.10, 1.18), OLD_WOOD, "raw", turn=(-0.28, 0, 0), bevel=0.004)
+
+
+def boards_lean(p):
+    """벽에 기대 둔 널빤지와 각관."""
+    for k, (x, tall, wide) in enumerate(((-0.34, 2.1, 0.2), (-0.12, 2.35, 0.18), (0.1, 1.8, 0.2), (0.27, 2.5, 0.06))):
+        lean = -0.13 - k * 0.012
+        p.box((x, -0.03 - tall * 0.5 * 0.14, tall * 0.5), (wide, 0.03 if k < 3 else 0.06, tall),
+              (WOOD, OLD_WOOD, WOOD, STEEL)[k], "board" if k < 3 else "plain", turn=(lean, 0.03 * (k - 1.5), 0), bevel=0.004)
+
+
+def tyre_lean(p):
+    """벽에 기대 세운 타이어."""
+    _tyre(p, (0, -0.02, 0.36), (math.pi / 2 - 0.2, 0, 0))
+
+
+def crates_small(p):
+    """작은 나무 상자 셋(벽가)."""
+    for at, size, yaw in (((-0.3, -0.22, 0.2), (0.56, 0.38, 0.4), 0.05), ((0.32, -0.21, 0.17), (0.5, 0.36, 0.34), -0.06),
+                          ((-0.25, -0.2, 0.55), (0.46, 0.34, 0.28), -0.08)):
+        p.box(at, size, OLD_WOOD, "board", turn=(0, 0, yaw), bevel=0.008)
+        turn = Matrix.Rotation(yaw, 3, "Z")
+        for side in (-1, 1):
+            for top in (-1, 1):
+                spot = turn @ Vector((side * (size[0] / 2 - 0.03), -size[1] / 2 - 0.006, 0))
+                p.box((at[0] + spot.x, at[1] + spot.y, at[2]), (0.06, 0.016, size[2]), WOOD, "raw", turn=(0, 0, yaw), bevel=0)
+                rail = turn @ Vector((0, -size[1] / 2 - 0.008, top * (size[2] / 2 - 0.03)))
+                if side > 0:
+                    p.box((at[0] + rail.x, at[1] + rail.y, at[2] + rail.z), (size[0], 0.016, 0.06), WOOD, "raw",
+                          turn=(0, 0, yaw), bevel=0)
+
+
 PROPS = [
+    pallet_lean, boards_lean, tyre_lean, crates_small,
     drum, jerrycan, pallet, pallet_stack, cartons, ammo_case, cable_reel, tyre, tyre_stack, gas_bottles, sandbags,
     generator, power_box, air_unit, pipe_stack, flood_light, lamp_post, wall_lamp, cone, road_barrier, post,
     hand_truck, forklift, tarp_pile, ladder, notice, paint_cans, workbench, hose_box, rubble, duct, wall_pipes,
@@ -683,6 +727,8 @@ def main():
     bpy.ops.export_scene.gltf(
         filepath=args[0], export_format="GLB", export_yup=True, export_apply=True, export_animations=False,
         export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_tangents=False)
+    if b'"COLOR_0"' not in open(args[0], "rb").read(400000):
+        sys.exit("kit.glb has no vertex colours")
     print("KIT", len(made), "bytes", os.path.getsize(args[0]))
     if "--preview" in args:
         preview(made, args[args.index("--preview") + 1], os.path.splitext(args[0])[0])

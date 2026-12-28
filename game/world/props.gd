@@ -6,6 +6,8 @@ extends RefCounted
 ##   const HALF := [["drum", Vector3(x, y, z), 도는 각도(도), 색, 충돌], ...]   색과 충돌은 생략 가능
 ##     180도 돌린 짝도 놓는다
 ##   const CENTER := [...]            적은 그대로 놓는다
+##   const HALF_MARKS, CENTER_MARKS := [["oil", 자리, 도는 각도, Vector2(가로, 세로), 색, 벽인지], ...]
+##     바닥과 벽의 자국. 벽이면 자리는 벽면의 점이고 도는 각도는 벽이 바라보는 쪽(0이 +z)이다
 ##   static func build(map: Node3D)   랜드마크처럼 따로 짓는 것(생략 가능)
 ## 소품은 보이기만 한다: 길과 엄폐는 맵 스크립트의 상자가 정하므로, 사람이 지나지 않는 자리(벽가, 상자 위,
 ## 경기장 밖)에 놓는다. 꼭 막아야 하는 것은 다섯째 값으로 true를 적는다. 그러면 SOLIDS 표의 상자로
@@ -18,6 +20,14 @@ const KIT := "res://maps/props/kit.glb"
 const SHEET := "res://maps/props/kit_diff.jpg"
 const RELIEF := "res://maps/props/kit_nrm.jpg"
 const SHADERS := "res://game/world/shaders/"
+const DECALS := "res://maps/props/decals.png"
+## decals.png의 칸 순서(tools/asset_pipeline/make_decals.py의 CELLS).
+const MARKS := [
+	"oil", "spill", "skid", "track", "crack", "drain", "manhole", "arrow",
+	"number", "hatch", "gravel", "dirt", "streak", "posters", "leak", "letter",
+]
+## 같은 칸을 젖은 것으로 그리는 이름(하늘을 비추는 물웅덩이).
+const WET := {"puddle": "spill"}
 const WORLD_LAYER := 1
 ## 충돌 상자의 크기(가로, 높이, 세로). 원점은 바닥 가운데.
 ## 벽에 붙는 것은 원점이 벽면이고 앞(+z)으로 나온다.
@@ -66,6 +76,8 @@ static func decorate(map: Node3D) -> void:
 	var decor: Script = load(path)
 	var constants := decor.get_script_constant_map()
 	place(map, mirrored(constants.get("HALF", [])) + (constants.get("CENTER", []) as Array))
+	add_marks(map, mirrored(constants.get("HALF_MARKS", []))
+		+ (constants.get("CENTER_MARKS", []) as Array))
 	for method: Dictionary in decor.get_script_method_list():
 		if method["name"] == "build":
 			decor.call("build", map)
@@ -94,6 +106,38 @@ static func place(parent: Node3D, items: Array) -> void:
 	for kind: String in groups:
 		_add_group(parent, kind, groups[kind])
 	_add_shades(parent, items)
+
+
+## 바닥과 벽의 자국. 몇 개를 깔아도 그리기 호출 한 번이다. items의 각 항목은
+## [이름(MARKS), 자리, 도는 각도(도), 크기(m), 색(생략 가능), 벽인지(생략하면 바닥)].
+static func add_marks(parent: Node3D, items: Array) -> void:
+	if DisplayServer.get_name() == "headless" or items.is_empty():
+		return
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = true
+	multimesh.use_custom_data = true
+	multimesh.mesh = plane
+	multimesh.instance_count = items.size()
+	for index in items.size():
+		var item: Array = items[index]
+		var size: Vector2 = item[3]
+		var place := transform_of(item)
+		if item.size() > 5 and item[5]:
+			# 세운 판: 판의 위(-z)가 하늘, 앞면이 바라보는 쪽이다.
+			place.basis = place.basis * Basis(Vector3.RIGHT, PI * 0.5)
+		place.basis = place.basis * Basis.from_scale(Vector3(size.x, 1.0, size.y))
+		multimesh.set_instance_transform(index, place)
+		multimesh.set_instance_color(index, item[4] if item.size() > 4 else Color.WHITE)
+		var wet: bool = WET.has(item[0])
+		var cell := MARKS.find(WET[item[0]] if wet else item[0])
+		multimesh.set_instance_custom_data(index, Color(cell, 1.0 if wet else 0.0, 0.0))
+	var look := ShaderMaterial.new()
+	look.shader = load(SHADERS + "decal.gdshader")
+	look.set_shader_parameter("atlas", load(DECALS))
+	_instance(parent, multimesh, look).name = "Marks"
 
 
 static func transform_of(item: Array) -> Transform3D:

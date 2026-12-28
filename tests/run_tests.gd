@@ -32,6 +32,7 @@ const SUITES := {
 	"server_door": preload("res://tests/test_server_door.gd"),
 	"hits": preload("res://tests/test_hits.gd"),
 	"prediction": preload("res://tests/test_prediction.gd"),
+	"look": preload("res://tests/test_look.gd"),
 }
 
 
