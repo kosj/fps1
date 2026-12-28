@@ -101,8 +101,9 @@ func test_every_primary_has_a_range_it_owns() -> String:
 ## 쓰러뜨리는 발수의 계단. [무기, 거리, 가슴인지, 발수]. 지정사수 소총은 가슴이라야 두 발이다.
 func test_shots_to_kill_breakpoints() -> String:
 	var wanted := [
-		[RIFLE, 20.0, false, 4], [RIFLE, 50.0, false, 5], [SMG, 10.0, false, 4],
-		[SMG, 28.0, false, 7], [DMR, 40.0, true, 2], [DMR, 40.0, false, 3], [DMR, 80.0, true, 3],
+		[RIFLE, 20.0, false, 4], [RIFLE, 50.0, false, 5], [SMG, 7.0, false, 4],
+		[SMG, 12.0, false, 5], [SMG, 28.0, false, 8],
+		[DMR, 40.0, true, 2], [DMR, 40.0, false, 3], [DMR, 80.0, true, 3],
 		[LMG, 35.0, false, 4], [LMG, 70.0, false, 5], [PISTOL, 8.0, false, 4],
 	]
 	for row: Array in wanted:
@@ -204,7 +205,8 @@ func _human_time(weapon: WeaponData, distance: float) -> float:
 	var total := 0.0
 	for trial in 400:
 		var left := HEALTH
-		var time := weapon.ads_time
+		# 좁은 조준경을 들면 그 안에서 적을 다시 찾는다.
+		var time := weapon.ads_time + 0.2 * maxf(1.0 - weapon.ads_fov / 55.0, 0.0)
 		var fired := 0
 		while left > 0.0 and fired < 40:
 			var kick: Vector2 = WeaponState.kick_at(weapon, fired)

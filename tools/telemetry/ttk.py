@@ -5,7 +5,7 @@
 
 첫 표는 모두 맞혔을 때의 이론값이다(첫 발은 0 ms). 칸은 "팔다리까지 섞인 몸통 / 가슴 / 머리"이고
 괄호 안은 발수다. 둘째 표는 사람이 쏠 때를 흉내 낸 값이다: 정조준에 걸리는 시간에, 조준이 조금씩
-어긋나고 반동을 4분의 3만 눌러 잡는다고 보고 여러 번 쏴 본 처치 시간의 평균이다. 줄마다 가장 빠른
+어긋나고, 좁은 조준경에서는 적을 다시 찾고, 반동을 4분의 3만 눌러 잡는다고 보고 여러 번 쏴 본 처치 시간의 평균이다. 줄마다 가장 빠른
 총에 *를 붙인다. 총마다 이기는 거리가 있어야 고를 까닭이 있다.
 """
 import math
@@ -28,6 +28,8 @@ DISTANCES = [5, 10, 20, 30, 45, 60]
 AIM_ERROR = 0.42
 ## 배율을 높여도 줄지 않는 손떨림의 몫.
 STEADY = 0.25
+## 좁은 조준경을 든 뒤 그 안에서 적을 다시 찾는 데 드는 시간(초). 시야각이 55도보다 좁은 몫만큼 든다.
+FIND = 0.2
 ## 눌러 잡지 못하고 남는 반동의 몫.
 RECOIL_LEFT = 0.25
 ## 쏘기를 멈추고 이만큼(초) 지나야 조준점이 돌아온다(game/weapons/recoil.gd의 HOLD_TIME).
@@ -95,7 +97,7 @@ def human_time(w, distance, health, rng):
     total = 0.0
     for _ in range(TRIALS):
         left = health
-        time = w["ads_time"]
+        time = w["ads_time"] + FIND * max(1.0 - w["ads_fov"] / 55.0, 0.0)
         fired = 0
         while left > 0 and time < 12.0:
             kick = kick_at(w, fired)
