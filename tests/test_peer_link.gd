@@ -35,6 +35,23 @@ func test_a_slow_server_does_not_slow_the_players_down() -> String:
 	return "" if steps > seq - 24 else "only %d of %d inputs were played" % [steps, seq]
 
 
+func test_a_server_that_freezes_lets_the_players_catch_up() -> String:
+	# 서버가 0.25초씩 멈췄다가 엔진이 여덟 틱만 돌고 나머지 시간은 버린다(CPU 몫을 다 쓴 컨테이너).
+	var link := PeerLink.new()
+	var steps := 0
+	var seq := 0
+	for freeze in 100:
+		for index in 15:
+			seq += 1
+			link.receive(_input(seq), freeze * 8)
+		for tick in 8:
+			steps += link.take().size()
+			link.tick(0.25 if tick == 0 else 0.0)
+	if link.rejected > 0:
+		return "%d of %d inputs were thrown away" % [link.rejected, seq]
+	return "" if steps > seq - 24 else "only %d of %d inputs were played" % [steps, seq]
+
+
 func test_a_blocked_connection_is_not_called_cheating() -> String:
 	# 5초 막혔다가 300개가 한꺼번에 와도, 실제 시간보다 많이 보낸 것은 아니다.
 	var burst := func(tick: int) -> int:

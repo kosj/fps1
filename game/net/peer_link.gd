@@ -19,6 +19,8 @@ const BUDGET_CAP := 12.0
 const BUDGET_RATE := 1.02
 ## 서버의 틱이 이만큼까지 밀린 것은 엔진이 몰아서 돌며 따라잡는다. 그보다 밀린 시간은 버려진다.
 const CATCH_UP := 8.0
+## 버린 시간만큼 밀린 입력을 한 틱에 더 처리하는 최대 수.
+const MAX_EXTRA := 3
 ## 실제 시간보다 이만큼(초) 앞서 보냈으면 시계를 빨리 돌리는 것이다.
 const LEAD_LIMIT := 2.0
 ## 형식이나 번호가 틀린 입력을 이만큼 보내면 내보낸다. 제대로 된 클라이언트는 하나도 보내지 않는다.
@@ -68,8 +70,9 @@ var bad := 0
 
 var _queued_seq := 0
 var _budget := BUDGET_CAP
-## 실제 시간보다 밀린 서버 틱.
+## 실제 시간보다 밀린 서버 틱과, 서버가 버린 시간 때문에 더 처리할 입력.
 var _late := 0.0
+var _owed := 0.0
 var _last: InputCmd
 var _starved := 0
 var _shaky := 0
@@ -118,6 +121,7 @@ func tick(seconds: float) -> String:
 	_late = maxf(_late + seconds * Protocol.TICK_RATE - 1.0, -CATCH_UP)
 	var lost := maxf(_late - CATCH_UP, 0.0)
 	_late -= lost
+	_owed = minf(_owed + lost, Protocol.MAX_QUEUE)
 	_budget = minf(_budget + (1.0 + lost) * BUDGET_RATE, BUDGET_CAP)
 	# 연결이 막혔다가 한꺼번에 오는 것은 앞선 것이 아니므로, 말없이 지난 시간은 빼 둔다.
 	_lead = maxf(_lead - seconds * BUDGET_RATE, -SILENT_TIME)
@@ -145,8 +149,10 @@ func take() -> Array:
 	if skip == 0:
 		coasted = 0
 	var behind := queue.size() > 2 and (_shaky <= 0 or _slack > 0)
-	var steps := mini(2 if behind else 1, int(_budget))
-	_slack -= 1 if behind else 0
+	var extra := mini(ceili(_owed), MAX_EXTRA)
+	var steps := mini(1 + extra if extra > 0 else (2 if behind else 1), int(_budget))
+	_owed = maxf(_owed - extra, 0.0)
+	_slack -= 1 if behind and extra == 0 else 0
 	_budget -= steps
 	var taken := queue.slice(0, steps)
 	queue = queue.slice(steps)

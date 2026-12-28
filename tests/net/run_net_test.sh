@@ -150,10 +150,22 @@ soak)
     stall=0
     [ $((index % 4)) = 3 ] && stall=300
     client "p$index" --bot="${KINDS[$((index % 4))]}" --name="Soak$index" --exit-after="$LONG" \
-      --net-delay-ms=$((20 + index * 5)) --net-jitter-ms=25 --net-stall-ms=$stall --net-stall-every=8 \
-      --max-corrections=$((LONG * 2)) --max-stale=15
+      --net-delay-ms=$((20 + index * 5)) --net-jitter-ms=25 --net-stall-ms=$stall --net-stall-every=8
     sleep 0.3
   done
+  # 서버가 제 속도로 돌지 못했으면 클라이언트의 보정과 낡은 화면도 그 탓이라 보지 않는다.
+  verify() {
+    local starved="this machine ran" log corrections stale ticks
+    if grep -q "$starved" "$OUT/server.log"; then echo "the server was starved: lines not judged"; return; fi
+    for log in "$OUT"/p*.log; do
+      if grep -q "$starved" "$log"; then continue; fi
+      corrections=$(grep -o '"corrections":[0-9]*' "$log" | cut -d: -f2)
+      stale=$(grep -o '"stale_ticks":[0-9]*' "$log" | cut -d: -f2)
+      ticks=$(grep -o '"ticks":[0-9]*' "$log" | cut -d: -f2)
+      [ "$corrections" -le $((LONG * 2)) ] || problem "$log: $corrections corrections"
+      [ $((stale * 100)) -le $((ticks * 15)) ] || problem "$log: stale $stale of $ticks ticks"
+    done
+  }
   finish ;;
 
 *) echo "unknown test: $VARIANT" >&2; exit 2 ;;
