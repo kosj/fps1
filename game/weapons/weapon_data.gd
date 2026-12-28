@@ -51,7 +51,7 @@ extends Resource
 ## 왼팔 팔꿈치 자리와 왼손 비틀기(도). 소총은 왼쪽 아래에서 올라온 팔로 손바닥을 위로 조금 비틀어
 ## 덮개를 감싸고(192: 손가락이 덮개 오른쪽을 감아 오른다), 권총은 오른손을 왼쪽에서 감싼다(270).
 @export var support_elbow := Vector3(-0.22, -0.28, 0.06)
-@export var support_roll := 192.0
+@export var support_roll := 175.0
 ## 재장전에서 왼손이 장전 손잡이를 당기는 자리와, 오른손이 노리쇠를 잡는 자리(손목, 총 원점 기준).
 @export var rack_point := Vector3(-0.055, 0.0, 0.17)
 @export var bolt_point := Vector3(0.075, -0.04, 0.145)

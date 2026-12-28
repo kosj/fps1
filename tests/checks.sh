@@ -26,6 +26,7 @@ list() {
       done ;;
     play)
       echo "smoke|300|$sim res://tests/smoke/smoke.tscn"
+      echo "combat|300|$sim res://tests/smoke/combat_smoke.tscn"
       echo "menu|300|$sim res://tests/smoke/menu_smoke.tscn"
       echo "custom-menu|300|$sim res://tests/smoke/custom_smoke.tscn" ;;
     bots)

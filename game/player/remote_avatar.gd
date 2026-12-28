@@ -52,7 +52,7 @@ const FALL_TURN_TIME := 0.22
 const FALL_TURN_LIMIT := 1.2
 const FALL_SLIDE := 0.35
 ## 총이 손에서 떨어져 바닥에 눕는 데 걸리는 시간(초)과 누운 높이(m).
-const GUN_DROP_TIME := 0.5
+const GUN_DROP_TIME := 0.4
 const GUN_REST_HEIGHT := 0.045
 
 var alive := true
@@ -484,7 +484,7 @@ func _dropped_gun(since: float) -> Transform3D:
 	to.y = GUN_REST_HEIGHT
 	var time := clampf(since / GUN_DROP_TIME, 0.0, 1.0)
 	var at := _gun_from.origin.lerp(to, time)
-	at.y = lerpf(_gun_from.origin.y, to.y, time * time)
+	at.y = lerpf(_gun_from.origin.y, to.y, pow(time, 1.5))
 	var turned := _gun_from.basis.orthonormalized().slerp(flat.orthonormalized(), time)
 	return Transform3D(turned, at)
 

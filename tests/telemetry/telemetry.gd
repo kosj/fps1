@@ -69,6 +69,9 @@ func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> vo
 		"weapon": int(info[2]), "distance": int(info[4]), "headshot": bool(info[5]),
 		"team": int(info[6]), "at": _xz(at), "from": _xz(killer.global_position),
 		"life": (_tick - int(_born.get(id, _tick))) / 60.0,
+		# 두 사람이 든 주무기: 무기마다 킬/데스를 낼 때 쓴다(권총이나 수류탄으로 잡아도 주무기로 센다).
+		"killer_primary": int(killer.get("primary")),
+		"victim_primary": int(entry["player"].get("primary")),
 		"ttk": (_tick - int(_first_hurt.get(id, _tick))) / 60.0,
 	})
 	_first_hurt.erase(id)

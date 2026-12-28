@@ -51,6 +51,9 @@ func _process(_delta: float) -> bool:
 		_stand()
 	elif _frame == 60:
 		_kill()
+	# 찍을 때만 그린다(소프트웨어 렌더러에서 한 장이 몇 초 걸린다).
+	RenderingServer.render_loop_enabled = _shots.any(func(shot: Array) -> bool:
+		return absi(int(shot[0]) - _frame) <= 1)
 	for shot: Array in _shots:
 		if _frame == int(shot[0]) + 1:
 			root.get_texture().get_image().save_png("%s/%s.png" % [_out, shot[1]])
@@ -97,7 +100,6 @@ func _build_stage() -> void:
 	root.add_child(world)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
-	sun.shadow_enabled = true
 	root.add_child(sun)
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()

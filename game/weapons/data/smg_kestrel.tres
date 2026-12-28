@@ -16,6 +16,7 @@ reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_mag_in")
 support_elbow = Vector3(-0.22, -0.28, 0.1)
 support_point = Vector3(-0.022, -0.08, -0.17)
+support_roll = 160.0
 sight_height = 0.0845
 hide_when_aimed = false
 display_name = "Kestrel-9"
