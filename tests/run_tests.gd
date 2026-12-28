@@ -10,6 +10,7 @@ const SUITES := {
 	"net": preload("res://tests/test_net.gd"),
 	"bot": preload("res://tests/test_bot.gd"),
 	"bot_weapons": preload("res://tests/test_bot_weapons.gd"),
+	"bot_loadout": preload("res://tests/test_bot_loadout.gd"),
 	"rounds": preload("res://tests/test_rounds.gd"),
 	"progress": preload("res://tests/test_progress.gd"),
 	"weapons": preload("res://tests/test_weapons.gd"),

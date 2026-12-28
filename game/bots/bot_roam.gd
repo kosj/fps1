@@ -20,6 +20,8 @@ const LANE_CELL := 6.0
 const SAMPLE := 3
 const STAY_MIN := 7.0
 const STAY_MAX := 15.0
+## 이보다 넓은 맵(m²)은 먼 싸움이 많다(Harbor부터). 산탄총을 드는 봇을 줄인다.
+const WIDE := 4500.0
 
 var _points: Array = []
 var _cover: CoverMap
@@ -42,6 +44,10 @@ func use_map(map: Node3D, cover: CoverMap) -> void:
 	if size is Vector2 and (size as Vector2).x > 1.0:
 		_size = size
 	reset()
+
+
+func is_wide() -> bool:
+	return _size.x * _size.y >= WIDE
 
 
 func reset() -> void:

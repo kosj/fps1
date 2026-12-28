@@ -143,3 +143,79 @@ func test_knife_bot_charges_and_swings() -> String:
 		if cmd.has(InputCmd.MELEE):
 			return "" if distance < 2.6 else "swung the knife from %.1f m" % distance
 	return "7 s, and the knife bot has not reached an enemy 12 m away"
+
+
+## 산탄이 흩어지는 거리에서는 권총을 꺼내 쏘며 다가가고, 붙으면 산탄총으로 돌아온다.
+func test_shotgun_bot_uses_the_pistol_beyond_its_range() -> String:
+	var bot := CombatBot.new(6)
+	var view := _view(SHOTGUN, Vector3(0.0, 0.0, -19.0))
+	view.sidearm = Armory.WEAPONS[PISTOL]
+	view.sidearm_ammo = 12
+	var cmd: InputCmd
+	for tick in 90:
+		cmd = _step(bot, view)
+	if cmd.weapon != 1:
+		return "an enemy at 19 m, but the shotgun stayed in hand"
+	view.slot = 1
+	view.weapon = view.sidearm
+	var forward := 0.0
+	var shots := 0
+	for tick in 120:
+		cmd = _step(bot, view)
+		forward -= cmd.move.y
+		shots += int(cmd.has(InputCmd.FIRE))
+	if forward < 40.0 or shots == 0:
+		return "with the pistol out it should advance and shoot: forward %.0f, %d shots" % [
+			forward, shots]
+	view.enemies[0][1] = Vector3(0.0, 0.0, -7.0)
+	for tick in 30:
+		cmd = _step(bot, view)
+	return "" if cmd.weapon == 0 else "at 7 m the shotgun should come back"
+
+
+## 등을 보인 코앞의 적과, 저격총을 든 채 만난 코앞의 적은 개머리판으로 친다.
+func test_bots_strike_enemies_within_arms_reach() -> String:
+	for weapon: int in [RIFLE, SNIPER]:
+		var bot := CombatBot.new(9)
+		bot.skill.courage = 0.9
+		var view := _view(weapon, Vector3(0.0, 0.0, -4.0))
+		view.enemies[0][4] = weapon == SNIPER
+		var struck := false
+		for tick in 120:
+			var cmd := _step(bot, view)
+			var way := Vector3(cmd.move.x, 0.0, cmd.move.y).rotated(Vector3.UP, cmd.yaw)
+			view.velocity = way * 5.0
+			view.feet += view.velocity * TICK
+			view.eye = view.feet + Vector3.UP * 1.6
+			struck = struck or cmd.has(InputCmd.MELEE)
+		if not struck:
+			return "weapon %d never struck an enemy 4 m away" % weapon
+	return ""
+
+
+## 숨은 적에게 던질 때 잘하는 봇은 신관을 태워, 떨어진 뒤 1초 안에 터지게 한다.
+func test_good_bots_cook_their_grenades() -> String:
+	for level: String in ["easy", "veteran"]:
+		var cooked := 0
+		var throws := 0
+		for number in 30:
+			var bot := CombatBot.new(number)
+			bot.set_difficulty(level)
+			var view := _view(RIFLE, Vector3(0.0, 0.0, -16.0))
+			view.frags = 2
+			for tick in 500:
+				if tick == 330:
+					view.enemies.clear()
+				var held := 0
+				while _step(bot, view).has(InputCmd.GRENADE):
+					held += 1
+				if held > 0:
+					throws += 1
+					cooked += int(held * TICK > 0.8)
+					break
+		if throws < 5:
+			return "%s bots threw only %d grenades at a hidden enemy" % [level, throws]
+		var share := float(cooked) / throws
+		if level == "easy" and share > 0.6 or level == "veteran" and share < 0.7:
+			return "%s bots cooked %d of %d grenades" % [level, cooked, throws]
+	return ""

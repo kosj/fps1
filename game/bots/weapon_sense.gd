@@ -22,6 +22,8 @@ var style := Style.SPRAY
 var near := 5.0
 var far := 25.0
 var reach := 70.0
+## 산탄총: 이보다 먼 적은 권총이 낫다. 다른 총은 0(쓰지 않는다).
+var swap := 0.0
 ## 이 거리(m)까지는 조준하지 않고 쏘아도 몸에 맞는다.
 var hip := 4.0
 ## 방아쇠 간격(초).
@@ -89,6 +91,7 @@ func _read(data: Resource) -> void:
 			near = 0.0
 			far = lerpf(start, end, 0.25)
 			reach = lerpf(start, end, 0.75)
+			swap = lerpf(start, end, 0.4)
 	var spread := float(data.get("hip_spread_deg"))
 	hip = clampf(BODY_HALF * 1.5 / tan(deg_to_rad(maxf(spread, 0.3))), 2.0, 14.0)
 	if style == Style.SCOPE:

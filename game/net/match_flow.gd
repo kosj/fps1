@@ -4,7 +4,7 @@ extends RefCounted
 ## 참가자 목록, 점수, 네트워크 호출은 세션의 것을 쓴다.
 
 const Authority := preload("res://game/net/authority.gd")
-const BotDirector := preload("res://game/bots/bot_director.gd")
+const BotLoadout := preload("res://game/bots/bot_loadout.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const Roster := preload("res://game/match/roster.gd")
@@ -26,6 +26,8 @@ var _session: Node
 var _clock: MatchClock
 var _rules: RefCounted
 var _spawns: RefCounted
+## 봇에게 총을 나눠 주는 쪽(봇이 있을 때만).
+var _guns: BotLoadout
 
 
 func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCounted) -> void:
@@ -45,6 +47,7 @@ func add_bots(count: int) -> void:
 	next.alone = _session.mode == _session.Mode.LOCAL_MATCH
 	for index in count:
 		_add_bot(index)
+	_hand_out_guns(true)
 	_rules.players = _session.peers().size()
 	_rules.begin(_session.peers())
 
@@ -54,7 +57,13 @@ func _add_bot(index: int) -> void:
 	var entry: Dictionary = _session.add_participant(id, "bot")
 	_session.director().add_bot(id, entry, (id + int(args.get("seed", "0"))) * 7919,
 		_level_of(index, entry))
-	Authority.choose_primary(entry, BotDirector.loadout(index), _rules)
+
+
+## 봇의 총을 나눠 준다. fresh면 새 판이라 모두 새로, 아니면 방금 들어온 봇만.
+func _hand_out_guns(fresh: bool) -> void:
+	if _guns == null:
+		_guns = BotLoadout.new(str(args.get("seed", "")))
+	_guns.deal(_session.peers(), _rules, _session.director().orders.roam.is_wide(), fresh)
 
 
 func _level_of(index: int, entry: Dictionary) -> String:
@@ -66,6 +75,7 @@ func _level_of(index: int, entry: Dictionary) -> String:
 ## 사람이 드나들 때 봇 수와 두 팀의 수를 맞춘다(서버). coming은 곧 들어올 사람 수.
 func fill_with_bots(coming := 0) -> void:
 	_seat_bots(coming)
+	_hand_out_guns(false)
 	var peers: Dictionary = _session.peers()
 	for id: int in Roster.even_out(_rules, peers, false):
 		peers[id]["player"].alive = false
@@ -132,6 +142,7 @@ func open_match(map: Node, game_mode: String, changed: bool) -> void:
 		_rules, peers, _session.BOT_ID, next.alone and _rules.custom.custom, changed)
 	_seat_bots()
 	Roster.even_out(_rules, peers, true)
+	_hand_out_guns(true)
 	_rules.players = peers.size()
 	if changed:
 		for id: int in peers:
@@ -151,6 +162,8 @@ func open_match(map: Node, game_mode: String, changed: bool) -> void:
 
 
 func respawn(id: int, entry: Dictionary) -> void:
+	if _guns != null:
+		_guns.reconsider(entry, _rules)
 	_session.place(entry, id)
 	Authority.reset_for_spawn(entry, float(_rules.custom.value("protection")))
 
