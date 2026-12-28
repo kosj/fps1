@@ -3,6 +3,8 @@ extends RefCounted
 ## 경기 진행(game_session.gd)과 분리해, 로컬 대전과 네트워크 클라이언트가 함께 쓴다.
 
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
+const MatchStatus := preload("res://game/net/match_status.gd")
+const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
@@ -319,6 +321,24 @@ func _leader(team: int) -> int:
 			best = int(row[0])
 			best_score = MatchScore.row_score(row)
 	return best
+
+
+## 받은 상태(match_status.gd)를 화면에 모두 반영한다. 혼자 하는 경기와 접속한 쪽이 함께 쓴다.
+func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: int) -> void:
+	own_team = int(status[AT.TEAM])
+	death_info = status[AT.DEATH]
+	last_kill = status[AT.LAST_KILL]
+	extra = status[AT.EXTRA]
+	show_zones(parent, hud, map, status[AT.ZONES])
+	show_hill(parent, hud, map, status[AT.HILL])
+	show_tags(parent, hud, status[AT.TAGS])
+	show_match(hud, [
+		own_team, status[AT.SCORE_A], status[AT.SCORE_B], status[AT.TIME],
+		status[AT.OVER], status[AT.KILLS], status[AT.DEATHS], status[AT.ALIVE],
+	])
+	var out: bool = not status[AT.ALIVE] or status[AT.OVER]
+	show_scores(hud, rows, own_id, out)
+	show_streaks(parent, hud, status[AT.STREAKS])
 
 
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].

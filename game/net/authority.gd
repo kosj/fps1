@@ -119,10 +119,8 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 			flags |= Protocol.FLAG_AIMING
 		if float(peers[id]["since_damage"]) < Protocol.FLINCH_WINDOW:
 			flags |= Protocol.FLAG_HURT
-		rows.append([
-			id, player.global_position, player.rotation.y, flags, peers[id]["team"],
-			snappedf(player.aim_pitch, 0.01),
-		])
+		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"],
+			player.view_pitch])
 	return rows
 
 
@@ -347,6 +345,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	player.move_state = 0
 	player.crouching = false
 	player.set_primary(int(entry["primary"]))
+	player.weapon.spread_seed = randi() & 0xFFFFFF
 	player.weapon.reset()
 	player.grenades = player.frags_per_life
 	player.flashes = player.flashes_per_life

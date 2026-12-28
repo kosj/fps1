@@ -51,6 +51,8 @@ var resolve_shot: Callable
 ## 탄 규칙(커스텀 게임): "normal", "bottomless"(재장전 없음), "one"(한 발로 시작, 킬마다 한 발).
 var ammo_rule := "normal"
 var recoil_scale := 1.0
+## 탄 퍼짐의 난수 씨앗. 서버가 목숨마다 새로 정해 알려 준다(같은 퍼짐이 매번 되풀이되지 않게).
+var spread_seed := 0
 
 var _player: CharacterBody3D
 var _applied_recoil := Vector2.ZERO
@@ -59,7 +61,7 @@ var _states: Array = []
 var _switch_left := 0.0
 ## 달리기를 멈춘 뒤 쏠 수 있을 때까지 남은 시간(초).
 var _sprint_left := 0.0
-## 퍼짐 난수에 쓰는 발사 번호. 온라인에서는 입력 번호를 써서 서버와 같은 자리에 박히게 한다.
+## 퍼짐 난수에 쓰는 발사 번호. 온라인에서는 입력 번호를 써서, 탄 수가 어긋나도 서버와 같은 자리에 박힌다.
 var _shot_token := 0
 ## 이번에 쏜 탄 가운데 맞은 것(사격장): [맞았는지, 헤드샷, 쓰러짐].
 var _shot_hit := [false, false, false]
@@ -88,7 +90,7 @@ func weapon_id() -> int:
 func reset() -> void:
 	_states.clear()
 	for index in loadout.size():
-		var made := WeaponState.new(loadout[index], index + 1)
+		var made := WeaponState.new(loadout[index], spread_seed + index + 1)
 		if ammo_rule == "one":
 			made.ammo = mini(1, made.ammo)
 		_states.append(made)
@@ -107,12 +109,10 @@ func grant_round() -> void:
 	ammo_changed.emit(state.ammo, data.magazine_size)
 
 
-## 예측한 탄 수가 서버의 값과 맞춰야 할 만큼 다른지. 한 발 규칙에서는 한 발도 중요하지만,
-## 방금 쏜 탄은 서버가 아직 모를 수 있으니 잠시 기다린다.
-func ammo_drifted(server_ammo: int) -> bool:
-	if ammo_rule == "one":
-		return state.ammo != server_ammo and state.since_last_shot > 0.5
-	return absi(state.ammo - server_ammo) > 3
+## 서버와 어긋난 만큼 탄을 고친다(Prediction.reconcile_ammo). 이미 탄창을 다 채운 재장전은 그대로 둔다.
+func shift_ammo(by: int) -> void:
+	state.ammo = maxi(state.ammo + by, 0)
+	ammo_changed.emit(state.ammo, data.magazine_size)
 
 
 func is_switching() -> bool:
@@ -269,7 +269,7 @@ func _fire(cmd: InputCmd) -> void:
 	recoil.add_kick(kick)
 
 	_shot_token += 1
-	state.reseed(cmd.seq * 4 + slot if cmd.seq > 0 else -_shot_token)
+	state.reseed(spread_seed * 31 + (cmd.seq * 4 + slot if cmd.seq > 0 else -_shot_token))
 	var spread := state.roll_spread(current_spread_deg())
 	var view := Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0))
 	var aim := (-view.z).rotated(view.y, spread.x).rotated(view.x, spread.y).normalized()
