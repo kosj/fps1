@@ -13,6 +13,7 @@ class FakeWeapon:
 	extends RefCounted
 	var id := 0
 	var resets := 0
+	var spread_seed := 0
 
 	func weapon_id() -> int:
 		return id
