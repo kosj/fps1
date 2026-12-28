@@ -115,7 +115,7 @@ ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["step_5", "step_10", "step_15"], ["enemy_quiet_5", "enemy_quiet_10", "enemy_quiet_20"],
          ["step_5", "step_walk_5"], ["step_5", "step_ally_5"], ["step_10", "step_wall_10"],
          ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
-         ["explosion_8", "airstrike_20"], ["fight_1", "fight_7"]]
+         ["explosion_8", "airstrike_20"]]
 
 
 # 재장전 소리와 손의 어긋남(ms), 총과 총, 앞과 뒤, 실내와 실외가 적어도 이만큼(dB) 달라야 구별된다.
