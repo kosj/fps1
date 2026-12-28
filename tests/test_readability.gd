@@ -7,6 +7,7 @@ const HealthBar := preload("res://game/ui/hud/health_bar.gd")
 const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultCard := preload("res://game/ui/hud/performance.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
 
 
 func test_contrast_is_measured_like_wcag() -> String:
@@ -63,3 +64,17 @@ func test_result_tells_where_the_xp_came_from() -> String:
 	if got != wanted:
 		return "split was %s" % [got]
 	return "" if ResultCard.xp_split([]).is_empty() else "no XP, no lines"
+
+
+## 나를 쓰러뜨린 적의 표시는 화면 밖으로 나가도 그쪽 가장자리에 다 보인다. 안에 있으면 그대로다.
+func test_the_killer_marker_stays_on_the_screen() -> String:
+	var area := Vector2(720.0, 1560.0)
+	var wide := 80.0
+	var inside := Vector2(300.0, 500.0)
+	if WorldLabels.kept_inside(inside, wide, area) != inside:
+		return "a marker on the screen moved"
+	for at: Vector2 in [Vector2(-900.0, 500.0), Vector2(5000.0, -40.0), Vector2(3.0, 9000.0)]:
+		var got := WorldLabels.kept_inside(at, wide, area)
+		if got.x < wide * 0.5 or got.x > area.x - wide * 0.5 or got.y < 40.0 or got.y > area.y:
+			return "%s was drawn at %s, partly off the screen" % [at, got]
+	return ""
