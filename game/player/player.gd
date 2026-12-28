@@ -55,6 +55,8 @@ const MANTLE_REACH := 0.7
 const FOOTSTEP_DISTANCE := 2.2
 const WORLD_MASK := 1
 const BODY_LAYER := 2
+## 사람만 막는 층(경기장 둘레의 보이지 않는 벽, 난간. maps/arena_kit.gd). 총알은 지나간다.
+const CLIP_MASK := 8
 const MAX_HEALTH := 100.0
 ## 이만큼이면 던져도 줄지 않는다(커스텀 규칙의 무제한).
 const ENDLESS := 99
@@ -180,7 +182,7 @@ var _button_actions := {
 
 func _ready() -> void:
 	collision_layer = BODY_LAYER
-	collision_mask = WORLD_MASK
+	collision_mask = WORLD_MASK | CLIP_MASK
 	# 캡슐 높이를 바꾸므로 씬 간에 공유되지 않게 복제한다.
 	_shape = _collision.shape.duplicate() as CapsuleShape3D
 	_collision.shape = _shape
@@ -688,8 +690,8 @@ func _try_mantle(yaw: float) -> bool:
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	# 1) 무릎 높이 앞에 벽이 있는지 본다.
 	var knee := feet + Vector3.UP * 0.3
-	var wall := _ray(knee, knee + forward * MANTLE_REACH)
-	if wall.is_empty():
+	var wall := _ray(knee, knee + forward * MANTLE_REACH, WORLD_MASK | CLIP_MASK)
+	if wall.is_empty() or (wall["collider"] as CollisionObject3D).collision_layer == CLIP_MASK:
 		return false
 	# 2) 벽 안쪽 지점 위에서 아래로 쏴서 윗면을 찾는다.
 	var wall_point: Vector3 = wall["position"]
@@ -700,10 +702,14 @@ func _try_mantle(yaw: float) -> bool:
 	if ledge.is_empty():
 		return false
 	var top: Vector3 = ledge["position"]
-	if not MoveMath.can_mantle(top.y - feet.y):
+	var under := _ray(feet + Vector3.UP * 0.1, feet + Vector3.DOWN * MoveMath.CLIMB_LIMIT)
+	var support: float = under["position"].y if not under.is_empty() else -INF
+	if not MoveMath.can_mantle(top.y - feet.y) or not MoveMath.can_climb(top.y, support):
 		return false
 	# 3) 올라선 자리에 설 공간이 있는지 본다.
-	var headroom := _ray(top + Vector3.UP * 0.05, top + Vector3.UP * CROUCH_HEIGHT)
+	var headroom := _ray(
+		top + Vector3.UP * 0.05, top + Vector3.UP * CROUCH_HEIGHT, WORLD_MASK | CLIP_MASK, true
+	)
 	if not headroom.is_empty():
 		return false
 	move_state = MoveState.MANTLING
@@ -730,10 +736,9 @@ func _can_stand() -> bool:
 	return _ray(from, to).is_empty()
 
 
-func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to)
-	query.exclude = [get_rid()]
-	query.collision_mask = WORLD_MASK
+func _ray(from: Vector3, to: Vector3, mask := WORLD_MASK, from_inside := false) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, mask, [get_rid()])
+	query.hit_from_inside = from_inside
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 

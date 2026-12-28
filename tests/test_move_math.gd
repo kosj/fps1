@@ -103,6 +103,17 @@ func test_mantle_height_limits() -> String:
 	return ""
 
 
+## 1.2 m 상자에서는 2.5 m 컨테이너에 오르지만, 맨바닥에서는 점프를 보태도 못 오른다.
+func test_containers_need_a_crate_to_climb() -> String:
+	if MoveMath.can_climb(2.5, 0.0):
+		return "a 2.5 m container should not be climbable from the ground"
+	if not MoveMath.can_climb(2.5, 1.2):
+		return "a 2.5 m container should be climbable from a 1.2 m crate"
+	if not MoveMath.can_climb(MoveMath.MANTLE_MAX_HEIGHT, 0.0):
+		return "everything that can be mantled from standing should stay climbable"
+	return ""
+
+
 func test_mantle_path_starts_and_ends_at_endpoints() -> String:
 	var from := Vector3(0.0, 0.0, 0.0)
 	var to := Vector3(0.0, 1.0, -1.0)

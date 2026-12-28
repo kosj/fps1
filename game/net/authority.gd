@@ -15,6 +15,13 @@ const SWAP_TIME := 6.0
 const MELEE_RANGE := 2.3
 const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
+## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
+const KILL_HEIGHT := -3.0
+
+
+## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
+static func fell_out(position: Vector3) -> bool:
+	return position.y < KILL_HEIGHT
 
 
 ## 총알이 reach 안에서 가장 먼저 맞는 상대를 찾는다. 상대 위치는 rewind_tick 시점으로 되감는다.

@@ -54,13 +54,15 @@ func _physics_process(_delta: float) -> void:
 			_first_hurt.erase(id)
 		_health[id] = health
 		if alive and not bool(_was_alive.get(id, false)):
-			_spawns.append([_tick, int(entry["team"]), _xz(at)])
+			_spawns.append([_tick, int(entry["team"]), _xz(at)] + _threat(peers, id, at))
 			_born[id] = _tick
 		elif not alive and bool(_was_alive.get(id, false)):
 			_log_kill(peers, id, entry, at)
 		_was_alive[id] = alive
 		if alive and _tick % SAMPLE_TICKS == 0:
-			_samples.append([int(entry["team"]), snappedf(at.x, 0.1), snappedf(at.z, 0.1)])
+			_samples.append([
+				int(entry["team"]), snappedf(at.x, 0.1), snappedf(at.z, 0.1), snappedf(at.y, 0.1),
+			])
 	if _tick >= _limit:
 		_save()
 
@@ -77,6 +79,30 @@ func _share_guns(peers: Dictionary) -> void:
 		Authority.choose_primary(entry, Attachments.pack(gun, Attachments.bot_build(turn)))
 
 
+## 태어난 순간의 위험: [가장 가까운 적까지 거리, 나를 볼 수 있는(벽이 안 가리는) 가장 가까운 적까지 거리].
+## 없으면 -1.
+func _threat(peers: Dictionary, id: int, at: Vector3) -> Array:
+	var nearest := INF
+	var seen := INF
+	var solo := str(_args.get("mode", "tdm")) == "ffa"
+	for other: int in peers:
+		var body: Node3D = peers[other]["player"]
+		var same := int(peers[other]["team"]) == int(peers[id]["team"]) and not solo
+		if other == id or same or not bool(body.get("alive")):
+			continue
+		var distance := at.distance_to(body.global_position)
+		nearest = minf(nearest, distance)
+		var query := PhysicsRayQueryParameters3D.create(
+			at + Vector3.UP * 1.5, body.global_position + Vector3.UP * 1.5, 1
+		)
+		if body.get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			seen = minf(seen, distance)
+	return [
+		snappedf(nearest, 0.1) if nearest < INF else -1.0,
+		snappedf(seen, 0.1) if seen < INF else -1.0,
+	]
+
+
 func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> void:
 	var info: Array = entry.get("death", [])
 	if info.size() < 7 or not peers.has(int(info[0])):
@@ -86,6 +112,7 @@ func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> vo
 		"tick": _tick, "victim": id, "killer": int(info[0]), "cause": str(info[1]),
 		"weapon": int(info[2]), "distance": int(info[4]), "headshot": bool(info[5]),
 		"team": int(info[6]), "at": _xz(at), "from": _xz(killer.global_position),
+		"height": snappedf(at.y, 0.1), "from_height": snappedf(killer.global_position.y, 0.1),
 		"life": (_tick - int(_born.get(id, _tick))) / 60.0,
 		# 두 사람이 든 주무기: 무기마다 킬/데스를 낼 때 쓴다(권총이나 수류탄으로 잡아도 주무기로 센다).
 		"killer_primary": int(killer.get("primary")),
