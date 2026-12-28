@@ -3,6 +3,7 @@ extends Node3D
 ## 실행: godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views
 ## 장마다 하늘 자리를 희게 칠한 <이름>_sky.png도 남긴다(밝기 검사 check_luma.py가 하늘을 뺀다).
 ## 장마다 그리기 호출과 삼각형 수를 VIEW 줄로 적는다. --views=1,3은 그 장만, --low는 저사양 그래픽으로 찍는다.
+## --at=x,y,z,x,y,z/...는 적은 자리(카메라, 바라보는 곳)에서만 찍는다. 맵을 고치며 볼 때 쓴다.
 ## --menu는 메뉴에 쓰는 맵 사진의 자리(MENU)에서 군인 없이 찍는다. 줄이기는 menu_pictures.py가 한다.
 const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -80,6 +81,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	var for_menu := args.has("menu")
 	_views = (MENU if for_menu else VIEWS)[_map_name]
+	if args.has("at"):
+		_views = _asked(str(args["at"]))
 	if args.has("low"):
 		Settings.write(Settings.LOW_GRAPHICS, true)
 	var map := (load(Catalog.path(_map_name)) as PackedScene).instantiate()
@@ -88,7 +91,7 @@ func _ready() -> void:
 	_environment = (map.get_node("WorldEnvironment") as WorldEnvironment).environment
 	# 마지막 장은 하늘 사진 속 해를 바라본다: 해와 그림자 방향이 맞는지 확인한다.
 	var sun_uv: Vector2 = map.get_script().get_script_constant_map().get("SKY_SUN", Vector2.ZERO)
-	if sun_uv != Vector2.ZERO and not for_menu:
+	if sun_uv != Vector2.ZERO and not for_menu and not args.has("at"):
 		var eye := Vector3(0, 30, 0)
 		_views = _views + [[eye, eye + Dressing.sky_direction(sun_uv) * 10.0]]
 	if args.has("views"):
@@ -108,6 +111,15 @@ func _ready() -> void:
 	add_child(_cam)
 	_exposure = _environment.tonemap_exposure
 	_aim()
+
+
+## --at의 카메라들: "자리 x,y,z,보는 곳 x,y,z"를 /로 잇는다.
+static func _asked(text: String) -> Array:
+	var views: Array = []
+	for one in text.split("/"):
+		var at := one.split_floats(",")
+		views.append([Vector3(at[0], at[1], at[2]), Vector3(at[3], at[4], at[5])])
+	return views
 
 
 func _aim() -> void:
