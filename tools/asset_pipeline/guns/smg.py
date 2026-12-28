@@ -1,12 +1,13 @@
 """Kestrel 기관단총: 평판 상부 리시버, 짧은 M-LOK 덮개, 곧은 폴리머 탄창, 접이식 골격 개머리판.
 
-게임에 묶인 자리: 레일 윗면 z 0.0545, 가늠자 홈과 가늠쇠 끝 z 0.0845(sight_height 0.08 근처),
+게임에 묶인 자리: 레일 윗면 z 0.0545, 가늠자 고리의 가운데와 가늠쇠 끝 z 0.0845(sight_height),
 총열 축 z 0.014, 손잡이(y -0.07)와 덮개 아래(손 자세).
 """
 from mathutils import Vector
 
 from gunkit import Gun
-from guns.parts import birdcage, buis, ergo_grip, mlok_guard, polymer_mag, trigger_and_guard
+from guns.parts import (
+    birdcage, ergo_grip, mlok_guard, polymer_mag, post_front, ring_rear, trigger_and_guard)
 
 BORE_Z = 0.014
 
@@ -18,7 +19,8 @@ def build():
     ergo_grip(g, -0.07, -0.038, scale=0.93)
     trigger_and_guard(g, -0.05, -0.038, length=0.075, depth=0.021, guard_mat="polymer")
     _front(g)
-    buis(g, -0.084, 0.3, 0.0545, 0.0845)
+    ring_rear(g, -0.084, 0.0545, 0.0845)
+    post_front(g, 0.3, 0.0545, 0.0845, kind="hood")
     polymer_mag(g, 0.111, -0.055, 0.15, 0.037, 0.024, 0.0, ribs=(0.22, 0.44))
     # 확장 탄창: 같은 단면으로 50 mm 더 길다.
     polymer_mag(g, 0.111, -0.055, 0.2, 0.037, 0.024, 0.0, ribs=(0.165, 0.33, 0.495),

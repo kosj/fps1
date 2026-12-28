@@ -9,19 +9,30 @@ uniform vec4 reticle : source_color = vec4(1.0, 0.13, 0.07, 1.0);
 uniform float dot_deg = 0.14;
 uniform float ring_deg = 0.0;
 uniform float ring_width_deg = 0.11;
+// 조준점의 밝은 속(반지름의 몇 배까지)과 둘레의 가는 어두운 테(각도). 붉은 벽이나 밝은 하늘 앞에서도 보인다.
+uniform vec4 core : source_color = vec4(1.0, 0.72, 0.6, 1.0);
+const float CORE = 0.5;
+const float EDGE_DEG = 0.035;
+const float EDGE_DARK = 0.55;
 
 void fragment() {
 	// VERTEX는 눈 기준 위치다. 화면 한가운데에서 벗어난 각도(도).
 	float away = degrees(atan(length(VERTEX.xy), -VERTEX.z));
-	float soft = max(fwidth(away), 0.0001);
-	float lit = 0.0;
+	float half_pixel = max(fwidth(away), 0.0001) * 0.5;
+	// 점과 고리 가운데 가까운 쪽의 가장자리에서 바깥으로 벗어난 각도(안쪽은 음수).
+	float outside = 1000.0;
+	float inner = 0.0;
 	if (dot_deg > 0.0) {
-		lit = 1.0 - smoothstep(dot_deg - soft * 0.5, dot_deg + soft * 0.5, away);
+		outside = away - dot_deg;
+		inner = 1.0 - smoothstep(-half_pixel, half_pixel, away - dot_deg * CORE);
 	}
 	if (ring_deg > 0.0) {
-		float edge = abs(away - ring_deg) - ring_width_deg * 0.5;
-		lit = max(lit, 1.0 - smoothstep(-soft * 0.5, soft * 0.5, edge));
+		outside = min(outside, abs(away - ring_deg) - ring_width_deg * 0.5);
 	}
-	ALBEDO = mix(tint.rgb, reticle.rgb, lit);
-	ALPHA = mix(tint.a, 1.0, lit);
+	float lit = 1.0 - smoothstep(-half_pixel, half_pixel, outside);
+	// 테는 한 픽셀보다 가늘어지지 않는다.
+	float rim = outside - max(EDGE_DEG, half_pixel * 2.0);
+	float dark = EDGE_DARK * (1.0 - smoothstep(-half_pixel, half_pixel, rim));
+	ALBEDO = mix(mix(tint.rgb, vec3(0.0), dark), mix(reticle.rgb, core.rgb, inner), lit);
+	ALPHA = mix(max(tint.a, dark), 1.0, lit);
 }

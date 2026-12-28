@@ -215,6 +215,19 @@ func test_a_gun_that_has_not_arrived_is_held_as_a_rifle() -> String:
 	return ""
 
 
+## 권총 자리에 소총이 대신 들리면 이상하다: 늦게 받는 권총류는 권총이 대신한다.
+func test_a_handgun_that_has_not_arrived_is_held_as_a_pistol() -> String:
+	var pistol: Resource = Armory.WEAPONS[Armory.SIDEARM]
+	if pistol.model_path != GunModels.SMALL_STAND_IN \
+			or pistol.sight_height != GunModels.SMALL_STAND_IN_SIGHT:
+		return "the small stand-in is not the starting pistol any more"
+	for id: int in Armory.SIDEARMS:
+		var name: String = Armory.WEAPONS[id].model_path.get_file().get_basename()
+		if not name in GunModels.BOOT and not name in GunModels.HANDGUNS:
+			return "a rifle would stand in for %s" % name
+	return ""
+
+
 ## 시야각: 16:9 가로와 세로 변환, 기본값은 원래 카메라(세로 80도)와 그 정조준.
 func test_fov_settings_keep_the_old_view_and_zoom() -> String:
 	var horizontal := FovMath.horizontal_from_vertical(80.0)

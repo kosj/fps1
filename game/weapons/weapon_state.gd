@@ -5,6 +5,7 @@ extends RefCounted
 enum Phase { READY, RELOADING }
 
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
+const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 
 var data: WeaponData
 var ammo := 0
@@ -40,9 +41,11 @@ func update(delta: float) -> bool:
 	reload_left -= delta
 	if data.loads_shells():
 		return _load_shells()
+	# 새 탄창이 꽂힌 때부터 탄이 찬다. 그 뒤 무기를 바꿔도 헛일이 되지 않는다(쏘는 것은 끝까지 기다린다).
+	if reload_total - reload_left >= seated_time(data):
+		ammo = maxi(data.magazine_size, ammo)
 	if reload_left > 0.0:
 		return false
-	ammo = maxi(data.magazine_size, ammo)
 	phase = Phase.READY
 	return true
 
@@ -61,7 +64,7 @@ func try_fire() -> bool:
 	cancel_reload()
 	ammo -= 1
 	cooldown += data.fire_interval
-	last_kick = _kick_for(shot_index)
+	last_kick = kick_at(data, shot_index)
 	shot_index += 1
 	since_last_shot = 0.0
 	return true
@@ -83,6 +86,11 @@ static func reload_duration(weapon: WeaponData, ammo_left: int) -> float:
 	if weapon.loads_shells():
 		return time + weapon.shell_time * maxi(weapon.magazine_size - ammo_left, 0)
 	return time * (weapon.empty_reload_scale if ammo_left <= 0 else 1.0)
+
+
+## 재장전을 시작하고 새 탄창이 꽂힐 때까지의 시간(초). 화면의 손동작(reload_track.gd)과 같은 때다.
+static func seated_time(weapon: WeaponData) -> float:
+	return weapon.reload_time * ReloadTrack.seated(weapon.reload_style)
 
 
 ## 무기를 바꾸거나 한 발씩 넣다가 쏘면 진행 중이던 재장전은 취소된다.
@@ -131,8 +139,12 @@ func _load_shells() -> bool:
 	return true
 
 
-func _kick_for(index: int) -> Vector2:
-	var pattern := data.recoil_pattern
+## 이어 쏜 index번째 발의 반동(도). 패턴이 끝나면 마지막 recoil_loop발을 되풀이한다.
+static func kick_at(weapon: WeaponData, index: int) -> Vector2:
+	var pattern := weapon.recoil_pattern
 	if pattern.is_empty():
 		return Vector2.ZERO
-	return pattern[mini(index, pattern.size() - 1)]
+	var loop := clampi(weapon.recoil_loop, 1, pattern.size())
+	if index >= pattern.size():
+		index = pattern.size() - loop + (index - pattern.size()) % loop
+	return pattern[index]

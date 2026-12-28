@@ -144,8 +144,8 @@ BLASTS = {
 # 등 뒤에서 나는 소리: 귓바퀴가 앞에서 온 높은 소리만 모아 주므로 뒤에서 온 것은 무디다(사람은 1 kHz 언저리가
 # 도드라지면 뒤, 3~5 kHz가 도드라지면 앞으로 듣는다). 웹에는 소리마다 거는 필터가 없어 파일로 둔다.
 # 만들 파일의 앞머리 → 변형 수. 원본은 이미 만든 앞쪽 파일이다.
-BACKS = {"shot_rifle": 2, "shot_smg": 2, "shot_lmg": 2, "shot_dmr": 2, "shot_pistol": 2, "shot_shotgun": 2,
-         "shot_sniper": 2, "step": 3, "step_metal": 3, "step_dirt": 3, "step_snow": 3, "step_wood": 3}
+BACKS = {"shot_rifle": 2, "shot_smg": 2, "shot_lmg": 2, "shot_dmr": 2, "shot_pistol": 2, "shot_revolver": 2,
+         "shot_shotgun": 2, "shot_sniper": 2, "step": 3, "step_metal": 3, "step_dirt": 3, "step_snow": 3, "step_wood": 3}
 BACK_EQ = [(1000, 2.5, 1.0), (4000, -9.0, 0.7), (8500, -14.0, 0.6)]
 BACK_DROP = 1.5
 _cache = {}

@@ -151,7 +151,7 @@ func _other_guns() -> void:
 	for away in [5, 10, 20]:
 		await _grab("enemy_quiet_%d" % away,
 			func() -> void: _shoot("quiet", Vector3(0.0, 1.3, -away)))
-	for gun: String in ["smg", "lmg", "dmr", "pistol", "shotgun", "sniper"]:
+	for gun: String in ["smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper"]:
 		for away in [10, 60]:
 			await _grab("enemy_%s_%d" % [gun, away],
 				func() -> void: _shoot(gun, Vector3(0.0, 1.3, -away)), 1.6)

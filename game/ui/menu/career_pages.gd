@@ -69,7 +69,8 @@ static func reward_track(_room: float, short: bool) -> Control:
 		if next == 0 and at > level:
 			next = at
 		before += 1 if next == 0 else 0
-		row.add_child(_reward_tile(found[0], tile, at <= level, at == next))
+		for reward: Array in found:
+			row.add_child(_reward_tile(reward, tile, at <= level, at == next))
 	var offset := maxf((before - 1) * (tile.x + 6.0), 0.0)
 	scroll.ready.connect(func() -> void:
 		await scroll.get_tree().process_frame
@@ -281,7 +282,7 @@ static func weapons(page: VBoxContainer, room: float, data: Dictionary) -> void:
 		seen[int(row["id"])] = true
 		page.add_child(_weapon(row, room))
 	for id in Armory.WEAPONS.size():
-		if not seen.has(id) and (id in Armory.PRIMARIES or id == Armory.SIDEARM):
+		if not seen.has(id) and (id in Armory.PRIMARIES or id in Armory.SIDEARMS):
 			page.add_child(_weapon({"id": id, "title": Armory.title(id), "kills": 0, "headshots": 0,
 				"longest": 0, "level": 1, "progress": WeaponMastery.progress(0)}, room))
 

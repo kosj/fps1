@@ -8,6 +8,8 @@ const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const Table := preload("res://game/audio/sound_table.gd")
 const FRAME := 1.0 / 60.0
 const TOLERANCE := 0.05
+## 탄을 넣은 뒤에 덮개나 실린더를 닫는 동작. 울림이 두 번 온다.
+const COVERED := ["belt", "revolver"]
 
 
 func _guns() -> Array:
@@ -47,8 +49,8 @@ func _seen(data: Resource, empty: bool) -> Dictionary:
 		if gone and track.drop < 0.001 and seen["home"] < 0.0:
 			if track.bump > strongest + 0.0001:
 				strongest = track.bump
-				seen["shut" if data.get("reload_style") == "belt" else "seat"] = now
-			elif data.get("reload_style") == "belt" and seen["seat"] < 0.0:
+				seen["shut" if data.get("reload_style") in COVERED else "seat"] = now
+			elif data.get("reload_style") in COVERED and seen["seat"] < 0.0:
 				seen["seat"] = now
 		pulled = pulled or track.pull > 0.95
 		if gone and pulled and track.pull < 0.05 and seen["home"] < 0.0:
@@ -63,10 +65,12 @@ func test_sounds_land_when_the_hands_do() -> String:
 		for empty in [false, true]:
 			var heard := _heard(data, empty)
 			var seen := _seen(data, empty)
-			var pairs := [["out", "out"], ["in", "seat"]]
-			if data.get("reload_style") == "belt":
+			var pairs := [["in", "seat"]]
+			if data.get("reload_style") != "revolver":
+				pairs.append(["out", "out"])
+			if data.get("reload_style") in COVERED:
 				pairs.append(["close", "shut"])
-			if empty and data.get("reload_style") != "bolt":
+			if empty and not data.get("reload_style") in ["bolt", "revolver"]:
 				pairs.append(["slam", "home"])
 			for pair: Array in pairs:
 				if not heard.has(pair[0]) or seen[pair[1]] < 0.0:
@@ -81,6 +85,8 @@ func test_sounds_land_when_the_hands_do() -> String:
 func test_only_an_empty_gun_is_racked() -> String:
 	for data: Resource in _guns():
 		if data.call("loads_shells"):
+			continue
+		if data.get("reload_style") == "revolver":
 			continue
 		var partial := _heard(data, false)
 		var empty := _heard(data, true)

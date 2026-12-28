@@ -2,7 +2,7 @@
 
 돌격소총(VK-7)과 멀리서도 구별되게 총열이 길고, 덮개는 둥근 단면에 긴 냉각 구멍 두 줄, 개머리판은
 속이 뚫린 고정식(뺨 받침과 조절 바퀴)이다.
-게임에 묶인 자리: 레일 윗면 z 0.0525와 가늠자 끝 z 0.0825(부착물 조준경을 VK-7과 같이 쓴다),
+게임에 묶인 자리: 레일 윗면 z 0.0525와 가늠쇠 끝 z 0.0825(부착물 조준경을 VK-7과 같이 쓴다),
 총열 축 z 0.012, 손잡이와 덮개 자리(손 자세, 무기 데이터의 grip/support).
 """
 import math
@@ -10,7 +10,7 @@ import math
 from mathutils import Vector
 
 from gunkit import Gun
-from guns.parts import buis, ergo_grip, trigger_and_guard
+from guns.parts import chevron_rear, ergo_grip, post_front, trigger_and_guard
 
 BORE_Z = 0.012
 
@@ -23,7 +23,8 @@ def build():
     trigger_and_guard(g, -0.038, -0.042, length=0.08)
     _handguard(g)
     _barrel(g)
-    buis(g, -0.075, 0.585, 0.0525, 0.0825)
+    chevron_rear(g, 0.1, 0.0525, 0.0825)
+    post_front(g, 0.585, 0.0525, 0.0825, width=0.0032, kind="wings")
     _magazine(g)
     _magazine(g, extra=0.042, group="mag_ext")
     _stock(g)

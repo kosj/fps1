@@ -1,6 +1,6 @@
 extends Node
 ## 내 화면(1인칭)의 총격 연출: 예광탄과 탄착, 화면 흔들림, 발밑 수류탄 경고, 공습 미리보기,
-## 벽 앞에서 총 물리기. player.gd에서 떼어 냈고 로컬 플레이어에게만 있다.
+## 벽 앞에서 총 물리기, 패드 진동. player.gd에서 떼어 냈고 로컬 플레이어에게만 있다.
 ## 판정에는 관여하지 않는다.
 
 const Effects := preload("res://game/fx/effects.gd")
@@ -9,6 +9,7 @@ const StrikePreview := preload("res://game/combat/strike_preview.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Options := preload("res://game/core/options.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
+const InputReader := preload("res://game/player/input_reader.gd")
 ## 산탄 한 번에 줄을 그리는 알 수. 여덟 알 모두 내면 뭉개진다.
 const PELLET_TRACERS := 3
 ## 킬스트릭 공습의 칸 번호(killstreaks.gd의 KINDS 순서).
@@ -36,6 +37,7 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	player.weapon.impact.connect(_on_impact)
 	player.weapon.traced.connect(_on_traced)
 	player.weapon.shot_resolved.connect(_on_shot_resolved)
+	player.weapon.fired.connect(_on_fired)
 
 
 ## 폭발이 at에서 났다. 가까울수록 화면이 크게 흔들린다(Grenades와 공습 연출이 그룹으로 부른다).
@@ -48,8 +50,18 @@ func feel_pass(closeness: float) -> void:
 	shake.add(CameraShake.PASS_TRAUMA * closeness)
 
 
-func hurt(lost: float) -> void:
-	shake.add(CameraShake.hurt_trauma(lost))
+## 맞았다. from은 쏜 사람(터진 곳)의 위치: 화면이 그 반대쪽으로 툭 밀린다.
+func hurt(from: Vector3, lost: float) -> void:
+	var away := _player.global_position - from
+	away = away.rotated(Vector3.UP, -_player.rotation.y)
+	shake.punch(Vector2(away.x, -away.z).normalized(), lost)
+
+
+## 쏠 때 패드를 떤다. 반동이 큰 총일수록 세고 길게.
+func _on_fired(_kick: Vector2) -> void:
+	var data: WeaponData = _player.weapon.data
+	var heavy := clampf(data.recoil_pattern[0].length() / 4.0, 0.12, 1.0)
+	InputReader.rumble(0.25 + 0.5 * heavy, heavy, 0.05 + 0.09 * heavy)
 
 
 ## 매 프레임: 카메라 흔들림, 수류탄 경고, 벽 앞의 총, 공습 미리보기.

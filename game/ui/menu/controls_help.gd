@@ -11,7 +11,8 @@ const TOUCH := [
 	["LEFT THUMB", "Move. Push all the way to sprint"], ["RIGHT THUMB", "Drag to look"],
 	["FIRE", "Hold to shoot, drag while firing to aim"], ["AIM", "Look down the sights"],
 	["CROUCH", "Tap to crouch or stand, slides while sprinting"], ["JUMP", "Jump, or climb a ledge"],
-	["SWAP", "Primary or pistol"], ["FRAG, FLASH", "Tap to throw, or hold to cook and drag to aim it"],
+	["SWAP", "Primary or sidearm"],
+	["FRAG, FLASH", "Tap to throw, or hold to cook and drag to aim it"],
 	["TOP RIGHT", "Killstreaks light up when ready. Hold the airstrike to aim it"],
 ]
 const PAD_STICKS := [["LS", "Move"], ["RS", "Look"]]

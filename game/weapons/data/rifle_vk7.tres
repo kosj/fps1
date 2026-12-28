@@ -40,3 +40,4 @@ move_scale = 0.97
 ads_move_scale = 0.6
 swap_time = 0.4
 tracer_every = 2
+recoil_loop = 8

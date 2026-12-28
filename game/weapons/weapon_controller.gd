@@ -56,7 +56,9 @@ var spread_seed := 0
 
 var _player: CharacterBody3D
 var _applied_recoil := Vector2.ZERO
-var _trigger_was_down := false
+## 아직 탄이 나가지 않은 당김이 있는지와, 손가락을 뗀 뒤에도 그것을 기억하는 남은 시간(초).
+var _pull := false
+var _pull_left := 0.0
 var _states: Array = []
 var _switch_left := 0.0
 ## 달리기를 멈춘 뒤 쏠 수 있을 때까지 남은 시간(초).
@@ -95,7 +97,7 @@ func reset() -> void:
 			made.ammo = mini(1, made.ammo)
 		_states.append(made)
 	aim_blend = 0.0
-	_trigger_was_down = false
+	_forget_pull()
 	_switch_left = 0.0
 	_sprint_left = 0.0
 	recoil.reset()
@@ -158,6 +160,7 @@ func tick(cmd: InputCmd, pressed: int, delta: float) -> void:
 		_select(wanted)
 		_switch_left = data.swap_time
 		aim_blend = 0.0
+		_forget_pull()
 	_switch_left = maxf(_switch_left - delta, 0.0)
 	_sprint_left = data.sprint_out if _player.is_sprinting() else maxf(_sprint_left - delta, 0.0)
 	var can_use: bool = not _player.blocks_weapon() and _switch_left <= 0.0
@@ -169,19 +172,38 @@ func tick(cmd: InputCmd, pressed: int, delta: float) -> void:
 	if (pressed & InputCmd.RELOAD) != 0:
 		_reload()
 
+	_tick_pull(cmd, pressed, delta)
 	# 달리다 쏘면 총을 바로잡는 동안(sprint_out) 기다렸다가 나간다. 누르고 있으면 잊지 않는다.
-	var trigger := can_use and _sprint_left <= 0.0 and cmd.has(InputCmd.FIRE)
-	var trigger_pressed := trigger and not _trigger_was_down
-	_trigger_was_down = trigger
-	var wants_fire := trigger if data.automatic else trigger_pressed
-	if not wants_fire or data.blade:
+	var held := cmd.has(InputCmd.FIRE) and data.automatic
+	if data.blade or not can_use or _sprint_left > 0.0 or not (held or _pull):
 		return
 	if state.can_fire():
+		_pull = false
 		_fire(cmd)
 	elif state.ammo == 0 and state.phase == WeaponState.Phase.READY:
-		if trigger_pressed:
+		if _pull:
 			dry_fired.emit()
+		_pull = false
 		_reload()
+
+
+## 방아쇠를 당긴 것을 기억한다. 연사 간격이나 재장전이 끝나기 조금 전에 누른 것도 버리지 않고 쏠 수 있는
+## 첫 틱에 나간다(한 번 당기면 한 발). 누르고 있는 동안에는 잊지 않고, 떼면 fire_buffer만큼만 기억한다.
+## 총을 바로잡는 동안(sprint_out)에는 그 시간이 줄지 않는다. 다시 달리면 잊는다.
+func _tick_pull(cmd: InputCmd, pressed: int, delta: float) -> void:
+	if (pressed & InputCmd.FIRE) != 0:
+		_pull = true
+		_pull_left = data.fire_buffer
+	elif not _pull or _player.is_sprinting():
+		_forget_pull()
+	elif not cmd.has(InputCmd.FIRE) and _sprint_left <= 0.0:
+		_pull_left -= delta
+		_pull = _pull_left > 0.0
+
+
+func _forget_pull() -> void:
+	_pull = false
+	_pull_left = 0.0
 
 
 func _tick_reload(delta: float) -> void:

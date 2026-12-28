@@ -4,6 +4,7 @@ blender -b --python merge_character.py -- <out.glb> <tex_size> name=file.glb [na
 
 Varco의 Animate 결과는 동작마다 메시와 텍스처가 통째로 들어 있어(파일당 12MB) 그대로는 못 쓴다.
 첫 파일의 메시·뼈대를 기준으로 삼고 나머지 파일에서는 동작(액션)만 가져온다.
+나온 파일은 dress_soldier.py가 손과 옷을 다시 입혀 game/player/models/soldier.glb가 된다.
 이름이 -loop로 끝나는 동작은 Godot가 반복 재생으로 가져온다. 텍스처는 tex_size로 줄인다.
 """
 import os

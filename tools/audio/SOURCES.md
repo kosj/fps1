@@ -59,3 +59,4 @@ ID의 차례다. ID로 VARCO Sound에서 같은 파일을 다시 받을 수 있�
 [Free Firearms SFX Library](https://github.com/buddingmonkey/freefirearmssfxlibrary)(Ben Jaszczak, 2014)의 녹음을 쓴다.
 퍼블릭 도메인(CC0 1.0)이라 출처를 적을 의무는 없지만 여기 남긴다. 무기마다 어느 파일을 썼는지는 `make_shots.py`의
 GUNS, FAR, TAILS, ROOMS, BLASTS와 `make_gear.py`의 GEAR에 있다.
+리볼버(`make_revolver.py`)는 같은 자료의 Smith & Wesson 642와 1911 녹음을 쓴다.
