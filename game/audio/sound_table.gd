@@ -47,9 +47,11 @@ const FAR_RANGE := {"unit": 40.0, "max": 240.0, "cap": -14.0, "ease": 2.0, "bus"
 const QUIET_RANGE := {"unit": 4.0, "max": 32.0, "cap": -5.0, "bus": "Weapons"}
 ## 이 거리(m) 사이에서 가까운 소리가 먼 소리로 서서히 바뀐다.
 const CROSSFADE := Vector2(18.0, 38.0)
-## 폭발도 그렇다. 벽이 가리면 그만큼(m) 더 멀리서 난 것처럼 무뎌진다.
+## 폭발도 그렇다. 벽이 가리면 그만큼(m) 더 멀리서 난 것처럼 무뎌진다. 웹에는 벽 뒤의 소리를 깎는 필터가 없어서
+## 거의 먼 소리만 쓴다.
 const BLAST_CROSSFADE := Vector2(25.0, 55.0)
 const BLAST_WALL := 30.0
+const BLAST_WALL_WEB := 46.0
 ## 변형이 둘 이상인 울림(tail, room)의 변형 수. 적지 않은 것은 하나다.
 const ECHOES := {"tail_dmr": 2, "tail_pistol": 2, "tail_shotgun": 2, "tail_sniper": 2}
 ## 우리 편의 총소리는 적의 것보다 작다.

@@ -83,8 +83,8 @@ static func at(from: Node, key: String, point: Vector3, extra_db := 0.0) -> Audi
 	var db: float = row["db"] + extra_db
 	if row.has("far"):
 		note["hidden"] = hidden_share(from, point)
-		var mix := _far_share(from, point, Table.BLAST_WALL * float(note["hidden"]),
-			Table.BLAST_CROSSFADE)
+		var wall := Table.BLAST_WALL_WEB if OS.has_feature("web") else Table.BLAST_WALL
+		var mix := _far_share(from, point, wall * float(note["hidden"]), Table.BLAST_CROSSFADE)
 		if mix > 0.02:
 			note["fade"] = linear_to_db(sin(mix * PI * 0.5))
 			var far := play(from, _pick(row["far"][0], row["far"][1]), point, row, db, pitch, note)
