@@ -395,7 +395,7 @@ static func _sighting(
 	return [
 		id, at, target.velocity, height,
 		looking.dot(toward.normalized()) > 0.75, target.weapon.state.since_last_shot < 0.2,
-		float(entry["protected"]) > 0.0,
+		float(entry["protected"]) > 0.0, target.weapon.data.blade,
 	]
 
 

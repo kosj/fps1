@@ -30,6 +30,8 @@ const THINK_GAP := 0.1
 const MELEE_DISTANCE := 2.1
 const RUSH_DISTANCE := 4.5
 const BLADE_DISTANCE := 2.5
+## 칼을 든 적이 이 거리(m) 안으로 오면 쏘면서 물러난다.
+const BLADE_ROOM := 8.0
 const HEAD_HEIGHT := 1.64
 const LOW_HEAD_HEIGHT := 0.95
 ## 엄폐물까지 가는 가장 먼 거리(m)와 숨어 있는 가장 긴 시간(초).
@@ -334,8 +336,11 @@ func _uses_blade(view: BotView) -> bool:
 
 
 ## 코앞의 적에게 총 대신 개머리판으로 달려들지: 탄이 떨어졌거나, 저격총을 들었거나, 등을 보였을 때.
+## 칼을 든 적에게는 달려들지 않는다.
 func _rushes(view: BotView, record: Dictionary, distance: float) -> bool:
-	if distance > RUSH_DISTANCE or view.order == BotView.Order.HOLD and distance > view.leash + 1.0:
+	if distance > RUSH_DISTANCE or bool(record["blade"]):
+		return false
+	if view.order == BotView.Order.HOLD and distance > view.leash + 1.0:
 		return false
 	return view.ammo <= 0 or view.reloading or _sense.style == WeaponSense.Style.SCOPE \
 		or not bool(record["facing"]) and skill.courage > 0.4
@@ -377,7 +382,9 @@ func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		return
 	var facing := bool(record["facing"])
 	_strafe(cmd, view, skill.dodge if facing else skill.dodge * 0.35)
-	if distance < _sense.near and not _sense.wants_close():
+	if bool(record["blade"]) and distance < BLADE_ROOM:
+		cmd.move.y = 1.0
+	elif distance < _sense.near and not _sense.wants_close():
 		cmd.move.y = 0.7
 	elif _sense.wants_close() and distance > 3.0:
 		legs.go(cmd, view, feet, aim.yaw, false)

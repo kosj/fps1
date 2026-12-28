@@ -306,6 +306,8 @@ func begin(peers: Dictionary) -> void:
 		survival.begin(peers)
 	if elimination != null:
 		elimination.begin(peers)
+	if infection != null:
+		infection.length = float(custom.value("time"))
 
 
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).

@@ -21,7 +21,7 @@ func _view(weapon: int, enemy := Vector3.INF) -> BotView:
 	view.ammo = int(view.weapon.get("magazine_size"))
 	view.primary_ammo = view.ammo
 	if enemy != Vector3.INF:
-		view.enemies = [[ENEMY, enemy, Vector3.ZERO, 1.15, true, false, false]]
+		view.enemies = [[ENEMY, enemy, Vector3.ZERO, 1.15, true, false, false, false]]
 	return view
 
 

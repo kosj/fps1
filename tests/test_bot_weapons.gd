@@ -193,6 +193,25 @@ func test_bots_strike_enemies_within_arms_reach() -> String:
 	return ""
 
 
+## 칼을 들고 다가오는 적에게는 달려들지 않고, 쏘면서 물러난다.
+func test_bots_back_away_from_a_knife() -> String:
+	for weapon: int in [RIFLE, SHOTGUN]:
+		var bot := CombatBot.new(9)
+		bot.skill.courage = 0.9
+		var view := _view(weapon, Vector3(0.0, 0.0, -4.0))
+		view.enemies[0][4] = false
+		view.enemies[0][7] = true
+		var back := 0.0
+		var shots := 0
+		for tick in 90:
+			var cmd := _step(bot, view)
+			back += cmd.move.y
+			shots += int(cmd.has(InputCmd.FIRE))
+		if back < 30.0 or shots == 0:
+			return "weapon %d against a knife: %.0f steps back, %d shots" % [weapon, back, shots]
+	return ""
+
+
 ## 숨은 적에게 던질 때 잘하는 봇은 신관을 태워, 떨어진 뒤 1초 안에 터지게 한다.
 func test_good_bots_cook_their_grenades() -> String:
 	for level: String in ["easy", "veteran"]:
