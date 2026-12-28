@@ -131,6 +131,18 @@ func test_objective_markers_stay_on_screen() -> String:
 	return ""
 
 
+func test_objective_markers_do_not_cover_each_other() -> String:
+	var area := Vector2(1280, 720)
+	var taken: Array = []
+	for at: Vector2 in [Vector2(1100, 330), Vector2(1104, 340), Vector2(1100, 350)]:
+		var placed := ObjectiveMarkers.clear_of(at, taken, area)
+		for other: Vector2 in taken:
+			if absf(placed.y - other.y) < 40.0:
+				return "%s is too close to %s" % [placed, other]
+		taken.append(placed)
+	return ""
+
+
 func test_kills_to_the_next_streak() -> String:
 	for row: Array in [[0, 3, 3], [2, 3, 1], [4, 5, 1], [4, 3, 5]]:
 		var left := StreakPanel.kills_left(row[0], row[1])
