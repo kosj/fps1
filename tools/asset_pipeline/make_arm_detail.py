@@ -3,7 +3,7 @@
 python3 tools/asset_pipeline/make_arm_detail.py game/weapons/models/arm_detail.jpg   (numpy, scipy, Pillow)
 
 512x512, 사방으로 이어진다. 한 장이 겉면 6 cm다(game/world/shaders/arm.gdshaderinc).
-채널: R 능직 천의 올 높이, G 가죽 결 높이, B 위장 무늬(1 cm~5 cm 얼룩, 값이 세 단으로 나뉜다).
+채널: R 능직 천의 올 높이, G 가죽 결 높이, B 얼룩무늬의 높이(셰이더가 문턱값으로 자른다).
 """
 import sys
 
@@ -48,11 +48,8 @@ for px, py in points:
 leather = np.clip((second - best) / 5.0, 0, 1) ** 0.6
 leather = gaussian_filter(leather, 0.8, mode="wrap") * 0.8 + noise(1.2, 6) * 0.2
 
-# 위장 무늬: 두 겹의 얼룩을 세 단으로.
-a = noise(2.6, 1)
-b = noise(2.4, 2)
-camo = np.where(a > 0.62, 1.0, np.where(b > 0.60, 0.0, 0.5))
-camo = gaussian_filter(camo, 1.2, mode="wrap")
+# 얼룩무늬의 높이(고르게 편 0~1). 셰이더가 여러 번 어긋나게 읽어 또렷한 경계로 자른다.
+camo = gaussian_filter(noise(2.1, 2), 0.8, mode="wrap")
 
 out = np.stack([weave, leather, camo], axis=-1)
 Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(sys.argv[1], quality=88, subsampling=0)

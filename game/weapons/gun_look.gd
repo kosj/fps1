@@ -15,18 +15,18 @@ const Charm := preload("res://game/weapons/charm.gd")
 const PATTERNS := ["", "solid", "splinter", "stripes", "digital", "waves", "hex"]
 ## 총구 자리(muzzle)가 없는 모델일 때 쓰는 총구 위치.
 const MUZZLE_POSITION := Vector3(0.0, 0.0, -0.72)
-## 쇠 부분에 곱하는 색(sRGB). 구운 텍스처가 밝아, 검게 산화시킨 쇠로 보이게 누른다.
-const METAL := Color(0.52, 0.515, 0.505)
-## 총마다 플라스틱 부분의 색. 멀리서도 무슨 총인지 알 수 있게 다르게 둔다(무기 번호별).
+## 쇠 부분에 곱하는 색(sRGB). 재질마다의 밝기는 텍스처(tools/asset_pipeline/gun_paint.py)가 정한다.
+const METAL := Color(0.47, 0.47, 0.475)
+## 총마다 플라스틱 부분에 곱하는 색. 멀리서도 무슨 총인지 알 수 있게 다르게 둔다(무기 번호별).
 const POLYMERS := {
-	0: Color(0.42, 0.42, 0.41), # 소총: 숯색
-	1: Color(0.58, 0.53, 0.46), # 기관단총: 바랜 모래색
-	2: Color(0.46, 0.42, 0.38), # 산탄총: 짙은 갈회색
-	3: Color(0.50, 0.48, 0.46), # 저격총: 국방색(텍스처가 이미 초록이라 초록을 더하지 않는다)
-	4: Color(0.36, 0.37, 0.39), # 권총: 검정
-	6: Color(0.55, 0.53, 0.50), # 지정사수소총: 텍스처의 황갈색을 눌러 쓴다
-	7: Color(0.48, 0.47, 0.43), # 경기관총: 텍스처의 국방색을 눌러 쓴다
-	8: Color(0.62, 0.57, 0.53), # 리볼버: 텍스처의 호두나무 손잡이를 짙게 누른다
+	0: Color(0.66, 0.67, 0.68), # 소총: 늑대털 회색
+	1: Color(0.78, 0.70, 0.58), # 기관단총: 바랜 모래색
+	2: Color(0.72, 0.63, 0.53), # 산탄총: 짙은 갈회색
+	3: Color(0.76, 0.76, 0.74), # 저격총: 텍스처의 국방색 그대로
+	4: Color(0.62, 0.63, 0.66), # 권총: 검정
+	6: Color(0.76, 0.74, 0.71), # 지정사수소총: 텍스처의 황갈색 그대로
+	7: Color(0.74, 0.74, 0.70), # 경기관총: 텍스처의 국방색 그대로
+	8: Color(0.80, 0.74, 0.69), # 리볼버: 텍스처의 호두나무 손잡이 그대로
 }
 
 static var _materials := {}
@@ -87,7 +87,8 @@ static func dress_arms(arms: Node3D) -> void:
 	if not _materials.has(key):
 		var made := ShaderMaterial.new()
 		made.shader = load("res://game/world/shaders/arm%s.gdshader" % ("_low" if low else ""))
-		made.set_shader_parameter("detail", load("res://game/weapons/models/arm_detail.jpg"))
+		for map in ["skin", "relief", "detail"]:
+			made.set_shader_parameter(map, load("res://game/weapons/models/arm_%s.jpg" % map))
 		_materials[key] = made
 	var parts := arms.find_children("*", "MeshInstance3D", true, false)
 	if arms is MeshInstance3D:
