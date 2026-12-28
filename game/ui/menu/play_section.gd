@@ -8,16 +8,19 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Settings := preload("res://game/core/settings.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const Stepper := preload("res://game/ui/menu/stepper.gd")
 const TeamPicture := preload("res://game/ui/menu/team_picture.gd")
 const OptionRows := preload("res://game/ui/menu/option_rows.gd")
-## 경기 방식 카드: [값, 이름, 아이콘, 설명, 좁은 화면용 짧은 설명].
+const MatchRules := preload("res://game/match/match_rules.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+## 경기 방식 카드: [값, 이름, 아이콘, 설명, 좁은 화면용 짧은 설명]. %d는 봇 수에 맞춘 목표 점수.
 const MODES := [
-	["tdm", "TEAM DEATHMATCH", "skull", "First team to 30 kills", "First to 30 kills"],
-	["dom", "DOMINATION", "flag", "Hold zones A, B and C. First to 150", "Hold A, B and C"],
-	["kc", "KILL CONFIRMED", "tags", "Collect dog tags. First to 25", "Collect dog tags"],
-	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to 80", "Hold the moving zone"],
+	["tdm", "TEAM DEATHMATCH", "skull", "First team to %d kills", "First to %d kills"],
+	["dom", "DOMINATION", "flag", "Hold zones A, B and C. First to %d", "Hold zones to %d"],
+	["kc", "KILL CONFIRMED", "tags", "Collect dog tags. First to %d", "%d dog tags"],
+	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to %d", "Moving zone to %d"],
 ]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {
@@ -36,6 +39,8 @@ var _modes := ButtonGroup.new()
 var _maps := ButtonGroup.new()
 var _difficulty := Settings.difficulty()
 var _teams: TeamPicture
+## 방식 -> [설명 글자, 목표 점수가 들어갈 문구].
+var _goals := {}
 var _short := false
 var _room := 0.0
 
@@ -59,6 +64,9 @@ func _init(canvas: Vector2, room: float) -> void:
 	cards.add_child(_map_grid())
 	add_child(_footer())
 	_show_teams()
+	# 고른 맵을 미리 받아 두어 START를 누르면 곧바로 시작하게 한다(웹).
+	_maps.pressed.connect(func(_card: BaseButton) -> void: AssetPack.prefetch(selected_map()))
+	AssetPack.prefetch(selected_map())
 
 
 func selected_mode() -> String:
@@ -123,6 +131,7 @@ func _mode_card(mode: Array, on: bool) -> Button:
 		Color.WHITE, UiStyle.display_font())
 	text.add_child(MenuKit.trimmed(title))
 	var about := MenuKit.note(mode[4] if _short else mode[3], UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
+	_goals[mode[0]] = [about, mode[4] if _short else mode[3]]
 	text.add_child(MenuKit.trimmed(about) if _short else about)
 	if _short:
 		about.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -232,3 +241,7 @@ func _titled(title: String, content: Control) -> VBoxContainer:
 func _show_teams() -> void:
 	var total := int(bot_count.value) + 1
 	_teams.set_teams(ceili(total / 2.0) - 1, floori(total / 2.0))
+	# 목표 점수는 인원에 따라 달라진다.
+	for mode: String in _goals:
+		(_goals[mode][0] as Label).text = str(_goals[mode][1]) % MatchRules.limit_with(
+			CustomRules.new(), mode, total)

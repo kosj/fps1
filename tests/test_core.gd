@@ -5,6 +5,7 @@ const Recoil := preload("res://game/weapons/recoil.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const PerfLog := preload("res://game/core/perf_log.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
 
@@ -122,9 +123,25 @@ func test_asset_packs_split_light_and_heavy_assets() -> String:
 	for path: String in heavy:
 		if MakeAssetPack.is_light(path):
 			return "%s should go to the heavy pack" % path
-	var uid_files: Array = AssetPack.PACKS.values()
-	if uid_files != [MakeAssetPack.UIDS, MakeAssetPack.LIGHT_UIDS]:
-		return "asset_pack.gd and make_asset_pack.gd disagree on uid list paths: %s" % [uid_files]
+	return ""
+
+
+## 맵이 쓰는 에셋은 "같은 맵들이 쓰는 것"끼리 맵 팩에, 아무도 쓰지 않거나 너무 작은 묶음은 무거운 팩에 간다.
+func test_map_assets_go_to_packs_shared_by_their_maps() -> String:
+	var sources: Array[String] = ["res://game/weapons/models/rifle.glb", "res://maps/sky/a.jpg",
+		"res://maps/textures/both.jpg", "res://maps/textures/unused.jpg", "res://maps/props/pin.glb"]
+	var users := {"res://maps/sky/a.jpg": ["depot"], "res://maps/textures/both.jpg":
+		["depot", "harbor"], "res://maps/props/pin.glb": ["harbor"]}
+	var sizes := {"res://maps/props/pin.glb": 1000}
+	var groups: Dictionary = MakeAssetPack.merge_small(MakeAssetPack.split(sources, users),
+		func(path: String) -> int: return int(sizes.get(path, 1_000_000)))
+	if groups.get("map_depot") != ["res://maps/sky/a.jpg"]:
+		return "the sky went elsewhere: %s" % [groups]
+	if groups.get("map_depot_harbor") != ["res://maps/textures/both.jpg"]:
+		return "the shared texture went elsewhere: %s" % [groups]
+	if groups["heavy"] != ["res://game/weapons/models/rifle.glb", "res://maps/props/pin.glb",
+			"res://maps/textures/unused.jpg"]:
+		return "heavy pack holds %s" % [groups["heavy"]]
 	return ""
 
 
@@ -182,3 +199,12 @@ func test_display_and_aim_settings_are_clamped() -> String:
 		if saved[key] != null:
 			Settings.write(key, saved[key])
 	return message
+
+
+func test_frame_summary_reports_the_slow_tail() -> String:
+	var frames := PackedFloat32Array()
+	frames.resize(98)
+	frames.fill(10.0)
+	frames.append_array([40.0, 50.0])
+	var text := PerfLog.summary(frames, 1.07)
+	return "" if text == "93.5 fps | frame p50 10.0 p95 10.0 p99 50.0 ms | slow 2.0 %" else text

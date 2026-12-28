@@ -12,6 +12,7 @@ signal start_requested(rules: CustomRules)
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const Settings := preload("res://game/core/settings.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
@@ -107,6 +108,8 @@ func refresh() -> void:
 	_title.text = str(CustomPresets.PRESETS[preset][0]) if preset >= 0 else "YOUR RULES"
 	_teams.set_teams(int(rules.value("allies")), int(rules.value("enemies")), rules.is_solo())
 	_show_changes(str(CustomPresets.PRESETS[preset][2]) if preset >= 0 else "")
+	# 고른 맵을 미리 받아 둔다(웹).
+	AssetPack.prefetch(str(rules.value("map")))
 	if _map_picture != null:
 		var path := THUMBS % str(rules.value("map"))
 		_map_picture.texture = load(path) if ResourceLoader.exists(path) else null
