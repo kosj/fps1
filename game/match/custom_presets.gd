@@ -11,7 +11,7 @@ const PRESETS := [
 		{"mode": "gun", "enemies": 7, "map": "compound", "streaks": false,
 			"frags": 0, "flashes": 0, "respawn": 1.5}],
 	["SURVIVAL", "shield-halved", "Hold out for 10 waves. Every wave fights differently",
-		{"mode": "surv", "allies": 2, "ally_skill": "hard", "enemies": 8, "lives": 3,
+		{"mode": "surv", "allies": 2, "ally_skill": "hard", "enemies": 8, "lives": 5,
 			"map": "outpost", "time": 1200, "health": 200, "regen": "fast", "heal": 25}],
 	["ONE IN THE CHAMBER", "bullseye", "One bullet, one kill, one more bullet. Ten lives",
 		{"mode": "ffa", "enemies": 7, "map": "compound", "weapons": "pistol", "ammo": "one",
