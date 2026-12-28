@@ -9,6 +9,7 @@ extends RefCounted
 const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
+const Props := preload("res://game/world/props.gd")
 ## 합칠 때 나누는 구역의 크기(m). 화면 밖 구역은 통째로 그리지 않는다.
 const CHUNK := 32.0
 ## 바닥에 닿은 상자를 바닥 아래로 내리는 깊이(m).
@@ -22,6 +23,7 @@ const BOXES_META := &"boxes"
 
 ## maps/arena_base.gd의 build_arena가 부른다. 맵의 _ready가 끝난 뒤에 돌도록 미룬다.
 static func dress(map: Node3D) -> void:
+	Props.decorate(map)
 	if DisplayServer.get_name() == "headless":
 		return
 	_finish.call_deferred(map)
