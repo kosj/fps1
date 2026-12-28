@@ -10,6 +10,8 @@ const MARK_SIZE := 20
 ## 이보다 먼 아군은 이름 대신 화살표(m).
 const NAME_RANGE := 45.0
 const FADE_RADIUS := 80.0
+## 조준선 바로 위의 이름이 옅어지는 정도. 더 옅으면 밝은 벽 앞에서 읽히지 않는다.
+const NEAR_ALPHA := 0.6
 const WORLD_MASK := 1
 ## 화면 가장자리에서 이만큼 벗어난 것까지 그린다(이름의 폭).
 const OFF_SCREEN := 160.0
@@ -65,7 +67,7 @@ func _draw() -> void:
 			continue
 		_drawn = true
 		var near := clampf(at.distance_to(size * 0.5) / FADE_RADIUS, 0.0, 1.0)
-		var alpha := 1.0 if label.through else lerpf(0.35, 0.95, near)
+		var alpha := 1.0 if label.through else lerpf(NEAR_ALPHA, 0.95, near)
 		if look(label.seen, label.through, camera.global_position.distance_to(world)) == "arrow":
 			_draw_arrow(at, Color(label.color, alpha * 0.7))
 		else:
@@ -95,5 +97,5 @@ func _text(at: Vector2, text: String, font: Font, font_size: int, color: Color) 
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var from := at - Vector2(wide * 0.5, 0.0)
 	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5,
-		Color(0.0, 0.0, 0.0, 0.75 * color.a))
+		Color(0.0, 0.0, 0.0, 0.9 * color.a))
 	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)

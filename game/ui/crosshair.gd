@@ -4,6 +4,7 @@ extends Control
 ## 벌어진 틈은 실제 퍼짐 각도와 같은 크기다(gap_pixels): 조준선 안쪽 어디로든 탄이 갈 수 있다.
 
 const CrosshairStyle := preload("res://game/ui/crosshair_style.gd")
+const UiStyle := preload("res://game/ui/ui_style.gd")
 const LINE_WIDTH := 2.0
 const HIT_TIME := 0.18
 ## 킬 마커는 더 오래, 크게 튀어나왔다가 제 크기로 줄어든다.
@@ -11,7 +12,8 @@ const KILL_TIME := 0.45
 const KILL_POP := 0.6
 const HIT_COLOR := Color(1.0, 1.0, 1.0)
 const HEADSHOT_COLOR := Color(1.0, 0.85, 0.3)
-const KILL_COLOR := Color(1.0, 0.25, 0.2)
+## 신관이 거의 탄 수류탄 고리의 색.
+const DANGER_COLOR := Color(1.0, 0.25, 0.2)
 const DAMAGE_RADIUS := 120.0
 const GRENADE_RADIUS := 96.0
 const GRENADE_COLOR := Color(1.0, 0.62, 0.12)
@@ -40,7 +42,8 @@ var cook := 0.0
 var _hit_left := 0.0
 var _hit_time := HIT_TIME
 var _hit_color := HIT_COLOR
-var _hit_ring := false
+var _killed := false
+var _headshot := false
 
 
 ## 퍼짐 각도가 화면에서 차지하는 길이(픽셀). view_fov는 세로 시야각, height는 화면 높이.
@@ -58,12 +61,9 @@ static func kill_scale(left: float) -> float:
 func flash_hit(headshot: bool, killed: bool) -> void:
 	_hit_time = KILL_TIME if killed else HIT_TIME
 	_hit_left = _hit_time
-	_hit_ring = killed and headshot
-	_hit_color = HIT_COLOR
-	if killed:
-		_hit_color = KILL_COLOR
-	elif headshot:
-		_hit_color = HEADSHOT_COLOR
+	_killed = killed
+	_headshot = headshot
+	_hit_color = HEADSHOT_COLOR if headshot and not killed else HIT_COLOR
 
 
 func _process(delta: float) -> void:
@@ -140,28 +140,41 @@ func _draw_grenade(center: Vector2, mark: Array) -> void:
 ## 들고 있는 수류탄의 남은 신관: 위에서부터 줄어드는 고리.
 func _draw_cook(center: Vector2) -> void:
 	var left := clampf(1.0 - cook, 0.0, 1.0)
-	var color := KILL_COLOR if cook > COOK_DANGER else GRENADE_COLOR
+	var color := DANGER_COLOR if cook > COOK_DANGER else GRENADE_COLOR
 	draw_arc(center, COOK_RADIUS, 0.0, TAU, 40, Color(0.0, 0.0, 0.0, 0.4), 6.0)
 	draw_arc(center, COOK_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * left, 40, color, 3.5)
 
 
+## 히트마커. 맞히면 흰 빗금 넷(헤드샷은 호박색). 쓰러뜨리면 흰 빗금에 적 색 테두리와 고리를 두른다:
+## 붉은 옷 위에서도 흰 속이 보이고, 색을 못 갈라도 고리로 킬인지 안다. 헤드샷 킬은 호박색 고리가 하나 더 있다.
 func _draw_hit(center: Vector2) -> void:
 	var left := _hit_left / _hit_time
-	var killed := _hit_time == KILL_TIME
+	var killed := _killed
 	var alpha := minf(left * 1.6, 1.0) if killed else left
 	var grow := kill_scale(left) if killed else 1.0
 	var color := Color(_hit_color, alpha)
 	var shade := Color(0.0, 0.0, 0.0, 0.5 * alpha)
 	var near := 7.0 * grow
 	var far := (19.0 if killed else 15.0) * grow
-	var width := LINE_WIDTH + (1.5 if killed else 0.5)
+	var width := LINE_WIDTH + (1.0 if killed else 0.5)
+	var edge := Color(UiStyle.enemy(), alpha)
 	for direction: Vector2 in DIAGONALS:
 		var unit := direction.normalized()
-		draw_line(center + unit * (near - 1.0), center + unit * (far + 1.0), shade, width + 2.0)
+		if killed:
+			draw_line(center + unit * (near - 2.5), center + unit * (far + 2.5), shade, width + 6.0)
+			draw_line(center + unit * (near - 1.5), center + unit * (far + 1.5), edge, width + 3.5)
+		else:
+			draw_line(center + unit * (near - 1.0), center + unit * (far + 1.0), shade, width + 2.0)
 		draw_line(center + unit * near, center + unit * far, color, width)
-	if _hit_ring:
-		draw_arc(center, far + 5.0, 0.0, TAU, 32, shade, 4.5)
-		draw_arc(center, far + 5.0, 0.0, TAU, 32, Color(HEADSHOT_COLOR, alpha), 2.5)
+	if killed:
+		_draw_ring(center, far + 6.0, edge, alpha)
+		if _headshot:
+			_draw_ring(center, far + 11.5, Color(HEADSHOT_COLOR, alpha), alpha)
+
+
+func _draw_ring(center: Vector2, radius: float, color: Color, alpha: float) -> void:
+	draw_arc(center, radius, 0.0, TAU, 40, Color(0.0, 0.0, 0.0, 0.5 * alpha), 5.0)
+	draw_arc(center, radius, 0.0, TAU, 40, color, 2.5)
 
 
 func _draw_scope(center: Vector2) -> void:

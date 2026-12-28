@@ -63,6 +63,7 @@ func show_result(outcome: String, own: int, other: int, podium: Array) -> void:
 		_shape = Vector3i(-1, -1, -1)
 	_fit()
 	_banner.show_result(outcome, own, other, podium)
+	board.totals = [own, other]
 
 
 ## 매 상태마다: 내 성적과 남은 시간. info는 hud.gd의 follow가 받은 것.
@@ -177,6 +178,7 @@ func _build() -> void:
 func _refill() -> void:
 	if not _last_result.is_empty():
 		_banner.show_result(_last_result[0], _last_result[1], _last_result[2], _last_result[3])
+		board.totals = [_last_result[1], _last_result[2]]
 	if not _last_lines.is_empty():
 		set_lines(_last_lines[0], _last_lines[1], _last_lines[2], _last_lines[3])
 	if not _last_info.is_empty():

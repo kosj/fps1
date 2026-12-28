@@ -22,6 +22,14 @@ var _value := 100
 var _blink := 0.0
 
 
+## 체력이 낮은 동안 화면 가장자리에 남는 붉은 정도(0~1). LOW에서 옅게 시작해 0에 가까울수록 짙다.
+## calm(번쩍임 줄이기)이면 절반쯤으로 줄인다.
+static func alarm(fraction: float, calm := false) -> float:
+	if fraction <= 0.0 or fraction > LOW:
+		return 0.0
+	return lerpf(0.62, 0.22, fraction / LOW) * (0.55 if calm else 1.0)
+
+
 func _init() -> void:
 	custom_minimum_size = Vector2(236.0, 52.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
