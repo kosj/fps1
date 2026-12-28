@@ -16,8 +16,6 @@ const CARGO_COLORS := [
 	Color(0.45, 0.47, 0.49), Color(0.78, 0.78, 0.76), Color(0.72, 0.38, 0.12),
 ]
 
-static var _materials := {}
-
 
 ## 경기장 안: 안벽 쪽 벽을 따라 노란 안전선, 바닥 곳곳의 물웅덩이(흐린 하늘을 비춘다).
 static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
@@ -118,7 +116,7 @@ static func add_cranes(parent: Node3D) -> void:
 		_crane_parts(parts, Vector3(QUAY_EDGE - 8.0, 0.0, z), 1.0, false)
 	for z: float in [-22.0, 26.0]:
 		_crane_parts(parts, Vector3(-(QUAY_EDGE - 8.0), 0.0, z), -1.0, true)
-	_add(parent, merged(parts), Vector3.ZERO, painted(0.6, 0.3), true)
+	_add(parent, merged(parts), Vector3.ZERO, painted(0.6, 0.3, true), true)
 
 
 ## 크레인 하나. base는 다리 네 개의 가운데 바닥, sea는 바다 쪽(+1 동쪽, -1 서쪽), raised면 붐을 세운다.
@@ -187,7 +185,7 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 				(column - 1.5) * beam / 4.0, deck + tiers * 1.3, -length * 0.5 + 30.0 + bay * 14.0
 			)
 			_box(parts, at, Vector3(beam / 4.0 - 0.4, tiers * 2.6, 12.0), color)
-	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2), true)
+	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2, true), true)
 
 
 ## 서쪽 먼 곶: 낮은 방파제와 끝의 흰 등대, 그리고 만을 둘러싼 흐린 언덕.
@@ -233,26 +231,14 @@ static func merged(parts: Array) -> ArrayMesh:
 	return tool.commit()
 
 
-## merged로 합친 메시의 재질: 정점 색을 바탕색으로 쓴다(색은 flat처럼 sRGB 값).
-static func painted(roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
+## merged로 합친 메시의 재질: 정점 색을 바탕색으로 쓴다(색은 flat처럼 sRGB 값). far면 경기장 밖 배경.
+static func painted(roughness: float, _metallic: float, far := false) -> Material:
+	return Surfaces.painted(roughness, 0.0, far)
 
 
 ## 텍스처 없는 칠한 재질(같은 값이면 하나를 함께 쓴다).
-static func flat(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var key := "%s/%.2f/%.2f" % [color.to_html(), roughness, metallic]
-	if not _materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = roughness
-		material.metallic = metallic
-		_materials[key] = material
-	return _materials[key]
+static func flat(color: Color, roughness: float, _metallic: float) -> Material:
+	return Surfaces.flat(color, roughness, 0.0)
 
 
 static func _box(parts: Array, at: Vector3, size: Vector3, color: Color) -> void:

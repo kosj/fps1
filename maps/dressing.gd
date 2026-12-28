@@ -5,6 +5,7 @@ extends RefCounted
 
 const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const MapLook := preload("res://game/world/map_look.gd")
 ## 접지 그림자가 물체 둘레로 번지는 폭(m)과 진하기. 해 그림자를 끄는 저사양 설정에서는
 ## 이것이 유일한 그림자라 더 넓고 진하게 깐다.
 const CONTACT_MARGIN := 0.7
@@ -30,17 +31,16 @@ const FAR_GROUND_SIZE := 2400.0
 
 static var _contact_shader: Shader
 static var _contact_materials := {}
-static var _flat_materials := {}
 
 
-## 하늘 사진을 쓰고, 사진 속 해(sun_uv, 0~1)의 방위로 태양 조명을 돌린다.
+## 하늘 사진(파일 경로. 맵을 지을 때 읽는다)을 쓰고, 사진 속 해(sun_uv, 0~1)의 방위로 태양 조명을 돌린다.
 ## elevation_deg가 0보다 크면 조명의 고도는 그 값으로 둔다(해가 너무 낮은 사진에서 그림자가 지나치게 길지 않게).
 static func use_sky(
-	environment: Environment, panorama: Texture2D, sun_uv: Vector2, energy: float,
+	environment: Environment, panorama: String, sun_uv: Vector2, energy: float,
 	sun: DirectionalLight3D, elevation_deg := 0.0
 ) -> void:
 	var material := PanoramaSkyMaterial.new()
-	material.panorama = panorama
+	material.panorama = load(panorama)
 	material.energy_multiplier = energy
 	var sky := Sky.new()
 	sky.sky_material = material
@@ -88,6 +88,7 @@ static func add_contact_shadow(parent: Node3D, center: Vector3, size: Vector3) -
 	shadow.mesh = quad
 	shadow.position = Vector3(center.x, 0.012, center.z)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.add_to_group(MapLook.CONTACT_GROUP)
 	parent.add_child(shadow)
 
 
@@ -224,15 +225,8 @@ static func _add_mesh(
 
 
 ## 텍스처 없는 칠한 재질. 금속(창고 지붕, 문)은 metallic을 그대로 두고, 나무와 잎은 0으로 준다.
-static func _flat(color: Color, roughness: float, metallic := 0.3) -> StandardMaterial3D:
-	var key := "%s/%.2f/%.2f" % [color.to_html(), roughness, metallic]
-	if not _flat_materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = roughness
-		material.metallic = metallic
-		_flat_materials[key] = material
-	return _flat_materials[key]
+static func _flat(color: Color, roughness: float, metallic := 0.0) -> Material:
+	return Surfaces.flat(color, roughness, metallic)
 
 
 ## 경기장 둘레의 전나무 숲. inner(경기장 가로·세로 절반)보다 margin만큼 밖에서 radius까지

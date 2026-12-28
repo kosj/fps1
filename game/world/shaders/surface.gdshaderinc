@@ -1,0 +1,165 @@
+// 맵 표면(벽, 바닥, 상자, 컨테이너)의 재질. 축에 나란한 면이 거의 전부라, 세 방향을 다 섞는
+// 트라이플래너 대신 법선이 가장 큰 축 하나로만 텍스처를 읽는다(텍스처 읽기가 1/3이고 흐려지지 않는다).
+// 남는 몫을 얼룩과 닳은 모서리, 반복 깨기에 쓴다.
+//
+// 켜는 것(#define): LOW_GRAPHICS 색만, GROUND 바닥(반복 깨기, 웅덩이), BOXES 합친 상자(모서리·처마
+// 자국. UV = 면의 왼쪽 위에서 잰 거리 m, UV2 = 면의 크기 m, COLOR.r = 상자마다 다른 값, COLOR.g = 빗면).
+
+#include "res://game/world/shaders/world_light.gdshaderinc"
+
+uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+uniform sampler2D orm_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
+// R 큰 얼룩, G 잔 얼룩, B 세로로 흐른 자국 (tools/asset_pipeline/make_grunge.py).
+uniform sampler2D grunge : filter_linear_mipmap, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+// 1m당 텍스처 반복 수.
+uniform float tile = 0.5;
+// 색 텍스처를 얼마나 회색으로 누를지(0 그대로, 1 회색).
+uniform float mute = 0.0;
+uniform vec3 grime : source_color = vec3(0.16, 0.14, 0.12);
+uniform float grime_amount = 0.5;
+uniform vec3 wear : source_color = vec3(0.6, 0.6, 0.6);
+uniform float wear_amount = 0.0;
+uniform float wetness = 0.0;
+// 바닥 반복 깨기의 세기. 줄눈이 있는 바닥은 돌려 섞으면 줄이 어긋나므로 0.
+uniform float shuffle = 1.0;
+uniform float bump = 1.0;
+uniform float gloss = 1.0;
+
+#ifdef BOXES
+varying vec2 face_at;
+varying vec2 face_size;
+varying vec2 box_mark;
+#endif
+
+void vertex() {
+	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
+#ifdef BOXES
+	face_at = UV;
+	face_size = UV2;
+	box_mark = COLOR.rg;
+#endif
+}
+
+void fragment() {
+	if (in_shadow_map(PROJECTION_MATRIX)) {
+		ALBEDO = vec3(0.0);
+		SPECULAR = 0.0;
+		ROUGHNESS = 1.0;
+		sun_visible = 0.0;
+		EMISSION = packed_depth(-VERTEX.z / SUN_RANGE);
+	} else {
+		vec3 n = normalize(world_normal);
+		vec3 share = abs(n);
+		vec2 uv;
+		vec3 along;
+		vec3 down;
+		if (share.y >= share.x && share.y >= share.z) {
+			uv = world_position.xz;
+			along = vec3(1.0, 0.0, 0.0);
+			down = vec3(0.0, 0.0, 1.0);
+		} else if (share.x >= share.z) {
+			uv = vec2(world_position.z, -world_position.y);
+			along = vec3(0.0, 0.0, 1.0);
+			down = vec3(0.0, -1.0, 0.0);
+		} else {
+			uv = vec2(world_position.x, -world_position.y);
+			along = vec3(1.0, 0.0, 0.0);
+			down = vec3(0.0, -1.0, 0.0);
+		}
+#ifdef BOXES
+		// 상자마다 무늬를 조금씩 밀어 같은 자리가 나란히 되풀이되지 않게 한다.
+		vec2 map_uv = uv * tile + floor(box_mark.x * 7.0) * vec2(0.37, 0.0);
+#else
+		vec2 map_uv = uv * tile;
+#endif
+		vec3 broad = texture(grunge, uv * 0.043).rgb;
+		vec3 fine = texture(grunge, uv * 0.31 + broad.xy * 0.02).rgb;
+		vec3 color = texture(albedo_map, map_uv).rgb;
+#ifndef LOW_GRAPHICS
+		vec3 bumps = texture(normal_map, map_uv).rgb;
+		vec3 orm = texture(orm_map, map_uv).rgb;
+#endif
+#ifdef GROUND
+		// 같은 사진을 크게, 돌려서 한 번 더 읽고 넓은 얼룩을 따라 섞는다: 타일 간격의 반복이 사라진다.
+		mat2 turn = mat2(vec2(0.79, 0.61), vec2(-0.61, 0.79));
+		vec2 far_uv = turn * uv * tile * 0.37 + vec2(0.31, 0.17);
+		float swap = smoothstep(0.38, 0.62, broad.r + (fine.g - 0.5) * 0.25) * shuffle;
+		color = mix(color, texture(albedo_map, far_uv).rgb, swap);
+#ifndef LOW_GRAPHICS
+		bumps = mix(bumps, texture(normal_map, far_uv).rgb, swap);
+#endif
+#endif
+		color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))), mute) * tint;
+
+		vec3 light = baked_light(world_position, n);
+		float open = light.x;
+		float corner = light.z;
+
+		// 넓은 얼룩: 밝기만 살짝 흔든다.
+		color *= 0.84 + 0.32 * mix(broad.r, broad.g, 0.4);
+		float dirt = 0.0;
+		float worn = 0.0;
+#ifdef GROUND
+		// 벽 밑과 구석에 쌓인 먼지, 넓은 때.
+		dirt = smoothstep(0.75, 0.3, corner + (fine.r - 0.5) * 0.5);
+		dirt = max(dirt, smoothstep(0.62, 0.9, broad.g) * 0.6);
+#else
+		// 바닥에서 튄 흙(무릎 아래)과 구석의 때.
+		float low = exp(-max(world_position.y, 0.0) * 3.2);
+		dirt = smoothstep(0.35, 0.95, low + (fine.r - 0.5) * 0.7);
+		dirt = max(dirt, smoothstep(0.55, 0.2, corner + (fine.g - 0.5) * 0.4) * 0.5);
+#endif
+#ifdef BOXES
+		color *= 0.88 + 0.24 * box_mark.x;
+		vec2 rest = face_size - face_at;
+		float edge = min(min(face_at.x, rest.x), min(face_at.y, rest.y));
+		if (share.y < 0.7) {
+			// 윗변에서 빗물이 흘러내린 자국.
+			float streak = texture(grunge, vec2(uv.x * 0.23, uv.y * 0.035)).b;
+			dirt = max(dirt, smoothstep(0.52, 0.85, streak) * exp(-face_at.y * 1.1) * 0.9);
+		}
+		// 모서리가 닳아 밑색이 드러난다.
+		float chip = 1.0 - smoothstep(0.0, 0.035 + 0.06 * fine.g, edge + (fine.r - 0.45) * 0.05);
+		worn = max(chip, box_mark.y * smoothstep(0.25, 0.55, fine.g));
+#endif
+		color = mix(color, grime * (0.6 + 0.8 * fine.g), clamp(dirt * grime_amount, 0.0, 0.92));
+		color = mix(color, wear * (0.75 + 0.5 * fine.r), clamp(worn * wear_amount, 0.0, 1.0));
+
+		float wet = 0.0;
+#ifdef GROUND
+		if (wetness > 0.0) {
+			float level = broad.r * 0.75 + fine.r * 0.25;
+			wet = smoothstep(1.0 - wetness, 1.0 - wetness + 0.05, level);
+			color *= 1.0 - 0.55 * smoothstep(1.0 - wetness - 0.12, 1.0 - wetness + 0.04, level);
+		}
+#endif
+
+		vec3 shaded = n;
+#ifdef LOW_GRAPHICS
+		ROUGHNESS = mix(0.95, 0.12, wet);
+#else
+		vec2 slope = (bumps.xy * 2.0 - 1.0) * bump * (1.0 - wet);
+		// 노멀 맵의 초록은 위쪽(OpenGL)이라 down의 반대다.
+		shaded = normalize(n + along * slope.x - down * slope.y);
+		ROUGHNESS = mix(clamp(orm.g * gloss + dirt * 0.2, 0.05, 1.0), 0.05, wet);
+		// 엔진은 하늘 반사를 가림 없이 얹는다. 천장 밑과 방 안의 쇠가 하늘을 비추지 않게 함께 줄인다.
+		METALLIC = orm.b * (1.0 - dirt) * (1.0 - wet) * open * 0.7;
+		open *= mix(1.0, orm.r, 0.6);
+#endif
+		NORMAL = normalize((VIEW_MATRIX * vec4(shaded, 0.0)).xyz);
+		ALBEDO = color;
+		SPECULAR = (0.35 + 0.15 * wet) * light.x;
+		AO = open * (0.55 + 0.45 * corner);
+		EMISSION = color * bounced(light.y, world_position, n);
+		sun_visible = dot(n, sun_back) > 0.0 ? sun_visibility(world_position, n, true) : 0.0;
+	}
+}
+
+void light() {
+	float seen = LIGHT_IS_DIRECTIONAL ? sun_visible : 1.0;
+	add_light(NORMAL, LIGHT, VIEW, LIGHT_COLOR, ATTENUATION * seen, ALBEDO, ROUGHNESS, METALLIC,
+		DIFFUSE_LIGHT, SPECULAR_LIGHT);
+}

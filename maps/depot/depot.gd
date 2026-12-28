@@ -10,7 +10,7 @@ extends "res://maps/arena_base.gd"
 
 const WALL_HEIGHT := 4.0
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
-const SKY := preload("res://maps/sky/depot_sky.jpg")
+const SKY := "res://maps/sky/depot_sky.jpg"
 const SKY_SUN := Vector2(0.5947, 0.2334)
 const SKY_ENERGY := 1.0
 const AMBIENCE := preload("res://game/audio/sfx/ambience_yard.ogg")

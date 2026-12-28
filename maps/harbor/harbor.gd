@@ -10,7 +10,7 @@ extends "res://maps/arena_base.gd"
 
 const HarborDressing := preload("res://maps/harbor/harbor_dressing.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v). 흐린 하늘이라 해 고도는 낮게 잡는다.
-const SKY := preload("res://maps/sky/harbor_sky.jpg")
+const SKY := "res://maps/sky/harbor_sky.jpg"
 const SKY_SUN := Vector2(0.4690, 0.3081)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 30.0

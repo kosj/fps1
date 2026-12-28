@@ -181,7 +181,7 @@ static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
 		var at: Vector3 = tank[0]
 		for spot: Vector3 in [at, Vector3(-at.x, 0.0, -at.z)]:
 			_far_tank_parts(parts, spot, tank[1], tank[2])
-	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2), false)
+	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
 	_add_flare(parent, Vector3(-arena.x * 0.5 - 30.0, 0.0, edge + 40.0))
 	Dressing.add_mountains(
 		parent, 760.0, 70.0, Color(0.44, 0.4, 0.36).lerp(FAR_HAZE, 0.5),
@@ -211,7 +211,7 @@ static func _add_flare(parent: Node3D, base: Vector3) -> void:
 	var parts: Array = []
 	_cylinder(parts, base + Vector3.UP * 30.0, 0.9, 60.0, Color(0.6, 0.58, 0.55))
 	_cylinder(parts, base + Vector3.UP * 60.5, 1.2, 1.0, Color(0.7, 0.18, 0.12))
-	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2), false)
+	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
 	var fire := StandardMaterial3D.new()
 	fire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fire.albedo_color = FLAME

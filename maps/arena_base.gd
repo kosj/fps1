@@ -6,6 +6,7 @@ extends Node3D
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const MapLook := preload("res://game/world/map_look.gd")
 const CONTAINER_KINDS := ["container", "container_blue", "container_rust"]
 const CONTAINER := "container"
 
@@ -55,6 +56,8 @@ func build_arena(size: Vector2, wall_height: float, wall_kind: String) -> void:
 				add_box(mirror(box[0]) + above, box_size, kind)
 		add_box(box[0], box[1], kind)
 		add_box(mirror(box[0]), box[1], other)
+	# 맵 스크립트의 _ready가 끝난 뒤 메시를 합치고 빛을 켠다.
+	MapLook.dress(self)
 
 
 func spawn_count() -> int:

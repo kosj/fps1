@@ -14,7 +14,7 @@ extends "res://maps/arena_base.gd"
 const RefineryDressing := preload("res://maps/refinery/refinery_dressing.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v). 해가 지평선에 걸린 사진이라
 ## 조명 고도는 그림자가 너무 길지 않게 올린다.
-const SKY := preload("res://maps/sky/refinery_sky.jpg")
+const SKY := "res://maps/sky/refinery_sky.jpg"
 const SKY_SUN := Vector2(0.5999, 0.4868)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 24.0

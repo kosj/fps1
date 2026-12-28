@@ -9,7 +9,7 @@ extends "res://maps/arena_base.gd"
 ## - 한쪽 절반만 정의하고 180도 돌려 복사하므로 두 팀의 조건이 같다.
 
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
-const SKY := preload("res://maps/sky/outpost_sky.jpg")
+const SKY := "res://maps/sky/outpost_sky.jpg"
 const SKY_SUN := Vector2(0.4700, 0.3413)
 const SKY_ENERGY := 1.0
 const AMBIENCE := preload("res://game/audio/sfx/ambience_wind.ogg")
