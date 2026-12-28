@@ -112,7 +112,7 @@ static func add_tank(parent: Node3D, base: Vector3, radius: float, height: float
 	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.6, 0.3), true)
 
 
-## 경기장 바닥: 양쪽 가장자리 길과 하역장 둘레의 노란 보행선, 곳곳의 기름 얼룩.
+## 경기장 바닥: 양쪽 가장자리 길과 하역장 둘레의 노란 보행선. 기름과 자국은 decor_refinery.gd에 있다.
 static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 	var paint := HarborDressing.flat(Color(0.8, 0.66, 0.16), 0.8, 0.0)
 	var lines: Array = [
@@ -130,28 +130,6 @@ static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 			var strip := BoxMesh.new()
 			strip.size = Vector3(extent.x, 0.01, extent.y)
 			_add_at(parent, strip, spot + Vector3.UP * 0.006, paint, false)
-	var oil := StandardMaterial3D.new()
-	oil.albedo_color = Color(0.05, 0.045, 0.04, 0.3)
-	oil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	oil.roughness = 0.15
-	var stains := [
-		[Vector3(4.0, 0.0, 4.5), Vector2(0.9, 0.6)],
-		[Vector3(-12.5, 0.0, 9.5), Vector2(0.6, 1.0)],
-		[Vector3(-20.0, 0.0, 16.0), Vector2(1.1, 0.6)],
-		[Vector3(14.0, 0.0, 20.0), Vector2(0.8, 0.5)],
-		[Vector3(-6.0, 0.0, 30.5), Vector2(1.0, 0.6)],
-	]
-	for stain: Array in stains:
-		var at: Vector3 = stain[0]
-		var radii: Vector2 = stain[1]
-		for spot: Vector3 in [at, Vector3(-at.x, 0.0, -at.z)]:
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.004
-			disc.radial_segments = 18
-			var mark := _add_at(parent, disc, spot + Vector3.UP * 0.008, oil, false)
-			mark.scale = Vector3(radii.x, 1.0, radii.y)
 
 
 ## 경기장 밖: 지평선까지의 아스팔트 땅, 남북의 증류탑 무리, 동서의 큰 저장 탱크, 북서쪽의 플레어 스택,

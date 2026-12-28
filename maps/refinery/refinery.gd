@@ -270,7 +270,7 @@ func _ready() -> void:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.88, 0.7)
-			lamp.light_energy = 1.4
+			lamp.light_energy = 2.8
 			lamp.omni_range = 9.0
 			add_child(lamp)
 	RefineryDressing.add_ground_details(self, ARENA)
