@@ -1,0 +1,130 @@
+extends "res://game/bots/bot_orders.gd"
+## 폭탄전의 할 일을 나눈다. 다른 방식은 bot_orders.gd 그대로다. 봇 감독은 늘 이것을 쓴다.
+## - 공격팀은 라운드마다 한 자리를 골라 함께 간다(사람이 다른 자리에 가 있으면 그리로 바꾼다). 절반이
+##   모이거나 시간이 얼마 없으면 가장 가까운 봇이 폭탄을 놓고, 나머지는 둘레의 엄폐물에서 지킨다.
+## - 폭탄이 놓이면 공격팀은 둘레에서 해체하러 오는 사람을 기다린다.
+## - 수비팀은 두 자리에 나눠 선다. 놓이면 모두 그리로 가고, 가장 가까운 봇이 해체한다.
+## - 사람이 자리에 서 있으면 놓기와 해체는 사람에게 맡긴다. 시간이 없을 때만 봇이 나선다.
+
+const BombRules := preload("res://game/match/bomb_rules.gd")
+## 이 안에 있으면 자리에 모인 것으로 친다(m).
+const GATHER := 20.0
+## 라운드가 이만큼(초) 남으면 모이기를 기다리지 않고, 사람에게 맡기지도 않는다.
+const HURRY := 35.0
+## 사람이 이 안에 있으면 맡긴다(m).
+const YIELD := 5.0
+const POST_ROOM := 6.0
+const WORK_LEASH := 2.5
+
+## 이번 라운드에 노리는 자리와, 그것을 고른 라운드.
+var _site := 0
+var _picked_round := -1
+
+
+func reset() -> void:
+	super()
+	_picked_round = -1
+
+
+func _assign(
+	peers: Dictionary, views: Dictionary, rules, team: int, ids: Array, now: float
+) -> void:
+	var bomb: BombRules = rules.bomb
+	if bomb == null:
+		super(peers, views, rules, team, ids, now)
+		return
+	var mine: Array = views.keys().filter(func(id: int) -> bool:
+		return peers.has(id) and int(peers[id]["team"]) == team and peers[id]["player"].alive)
+	if bomb.planted != BombRules.NOWHERE:
+		_after_plant(peers, views, bomb, team, mine)
+	elif team == bomb.attackers:
+		_attack(peers, views, bomb, team, mine)
+	else:
+		_defend(peers, views, bomb, mine)
+
+
+func _attack(
+	peers: Dictionary, views: Dictionary, bomb: BombRules, team: int, ids: Array
+) -> void:
+	if _picked_round != bomb.number:
+		_picked_round = bomb.number
+		_site = randi() % bomb.sites.size()
+	for index in bomb.sites.size():
+		if index != _site and _person_near(peers, team, bomb.sites[index][1], 14.0) \
+				and not _person_near(peers, team, bomb.sites[_site][1], 14.0):
+			_site = index
+	var center: Vector3 = bomb.sites[_site][1]
+	var near := ids.filter(func(id: int) -> bool: return _gap(peers, id, center) < GATHER).size()
+	var late := bomb.time_left < HURRY
+	var planter := 0
+	if (near * 2 >= ids.size() or late) and (late or not _person_near(peers, team, center, YIELD)):
+		planter = _closest(peers, ids, center, ["plant", _site])
+	for id: int in ids:
+		if id == planter:
+			_use(peers, views, id, "plant", _site, center)
+		else:
+			_guard_spot(peers, views, id, "cover", _site, center)
+
+
+func _defend(peers: Dictionary, views: Dictionary, bomb: BombRules, ids: Array) -> void:
+	# 자리가 정해진 봇은 그대로 두고, 나머지를 적은 쪽부터 채운다.
+	var counts := [0, 0]
+	var free: Array = []
+	for id: int in ids:
+		var job: Array = _jobs.get(id, ["", 0])
+		if str(job[0]) == "watch" and int(counts[job[1]]) * 2 < ids.size() + 1:
+			counts[job[1]] += 1
+		else:
+			free.append(id)
+	for id: int in free:
+		var index := 0 if counts[0] < counts[1] else 1
+		if counts[0] == counts[1]:
+			index = 0 if _gap(peers, id, bomb.sites[0][1]) < _gap(peers, id, bomb.sites[1][1]) else 1
+		counts[index] += 1
+		_guard_spot(peers, views, id, "watch", index, bomb.sites[index][1])
+
+
+func _after_plant(
+	peers: Dictionary, views: Dictionary, bomb: BombRules, team: int, ids: Array
+) -> void:
+	var worker := 0
+	var needed: float = BombRules.DEFUSE_TIME / maxf(bomb.pace, 0.1)
+	if team != bomb.attackers and (bomb.fuse_left < needed + 5.0
+			or not _person_near(peers, team, bomb.bomb_at, YIELD)):
+		worker = _closest(peers, ids, bomb.bomb_at, ["defuse", bomb.planted])
+	for id: int in ids:
+		if id == worker:
+			_use(peers, views, id, "defuse", bomb.planted, bomb.bomb_at)
+		else:
+			_guard_spot(peers, views, id, "bomb", bomb.planted, bomb.bomb_at)
+
+
+## 멈춰 서서 놓거나 해체한다. 가는 동안에도 싸우고 숨는 것은 봇이 정한다.
+func _use(
+	peers: Dictionary, views: Dictionary, id: int, job: String, index: int, at: Vector3
+) -> void:
+	_job(id, job, index)
+	_give(peers, views, id, BotView.Order.USE, at, WORK_LEASH, true)
+
+
+## 자리 둘레의 엄폐물을 하나 골라 지킨다. 같은 일을 하고 있으면 자리를 바꾸지 않는다.
+func _guard_spot(
+	peers: Dictionary, views: Dictionary, id: int, job: String, index: int, center: Vector3
+) -> void:
+	if _jobs.get(id, ["", 0]) == [job, index]:
+		return
+	_job(id, job, index)
+	_give(peers, views, id, BotView.Order.HOLD,
+		_free_post(views, id, center, POST_NEAR, POST_FAR), POST_ROOM)
+
+
+## 가장 가까운 봇. 이미 그 일을 하고 있으면 웬만해서는 바꾸지 않는다.
+func _closest(peers: Dictionary, ids: Array, at: Vector3, job: Array) -> int:
+	var best := 0
+	var best_gap := INF
+	for id: int in ids:
+		var gap := _gap(peers, id, at) * (0.5 if _jobs.get(id, ["", 0]) == job else 1.0)
+		if gap < best_gap:
+			best = id
+			best_gap = gap
+	return best

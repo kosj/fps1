@@ -19,6 +19,8 @@ const ModeLine := preload("res://game/match/mode_line.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
+const BombPrompt := preload("res://game/ui/hud/bomb_prompt.gd")
+const BombView := preload("res://game/match/bomb_view.gd")
 const SpectateBar := preload("res://game/ui/hud/spectate_bar.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
@@ -38,7 +40,7 @@ const PAUSE := [
 ]
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
-	"hud_solo_board", "hud_result", "hud_result_online", "hud_watch",
+	"hud_solo_board", "hud_result", "hud_result_online", "hud_watch", "hud_bomb",
 ]
 const WAIT := ["loading", "connecting"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
@@ -157,6 +159,9 @@ static func hud_rects(hud: Hud) -> Dictionary:
 	for feed in hud.get_tree().get_nodes_in_group(&"hud_popups"):
 		if hud.is_ancestor_of(feed) and feed.visible:
 			parts["awards"] = feed._awards
+	for child in hud.get_children():
+		if child is BombPrompt:
+			parts["prompt"] = child
 	for part: String in parts:
 		var node: Control = parts[part]
 		if node == null or not node.is_visible_in_tree() or node.modulate.a < 0.05:
@@ -236,7 +241,7 @@ func _show_hud(state: String) -> void:
 		_hud.add_kill(NAMES[index], UiStyle.ally(), NAMES[7 - index], UiStyle.enemy(),
 			index == 1, index == 2)
 	var mode: String = {"dom": "dom", "hp": "hp", "dead_board": "dom", "board": "hp",
-		"solo_board": "ffa", "result": "dom", "start": "kc"}.get(state, "tdm")
+		"solo_board": "ffa", "result": "dom", "start": "kc", "bomb": "bomb"}.get(state, "tdm")
 	var data := info({"mode": mode, "limit": 150 if mode == "dom" else 45})
 	_hud.set_match_score(128, 97, 251, data["limit"], ModeLine.text(mode, data["limit"], {}))
 	if mode == "dom":
@@ -257,6 +262,14 @@ func _show_hud(state: String) -> void:
 			_tip("objective", mode)
 		"start":
 			_hud.banner.show_state(mode, 25, {"start": 3.0})
+		"bomb":
+			_hud.hill.visible = true
+			_hud.hill.set_state("B", BombView.duty(false, 1, "B"), UiStyle.enemy(), true, 34, 0.7,
+				"", "N WAREHOUSE")
+			var prompt := BombPrompt.new()
+			_hud.add_child(prompt)
+			prompt.show_job(false, true, 2, 0.6)
+			_hud.show_notice("BOMB PLANTED AT B  ·  N WAREHOUSE")
 		"watch":
 			var bar := SpectateBar.new()
 			_hud.add_child(bar)

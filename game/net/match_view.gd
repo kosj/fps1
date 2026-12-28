@@ -23,6 +23,7 @@ const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
+const BombView := preload("res://game/match/bomb_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const DeathView := preload("res://game/net/death_view.gd")
@@ -87,6 +88,8 @@ var _streak_said := {}
 var _strikes_seen := {}
 ## 하드포인트 표시.
 var _hill := HillView.new()
+## 폭탄전 표시.
+var _bomb := BombView.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
 ## 지난 점수판에서 본 내 도움의 [수, 점수]. 음수면 아직 못 봤다.
@@ -200,6 +203,7 @@ func _leave_domination(hud) -> void:
 ## 맵이 바뀌면 거점 표시를 지운다. 다음 show_zones가 새 맵의 거점으로 다시 만든다.
 func clear_zones() -> void:
 	_hill.clear_markers()
+	_bomb.clear_markers()
 	_zone_owners.clear()
 	for marker: Node in _markers:
 		marker.queue_free()
@@ -350,6 +354,7 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	_follow_next(hud, status[AT.NEXT])
 	show_zones(parent, hud, map, status[AT.ZONES])
 	show_hill(parent, hud, map, status[AT.HILL])
+	_bomb.show(self, parent, hud, map, extra)
 	show_tags(parent, hud, status[AT.TAGS])
 	show_match(hud, [
 		own_team, status[AT.SCORE_A], status[AT.SCORE_B], status[AT.TIME],
@@ -483,6 +488,8 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 			if _domination:
 				for capture in maxi(objective - _own_objective, 0):
 					xp.on_capture()
+			elif extra.has("bomb") and objective > _own_objective:
+				xp.on_bomb(int(extra["bomb"][0]) == own_team)
 			elif str(extra.get("mode", "")) == "inf":
 				xp.on_held(_own_objective, objective)
 		_own_objective = objective

@@ -3,6 +3,7 @@ extends RefCounted
 ## - 최근에 우리 편이 적을 본 곳 가까이를 좋아하고, 다른 봇이 이미 가는 곳은 피한다.
 ## - 먼 길은 세 통로(왼쪽, 가운데, 오른쪽) 가운데 덜 붐비는 곳으로 돌아간다.
 ## - 멀리 보는 총(저격총, 기관총)은 전망 좋은 자리에 한동안 자리 잡는다.
+## - 산탄총은 싸움이 난 곳 가까이에서 멀리서는 안 보이는 모퉁이를 골라 잠깐씩 기다린다(lurk).
 
 const BotView := preload("res://game/bots/bot_view.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
@@ -20,6 +21,13 @@ const LANE_CELL := 6.0
 const SAMPLE := 3
 const STAY_MIN := 7.0
 const STAY_MAX := 15.0
+## 산탄총이 모퉁이에서 기다릴 확률과 시간(초), 소식이 있는 곳에서 떨어지는 거리(m).
+const LURK_CHANCE := 0.6
+const LURK_MIN := 5.0
+const LURK_MAX := 10.0
+const LURK_GAP := 11.0
+## 붙어야 이기는 무기가 멀리서 보이는 지점을 꺼리는 정도.
+const SHY := 2.0
 ## 이보다 넓은 맵(m²)은 먼 싸움이 많다(Harbor부터). 산탄총을 드는 봇을 줄인다.
 const WIDE := 4500.0
 
@@ -96,6 +104,11 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 		var spot := perch(id, toward)
 		_going[id] = spot
 		return {"spot": spot, "via": Vector3.INF, "hold": true}
+	if sense.style == WeaponSense.Style.SCATTER and _cover != null and randf() < LURK_CHANCE:
+		_until[id] = now + randf_range(LURK_MIN, LURK_MAX) + 4.0
+		var ambush := lurk(id, view.feet, news[0] if not news.is_empty() else Vector3.ZERO)
+		_going[id] = ambush
+		return {"spot": ambush, "via": Vector3.INF, "hold": true}
 	var best: Vector3 = _points[0]
 	var best_value := -INF
 	for index in range(randi() % SAMPLE, _points.size(), SAMPLE):
@@ -103,7 +116,7 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 		var value := _value(id, point, view.feet, news, courage) + randf() * 14.0
 		if sense.wants_close() and _cover != null:
 			# 붙어야 이기는 무기는 멀리서 보이는 빈터를 피해 다닌다.
-			value -= _cover.exposure(index) * 1.2
+			value -= _cover.exposure(index) * SHY
 		if value > best_value:
 			best = point
 			best_value = value
@@ -123,6 +136,21 @@ func perch(id: int, toward: Vector3) -> Vector3:
 			best = point
 			best_value = value
 	return best
+
+
+## 산탄총이 기다릴 모퉁이: 싸움이 난 곳(toward) 가까이에 있고 멀리서는 안 보이는 벽 옆.
+func lurk(id: int, feet: Vector3, toward: Vector3) -> Vector3:
+	var best := feet
+	var best_value := -INF
+	for index in range(randi() % SAMPLE, _points.size(), SAMPLE):
+		var point: Vector3 = _points[index]
+		var value := -absf(point.distance_to(toward) - LURK_GAP) - _cover.exposure(index) * SHY \
+			- feet.distance_to(point) * 0.3 - _crowd(id, point) + randf() * 8.0
+		if value > best_value:
+			best = point
+			best_value = value
+	var walls := _cover.posts(best, 0.0, 3.5)
+	return walls[randi() % walls.size()] if not walls.is_empty() else best
 
 
 ## from에서 to로 멀리 갈 때 지나갈 통로의 가운데 지점. 가깝거나 너무 돌아가면 INF.

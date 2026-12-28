@@ -126,6 +126,8 @@ var stats := {
 	"zone_captures": 0,
 	"tags_confirmed": 0,
 	"hill_time": 0,
+	"plants": 0,
+	"defuses": 0,
 }
 ## 판과 판 사이의 흐름(match_flow.gd). 점수와 봇의 수도 거기 있다.
 var flow: MatchFlow

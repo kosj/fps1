@@ -4,7 +4,7 @@ extends RefCounted
 ## - 킬 100, 거점 점령 200(그 순간 거점 안에 있던 사람 모두), 군번줄 확인 75·거부 50,
 ##   하드포인트 위에서 점수를 얻은 시간 1초에 5, 도움은 준 피해에 따라 25~75(assists.gd).
 ## - 목표 칸: 점령전은 점령 수(CAPS), 킬 컨펌드는 주운 군번줄 수(TAGS), 하드포인트는 초(TIME),
-##   감염은 생존자로 버틴 초(ALIVE).
+##   감염은 생존자로 버틴 초(ALIVE), 폭탄전은 놓거나 해체한 폭탄 수(BOMBS, 점령과 같은 200점).
 ## 판이 바뀌면 모두 0부터 센다(reset).
 
 const Progression := preload("res://game/core/progression.gd")
@@ -13,7 +13,8 @@ const HILL_SCORE_PER_SECOND := 5
 const MATCH_STATS := [
 	"kills", "deaths", "captures", "confirms", "denies", "assists", "assist_xp",
 ]
-const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE"}
+const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE",
+	"bomb": "BOMBS"}
 ## 감염에서 생존자로 버틴 시간 1초의 점수.
 const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.

@@ -129,6 +129,24 @@ func test_bot_moves_to_the_range_of_its_weapon() -> String:
 
 
 ## 칼(칼전 규칙)을 든 봇은 달려가서 휘두른다.
+## 조준경은 멀리서 도움이 된다: 같은 솜씨로 40 m 밖의 적을 겨눌 때 저격총이 소총보다 가까이 붙는다.
+func test_a_scope_steadies_the_aim() -> String:
+	var gaps := {}
+	for id: int in [RIFLE, SNIPER]:
+		var sum := 0.0
+		for number in 6:
+			var bot := CombatBot.new(40 + number)
+			var view := _view(id, Vector3(0.0, 0.0, -40.0))
+			for tick in 360:
+				_step(bot, view)
+				if tick >= 180:
+					sum += bot.aim.off_target
+		gaps[id] = sum
+	if gaps[SNIPER] > gaps[RIFLE] * 0.85:
+		return "sniper %.2f, rifle %.2f" % [gaps[SNIPER], gaps[RIFLE]]
+	return ""
+
+
 func test_knife_bot_charges_and_swings() -> String:
 	var bot := CombatBot.new(9)
 	var view := _view(KNIFE, Vector3(0.0, 0.0, -12.0))

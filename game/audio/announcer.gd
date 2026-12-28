@@ -186,7 +186,8 @@ func _file(row: Array) -> String:
 	if row[0] != "start":
 		return row[1]
 	var mode := _mode if not _mode.is_empty() else ("dom" if domination else "tdm")
-	return "start_" + mode
+	# 폭탄전은 섬멸전의 말을 함께 쓴다(할 일은 화면의 알림이 말한다).
+	return "start_" + ("elim" if mode == "bomb" else mode)
 
 
 func _player(db: float, bus: StringName) -> AudioStreamPlayer:

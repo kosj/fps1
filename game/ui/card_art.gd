@@ -4,7 +4,7 @@ extends RefCounted
 
 const Progression := preload("res://game/core/progression.gd")
 ## 글자 뒤에 깔릴 때의 진하기.
-const BEHIND_TEXT := 0.55
+const BEHIND_TEXT := 0.38
 
 
 ## node의 그리기 안에서 부른다(_draw나 draw 신호). card가 비어 있으면 그리지 않는다.

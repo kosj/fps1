@@ -237,10 +237,10 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
-		"reload", "melee", "streak_1", "streak_2":
+		"melee", "streak_1", "streak_2":
 			_tap_left[button] = TAP_HOLD_TIME
-		"jump", "grenade", "tactical", "streak_3":
-			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다.
+		"jump", "grenade", "tactical", "reload", "streak_3":
+			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다. 장전은 누르고 있으면 폭탄을 놓는다.
 			_tap_left[button] = TAP_HOLD_TIME
 			_held[button] = true
 			if button == "jump":

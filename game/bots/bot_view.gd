@@ -3,8 +3,9 @@ extends RefCounted
 ## 봇마다 하나를 만들어 계속 다시 쓴다(틱마다 새로 만들지 않는다). 노드와 무관해 단위 테스트에서
 ## 직접 채워 넣을 수 있다.
 
-## 할 일의 종류: 돌아다니기, 그곳으로 가기, 그 근처를 지키기, 사람을 따라다니기.
-enum Order { ROAM, GO, HOLD, ESCORT }
+## 할 일의 종류: 돌아다니기, 그곳으로 가기, 그 근처를 지키기, 사람을 따라다니기, 그 자리에 멈춰 서서
+## 폭탄을 놓거나 해체하기.
+enum Order { ROAM, GO, HOLD, ESCORT, USE }
 
 const CoverMap := preload("res://game/bots/cover_map.gd")
 
@@ -63,6 +64,8 @@ var leash := 0.0
 var urgent := false
 ## 몸을 사리지 않는다(감염자는 쓰러져도 다시 나오므로 숨어 있을 까닭이 없다).
 var fearless := false
+## 멀리서 보이지 않는 길로 다닌다(산탄총, 기관단총).
+var quiet := false
 var watch: Array = []
 ## 그 자리를 지금 적이 잡고 있는지(들어가기 전에 섬광탄을 던진다).
 var hot := false
@@ -75,6 +78,11 @@ var cover: CoverMap
 var sees: Callable
 ## 우리 편이 최근에 수류탄을 던졌으면 참는다.
 var may_throw := true
+
+
+## 맡은 자리(spot)를 벗어나면 안 되는지.
+func holds() -> bool:
+	return order in [Order.HOLD, Order.USE]
 
 
 ## from에서 to까지 벽이 없는지.

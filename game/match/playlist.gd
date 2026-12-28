@@ -1,15 +1,17 @@
 extends RefCounted
 ## 커스텀 게임이 아닌 판의 규칙. 방식은 MODES에서 돌아가고, 규칙은 거의 모두 기본값이다.
-## - 건 게임만 다르다(TWEAKS): 무기가 킬마다 바뀌므로 킬스트릭과 수류탄을 빼고 빨리 되살아난다.
+## - 다른 것은 둘(TWEAKS). 건 게임은 무기가 킬마다 바뀌므로 킬스트릭과 수류탄을 빼고 빨리 되살아난다.
+##   폭탄전은 라운드가 끝을 정하므로 시계를 넉넉히 둔다(일곱 라운드가 다 가도 끊기지 않게).
 ## - 여기서 만든 규칙은 custom이 꺼져 있다. 경험치를 깎지 않고, 봇이 사람 수에 맞춰 드나든다.
 ## 다음 판 투표에 올릴 후보도 여기서 고른다.
 
 const CustomRules := preload("res://game/match/custom_rules.gd")
-const MODES := ["tdm", "dom", "kc", "hp", "ffa", "gun"]
+const MODES := ["tdm", "dom", "kc", "hp", "ffa", "gun", "bomb"]
 ## 모두가 적이라 한 사람이 한 팀인 방식.
 const SOLO := ["ffa", "gun"]
 const TWEAKS := {
 	"gun": {"streaks": false, "frags": 0, "flashes": 0, "respawn": 1.5},
+	"bomb": {"time": 900},
 }
 ## 다음 판 투표의 후보 수.
 const CHOICES := 3

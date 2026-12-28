@@ -92,6 +92,8 @@ func test_two_dry_lives_switch_to_the_second_gun() -> String:
 	var peers := _peers(1)
 	kit.deal(peers, _rules(), false, true)
 	var entry: Dictionary = peers[1000]
+	entry["kit"] = [0, 7]
+	entry["primary"] = 0
 	var before := int(entry["primary"])
 	entry["deaths"] = 1
 	kit.reconsider(entry, _rules())
@@ -111,7 +113,11 @@ func test_two_dry_lives_switch_to_the_second_gun() -> String:
 	kit.reconsider(entry, _rules())
 	if Attachments.primary_of(int(entry["primary"])) == Attachments.primary_of(before):
 		return "two lives without a kill should bring the other gun"
-	return ""
+	entry["kit"] = [SHOTGUN, 0]
+	entry["primary"] = SHOTGUN
+	entry["deaths"] = 5
+	kit.reconsider(entry, _rules())
+	return "" if int(entry["primary"]) == 0 else "one dry life is enough to put a shotgun away"
 
 
 func test_a_bot_that_joins_late_leaves_the_others_alone() -> String:

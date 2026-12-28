@@ -131,6 +131,8 @@ var streak_request := 0
 var aiming_strike := false
 ## 총격과 폭발의 화면 연출(로컬 플레이어만).
 var feedback: PlayerFeedback
+## 지난 입력에서 누르고 있던 버튼(InputCmd의 비트). 폭탄을 놓고 해체하는 규칙(bomb_rules.gd)도 읽는다.
+var held_buttons := 0
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _sprinting := false
@@ -138,7 +140,6 @@ var _slide_time := 0.0
 var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
 var _mantle_progress := 0.0
-var _prev_buttons := 0
 ## 이동 속도에 쓰는 정조준 정도(0~1)와, 근접 공격 간격에서 남은 시간. 예측을 다시 돌려도 같은 값이
 ## 나오도록 입력만으로 계산하고 capture_state에 함께 담는다.
 var _aim_slow := 0.0
@@ -380,9 +381,9 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 	if view_from_cmd and not replay:
 		rotation.y = cmd.yaw
 		_head.rotation.x = cmd.pitch
-	var pressed := cmd.buttons & ~_prev_buttons
-	var let_go := _prev_buttons & ~cmd.buttons
-	_prev_buttons = cmd.buttons
+	var pressed := cmd.buttons & ~held_buttons
+	var let_go := held_buttons & ~cmd.buttons
+	held_buttons = cmd.buttons
 	if not alive:
 		velocity = Vector3.ZERO
 		_sprinting = false
@@ -411,7 +412,7 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 func capture_state() -> Array:
 	return [
 		global_position, velocity, move_state, crouching, _slide_time,
-		_mantle_from, _mantle_to, _mantle_progress, _prev_buttons,
+		_mantle_from, _mantle_to, _mantle_progress, held_buttons,
 		_shape.height, _head.position.y, _sprinting, _aim_slow, _lunge_left,
 	]
 
@@ -425,7 +426,7 @@ func restore_state(state: Array) -> void:
 	_mantle_from = state[5]
 	_mantle_to = state[6]
 	_mantle_progress = state[7]
-	_prev_buttons = state[8]
+	held_buttons = state[8]
 	_shape.height = state[9]
 	_collision.position.y = _shape.height / 2.0
 	_head.position.y = state[10]

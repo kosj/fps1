@@ -28,6 +28,7 @@ const MODES := [
 	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to %d", "Moving zone to %d"],
 	["ffa", "FREE-FOR-ALL", "person-rifle", "No teams. First to %d kills", "No teams, %d kills"],
 	["gun", "GUN GAME", "ranking-star", "Every kill, a new weapon. %d tiers", "%d weapon tiers"],
+	["bomb", "SEARCH & DESTROY", "bomb", "Plant or defuse. First to %d rounds", "Bomb, %d rounds"],
 ]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {

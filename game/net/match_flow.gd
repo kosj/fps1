@@ -119,6 +119,9 @@ func tick(delta: float, ready: bool) -> bool:
 		_clock.skip()
 	if _clock.scoring():
 		_rules.update(delta, peers, scores, _session.stats)
+		if _rules.hold_time > 0.0:
+			# 새 라운드는 판을 시작할 때처럼 뒤쪽에서 나온다.
+			_spawns.reset()
 		_clock.hold(_rules.hold_time)
 		_rules.hold_time = 0.0
 	var decided := _clock.scoring() and Roster.is_over(_rules, peers, scores)
