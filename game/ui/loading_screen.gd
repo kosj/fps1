@@ -6,6 +6,8 @@ extends CanvasLayer
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
+const Wordmark := preload("res://game/ui/wordmark.gd")
+const HudLayout := preload("res://game/ui/hud/hud_layout.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const PICTURE := "res://game/ui/maps/%s.jpg"
@@ -94,6 +96,12 @@ func setup(map_name: String, heading: String) -> void:
 	line.add_child(_bar)
 	_percent = UiStyle.label("", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD)
 	line.add_child(_percent)
+	var brand := Wordmark.new(28 if short or narrow else 40)
+	var inset := UiScreen.insets(self)
+	HudLayout.place(brand, Control.PRESET_TOP_RIGHT, Vector2(
+		-maxf(inset.z, 22.0 if short or narrow else 48.0),
+		maxf(inset.y, 18.0 if short or narrow else 40.0)))
+	_root.add_child(brand)
 	progress = progress
 
 

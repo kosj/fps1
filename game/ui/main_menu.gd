@@ -13,6 +13,7 @@ const UiScreen := preload("res://game/ui/ui_screen.gd")
 const PlaySection := preload("res://game/ui/menu/play_section.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const OnlineSection := preload("res://game/ui/menu/online_section.gd")
+const Wordmark := preload("res://game/ui/wordmark.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerSection := preload("res://game/ui/menu/career_section.gd")
 const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
@@ -174,13 +175,13 @@ func _process(delta: float) -> void:
 func _top_bar() -> Control:
 	var bar := UiStyle.row(14 if _side_nav else 8)
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
-	var brand := UiStyle.column(-4 if _side_nav else 0)
+	var brand := UiStyle.column(6)
 	brand.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_child(brand)
-	brand.add_child(UiStyle.label("FPS1", 54 if _side_nav else 32, Color.WHITE,
-		UiStyle.display_font()))
+	# 가로로 든 휴대폰은 같은 줄에 메뉴 여섯 칸이 있어 이름을 작게 쓴다.
+	brand.add_child(Wordmark.new(55 if _side_nav else (34 if _tall else 28)))
 	if _side_nav:
-		brand.add_child(UiStyle.caption("Arena shooter", UiStyle.ACCENT))
+		brand.add_child(UiStyle.caption("Arena shooter", UiStyle.TEXT_DIM))
 	if not _side_nav and not _tall:
 		bar.add_child(_tab_menu())
 	else:

@@ -20,6 +20,8 @@ const OBJECTIVES := {
 	"ffa": "Everyone is an enemy. The first to reach the limit wins.",
 	"gun": "Every kill gives you the next gun. Finish the list to win.",
 	"surv": "Hold out together. Each wave is bigger than the last.",
+	"inf": "Stay alive until time runs out. Everyone caught joins the infected.",
+	"elim": "One life per round. The last team standing wins the round.",
 }
 ## 장치마다 다른 문구: [키보드·마우스와 패드에서 쓸 동작 이름들, 문구, 터치 문구].
 const LINES := {
