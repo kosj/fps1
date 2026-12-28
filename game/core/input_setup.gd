@@ -1,47 +1,63 @@
 extends Node
-## 입력 액션을 코드로 등록한다.
-## project.godot에 직렬화된 이벤트 대신 여기서 관리해 변경 이력을 읽기 쉽게 한다.
+## 입력 액션을 코드로 등록하고(키는 game/core/key_bindings.gd), 지금 쓰는 입력 장치를 지켜본다.
+## 자동 로드 하나뿐이다. 화면은 device를 보고 안내 문구를 키 이름, 패드 버튼, 터치 중에서 고른다.
+## 게임패드나 방향 키로 메뉴를 다룰 수 있게, 초점이 없을 때 방향을 누르면 첫 단추에 초점을 준다.
 
-const KEY_ACTIONS := {
-	"move_forward": KEY_W,
-	"move_back": KEY_S,
-	"move_left": KEY_A,
-	"move_right": KEY_D,
-	"jump": KEY_SPACE,
-	"sprint": KEY_SHIFT,
-	"crouch": KEY_CTRL,
-	"reload": KEY_R,
-	"grenade": KEY_G,
-	"tactical": KEY_F,
-	"melee": KEY_V,
-	"weapon_1": KEY_1,
-	"weapon_2": KEY_2,
-	"streak_1": KEY_3,
-	"streak_2": KEY_4,
-	"streak_3": KEY_5,
-	"scoreboard": KEY_TAB,
-	"sens_down": KEY_MINUS,
-	"sens_up": KEY_EQUAL,
-}
+signal device_changed
 
-const MOUSE_ACTIONS := {
-	"fire": MOUSE_BUTTON_LEFT,
-	"aim": MOUSE_BUTTON_RIGHT,
-}
+const KeyBindings := preload("res://game/core/key_bindings.gd")
+const KEYS := "keys"
+const PAD := "pad"
+const TOUCH := "touch"
+const NAVIGATION := ["ui_up", "ui_down", "ui_left", "ui_right", "ui_focus_next", "ui_focus_prev"]
+## 스틱을 이만큼 밀어야 패드를 쓰는 것으로 본다(가만히 둔 스틱의 떨림은 무시한다).
+const STICK_WAKE := 0.5
+
+## 마지막으로 쓴 장치.
+static var device := KEYS
 
 
 func _ready() -> void:
-	for action: String in KEY_ACTIONS:
-		var key_event := InputEventKey.new()
-		key_event.physical_keycode = KEY_ACTIONS[action]
-		_register(action, key_event)
-	for action: String in MOUSE_ACTIONS:
-		var mouse_event := InputEventMouseButton.new()
-		mouse_event.button_index = MOUSE_ACTIONS[action]
-		_register(action, mouse_event)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	KeyBindings.apply()
 
 
-func _register(action: String, event: InputEvent) -> void:
-	if not InputMap.has_action(action):
-		InputMap.add_action(action)
-	InputMap.action_add_event(action, event)
+func _input(event: InputEvent) -> void:
+	var used := device_of(event)
+	if not used.is_empty() and used != device:
+		device = used
+		device_changed.emit()
+	for action: String in NAVIGATION:
+		if event.is_action_pressed(action):
+			_focus_something()
+			return
+
+
+## 입력이 온 장치. 알 수 없거나 무시할 입력이면 빈 글자.
+static func device_of(event: InputEvent) -> String:
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		return TOUCH
+	if event is InputEventJoypadButton:
+		return PAD
+	if event is InputEventJoypadMotion:
+		return PAD if absf((event as InputEventJoypadMotion).axis_value) > STICK_WAKE else ""
+	if event is InputEventKey:
+		return KEYS
+	# 터치는 흉내 낸 마우스 입력으로도 들어온다.
+	if event is InputEventMouse and event.device != InputEvent.DEVICE_ID_EMULATION:
+		return KEYS
+	return ""
+
+
+## 초점이 없으면 화면에 보이는 첫 단추(없으면 켜 둔 단추)에 초점을 준다.
+func _focus_something() -> void:
+	var viewport := get_viewport()
+	if viewport.gui_get_focus_owner() != null:
+		return
+	var first: Control = null
+	for node in get_tree().get_nodes_in_group(&"menu_focus"):
+		var control := node as Control
+		if control != null and control.is_visible_in_tree() and control.focus_mode != Control.FOCUS_NONE:
+			first = control
+	if first != null:
+		first.grab_focus()

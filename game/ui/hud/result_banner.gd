@@ -35,10 +35,10 @@ func _init() -> void:
 	_scores = UiStyle.row(14)
 	_scores.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_scores)
-	_mine = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ALLY, UiStyle.FONT_DISPLAY)
+	_mine = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ally(), UiStyle.FONT_DISPLAY)
 	_scores.add_child(_mine)
 	_scores.add_child(UiStyle.label("-", UiStyle.SIZE_XL, UiStyle.TEXT_DIM, UiStyle.FONT_DISPLAY))
-	_theirs = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ENEMY, UiStyle.FONT_DISPLAY)
+	_theirs = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.enemy(), UiStyle.FONT_DISPLAY)
 	_scores.add_child(_theirs)
 	_podium = UiStyle.row(8)
 	_podium.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -60,7 +60,7 @@ func show_result(
 	if outcome == "victory":
 		color = UiStyle.ACCENT
 	elif outcome == "defeat":
-		color = UiStyle.ENEMY
+		color = UiStyle.enemy()
 	_title.text = str(TITLES.get(outcome, outcome.to_upper()))
 	_title.add_theme_color_override("font_color", color)
 	_title.add_theme_font_size_override("font_size", 64 if compact else 96)
@@ -89,7 +89,7 @@ func _show_podium(podium: Array) -> void:
 
 ## 한 사람 칸: 위에 순위(1등은 별과 MVP, 호박색 테두리), 이름(팀 색, 나는 흰색), 점수와 킬/데스.
 func _card(index: int, entry: Array) -> Control:
-	var team_color := UiStyle.ALLY if bool(entry[1]) else UiStyle.ENEMY
+	var team_color := UiStyle.ally() if bool(entry[1]) else UiStyle.enemy()
 	var me := bool(entry[5])
 	var back := Color(UiStyle.ACCENT, 0.16) if me else Color(0.03, 0.035, 0.045, 0.82)
 	var border := UiStyle.ACCENT if index == 0 else UiStyle.LINE

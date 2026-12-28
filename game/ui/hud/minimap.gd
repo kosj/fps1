@@ -246,7 +246,7 @@ func _draw_canvas() -> void:
 	if _uav and _sweep_age < SWEEP_RING_TIME:
 		var grow := _sweep_age / SWEEP_RING_TIME
 		_canvas.draw_arc(half, size.x * 0.75 * grow, 0.0, TAU, 48,
-			Color(UiStyle.ENEMY, 0.5 * (1.0 - grow)), 2.0, true)
+			Color(UiStyle.enemy(), 0.5 * (1.0 - grow)), 2.0, true)
 	var points: Array = []
 	for zone: Array in _zones:
 		var world: Vector3 = zone[1]
@@ -259,7 +259,7 @@ func _draw_canvas() -> void:
 	for tag: Array in _tags:
 		var world: Vector3 = tag[0]
 		var spot := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half)
-		var color: Color = UiStyle.ALLY if tag[1] else UiStyle.ACCENT
+		var color: Color = UiStyle.ally() if tag[1] else UiStyle.ACCENT
 		var diamond := PackedVector2Array([spot + Vector2(0, -4.5), spot + Vector2(4.5, 0),
 			spot + Vector2(0, 4.5), spot + Vector2(-4.5, 0)])
 		_canvas.draw_colored_polygon(diamond, color)
@@ -268,10 +268,10 @@ func _draw_canvas() -> void:
 	for death: Array in _deaths:
 		var at := to_screen(death[0], _center, _yaw, scale_m, half)
 		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)
-		_draw_cross(at, 4.0, Color(UiStyle.ALLY, 0.9 * fade))
+		_draw_cross(at, 4.0, Color(UiStyle.ally(), 0.9 * fade))
 	for ally: Array in _allies:
 		var at := to_screen(ally[0], _center, _yaw, scale_m, half)
-		_draw_arrow(at, _yaw - float(ally[1]), 5.5, UiStyle.ALLY)
+		_draw_arrow(at, _yaw - float(ally[1]), 5.5, UiStyle.ally())
 	for id: int in _pings:
 		var ping: Array = _pings[id]
 		var at := to_screen(ping[0], _center, _yaw, scale_m, half)
@@ -280,9 +280,9 @@ func _draw_canvas() -> void:
 		var fresh := clampf((left - PING_TIME + 0.35) / 0.35, 0.0, 1.0)
 		if fresh > 0.0:
 			_canvas.draw_arc(at, 4.0 + (1.0 - fresh) * 9.0, 0.0, TAU, 20,
-				Color(UiStyle.ENEMY, fresh * 0.8), 1.5, true)
+				Color(UiStyle.enemy(), fresh * 0.8), 1.5, true)
 		_canvas.draw_circle(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
-		_canvas.draw_circle(at, 3.8, Color(UiStyle.ENEMY, fade))
+		_canvas.draw_circle(at, 3.8, Color(UiStyle.enemy(), fade))
 	_draw_arrow(half, 0.0, 7.0, UiStyle.ACCENT)
 	if _uav:
 		_draw_tag("UAV", UiStyle.ACCENT)
@@ -296,7 +296,7 @@ func _draw_frame() -> void:
 
 ## 폭격 줄: 지점을 잇는 굵은 선과 지점마다 고리. 떨어지기 1초 전부터 깜박이고, 떨어진 뒤 흐려진다.
 func _draw_strike(strike: Array, half: Vector2, scale_m: float) -> void:
-	var color: Color = UiStyle.ALLY if strike[1] else UiStyle.ENEMY
+	var color: Color = UiStyle.ally() if strike[1] else UiStyle.enemy()
 	var left := float(strike[2])
 	var alpha := clampf(1.0 + left, 0.0, 1.0)
 	if left > 0.0 and left < 1.0:
@@ -322,7 +322,7 @@ func _draw_jammed(half: Vector2) -> void:
 		_canvas.draw_rect(Rect2(x, y, width, _noise.randf_range(1.0, 3.0)),
 			Color(shade, shade, shade * 1.05, 0.55))
 	_draw_arrow(half, 0.0, 7.0, Color(UiStyle.ACCENT, 0.6))
-	_draw_tag("JAMMED", UiStyle.ENEMY)
+	_draw_tag("JAMMED", UiStyle.enemy())
 	_draw_frame()
 
 

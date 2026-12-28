@@ -73,7 +73,7 @@ func set_ammo(ammo: int, magazine_size: int) -> void:
 	_ammo.text = str(ammo)
 	_magazine.text = "/%d" % magazine_size
 	var low := ammo <= magazine_size / 5
-	_ammo.add_theme_color_override("font_color", UiStyle.ENEMY if low else UiStyle.TEXT)
+	_ammo.add_theme_color_override("font_color", UiStyle.enemy() if low else UiStyle.TEXT)
 
 
 func set_reloading(reloading: bool) -> void:

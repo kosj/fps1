@@ -348,7 +348,7 @@ func _on_code_typed(text: String) -> void:
 		load_rules(typed)
 		_say("CODE LOADED")
 	else:
-		_say("NOT A VALID CODE", UiStyle.ENEMY)
+		_say("NOT A VALID CODE", UiStyle.enemy())
 
 
 func _on_copy() -> void:

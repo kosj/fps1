@@ -44,7 +44,7 @@ func _draw() -> void:
 	var low := _fraction <= LOW
 	var color := UiStyle.TEXT
 	if low:
-		color = UiStyle.ENEMY.lerp(Color.WHITE, 0.25 + 0.25 * sin(_blink))
+		color = UiStyle.enemy().lerp(Color.WHITE, 0.25 + 0.25 * sin(_blink))
 	var font := UiStyle.FONT_DISPLAY
 	var number := str(_value)
 	draw_string_outline(font, Vector2(0.0, 26.0), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 4,

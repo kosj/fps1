@@ -87,7 +87,7 @@ func _init() -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel.add_child(column)
 	_caption = UiStyle.caption("KILLED BY", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
-	_name = UiStyle.label("", UiStyle.SIZE_XL, UiStyle.ENEMY, UiStyle.display_font())
+	_name = UiStyle.label("", UiStyle.SIZE_XL, UiStyle.enemy(), UiStyle.display_font())
 	for label: Label in [_caption, _name]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
@@ -122,7 +122,7 @@ func _init() -> void:
 
 ## killer가 비어 있으면 RESPAWNING만 보인다. info는 Authority.death_info(비어 있으면 이름만),
 ## color는 죽인 사람의 팀 색.
-func show_killer(killer: String, info: Array = [], color := UiStyle.ENEMY) -> void:
+func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
 	_panel.visible = not killer.is_empty()
 	_name.text = killer
 	_name.add_theme_color_override("font_color", color)

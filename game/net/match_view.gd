@@ -28,9 +28,6 @@ const STREAK_EVENTS := [
 const FRESH_TIME := 5.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
 const LAST_MINUTE := 60.0
-const ALLY_COLOR := Color(0.25, 0.45, 0.9)
-const ENEMY_COLOR := Color(0.85, 0.25, 0.2)
-const NEUTRAL_COLOR := Color(0.75, 0.75, 0.75)
 
 ## 화면 주인의 팀. 색은 항상 이 팀을 기준으로 아군은 파랑, 적군은 빨강이다.
 var own_team := 0
@@ -89,16 +86,14 @@ var _dead := false
 
 
 func relative_color(team: int) -> Color:
-	if team < 0:
-		return NEUTRAL_COLOR
-	return ALLY_COLOR if team == own_team else ENEMY_COLOR
+	return UiStyle.cloth(0 if team < 0 else (1 if team == own_team else -1))
 
 
 ## HUD 글자와 막대에 쓰는 팀 색(어두운 배경에서 잘 읽히는 밝은 색).
 func hud_color(team: int) -> Color:
 	if team < 0:
 		return UiStyle.NEUTRAL
-	return UiStyle.ALLY if team == own_team else UiStyle.ENEMY
+	return UiStyle.ally() if team == own_team else UiStyle.enemy()
 
 
 ## 킬 알림에 쓰는 이름. 나는 YOU, 모르는 사람은 번호.
@@ -401,7 +396,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 ## others는 클라이언트면 원격 아바타(id → RemoteAvatar), 아니면 참가자 목록(id → 항목)이다.
 func track_others(local, others: Dictionary, avatars: bool) -> void:
 	_update_death_cam(local, others, avatars)
-	if local.touch != null:
+	if local.touch != null or local.input.assisted():
 		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
 	var hud = local.hud
 	if hud == null or hud.minimap == null:
@@ -556,7 +551,7 @@ func _show_death(hud, dead: bool) -> void:
 	_dead = dead
 	var info := death_info if dead and death_info.size() > 6 else []
 	var killer := _killed_by
-	var color := UiStyle.ENEMY
+	var color := UiStyle.enemy()
 	if not info.is_empty():
 		color = hud_color(int(info[6]))
 		if killer.is_empty():

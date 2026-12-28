@@ -24,7 +24,10 @@ ICONS = (
     "pause table-list skull play users bullseye gear power-off lock check chevron-right chevron-left "
     "user trophy medal star xmark volume-high music display mobile-screen flag wifi clock "
     "map-location-dot person-rifle burst heart-pulse shield-halved person-running eye sliders "
-    "keyboard circle-info arrow-up arrow-down right-from-bracket ranking-star jet-fighter-up tags"
+    "keyboard circle-info arrow-up arrow-down right-from-bracket ranking-star jet-fighter-up tags "
+    "gamepad dice copy link rotate-left floppy-disk forward computer-mouse hand-pointer expand "
+    "universal-access robot palette server signal triangle-exclamation bullhorn heart fire "
+    "hourglass-half house pen left-right volume-xmark chart-simple shuffle headset satellite-dish"
 ).split()
 LATIN = list(range(0x20, 0x7F)) + list(range(0xA0, 0x100))
 PUNCTUATION = [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x00D7, 0x2212,

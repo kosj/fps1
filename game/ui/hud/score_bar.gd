@@ -21,7 +21,7 @@ func _init() -> void:
 	var line := UiStyle.row(2)
 	line.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(line)
-	var mine := _team_block(UiStyle.ALLY)
+	var mine := _team_block(UiStyle.ally())
 	_mine = mine[1]
 	_mine_bar = mine[2]
 	line.add_child(mine[0])
@@ -32,7 +32,7 @@ func _init() -> void:
 	_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	clock.add_child(_clock)
 	line.add_child(clock)
-	var theirs := _team_block(UiStyle.ENEMY)
+	var theirs := _team_block(UiStyle.enemy())
 	_theirs = theirs[1]
 	_theirs_bar = theirs[2]
 	line.add_child(theirs[0])
@@ -52,7 +52,7 @@ func set_score(mine: int, theirs: int, seconds: int, limit: int, mode_title: Str
 	_theirs.text = str(theirs)
 	_clock.text = "%d:%02d" % [maxi(seconds, 0) / 60, maxi(seconds, 0) % 60]
 	_clock.add_theme_color_override(
-		"font_color", UiStyle.ENEMY if seconds <= 30 and seconds > 0 else UiStyle.TEXT
+		"font_color", UiStyle.enemy() if seconds <= 30 and seconds > 0 else UiStyle.TEXT
 	)
 	for item: Array in [[_mine_bar, mine], [_theirs_bar, theirs]]:
 		var bar: ProgressBar = item[0]

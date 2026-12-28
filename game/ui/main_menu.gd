@@ -134,7 +134,7 @@ func _top_bar() -> Control:
 	bar.add_child(UiStyle.spacer(0.0, 0.0, true))
 	if notice != "":
 		var warning := UiStyle.panel(UiStyle.margins(UiStyle.stripe_box(Color(0, 0, 0, 0.6),
-			UiStyle.ENEMY, 3), 12, 6))
+			UiStyle.enemy(), 3), 12, 6))
 		warning.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		warning.add_child(UiStyle.label(notice, UiStyle.SIZE_S, Color(1.0, 0.75, 0.68)))
 		bar.add_child(warning)

@@ -182,7 +182,7 @@ func set_match_score(mine: int, theirs: int, seconds: int, limit: int, mode_titl
 ## 죽었을 때의 KILLED BY 카드. killer가 비어 있으면 RESPAWNING만.
 ## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색.
 ## 휴대폰처럼 낮은 화면에서 점수판을 열면(지난 프레임 기준) 겹치지 않게 카드를 숨긴다.
-func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.ENEMY) -> void:
+func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
 	var board_up := _scoreboard != null and _scoreboard.visible and _is_short()
 	_death.visible = dead and not board_up
 	# 죽어 있는 동안은 조준선을 지운다(데스캠이 죽인 사람을 가운데에 비춘다).

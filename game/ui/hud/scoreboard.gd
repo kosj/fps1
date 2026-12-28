@@ -66,7 +66,7 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 			var total := 0
 			for line: Array in members:
 				total += _score(line)
-			var color := UiStyle.ALLY if side == 0 else UiStyle.ENEMY
+			var color := UiStyle.ally() if side == 0 else UiStyle.enemy()
 			column.add_child(_header(HEADERS[side], total, color))
 		column.add_child(_row(headings, false, false, -1, true))
 		for index in members.size():

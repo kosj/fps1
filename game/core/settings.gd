@@ -24,6 +24,9 @@ const MAX_UI_SCALE := 2.0
 const BASE_SIZE := Vector2(1280.0, 720.0)
 const PORTRAIT_WIDTH := 780.0
 const MOBILE_UI_SCALE := 1.5
+## UI 크기를 키워도 화면이 이보다 좁아지지는 않는다(모든 화면이 이 크기까지는 넘치지 않는다).
+const MIN_CANVAS := Vector2(640.0, 360.0)
+const MIN_CANVAS_PORTRAIT := 480.0
 const MIN_SENSITIVITY := 0.2
 const MAX_SENSITIVITY := 4.0
 ## 정조준 중 시선 감도 배율(Call of Duty Mobile의 ADS 감도처럼 맨눈 감도와 따로).
@@ -45,35 +48,45 @@ const LOW_RENDER_SCALE := 0.75
 ## 화면 왼쪽 위의 FPS 표시.
 const SHOW_FPS := "video/show_fps"
 
+## 값을 쓰거나 지울 때마다 오르는 번호. 매 프레임 그리는 화면이 다시 읽을 때를 안다.
+static var revision := 0
 static var _mobile := -1
+## 읽은 파일을 기억해 둔다(화면을 그리는 동안에도 값을 묻기 때문이다). 쓸 때는 다시 읽고 고쳐,
+## 다른 창(브라우저 탭)이 그사이 저장한 값을 지우지 않는다.
+static var _config: ConfigFile
 
 
 ## key는 "섹션/이름" 형식.
 static func read(key: String, fallback: Variant) -> Variant:
-	var config := ConfigFile.new()
-	if config.load(PATH) != OK:
-		return fallback
 	var parts := key.split("/")
-	return config.get_value(parts[0], parts[1], fallback)
+	if not _file().has_section_key(parts[0], parts[1]):
+		return fallback
+	return _file().get_value(parts[0], parts[1])
 
 
 static func write(key: String, value: Variant) -> void:
-	var config := ConfigFile.new()
-	config.load(PATH)
+	_config = null
 	var parts := key.split("/")
-	config.set_value(parts[0], parts[1], value)
-	config.save(PATH)
+	_file().set_value(parts[0], parts[1], value)
+	_file().save(PATH)
+	revision += 1
 
 
 ## 저장된 값을 지운다(없으면 아무것도 하지 않는다).
 static func forget(key: String) -> void:
-	var config := ConfigFile.new()
-	if config.load(PATH) != OK:
-		return
+	_config = null
 	var parts := key.split("/")
-	if config.has_section_key(parts[0], parts[1]):
-		config.erase_section_key(parts[0], parts[1])
-		config.save(PATH)
+	if _file().has_section_key(parts[0], parts[1]):
+		_file().erase_section_key(parts[0], parts[1])
+		_file().save(PATH)
+		revision += 1
+
+
+static func _file() -> ConfigFile:
+	if _config == null:
+		_config = ConfigFile.new()
+		_config.load(PATH)
+	return _config
 
 
 ## 휴대폰이나 태블릿의 브라우저/앱인지. 한 번 판단한 결과를 기억한다.
@@ -107,11 +120,21 @@ static func build_version() -> String:
 
 ## 창 크기에 맞는 UI 배율. 세로로 든 휴대폰에서는 엔진이 폭 1280 기준으로 화면을 줄여
 ## 글자가 읽을 수 없게 작아지므로, 화면 폭이 PORTRAIT_WIDTH만큼의 UI 폭이 되도록 키운다.
+## 어느 쪽이든 UI 폭과 높이가 가장 작은 화면(MIN_CANVAS)보다 작아지지 않게 배율을 막는다.
 static func scale_for(window: Vector2, base: float) -> float:
-	if window.x <= 0.0 or window.x >= window.y:
+	if window.x <= 0.0 or window.y <= 0.0:
 		return base
 	var engine := minf(window.x / BASE_SIZE.x, window.y / BASE_SIZE.y)
-	return base * (window.x / PORTRAIT_WIDTH) / engine
+	if window.x >= window.y:
+		var room := minf(window.x / MIN_CANVAS.x, window.y / MIN_CANVAS.y)
+		return minf(base, room / engine)
+	return minf(base * (window.x / PORTRAIT_WIDTH), window.x / MIN_CANVAS_PORTRAIT) / engine
+
+
+## 창(픽셀)과 UI 크기에서 나오는 캔버스 크기(UI가 쓰는 좌표의 화면 크기).
+static func canvas_size(window: Vector2, base: float) -> Vector2:
+	var engine := minf(window.x / BASE_SIZE.x, window.y / BASE_SIZE.y)
+	return window / (engine * scale_for(window, base))
 
 
 ## 저장된 UI 크기와 지금 창 모양에 맞춰 배율을 적용한다. 창 크기가 바뀔 때마다 부른다.

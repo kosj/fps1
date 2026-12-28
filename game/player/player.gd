@@ -17,6 +17,7 @@ enum MoveState { NORMAL, SLIDING, MANTLING }
 
 const MoveMath := preload("res://game/movement/move_math.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
+const InputReader := preload("res://game/player/input_reader.gd")
 const WeaponController := preload("res://game/weapons/weapon_controller.gd")
 const ViewModel := preload("res://game/weapons/view_model.gd")
 const Hud := preload("res://game/ui/hud.gd")
@@ -119,6 +120,8 @@ var hud: Hud
 var touch: TouchControls
 ## 조준 보조 대상(보이는 적의 가슴 위치). 터치 조작일 때 세션이 매 틱 채운다.
 var assist_targets: Array = []
+## 키보드·마우스·게임패드 읽기(켜고 끄기 방식, 위아래 뒤집기, 스틱 시선).
+var input := InputReader.new()
 ## 누른 킬스트릭 칸(1, 2, 3). 판정 쪽(game/match/killstreaks.gd)이 읽고 0으로 되돌린다.
 var streak_request := 0
 
@@ -147,20 +150,6 @@ var _heard_state := 0
 var _fall_speed := 0.0
 ## 1인칭 총 모델을 담는 틀. 시야각에 맞춰 화면 방향으로만 늘인다(hip_fov).
 var _view_rig: Node3D
-var _button_actions := {
-	"jump": InputCmd.JUMP,
-	"sprint": InputCmd.SPRINT,
-	"crouch": InputCmd.CROUCH,
-	"fire": InputCmd.FIRE,
-	"aim": InputCmd.AIM,
-	"reload": InputCmd.RELOAD,
-	"grenade": InputCmd.GRENADE,
-	"tactical": InputCmd.TACTICAL,
-	"melee": InputCmd.MELEE,
-	"streak_1": InputCmd.STREAK_1,
-	"streak_2": InputCmd.STREAK_2,
-	"streak_3": InputCmd.STREAK_3,
-}
 
 @onready var _head: Node3D = $Head
 @onready var _camera: Camera3D = $Head/Camera
@@ -209,7 +198,7 @@ func apply_rules(custom) -> void:
 
 ## 입력을 받아도 되는 상태인지. 브라우저에서는 클릭으로 포인터를 잠근 뒤부터 조작한다.
 func input_active() -> bool:
-	if touch != null:
+	if touch != null or (is_local and InputReader.on_pad() and not view_from_cmd):
 		return not _touch_paused
 	return not require_mouse_capture or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 
@@ -231,9 +220,10 @@ func set_touch(enabled: bool) -> void:
 	touch.pause_pressed.connect(set_paused.bind(true))
 
 
-## 터치 조작에서의 일시 정지. 마우스 조작은 포인터 잠금 여부로 판단하므로 영향받지 않는다.
+## 터치와 게임패드 조작에서의 일시 정지. 마우스 조작은 포인터 잠금 여부로 판단하므로 영향받지 않는다.
 func set_paused(paused: bool) -> void:
 	_touch_paused = paused
+	input.release()
 	if touch != null:
 		touch.visible = not paused
 		touch.release_all()
@@ -330,10 +320,10 @@ func gather_cmd() -> InputCmd:
 		_selected_slot = (_selected_slot + steps) % weapon.loadout.size()
 		cmd.weapon = _selected_slot
 		return cmd
-	cmd.move = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	for action: String in _button_actions:
-		if Input.is_action_pressed(action):
-			cmd.buttons |= int(_button_actions[action])
+	if not alive:
+		input.release()
+	cmd.move = input.move()
+	cmd.buttons = input.buttons(cmd.move)
 	for index in weapon.loadout.size():
 		if Input.is_action_pressed("weapon_%d" % (index + 1)):
 			_selected_slot = index
@@ -487,7 +477,7 @@ func _input(event: InputEvent) -> void:
 func _on_touch_look(relative: Vector2) -> void:
 	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, weapon.aim_blend)
 	var sensitivity := TOUCH_LOOK_SENSITIVITY * sensitivity_scale * zoom * _assist_slow
-	add_view_rotation(-relative.x * sensitivity, -relative.y * sensitivity)
+	add_view_rotation(-relative.x * sensitivity, -relative.y * sensitivity * input.pitch_sign)
 	view_model.add_look_delta(relative)
 
 
@@ -500,8 +490,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		# 브라우저는 사용자 클릭이 있어야 포인터 잠금을 허용한다.
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		_suppress_fire = true
-	elif event.is_action_pressed("ui_cancel"):
+		_touch_paused = false
+	elif event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		set_paused(true)
+	elif event.is_action_pressed("weapon_next"):
+		_selected_slot = (_selected_slot + 1) % weapon.loadout.size()
 	elif event.is_action_pressed("sens_down"):
 		_nudge_sensitivity(1.0 / 1.1)
 	elif event.is_action_pressed("sens_up"):
@@ -520,7 +514,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * ads_sensitivity, weapon.aim_blend
 		)
 		var sensitivity := BASE_SENSITIVITY * sensitivity_scale * ads_scale
-		add_view_rotation(-motion.relative.x * sensitivity, -motion.relative.y * sensitivity)
+		var pitch := motion.relative.y * sensitivity * input.pitch_sign
+		add_view_rotation(-motion.relative.x * sensitivity, -pitch)
 		view_model.add_look_delta(motion.relative)
 
 
@@ -548,8 +543,12 @@ func _process(delta: float) -> void:
 	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(delta * CORRECTION_SMOOTHING, 0.0, 1.0))
 	_camera.position = _head.global_transform.basis.inverse() * _visual_offset
 
+	if touch == null and alive and input_active():
+		var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, aim)
+		var turn := input.look(delta, zoom, _assist_slow)
+		add_view_rotation(-turn.x, -turn.y * input.pitch_sign)
 	_assist_slow = 1.0
-	if touch != null and alive and not _touch_paused:
+	if (touch != null or input.assisted()) and alive and not _touch_paused:
 		var assist := AimAssist.evaluate(eye_position(), rotation.y, _head.rotation.x, assist_targets)
 		_assist_slow = assist[0]
 		add_view_rotation(float(assist[1]) * delta, float(assist[2]) * delta)
@@ -565,7 +564,6 @@ func _process(delta: float) -> void:
 
 	var scope := smoothstep(0.8, 1.0, aim) if weapon.data.hide_when_aimed else 0.0
 	hud.set_crosshair(weapon.current_spread_deg(), aim, _camera.fov, scope)
-	hud.set_hint_visible(false)
 
 
 func _tick_normal(cmd: InputCmd, pressed: int, delta: float) -> void:

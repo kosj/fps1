@@ -129,12 +129,12 @@ static func draw_tile(canvas: CanvasItem, rect: Rect2, state: Array, key: String
 	var active := float(state[3])
 	if active > 0.0:
 		var top := Rect2(rect.position + Vector2(3.0, 3.0), Vector2((rect.size.x - 6.0) * active, 3.0))
-		canvas.draw_rect(top, UiStyle.ALLY)
+		canvas.draw_rect(top, UiStyle.ally())
 		var seconds := str(ceili(float(state[4])))
 		canvas.draw_string_outline(UiStyle.FONT_BOLD, rect.end - Vector2(17.0, 4.0), seconds,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color(0.0, 0.0, 0.0, 0.8))
 		canvas.draw_string(UiStyle.FONT_BOLD, rect.end - Vector2(17.0, 4.0), seconds,
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.ALLY)
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 11, UiStyle.ally())
 
 
 ## 킬스트릭 아이콘: UAV는 전파, 카운터 UAV는 전파에 빗금, 공습은 제트기.
