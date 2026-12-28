@@ -423,6 +423,8 @@ func _on_setting_changed(key: String) -> void:
 			Settings.apply_ui_scale(get_tree().root)
 		Settings.LOW_GRAPHICS, Settings.RENDER_SCALE:
 			Settings.apply_render_scale(get_viewport())
+		"fps_cap", "vsync":
+			Options.apply_frame_rate()
 		"audio/music":
 			_music.refresh()
 		Settings.TOUCH_MODE:

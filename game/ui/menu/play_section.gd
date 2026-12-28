@@ -1,7 +1,8 @@
 extends VBoxContainer
 ## 시작 화면의 PLAY 판: 경기 방식 카드, 맵 카드(사진 위에 이름), 아래에 봇 수와 난이도, START MATCH.
 ## 카드 부분만 스크롤되고 START MATCH는 언제나 화면에 보인다. 고른 값은 설정에 저장해 다음에 그대로 보인다.
-## 사격장(PRACTICE)은 아래 줄에 늘 있고, 처음 하는 사람에게는 맨 위에서 한 번 권한다(_offer).
+## 사격장(PRACTICE)은 넓은 화면에서는 경기 방식 줄의 오른쪽 끝에, 휴대폰에서는 START MATCH 옆에 있다.
+## 처음 하는 사람에게는 맨 위에서 한 번 권한다(_offer).
 
 signal start_requested(options: Dictionary)
 ## 사격장으로 가려고 할 때.
@@ -67,8 +68,9 @@ func _init(canvas: Vector2, room: float) -> void:
 	var parts := MenuKit.scroll_column(6 if _short else 8)
 	add_child(parts[0])
 	var cards: VBoxContainer = parts[1]
+	range_button = _range_button()
 	if not _short:
-		cards.add_child(UiStyle.caption("Game mode"))
+		cards.add_child(_mode_line())
 	cards.add_child(_mode_grid())
 	if not _short:
 		cards.add_child(UiStyle.spacer(0.0, 4.0))
@@ -118,6 +120,7 @@ func _dismiss() -> void:
 	Settings.write(OFFERED, true)
 	if offer != null:
 		offer.visible = false
+	range_button.visible = true
 
 
 func _on_range() -> void:
@@ -250,6 +253,32 @@ func _map_card(map_name: String, title: String, on: bool) -> Button:
 	return card
 
 
+func _range_button() -> Button:
+	var button := MenuKit.icon_button("PRACTICE", "bullseye")
+	button.tooltip_text = "Targets at 10 to 60 m, no time limit"
+	button.custom_minimum_size.y = UiScreen.tap(36.0)
+	button.pressed.connect(_on_range)
+	return button
+
+
+## 사격장 단추를 아래 줄에 둘 자리가 없는 넓은 화면인지(아래 줄에 고를 것이 모두 펼쳐진다).
+func _range_on_top() -> bool:
+	return not _short and _room >= 700.0
+
+
+## "Game mode" 줄. 넓은 화면에서는 오른쪽 끝에 사격장 단추가 있다(위에서 권하는 동안은 숨긴다).
+func _mode_line() -> Control:
+	var line := UiStyle.row(8)
+	var title := UiStyle.caption("Game mode")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(title)
+	if _range_on_top():
+		range_button.visible = offer == null
+		line.add_child(range_button)
+	return line
+
+
 ## 아래 줄: 봇 수와 몇 대 몇인지(낮은 화면에서는 뺀다), 난이도, 사격장, START MATCH. 좁으면 두 줄로 접힌다.
 ## 위의 카드와 양 끝이 맞게 스크롤 칸과 같은 여백을 둔다(menu_kit.gd의 scroll_column).
 func _footer() -> Control:
@@ -284,15 +313,10 @@ func _footer_line() -> Control:
 	var difficulty := _titled("Difficulty", levels)
 	difficulty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(footer if narrow else options).add_child(difficulty)
-	range_button = MenuKit.icon_button("PRACTICE", "bullseye")
 	if _short and _room < 860.0 and not stacked:
 		# 자리가 모자라면 그림만 둔다.
 		range_button.custom_minimum_size.x = UiScreen.tap(50.0)
 		range_button.find_children("*", "Label", true, false)[1].visible = false
-	range_button.tooltip_text = "Targets at 10 to 60 m, no time limit"
-	range_button.custom_minimum_size.y = UiScreen.tap(40.0)
-	range_button.size_flags_vertical = Control.SIZE_SHRINK_END
-	range_button.pressed.connect(_on_range)
 	play_button = MenuKit.icon_button("START MATCH", "play", "PrimaryButton")
 	play_button.custom_minimum_size = Vector2(0.0, UiScreen.tap(50.0 if _short else 58.0))
 	if not stacked:
@@ -301,7 +325,9 @@ func _footer_line() -> Control:
 	play_button.pressed.connect(_on_play)
 	MenuKit.first_focus(play_button)
 	if not stacked:
-		footer.add_child(range_button)
+		if not _range_on_top():
+			range_button.size_flags_vertical = Control.SIZE_SHRINK_END
+			footer.add_child(range_button)
 		footer.add_child(play_button)
 		return footer
 	var last := UiStyle.row(8)
