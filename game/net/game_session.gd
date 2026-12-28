@@ -507,6 +507,9 @@ func fill_with_bots(coming := 0) -> void:
 		while _peers.has(BOT_ID + index):
 			index += 1
 		_add_bot(index)
+	for id: int in Roster.even_out(_rules, _peers, false):
+		_peers[id]["player"].alive = false
+		_peers[id]["respawn"] = 0.0
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
@@ -657,6 +660,7 @@ func _start_new_match() -> void:
 	await _change_map(following, ModeLine.title(_rules.upcoming_mode()))
 	_rules.next_match(_map)
 	_rules.players = _peers.size()
+	Roster.even_out(_rules, _peers, true)
 	_start_clock()
 	# 지난 판의 자리는 스폰을 고를 때 세지 않는다.
 	_spawns.reset()
