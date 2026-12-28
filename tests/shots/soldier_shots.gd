@@ -19,7 +19,8 @@ const LINE := [
 	[4, 0, 0.0, false], [6, 0, 0.2, false], [7, 0, 0.0, false], [0, 1, 0.0, true],
 	[8, 0, 0.0, false],
 ]
-const GUNS := {"rifle": 0, "smg": 1, "shotgun": 2, "sniper": 3, "pistol": 4, "revolver": 8, "dmr": 6, "lmg": 7}
+const GUNS := {"rifle": 0, "smg": 1, "shotgun": 2, "sniper": 3, "pistol": 4,
+	"revolver": 8, "dmr": 6, "lmg": 7}
 const GAP := 1.35
 ## 재장전 그림의 순간들(걸리는 시간에서 차지하는 몫).
 const RELOAD_SHARES := [0.08, 0.26, 0.4, 0.55, 0.7, 0.86]
