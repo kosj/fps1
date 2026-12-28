@@ -10,8 +10,6 @@ extends RefCounted
 ## 시야 광선에도 끝이 있다(SIGHT_RAYS). 다시 무거워지면 tests/telemetry/tick_cost가 잡아낸다.
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
-const Armory := preload("res://game/weapons/armory.gd")
-const Attachments := preload("res://game/weapons/attachments.gd")
 const BotOrders := preload("res://game/bots/bot_orders.gd")
 const BotSkill := preload("res://game/bots/bot_skill.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
@@ -45,12 +43,14 @@ const BLAST_LOUD := 40.0
 const STEP_SPEED := 6.2
 const STEP_TICKS := 24
 ## 한 팀이 수류탄을 던지는 가장 짧은 간격(초).
-const TEAM_THROW_GAP := 6.0
+const TEAM_THROW_GAP := 4.0
 ## 팀마다 할 일을 다시 나누는 간격(틱). ORDER_TURNS번으로 나눠, 한 틱에 한두 팀씩만 한다.
 const ORDER_TICKS := 24
 const ORDER_TURNS := 4
 const DANGER_RANGE := 9.0
 const STRIKE_WARNING := 1.8
+## 우리 팀의 UAV가 훑고 지나가는 간격(틱). 그때마다 적이 있는 곳을 미니맵에서 읽은 것으로 친다.
+const SWEEP_TICKS := 180
 
 var navigator: NavGraph
 var cover := CoverMap.new()
@@ -121,16 +121,6 @@ func remove_bot(id: int) -> void:
 	_shots.erase(id)
 
 
-## 봇의 기본 로드아웃. 번호가 둘씩 같은 무기를 받아 번갈아 나뉘는 두 팀의 구성이 같아진다.
-## 여섯 쌍의 차례: 돌격소총, 기관단총, 산탄총, 돌격소총, 그 밖의 총들(저격총, 지정사수, 기관총).
-static func loadout(index: int) -> int:
-	var others: Array = Armory.PRIMARIES.filter(func(id: int) -> bool: return id > 2)
-	var wheel := [0, 1, 2, 0]
-	wheel.append_array(others)
-	var id: int = wheel[(index >> 1) % wheel.size()]
-	return Attachments.pack(id, Attachments.bot_build(index))
-
-
 ## 두 점 사이에 벽이 없는지.
 func clear(from: Vector3, to: Vector3) -> bool:
 	if _space == null:
@@ -174,6 +164,8 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 			_cmds.erase(id)
 			entry["hurt_by"] = 0
 		_was_alive[id] = alive
+	if _tick % SWEEP_TICKS == 0:
+		_read_radar(peers, streaks)
 	if _tick % (ORDER_TICKS / ORDER_TURNS) == 1:
 		var turn := _tick / (ORDER_TICKS / ORDER_TURNS) % ORDER_TURNS
 		orders.update(peers, _views, rules, _now, turn, ORDER_TURNS)
@@ -272,6 +264,7 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 	view.flashes = player.flashes
 	view.one_round = weapon.ammo_rule == "one"
 	view.headshots = bool(rules.custom.value("headshots"))
+	view.fearless = rules.infection != null and int(entry["team"]) == rules.infection.INFECTED
 	view.may_throw = float(_throw_wait.get(int(entry["team"]), 0.0)) <= 0.0
 
 
@@ -293,6 +286,22 @@ func _listen(peers: Dictionary) -> void:
 				and player.horizontal_speed() > STEP_SPEED:
 			_noises.append([player.global_position, STEP_LOUD, int(entry["team"]), _tick])
 		_shots[id] = fired
+
+
+## 우리 팀의 UAV가 떠 있으면 적들의 자리를 팀 소식에 올린다. 누가 어디 있는지 정확히 겨누게 하지 않고,
+## 돌아다니는 봇이 갈 곳을 고를 때만 쓴다(bot_roam.gd).
+func _read_radar(peers: Dictionary, streaks) -> void:
+	var seen := {}
+	for id: int in _views:
+		if not peers.has(id):
+			continue
+		var team := int(peers[id]["team"])
+		if seen.has(team) or not streaks.sees_all(team):
+			continue
+		seen[team] = true
+		for other: int in peers:
+			if int(peers[other]["team"]) != team and peers[other]["player"].alive:
+				orders.spotted(team, other, peers[other]["player"].global_position, _now)
 
 
 func _find_bombs(peers: Dictionary, grenades, streaks) -> void:
@@ -390,7 +399,7 @@ static func _sighting(
 	return [
 		id, at, target.velocity, height,
 		looking.dot(toward.normalized()) > 0.75, target.weapon.state.since_last_shot < 0.2,
-		float(entry["protected"]) > 0.0,
+		float(entry["protected"]) > 0.0, target.weapon.data.blade,
 	]
 
 

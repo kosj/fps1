@@ -5,6 +5,7 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const Playlist := preload("res://game/match/playlist.gd")
 const Roster := preload("res://game/match/roster.gd")
 const Survival := preload("res://game/match/survival.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
@@ -87,7 +88,13 @@ func test_map_line_carries_the_rules() -> String:
 	if parts[0] != "harbor" or CustomCode.encode(parts[1]) != CustomCode.encode(rules):
 		return "the client got %s" % [parts]
 	var plain := CustomCode.split_map(CustomCode.map_with_rules("depot", CustomRules.new()))
-	return "" if plain[0] == "depot" and not plain[1].custom else "a normal match got rules"
+	if plain[0] != "depot" or plain[1].custom:
+		return "a normal match got rules"
+	# 공개 서버의 건 게임은 규칙이 조금 다르지만 커스텀 게임은 아니다(경험치를 깎지 않는다).
+	var gun := CustomCode.split_map(CustomCode.map_with_rules("depot", Playlist.rules_for("gun")))
+	if gun[0] != "depot" or gun[1].custom or bool(gun[1].value("streaks")):
+		return "public gun game lost its rules: %s" % [gun]
+	return ""
 
 
 func test_presets_say_what_they_do() -> String:
@@ -190,6 +197,12 @@ func test_weapon_rules_pick_the_weapon() -> String:
 	var snipers := _rules({"mode": "tdm", "weapons": "sniper"})
 	if WeaponPool.code_for(snipers, _entry(0), wanted) != wanted:
 		return "your own sniper build should be kept"
+	# 권총만 쓰는 규칙에서는 고른 보조 무기를 든다.
+	var pistols := _rules({"mode": "tdm", "weapons": "pistol"})
+	for choice in Armory.SIDEARMS.size():
+		var picked := Attachments.pack(0, Attachments.build_code(1, 0, 0, choice))
+		if WeaponPool.code_for(pistols, _entry(0), picked) != Armory.SIDEARMS[choice]:
+			return "pistols only should give the sidearm you picked (%d)" % choice
 	var lottery := _rules({"mode": "tdm", "weapons": "random"})
 	var kinds := {}
 	for attempt in 60:
@@ -227,6 +240,13 @@ func test_survival_waves_grow_and_end() -> String:
 		return "five waves: %s cleared, %d bosses, %d at once" % [scores, bosses, most]
 	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(9) != "hard":
 		return "waves should get harder"
+	# 고른 봇 난이도는 적에게도 듣는다: 같은 물결이 한 단계씩 다르다.
+	if Survival.difficulty_for(5, "easy") != "easy" or Survival.difficulty_for(5, "hard") != "hard" \
+			or Survival.difficulty_for(1, "veteran") != "hard" \
+			or Survival.difficulty_for(12, "veteran") != "veteran":
+		return "the chosen difficulty should shift the waves"
+	if _rules({"mode": "surv", "difficulty": "hard"}).survival.level != "hard":
+		return "survival should know the chosen difficulty"
 	peers[1]["player"].alive = false
 	peers[1]["lives"] = 0
 	var lost := _rules({"mode": "surv", "lives": 1})
@@ -255,7 +275,8 @@ func test_mode_line_tells_the_state() -> String:
 	if not wave.contains("WAVE 3 OF 10  ·  RUSH") or not wave.contains("STARTS IN 5") \
 			or not wave.contains("LAST LIFE"):
 		return "survival line is %s" % wave
-	var event := ModeLine.event({"tier": 8}, {"tier": 9})
+	var last := GunGame.size() - 1
+	var event := ModeLine.event({"tier": last - 1}, {"tier": last})
 	if event != "FINAL TIER: %s" % Armory.title(Armory.KNIFE):
 		return "gun game event is %s" % event
 	if ModeLine.event({"wave": [5, 1.0, 0, true, "X"]}, {"wave": [5, 0.0, 9, true, "X"]}) \
@@ -276,3 +297,14 @@ func test_streaks_come_round_again_and_can_be_off() -> String:
 	for kill in 6:
 		streaks.on_kill(me, {})
 	return "" if Killstreaks.ready_list(me).is_empty() else "killstreaks were off"
+
+
+## 건 게임을 끝까지 하면 게임에 있는 무기를 모두 한 번은 든다.
+func test_the_gun_game_ladder_has_every_weapon() -> String:
+	var held := {}
+	for tier in GunGame.size():
+		held[Attachments.primary_of(GunGame.code(tier))] = true
+	for id in Armory.WEAPONS.size():
+		if not held.has(id):
+			return "%s is not in the ladder" % Armory.title(id)
+	return ""

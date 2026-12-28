@@ -7,6 +7,7 @@ const MainMenu := preload("res://game/ui/main_menu.gd")
 const LoadoutPanel := preload("res://game/ui/loadout_panel.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
+const CustomCode := preload("res://game/match/custom_code.gd")
 const Progression := preload("res://game/core/progression.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 const Hud := preload("res://game/ui/hud.gd")
@@ -31,6 +32,7 @@ const MENU := [
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
+	"pause_propose",
 ]
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
@@ -200,7 +202,8 @@ func _add_player() -> FakePlayer:
 
 func _show_pause(screen: String) -> void:
 	var player := _add_player()
-	_hud.follow(info({"mode": "dom", "limit": 150}))
+	_hud.follow(info({"mode": "dom", "limit": 150, "next": {"proposal": [
+		CustomCode.encode(CustomPresets.rules(3)), "WWWWWWWWWWWWWW", 1, 7]}}))
 	var pause := PauseMenu.new()
 	pause.visible = false
 	pause.local_player = func() -> FakePlayer: return player
@@ -209,9 +212,11 @@ func _show_pause(screen: String) -> void:
 		var rules := CustomRules.new()
 		rules.custom = true
 		pause.custom_rules = func() -> CustomRules: return rules
+	if screen == "propose":
+		pause.propose = func(_code: String) -> void: pass
 	_port.add_child(pause)
 	pause.visible = true
-	if screen in ["loadout", "settings"]:
+	if screen in ["loadout", "settings", "propose"]:
 		pause.show_tab(screen)
 	_node = pause
 
@@ -255,10 +260,16 @@ func _show_hud(state: String) -> void:
 		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy())
 		data["extra"]["respawn"] = 2.4
 	if state.begins_with("result"):
-		_hud.result.can_skip = state == "result"
+		_hud.result.can_skip = true
+		_hud.result.online = state == "result_online"
 		data["custom"] = state == "result"
 		data["extra"]["next"] = 9.0
 		data["over"] = true
+		data["next"] = {"map": "refinery", "mode": "dom", "mine": -1, "lead": 0, "votes": [2, 0, 1],
+			"options": [["refinery", "dom"], ["compound", "tdm"], ["harbor", "gun"]]}
+		if state == "result_online":
+			data["next"]["proposal"] = [
+				CustomCode.encode(CustomPresets.rules(3)), "WWWWWWWWWWWWWW", 1, 7]
 		_hud.set_result("victory" if state == "result" else "defeat", 150, 97, [
 			["SilverFalcon77", true, 2450, 21, 8, true], ["WWWWWWWWWWWWWW", false, 1900, 17, 9, false],
 			["Moss", true, 1500, 12, 11, false]])
@@ -290,7 +301,7 @@ static func lines(count: int) -> Array:
 	var found: Array = []
 	for index in count * 2:
 		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2, index != 2,
-			2450 - index * 170, 65 + index * 7])
+			2450 - index * 170, 65 + index * 7, 12 - index])
 	return found
 
 
@@ -313,9 +324,9 @@ static func career_sample() -> Dictionary:
 ## match_view.gd의 _hud_info와 같은 꼴.
 static func info(changes: Dictionary) -> Dictionary:
 	var data := {
-		"mode": "tdm", "limit": 45, "map": "outpost", "next_map": "refinery", "own": 128,
+		"mode": "tdm", "limit": 45, "map": "outpost", "own": 128,
 		"other": 97, "over": false, "time": 251.0, "zones": [], "team": 0,
-		"row": [1, 0, 21, 8, false, "SilverFalcon77", 2450, 5], "rank": 1, "players": 12,
+		"row": [1, 0, 21, 8, false, "SilverFalcon77", 2450, 5, 9, 410], "rank": 1, "players": 12,
 		"objective": "CAPS", "medals": 6, "custom": false, "extra": {},
 		"career": {"xp": 2700, "earned": 4650, "level": 3, "progress": [700, 1200],
 			"next": CareerData.next_unlock(1000),

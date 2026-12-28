@@ -4,6 +4,7 @@ extends RefCounted
 
 const Protocol := preload("res://game/net/net_protocol.gd")
 const Authority := preload("res://game/net/authority.gd")
+const Assists := preload("res://game/match/assists.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Effects := preload("res://game/fx/effects.gd")
@@ -107,6 +108,7 @@ func apply_damage(
 	var shooter = shooter_entry["player"]
 	var target_entry: Dictionary = peers[target_id]
 	var target = target_entry["player"]
+	Assists.note(target_entry, shooter_id, minf(amount, target.health), _seconds())
 	target.health = maxf(target.health - amount, 0.0)
 	target_entry["since_damage"] = 0.0
 	target_entry["hurt_by"] = shooter_id
@@ -172,20 +174,25 @@ func _on_killed(
 	var target_entry: Dictionary = peers[target_id]
 	var target = target_entry["player"]
 	target.alive = false
-	target_entry["respawn"] = float(rules.custom.value("respawn"))
+	target_entry["respawn"] = rules.respawn_delay()
 	target_entry["deaths"] = int(target_entry["deaths"]) + 1
 	target_entry["death"] = Authority.death_info(peers, shooter_id, target_id, cause, headshot)
+	Assists.settle(peers, shooter_id, target_entry, Authority.max_health(target_entry), _seconds())
 	# 자폭과 아군 사격은 킬로 세지 않는다.
 	var earned := shooter_id != target_id and int(shooter_entry["team"]) != int(target_entry["team"])
 	if earned:
 		shooter_entry["last_kill"] = target_entry["death"]
 		shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
-		_session.score_kill(shooter_entry, target_entry, target.global_position, cause)
+		_session.flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
 		_reward(shooter_entry, rules.custom)
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else {}, target_entry)
 	var how := [cause, int(shooter_entry["player"].weapon.weapon_id())]
 	_session.announce_kill([shooter_id, target_id, int(shooter_entry["team"]), headshot, how])
+
+
+func _seconds() -> float:
+	return float(_session.tick_number()) / Protocol.TICK_RATE
 
 
 ## 흡혈 규칙: 준 피해의 일부만큼 회복한다.

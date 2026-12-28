@@ -7,6 +7,7 @@ extends Node
 ##
 ## --human이면 봇 하나를 보통 실력의 사람 흉내(human_model.gd)로 바꿔 그 사람의 킬/데스를 찍는다.
 ## --log-kills면 킬마다 한 줄(시각, 죽은 사람, Authority.death_info)을 찍는다.
+## --duel=2,0이면 팀 0의 봇은 모두 2번 총, 팀 1은 모두 0번 총만 든다(한 총의 쓰임새를 잴 때).
 ## --one-match면 판 하나가 끝날 때까지(최대 --time초) 돌리고 길이와 점수를 찍는다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -14,6 +15,7 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const HumanModel := preload("res://tests/telemetry/human_model.gd")
 const HUMAN_ID := 1000
 const Armory := preload("res://game/weapons/armory.gd")
+const Authority := preload("res://game/net/authority.gd")
 const BANDS := [6.0, 12.0, 20.0, 30.0, 200.0]
 const MODES := ["order", "fight", "hunt", "cover", "evade"]
 
@@ -57,6 +59,11 @@ func _physics_process(_delta: float) -> void:
 		if _game.get("_rules").mode == "tdm":
 			_game.set("_team_scores", [0, 0])
 	var peers: Dictionary = _game.get("_peers")
+	if _args.has("duel") and _tick <= 2:
+		for id: int in peers:
+			var gun := int(str(_args["duel"]).get_slice(",", int(peers[id]["team"])))
+			peers[id]["kit"] = [gun, gun]
+			Authority.choose_primary(peers[id], gun)
 	for id: int in peers:
 		_watch(peers, id)
 	var finished := int(_game.get("stats")["matches_finished"]) > 0
@@ -109,6 +116,9 @@ func _on_death(id: int, entry: Dictionary) -> void:
 			_tick / 60.0, id, entry["team"], info, int(entry.get("lives", -1))])
 	if info.size() < 7:
 		return
+	var killer: Dictionary = _game.get("_peers").get(int(info[0]), {})
+	if not killer.is_empty():
+		_gun(int(Armory.Attachments.primary_of(int(killer["primary"]))))["carried"] += 1
 	_causes[info[1]] = int(_causes.get(info[1], 0)) + 1
 	if str(info[1]) == "gun":
 		var gun := _gun(int(info[2]))
@@ -146,7 +156,7 @@ func _on_fired(_kick: Vector2, id: int) -> void:
 func _gun(id: int) -> Dictionary:
 	if not _guns.has(id):
 		_guns[id] = {"shots": [0, 0, 0, 0, 0], "hits": [0, 0, 0, 0, 0], "kills": 0, "deaths": 0,
-			"time": 0, "reach": 0}
+			"time": 0, "reach": 0, "carried": 0}
 	return _guns[id]
 
 
@@ -175,9 +185,11 @@ func _report(finished: bool) -> void:
 			human["kills"], human["deaths"], 100 * _human_hits / maxi(_human_shots, 1)])
 	_ttks.sort()
 	_lives.sort()
-	print("  head %d%%, ttk p50 %.2f, life p50 %.1f p90 %.1f, causes %s, grenades %d, flashed %d" % [
+	print("  head %d%%, ttk p50 %.2f, life p50 %.1f p90 %.1f, causes %s" % [
 		100 * _heads / maxi(kills, 1), _pick(_ttks, 0.5), _pick(_lives, 0.5), _pick(_lives, 0.9),
-		_causes, stats["grenades"], stats["flashed"]])
+		_causes])
+	print("  grenades thrown %d, blast hits %d, flashed %d" % [
+		stats["grenades"], stats["blast_hits"], stats["flashed"]])
 	var share := PackedStringArray()
 	for index in MODES.size():
 		share.append("%s %d%%" % [MODES[index], 100 * _mode_ticks[index] / maxi(_alive_ticks, 1)])
@@ -193,9 +205,10 @@ func _report(finished: bool) -> void:
 		for band in BANDS.size():
 			var shots: int = gun["shots"][band]
 			cells.append("%4d/%2d%%" % [shots, 100 * gun["hits"][band] / maxi(shots, 1)])
-		print("  gun %d: kills %3d deaths %3d reach %4.1f m | shots/acc <6 %s <12 %s <20 %s <30 %s far %s"
-			% ([id, gun["kills"], gun["deaths"], gun["reach"] / maxf(gun["kills"], 1.0)]
-			+ Array(cells)))
+		print(("  gun %d: kills %3d, by its carriers %3d deaths %3d K/D %.2f reach %4.1f m"
+			+ " | shots/acc <6 %s <12 %s <20 %s <30 %s far %s") % ([id, gun["kills"], gun["carried"],
+			gun["deaths"], gun["carried"] / maxf(gun["deaths"], 1.0),
+			gun["reach"] / maxf(gun["kills"], 1.0)] + Array(cells)))
 	get_tree().quit()
 
 

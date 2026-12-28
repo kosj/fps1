@@ -174,6 +174,13 @@ func status_for(entry: Dictionary) -> Array:
 	]
 
 
+## 이 팀의 미니맵에 적이 모두 보이는 때인지(UAV가 떠 있고 방해받지 않는다). 봇이 읽는다.
+func sees_all(team: int) -> bool:
+	if radar != "uav":
+		return radar == "always"
+	return team < uav_left.size() and float(uav_left[team]) > 0.0 and float(jam_left[team]) <= 0.0
+
+
 ## 나 말고 다른 팀들의 값 중 가장 큰 것.
 static func _others(left: Array, team: int) -> float:
 	var most := 0.0

@@ -12,7 +12,7 @@ var _drivers := {}
 
 func join(index: int) -> void:
 	var id := 5000 + index
-	fill_with_bots(1)
+	flow.fill_with_bots(1)
 	var entry := add_participant(id, "peer")
 	entry["link"] = NetServer.PeerLink.new(_tick)
 	var kind: String = ["shooter", "runner", "strafer", "thrower"][index % 4]

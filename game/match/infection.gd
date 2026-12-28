@@ -3,6 +3,8 @@ extends RefCounted
 ## - 생존자가 쓰러지면(자폭과 추락도) 감염자로 다시 나온다. 감염자는 칼만 들고 끝없이 나온다.
 ## - 첫 감염자는 산탄총을 든다. 한 명이라도 감염시키면 다음 목숨부터 칼로 바뀐다(원작과 같다).
 ## - 감염자가 적을수록 체력이 많고(ALPHA_HEALTH), 수가 늘면 보통 사람보다 약해진다(SWARM_HEALTH).
+## - 감염이 시간보다 빨리 퍼지면 감염자가 약해지고 늦게 돌아오며, 느리면 질겨지고 일찍 돌아온다
+##   (pace, rest). 맵의 넓이, 사람 수, 실력이 달라도 끝까지 누가 이길지 모르게 하려는 것이다.
 ## - 한동안 아무도 감염되지 않으면 감염자가 점점 질겨진다(HUNGER). 끝까지 숨어만 있을 수 없다.
 ## - 시간이 다 될 때까지 생존자가 한 명이라도 남으면 생존자가, 모두 감염되면 감염자가 이긴다.
 ## - 마지막 생존자는 체력이 늘고 탄이 가득 찬다(혼자 남은 사람의 마지막 싸움).
@@ -13,8 +15,8 @@ const Armory := preload("res://game/weapons/armory.gd")
 const SURVIVORS := 0
 const INFECTED := 1
 const OUTBREAK := 12.0
-## 참가자 이만큼마다 첫 감염자 한 명.
-const PER_CARRIER := 12
+## 참가자 이만큼마다 첫 감염자 한 명. 열둘이면 둘이다: 혼자서는 모여 있는 생존자를 뚫지 못했다.
+const PER_CARRIER := 6
 ## 체력 배율: 감염자가 거의 없을 때와 거의 다 감염됐을 때. 절반이면 1이다.
 ## 떼로 몰려올 때는 몇 발에 쓰러져야 마지막 몇 명이 버티는 재미가 있다.
 const ALPHA_HEALTH := 1.3
@@ -23,8 +25,20 @@ const SWARM_HEALTH := 0.35
 const HUNGER := 1.0 / 45.0
 const MAX_HUNGER := 2.5
 const CARRIER_WEAPON := 2
+## 감염이 알맞은 빠르기보다 앞선 만큼(ahead) 깎는 체력 배율과, 그 아래위 끝.
+const PACE := 1.8
+## 판이 끝날 때 감염되어 있으면 알맞은 비율. 열둘이면 한둘이 남아 버틴다.
+const LAST_SHARE := 0.65
+const LEAST_PACE := 0.4
+const MOST_PACE := 2.2
+## 앞선 만큼 다시 나올 때까지 더 기다리는 시간(초)과 그 아래위 끝. 뒤처지면 그만큼 일찍 나온다.
+const REST := 26.0
+const LEAST_REST := -2.0
+const MOST_REST := 10.0
 const LAST_STAND_HEALTH := 200.0
 
+## 판의 길이(초). 0이면 끝이 없는 판이라 pace를 따지지 않는다.
+var length := 0.0
 ## 첫 감염까지 남은 시간(초). 0이면 이미 퍼졌다.
 var outbreak_left := OUTBREAK
 ## 지금까지 감염된 수(첫 감염자 포함).
@@ -33,6 +47,8 @@ var _carriers := 0
 var _last_stand := false
 var _share := 0.0
 var _quiet := 0.0
+## 첫 감염 뒤로 흐른 시간(초).
+var _spread := 0.0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -43,6 +59,7 @@ func reset() -> void:
 	_last_stand = false
 	_share = 0.0
 	_quiet = 0.0
+	_spread = 0.0
 
 
 func spreading() -> bool:
@@ -64,6 +81,7 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
 			changed = true
 	else:
 		_quiet += delta
+		_spread += delta
 	var alive := survivors(peers)
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
@@ -106,7 +124,8 @@ func turn(entry: Dictionary) -> void:
 		entry["team"] = INFECTED
 		turned += 1
 		_quiet = 0.0
-	entry["max_health"] = infected_health(entry["player"].max_health, _share, _quiet)
+	entry["max_health"] = infected_health(
+		entry["player"].max_health * pace(ahead()), _share, _quiet)
 	var armed: bool = entry.get("carrier", false) and turned <= _carriers
 	entry["primary"] = CARRIER_WEAPON if armed else Armory.KNIFE
 
@@ -116,6 +135,27 @@ static func infected_health(base: float, share: float, quiet := 0.0) -> float:
 	var part := lerpf(ALPHA_HEALTH, 1.0, share * 2.0) if share < 0.5 \
 		else lerpf(1.0, SWARM_HEALTH, minf(share * 2.0 - 1.0, 1.0))
 	return base * (part + minf(quiet * HUNGER, MAX_HUNGER))
+
+
+## 감염이 알맞은 빠르기보다 얼마나 앞섰는지(1이면 전부, 늦으면 음수). 감염은 처음에 느리고 뒤로 갈수록
+## 걷잡을 수 없이 빨라지므로, 알맞은 비율은 지난 시간의 비율을 제곱한 것에 LAST_SHARE를 곱해 본다.
+func ahead() -> float:
+	var whole := length - OUTBREAK
+	if whole <= 0.0 or not spreading():
+		return 0.0
+	var spent := minf(_spread / whole, 1.0)
+	return _share - LAST_SHARE * spent * spent
+
+
+## 앞선 만큼에 따른 감염자의 체력 배율.
+static func pace(lead: float) -> float:
+	return clampf(1.0 - lead * PACE, LEAST_PACE, MOST_PACE)
+
+
+## 지금 쓰러지면 다시 나올 때까지 더 기다릴 시간(초, 뒤처졌으면 음수). 좁은 맵에서는 약해도 금방 다시
+## 몰려오고, 넓은 맵에서는 다시 오는 데 오래 걸린다.
+func rest() -> float:
+	return clampf(ahead() * REST, LEAST_REST, MOST_REST)
 
 
 ## 마지막 한 명이 남았는지(화면과 봇이 읽는다).

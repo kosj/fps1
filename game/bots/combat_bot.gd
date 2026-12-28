@@ -26,9 +26,14 @@ const BotTrigger := preload("res://game/bots/bot_trigger.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const THINK_GAP := 0.1
-## 이 거리(m) 안의 적은 근접 공격으로 친다.
-const MELEE_DISTANCE := 1.9
+## 이 거리(m) 안의 적은 근접 공격으로 친다. 이만큼 붙어 있으면 쏘기보다 달려들기도 한다.
+const MELEE_DISTANCE := 2.1
+const RUSH_DISTANCE := 4.5
 const BLADE_DISTANCE := 2.5
+## 칼을 휘두를 때 비워 두는 거리(m). 사람끼리는 부딪히지 않아서, 더 다가가면 겹쳐 서서 서로 못 맞힌다.
+const ARM_LENGTH := 1.2
+## 칼을 든 적이 이 거리(m) 안으로 오면 쏘면서 물러난다.
+const BLADE_ROOM := 8.0
 const HEAD_HEIGHT := 1.64
 const LOW_HEAD_HEIGHT := 0.95
 ## 엄폐물까지 가는 가장 먼 거리(m)와 숨어 있는 가장 긴 시간(초).
@@ -81,6 +86,8 @@ var _last_shot_at := -100.0
 var _flank := Vector3.INF
 var _flank_until := 0.0
 var _no_flank := false
+## 산탄총을 든 봇이 다시 모퉁이로 물러날 수 있는 시각. 숨기만 하지 않고 다음에는 밀고 나간다.
+var _ambush_next := -1.0
 ## 쫓기: 살필 곳, 끝나는 시각, 움직일지.
 var _hunt_spot := Vector3.ZERO
 var _hunt_until := -1.0
@@ -134,6 +141,7 @@ func respawned(yaw: float) -> void:
 	_cover_until = -1.0
 	_ambush_until = -1.0
 	_hide_wait = -1.0
+	_ambush_next = -1.0
 	_evade_until = -1.0
 	_hunted = 0
 	_eyes_on = false
@@ -280,7 +288,7 @@ func _fight(cmd: InputCmd, view: BotView) -> void:
 		return
 	var distance := view.feet.distance_to(record["feet"])
 	_face(view, record)
-	if _uses_blade(view):
+	if _uses_blade(view) or _rushes(view, record, distance):
 		_close_in(cmd, view, record, distance)
 	else:
 		_footwork(cmd, view, record, distance)
@@ -293,8 +301,9 @@ func _fight(cmd: InputCmd, view: BotView) -> void:
 ## 적에게 눈을 둔다: 머리를 노릴지 몸을 노릴지에 따라 겨눌 높이를 정하고 따라간다.
 func _face(view: BotView, record: Dictionary) -> void:
 	_aim_height = float(record["height"])
-	_aim_half = 0.16 if _head_shot else WeaponSense.BODY_HALF
-	if _head_shot and _aim_height > 0.6:
+	var head := _head_shot and not _uses_blade(view)
+	_aim_half = 0.16 if head else WeaponSense.BODY_HALF
+	if head and _aim_height > 0.6:
 		_aim_height = HEAD_HEIGHT if _aim_height > 0.9 else LOW_HEAD_HEIGHT
 	_calm = 1.0 - clampf(Vector2(view.velocity.x, view.velocity.z).length() / 7.5, 0.0, 1.0)
 	_eyes_on = true
@@ -329,10 +338,24 @@ func _uses_blade(view: BotView) -> bool:
 	return _sense.is_melee() or (view.one_round and view.ammo <= 0)
 
 
+## 코앞의 적에게 총 대신 개머리판으로 달려들지: 탄이 떨어졌거나, 저격총을 들었거나, 등을 보였을 때.
+## 칼을 든 적에게는 달려들지 않는다.
+func _rushes(view: BotView, record: Dictionary, distance: float) -> bool:
+	if distance > RUSH_DISTANCE or bool(record["blade"]):
+		return false
+	if view.order == BotView.Order.HOLD and distance > view.leash + 1.0:
+		return false
+	return view.ammo <= 0 or view.reloading or _sense.style == WeaponSense.Style.SCOPE \
+		or not bool(record["facing"]) and skill.courage > 0.4
+
+
 ## 붙어야 이기는 무기로 다가간다. 나를 보고 있는 먼 적에게는 안 보이는 길로 돌아가고,
 ## 돌아갈 길이 없으면 좌우로 흔들며 달린다(곧장 달려오면 맞히기 쉽다).
 func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
 	var feet: Vector3 = record["feet"]
+	if distance < ARM_LENGTH:
+		cmd.move.y = 1.0
+		return
 	var goal := feet
 	if distance > 9.0 and bool(record["facing"]):
 		goal = _flank_toward(view, feet)
@@ -355,17 +378,19 @@ func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		legs.go(cmd, view, view.spot, aim.yaw, false)
 		return
 	var planted := _crouches or _sense.holds_angles()
-	if not held and _sense.wants_close() and distance > _sense.reach:
+	if not held and _sense.wants_close() and distance > _sense.swap:
 		_close_in(cmd, view, record, distance)
 		return
-	if not held and distance > _sense.far * 1.12 and not planted:
+	if not held and distance > _closing_range(view) and not planted:
 		legs.go(cmd, view, feet, aim.yaw, false)
 		_step_dodge(view, skill.dodge)
 		cmd.move.x = clampf(cmd.move.x + _dodge * 0.6, -1.0, 1.0)
 		return
 	var facing := bool(record["facing"])
 	_strafe(cmd, view, skill.dodge if facing else skill.dodge * 0.35)
-	if distance < _sense.near and not _sense.wants_close():
+	if bool(record["blade"]) and distance < BLADE_ROOM:
+		cmd.move.y = 1.0
+	elif distance < _sense.near and not _sense.wants_close():
 		cmd.move.y = 0.7
 	elif _sense.wants_close() and distance > 3.0:
 		legs.go(cmd, view, feet, aim.yaw, false)
@@ -375,6 +400,12 @@ func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		cmd.move *= 0.6
 	elif planted and view.aimed > 0.5 and not view.reloading:
 		cmd.move *= 0.35
+
+
+## 이보다 멀면 다가간다. 산탄총을 멘 봇은 권총을 쏘면서도 산탄총이 통하는 거리까지 좁힌다.
+func _closing_range(view: BotView) -> float:
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	return main.swap * 0.6 if view.slot == 1 and main.swap > 0.0 else _sense.far * 1.12
 
 
 ## 앞으로 달려든다. 속도가 붙으면 가끔 미끄러진다.
@@ -419,6 +450,7 @@ func _step_dodge(view: BotView, amount: float) -> void:
 ## 적의 눈에 안 띄게 다가갈 중간 지점. 마땅한 곳이 없으면 적에게 곧장 간다.
 func _flank_toward(view: BotView, feet: Vector3) -> Vector3:
 	if view.cover == null:
+		_no_flank = true
 		return feet
 	if view.now < _flank_until and _flank != Vector3.INF:
 		if BotLegs.flat(view.feet, _flank) < 2.0:
@@ -546,7 +578,7 @@ func _search_on(view: BotView) -> void:
 
 
 func _should_hide(view: BotView) -> bool:
-	if _uses_blade(view) or view.cover == null:
+	if _uses_blade(view) or view.fearless or view.cover == null:
 		return false
 	if view.now < _cover_until:
 		return _stay_hidden(view)
@@ -559,12 +591,14 @@ func _should_hide(view: BotView) -> bool:
 	var empty := view.reloading and target != 0 and distance > 9.0 and _would_hide \
 		and view.primary_ammo == 0
 	# 산탄총으로 먼 적과 마주 보면 맞서지 않고 모퉁이로 물러나 다가오기를 기다린다.
-	var outranged: bool = _sense.wants_close() and target != 0 and distance > _sense.reach * 1.15 \
-		and bool(memory.known[target]["facing"])
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	var outranged: bool = main.wants_close() and target != 0 and distance > main.swap \
+		and view.now > _ambush_next and bool(memory.known[target]["facing"])
 	if not hurt and not empty and not outranged:
 		return false
 	if outranged and not hurt:
 		_ambush_until = view.now + 1.2 + 2.5 * skill.patience
+		_ambush_next = _ambush_until + 4.0
 	_would_hide = _would_hide and not hurt and not empty
 	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
 	if spot.is_empty():
@@ -764,9 +798,11 @@ func _best_slot(view: BotView, distance: float) -> int:
 		return 1 if distance < (10.0 if view.slot == 1 else 7.5) else 0
 	if view.primary_ammo <= 0 and distance < 16.0:
 		return 1
-	if main.style == WeaponSense.Style.SCATTER and distance > main.reach and distance < 30.0:
-		# 다가갈 길이 없는 산탄총은 권총으로 맞선다.
-		return 1 if view.order == BotView.Order.HOLD or _no_flank else 0
+	if main.swap > 0.0:
+		# 산탄이 흩어지는 거리에서, 돌아가거나 숨을 길이 없으면 권총으로 쏘며 다가간다. 꺼내는 거리와
+		# 넣는 거리를 다르게 두어 자꾸 바꾸지 않는다.
+		var stuck := view.order == BotView.Order.HOLD or _no_flank or view.now < _hide_wait
+		return 1 if distance > main.swap * (0.72 if view.slot == 1 else 1.0) and stuck else 0
 	return 0
 
 

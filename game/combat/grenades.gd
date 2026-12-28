@@ -72,6 +72,13 @@ static func carry(pitch: float, height: float) -> float:
 	return HAND_REACH * cos(pitch) + forward * (rise + sqrt(root)) / GRAVITY
 
 
+## 같은 던지기가 처음 땅에 닿을 때까지의 시간(초). 닿지 못하면 0.
+static func flight_time(pitch: float, height: float) -> float:
+	var rise := THROW_SPEED * sin(pitch) + THROW_LIFT
+	var root := rise * rise - 2.0 * GRAVITY * (height - HAND_REACH * sin(pitch))
+	return (rise + sqrt(root)) / GRAVITY if root >= 0.0 else 0.0
+
+
 ## 수평 distance(m), 높이 차 height(m, 눈 기준) 떨어진 곳에 떨어뜨리려면 조준할 각도(낮은 쪽 해).
 ## 너무 멀면 가장 멀리 가는 각도. 봇이 수류탄을 겨눌 때 쓴다.
 static func launch_pitch(distance: float, height: float) -> float:

@@ -2,7 +2,7 @@ extends RefCounted
 ## 점수판 점수와 방식별 목표 기록. 경험치(game/core/progression.gd)와 같은 값을 써서,
 ## 화면에 뜨는 "+100 KILL" 같은 알림과 점수판 점수가 어긋나지 않게 한다.
 ## - 킬 100, 거점 점령 200(그 순간 거점 안에 있던 사람 모두), 군번줄 확인 75·거부 50,
-##   하드포인트 위에서 점수를 얻은 시간 1초에 5.
+##   하드포인트 위에서 점수를 얻은 시간 1초에 5, 도움은 준 피해에 따라 25~75(assists.gd).
 ## - 목표 칸: 점령전은 점령 수(CAPS), 킬 컨펌드는 주운 군번줄 수(TAGS), 하드포인트는 초(TIME),
 ##   감염은 생존자로 버틴 초(ALIVE).
 ## 판이 바뀌면 모두 0부터 센다(reset).
@@ -10,16 +10,20 @@ extends RefCounted
 const Progression := preload("res://game/core/progression.gd")
 const HILL_SCORE_PER_SECOND := 5
 ## 판마다 0으로 되돌리는 참가자 기록.
-const MATCH_STATS := ["kills", "deaths", "captures", "confirms", "denies"]
+const MATCH_STATS := [
+	"kills", "deaths", "captures", "confirms", "denies", "assists", "assist_xp",
+]
 const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE"}
 ## 감염에서 생존자로 버틴 시간 1초의 점수.
 const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.
 const PODIUM_SIZE := 3
 
-## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표].
+## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수].
 const ROW_SCORE := 6
 const ROW_OBJECTIVE := 7
+const ROW_ASSISTS := 8
+const ROW_ASSIST_XP := 9
 
 
 static func score_of(entry: Dictionary) -> int:
@@ -28,6 +32,7 @@ static func score_of(entry: Dictionary) -> int:
 		+ int(entry.get("captures", 0)) * Progression.CAPTURE_XP
 		+ int(entry.get("confirms", 0)) * Progression.CONFIRM_XP
 		+ int(entry.get("denies", 0)) * Progression.DENY_XP
+		+ int(entry.get("assist_xp", 0))
 		+ int(float(entry.get("hill_time", 0.0)) * HILL_SCORE_PER_SECOND)
 		+ int(float(entry.get("held", 0.0)) * HELD_SCORE_PER_SECOND)
 	)
@@ -74,6 +79,14 @@ static func row_score(row: Array) -> int:
 
 static func row_objective(row: Array) -> int:
 	return int(row[ROW_OBJECTIVE]) if row.size() > ROW_OBJECTIVE else 0
+
+
+static func row_assists(row: Array) -> int:
+	return int(row[ROW_ASSISTS]) if row.size() > ROW_ASSISTS else 0
+
+
+static func row_assist_xp(row: Array) -> int:
+	return int(row[ROW_ASSIST_XP]) if row.size() > ROW_ASSIST_XP else 0
 
 
 ## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지], ...]. 점수 0인 사람은 넣지 않는다.

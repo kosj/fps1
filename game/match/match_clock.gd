@@ -22,6 +22,8 @@ var phase := Phase.LIVE
 var time_left := 300.0
 ## 카운트다운이나 결과 화면이 끝날 때까지 남은 시간(초).
 var wait_left := 0.0
+## 비겼을 때 더 하는 시간(초). 0이면 무승부로 끝낸다(길이가 정해져야 하는 자동 테스트).
+var extra := OVERTIME
 
 
 ## 새 판. countdown이 0이면 곧바로 시작한다(생존은 첫 물결 전의 쉬는 시간이 그 일을 한다).
@@ -72,9 +74,9 @@ func tick(delta: float, decided: bool, tied: bool) -> String:
 		return _finish()
 	if time_left > 0.0:
 		return NOTHING
-	if tied and phase == Phase.LIVE:
+	if tied and phase == Phase.LIVE and extra > 0.0:
 		phase = Phase.OVERTIME
-		time_left = OVERTIME
+		time_left = extra
 		return WENT_OVERTIME
 	return _finish()
 

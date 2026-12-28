@@ -13,9 +13,9 @@ const PRESETS := [
 	["SURVIVAL", "shield-halved", "Hold out for 10 waves. Every wave fights differently",
 		{"mode": "surv", "allies": 2, "enemies": 8, "lives": 3, "map": "outpost", "time": 1200,
 			"health": 200, "regen": "fast", "heal": 25}],
-	["ONE IN THE CHAMBER", "bullseye", "One bullet, one kill, one more bullet. Five lives",
+	["ONE IN THE CHAMBER", "bullseye", "One bullet, one kill, one more bullet. Ten lives",
 		{"mode": "ffa", "enemies": 7, "map": "compound", "weapons": "pistol", "ammo": "one",
-			"damage": 100.0, "lives": 5, "frags": 0, "flashes": 0, "streaks": false,
+			"damage": 100.0, "lives": 10, "frags": 0, "flashes": 0, "streaks": false,
 			"score": 50}],
 	["HARDCORE", "skull", "30 health, no regeneration, friendly fire, minimal HUD",
 		{"mode": "tdm", "allies": 5, "enemies": 6, "health": 30, "regen": "off", "respawn": 5.0,
@@ -65,6 +65,12 @@ static func build(values: Dictionary) -> CustomRules:
 	for key: String in values:
 		made.set_value(key, values[key])
 	return made
+
+
+## 화면에 보일 이름: 미리 만든 규칙이면 그 이름, 아니면 방식과 CUSTOM.
+static func title_of(wanted: CustomRules) -> String:
+	var found := find(wanted)
+	return str(PRESETS[found][0]) if found >= 0 else "CUSTOM %s" % wanted.label("mode").to_upper()
 
 
 ## 같은 규칙인 미리 만든 규칙의 번호. 없으면 -1(직접 바꾼 규칙).

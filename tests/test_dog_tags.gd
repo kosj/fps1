@@ -127,13 +127,13 @@ func test_rotation_advances_only_when_asked() -> String:
 	rules.setup("rotate", null)
 	if not rules.rotating or rules.mode != "tdm":
 		return "rotation should start with team deathmatch"
-	rules.next_match(null)
-	rules.next_match(null)
+	rules.next_match(null, rules.upcoming_mode())
+	rules.next_match(null, rules.upcoming_mode())
 	if rules.mode != "kc" or rules.tags == null or rules.match_index != 2:
 		return "the third match should be kill confirmed, got %s" % rules.mode
 	var fixed := MatchRules.new()
 	fixed.setup("kc", null)
-	fixed.next_match(null)
+	fixed.next_match(null, fixed.upcoming_mode())
 	if fixed.mode != "kc":
 		return "a chosen mode must not rotate"
 	return ""

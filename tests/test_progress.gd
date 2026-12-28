@@ -5,10 +5,12 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
+const Charm := preload("res://game/weapons/charm.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const Progression := preload("res://game/core/progression.gd")
 const RewardPolicy := preload("res://game/match/reward_policy.gd")
+const Settings := preload("res://game/core/settings.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
@@ -32,7 +34,7 @@ func test_levels_follow_the_xp_curve() -> String:
 	var previous_span := 0
 	for level in range(1, Progression.MAX_LEVEL):
 		var span := Progression.level_start(level + 1) - Progression.level_start(level)
-		if span <= previous_span:
+		if span < previous_span or span == previous_span and level <= Progression.CORE_LEVEL:
 			return "level %d is not harder than the one before" % level
 		previous_span = span
 		if Progression.level_for(Progression.level_start(level)) != level:
@@ -56,7 +58,7 @@ func test_every_level_up_to_the_cap_unlocks_something() -> String:
 		return "the default rifle must be usable at level 1"
 	if not Progression.is_unlocked(Armory.SIDEARM, 1):
 		return "the pistol must be usable at level 1"
-	for level in range(2, Progression.MAX_LEVEL + 1):
+	for level in range(2, Progression.CORE_LEVEL + 1):
 		var rows := Progression.REWARDS.filter(func(row: Array) -> bool: return row[0] == level)
 		if rows.is_empty() or rows.size() > 2:
 			return "level %d has %d rewards" % [level, rows.size()]
@@ -92,6 +94,10 @@ func test_the_next_unlock_is_told() -> String:
 	var next := Progression.next_unlock(1, 300)
 	if int(next["level"]) != 2 or int(next["xp_left"]) != Progression.FIRST_SPAN - 300:
 		return "next unlock is %s" % [next]
+	# 무기와 부착물을 다 푼 뒤에도 기다릴 것이 있다.
+	var late := Progression.next_unlock(Progression.CORE_LEVEL)
+	if late.is_empty() or int(late["xp_left"]) > Progression.LATE_SPAN * 10:
+		return "after level %d the next reward is %s" % [Progression.CORE_LEVEL, late]
 	if not Progression.next_unlock(Progression.MAX_LEVEL).is_empty():
 		return "nothing is left at the top"
 	var tracker := XpTracker.new(null, false)
@@ -247,4 +253,30 @@ func test_every_camo_has_a_pattern_and_can_be_worn() -> String:
 	WeaponMastery.choose_camo(0, WeaponMastery.PLAIN)
 	if early != WeaponMastery.PLAIN or late != "gold":
 		return "gold needs weapon level 25: %s at 24, %s at 25" % [early, late]
+	return ""
+
+
+## 장식은 레벨이 되어야 달 수 있고, 저마다 다른 모양이며, 총마다 매달 자리가 있다.
+func test_charms_can_be_worn_once_unlocked() -> String:
+	var saved: Variant = Settings.read(Charm.KEY, Charm.NONE)
+	Charm.choose("skull")
+	var early := Charm.chosen(23)
+	var worn := Charm.chosen(24)
+	Charm.choose("no such charm")
+	var wrong := Charm.chosen(Progression.MAX_LEVEL)
+	Settings.write(Charm.KEY, saved)
+	if early != Charm.NONE or worn != "skull" or wrong != Charm.NONE:
+		return "chosen charm: early '%s', unlocked '%s', unknown '%s'" % [early, worn, wrong]
+	var shapes := {}
+	for id: String in Progression.CHARMS:
+		var mesh := Charm.mesh_of(id)
+		var box := mesh.get_aabb()
+		if mesh.get_surface_count() != 1 or box.size.y < 0.03 or box.size.y > 0.08:
+			return "%s: %d surfaces, %.3f m tall" % [id, mesh.get_surface_count(), box.size.y]
+		shapes[box.size.snappedf(0.0001)] = id
+	if shapes.size() != Progression.CHARMS.size():
+		return "some charms look the same: %s" % [shapes.values()]
+	for gun: int in Armory.PRIMARIES + Armory.SIDEARMS:
+		if not Charm.ANCHORS.has(gun):
+			return "weapon %d has nowhere to hang a charm" % gun
 	return ""

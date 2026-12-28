@@ -9,6 +9,7 @@
 #   door        버전이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
+#   vote        규칙을 제안하고 둘 다 준비를 누르면 다음 한 판만 그 규칙으로 한다
 #   soak        열두 명이 나쁜 회선으로 2분을 겨룬다: 보정, 낡은 화면, 서버의 틱 시간에 한도가 있다
 set -u
 GODOT="${GODOT:-godot}"
@@ -125,6 +126,25 @@ custom)
   WARM=4 server --map=depot --bots=3 --rules="${RULES:-A4B1C8F6J3R5T5U2W0X0Y03}" --exit-after=20 \
     --expect-players=4
   client client --bot=shooter --exit-after=12
+  finish ;;
+
+vote)
+  # 돌아가며 하는 서버: 첫 판(tdm)에 한 사람이 개인전 규칙을 제안하고 둘 다 준비를 누른다(9번).
+  # 둘째 판은 개인전, 그다음은 다시 돌아가는 목록의 셋째 방식(kc)이어야 한다.
+  LIMIT=200
+  server --no-countdown --no-overtime --map=depot --mode=rotate --bots=3 --match-seconds=50 --exit-after=145 \
+    --expect-matches=2
+  client first --bot=runner --vote=9 --propose="${RULES:-A4C4F6Y}" --exit-after=134
+  client second --bot=runner --vote=9 --exit-after=134
+  verify() {
+    local modes name
+    grep -q "proposed rules: accepted" "$OUT/server.log" || problem "no proposal"
+    for name in first second; do
+      modes=$(grep -o "^mode: .*" "$OUT/$name.log" | cut -c7- | tr '\n' ' ')
+      echo "$name played: $modes"
+      [ "$modes" = "tdm ffa kc " ] || problem "$name should play tdm, ffa, kc"
+    done
+  }
   finish ;;
 
 map)

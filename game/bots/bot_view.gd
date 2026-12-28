@@ -44,7 +44,8 @@ var frags := 0
 var flashes := 0
 var blind := false
 
-## 볼 수 있는 적: [id, 발 위치, 속도, 겨눌 높이(m), 나를 보고 있는지, 지금 쏘는지, 보호 중인지].
+## 볼 수 있는 적: [id, 발 위치, 속도, 겨눌 높이(m), 나를 보고 있는지, 지금 쏘는지, 보호 중인지,
+## 칼을 들었는지].
 var enemies: Array = []
 ## 방금 들린 소리: [위치, 크기(m, 들리는 거리)].
 var noises: Array = []
@@ -60,6 +61,8 @@ var order := Order.ROAM
 var spot := Vector3.ZERO
 var leash := 0.0
 var urgent := false
+## 몸을 사리지 않는다(감염자는 쓰러져도 다시 나오므로 숨어 있을 까닭이 없다).
+var fearless := false
 var watch: Array = []
 ## 그 자리를 지금 적이 잡고 있는지(들어가기 전에 섬광탄을 던진다).
 var hot := false

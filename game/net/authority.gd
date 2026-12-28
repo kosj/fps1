@@ -7,6 +7,7 @@ const HitMath := preload("res://game/combat/hit_math.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const Assists := preload("res://game/match/assists.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const WeaponPool := preload("res://game/match/weapon_pool.gd")
 ## 리스폰 뒤 이 시간(초) 안에, 아직 쏘지 않았으면 로드아웃을 바로 바꿀 수 있다.
@@ -58,8 +59,8 @@ static func find_target(
 	return [best_id, best_distance, best_headshot, best_chest]
 
 
-## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]이고 점수가 높은 순이다
-## (점수와 목표는 game/match/match_score.gd).
+## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수]이고 점수가 높은
+## 순이다(칸 번호와 점수는 game/match/match_score.gd).
 static func score_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -68,9 +69,18 @@ static func score_rows(peers: Dictionary) -> Array:
 			id, int(entry["team"]), int(entry["kills"]), int(entry["deaths"]),
 			str(entry["kind"]) == "bot", str(entry["name"]),
 			MatchScore.score_of(entry), MatchScore.objective_of(entry),
+			int(entry.get("assists", 0)), int(entry.get("assist_xp", 0)),
 		])
 	MatchScore.sort_rows(rows)
 	return rows
+
+
+## 세부 규칙을 몸에 적용한다. 앞 규칙에서 바꿔 둔 속도와 수류탄 수(생존, 감염)는 잊는다.
+static func use_rules(entry: Dictionary, custom) -> void:
+	entry.erase("base_speed")
+	entry.erase("base_frags")
+	entry["max_health"] = 0.0
+	entry["player"].apply_rules(custom)
 
 
 ## 새 판: 킬, 데스, 점령, 군번줄, 하드포인트 시간을 0으로.
@@ -309,6 +319,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	entry["since_damage"] = 999.0
 	entry["blind"] = 0.0
 	entry["death"] = []
+	Assists.forget(entry)
 	(entry["history"] as Array).clear()
 
 

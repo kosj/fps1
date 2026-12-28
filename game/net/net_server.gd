@@ -69,7 +69,7 @@ func _change_bots(by: int) -> void:
 	_session.fewer_bots = fewer
 	print("LOAD the server is %s: %d bots fewer than asked for" % [
 		"busy" if by < 0 else "calm", fewer])
-	_session.fill_with_bots()
+	_session.flow.fill_with_bots()
 
 
 ## 사람이 없으면 경기를 멈춰 둔다(봇끼리의 경기에 CPU를 쓰지 않는다). 문지기의 일만 한다.
@@ -88,9 +88,10 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
 	if not refusal.is_empty():
 		_turn_away(id, refusal)
 		return
-	_session.fill_with_bots(1)
+	_session.flow.fill_with_bots(1)
 	var peers: Dictionary = _session.peers()
 	var entry: Dictionary = _session.add_participant(id, "peer")
+	entry["joined"] = _now()
 	entry["link"] = PeerLink.new(_session.tick_number())
 	Names.rename(peers, id, wanted_name)
 	Authority.choose_primary(entry, loadout, _session.rules())
@@ -111,8 +112,9 @@ func _turn_away(id: int, reason: String) -> void:
 
 func _on_left(id: int) -> void:
 	_door.leave(id)
+	_session.flow.next.proposal.leave(id)
 	if _session.remove_participant(id):
-		_session.fill_with_bots()
+		_session.flow.fill_with_bots()
 		send_scores()
 		print("peer %d left (%d players)" % [id, _session.peers().size()])
 
@@ -131,6 +133,30 @@ func take_loadout(id: int, code: int, now: float) -> void:
 	var entry: Dictionary = _session.peers().get(id, {})
 	if not entry.is_empty() and ServerDoor.may_ask(entry, "loadout", now):
 		Authority.choose_primary(entry, code, _session.rules())
+
+
+## 다음 판 투표. 후보에 없는 번호는 next_vote.gd가 버린다.
+func take_vote(id: int, choice: int) -> void:
+	var entry: Dictionary = _session.peers().get(id, {})
+	if entry.is_empty() or not ServerDoor.may_ask(entry, "vote", _now()):
+		return
+	var next = _session.flow.next
+	next.vote.cast(entry, choice, next.proposal.rules != null)
+
+
+## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다.
+func take_proposal(id: int, code: String) -> void:
+	var entry: Dictionary = _session.peers().get(id, {})
+	if entry.is_empty() or not ServerDoor.may_ask(entry, "propose", _now()):
+		return
+	_session.flow.next.propose(_session.peers(), id, code, _now())
+	print("peer %d proposed rules: %s" % [id, "accepted" if str(entry["told"]).is_empty()
+		else str(entry["told"])])
+
+
+## 서버를 켠 뒤의 시각(초).
+func _now() -> float:
+	return float(_session.tick_number()) / Protocol.TICK_RATE
 
 
 ## 입력이 도착한 만큼만 시뮬레이션한다. 그래야 서버 상태가 항상 "last_seq까지 적용한 결과"가 되어
@@ -197,6 +223,13 @@ func send_scores() -> void:
 func send_map(id: int, map_name: String) -> void:
 	_session.send_to(id, &"_rpc_map",
 		[CustomCode.map_with_rules(map_name, _session.rules().custom)])
+
+
+## 새 판이 시작됐다.
+func announce_match(map_name: String) -> void:
+	for id: int in _humans():
+		send_map(id, map_name)
+	send_scores()
 
 
 ## 끝날 때의 통계에 더할 값(서버가 바빴던 정도).

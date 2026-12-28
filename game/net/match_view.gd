@@ -18,6 +18,9 @@ const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
+const Playlist := preload("res://game/match/playlist.gd")
+const CustomCode := preload("res://game/match/custom_code.gd")
+const CustomPresets := preload("res://game/match/custom_presets.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
@@ -86,6 +89,8 @@ var _strikes_seen := {}
 var _hill := HillView.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
+## 지난 점수판에서 본 내 도움의 [수, 점수]. 음수면 아직 못 봤다.
+var _own_assists := [-1, 0]
 ## 지난번에 본 내 킬 수(LONGSHOT을 셀 기준). 음수면 아직 못 봤다.
 var _own_kills := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
@@ -97,6 +102,9 @@ var _avatars := {}
 var _death_cam: DeathCam
 var _player_camera: Camera3D
 var _dead := false
+## 다음 판의 투표와 제안(상태의 NEXT 칸), 미리 받기 시작한 맵.
+var _next := {}
+var _prefetched := ""
 
 
 func relative_color(team: int) -> Color:
@@ -320,7 +328,7 @@ func _leader(team: int) -> int:
 	var best := -1
 	var best_score := 0
 	for row: Array in _rows:
-		if (custom.is_solo() or int(row[1]) == team) and MatchScore.row_score(row) > best_score:
+		if (is_solo() or int(row[1]) == team) and MatchScore.row_score(row) > best_score:
 			best = int(row[0])
 			best_score = MatchScore.row_score(row)
 	return best
@@ -333,6 +341,7 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	death_info = status[AT.DEATH]
 	last_kill = status[AT.LAST_KILL]
 	extra = status[AT.EXTRA]
+	_follow_next(hud, status[AT.NEXT])
 	show_zones(parent, hud, map, status[AT.ZONES])
 	show_hill(parent, hud, map, status[AT.HILL])
 	show_tags(parent, hud, status[AT.TAGS])
@@ -349,6 +358,27 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 		hud.follow(_hud_info(status))
 
 
+## 다음 판: 결과를 보는 동안 지금 앞서는 맵을 받아 두고(웹. 다른 빌드는 받을 것이 없다), 누가 규칙을
+## 제안하면 알린다.
+func _follow_next(hud, next: Dictionary) -> void:
+	var following := str(next.get("map", ""))
+	if not following.is_empty() and following != _prefetched:
+		AssetPack.prefetch(following)
+	_prefetched = following
+	var proposal: Array = next.get("proposal", [])
+	var fresh := not proposal.is_empty() and not _next.has("proposal")
+	_next = next
+	var offered: CustomRules = CustomCode.decode(proposal[0]) if fresh else null
+	if offered != null and hud != null:
+		hud.show_notice("%s proposed %s for the next match" % [
+			proposal[1], CustomPresets.title_of(offered)])
+
+
+## 지금 판이 모두가 적인 방식인지.
+func is_solo() -> bool:
+	return _current_mode(_kill_confirmed) in Playlist.SOLO
+
+
 ## 화면(hud.gd의 follow)이 결과, 내 성적, 남은 시간을 보이는 데 쓰는 것.
 func _hud_info(status: Array) -> Dictionary:
 	var mode := _current_mode(_kill_confirmed)
@@ -360,7 +390,7 @@ func _hud_info(status: Array) -> Dictionary:
 	var first: bool = own_team == 0
 	return {
 		"mode": mode, "limit": int(extra.get("limit", MatchRules.limit_with(custom, mode))),
-		"map": _map_name, "next_map": Catalog.next(_map_name) if custom.value("rotate") else _map_name,
+		"map": _map_name, "next": _next,
 		"own": status[AT.SCORE_A if first else AT.SCORE_B],
 		"other": status[AT.SCORE_B if first else AT.SCORE_A],
 		"over": status[AT.OVER], "time": status[AT.TIME], "zones": status[AT.ZONES],
@@ -381,7 +411,7 @@ func show_match(hud, status: Array) -> void:
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
 		xp.follow(bool(status[4]), _outcome(own, other), int(status[6]),
-			_current_mode(_kill_confirmed), extra, custom)
+			_current_mode(_kill_confirmed), extra, custom, team)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()
@@ -389,9 +419,6 @@ func show_match(hud, status: Array) -> void:
 		medals.reset()
 	if announcer != null:
 		_announce(bool(status[4]), float(status[3]), own, other)
-	if bool(status[4]) and not _was_over and bool(custom.value("rotate")):
-		# 결과를 보는 동안 다음 맵을 받아 둔다(웹. 다른 빌드는 받을 것이 없다).
-		AssetPack.prefetch(Catalog.next(_map_name))
 	_was_over = bool(status[4])
 	_last_time = float(status[3])
 	if hud == null:
@@ -402,8 +429,7 @@ func show_match(hud, status: Array) -> void:
 	hud.set_match_score(own, other, seconds, limit, ModeLine.text(mode, limit, extra))
 	if extra.has("limit"):
 		hud.banner.show_state(mode, limit, extra)
-	if custom.custom:
-		_show_custom(hud)
+	_show_events(hud)
 	if bool(status[4]):
 		hud.set_result(_outcome(own, other), own, other, _podium())
 	else:
@@ -411,8 +437,8 @@ func show_match(hud, status: Array) -> void:
 	_show_death(hud, not bool(status[4]) and not bool(status[7]))
 
 
-## 커스텀 게임에서만 생기는 일(생존의 물결, 건 게임의 단계, 남은 목숨)을 알린다.
-func _show_custom(hud) -> void:
+## 몇몇 방식에서만 생기는 일(생존의 물결, 건 게임의 단계, 남은 목숨)을 알린다.
+func _show_events(hud) -> void:
 	var event := ModeLine.event(_last_extra, extra)
 	if not event.is_empty():
 		hud.show_notice(event)
@@ -420,12 +446,12 @@ func _show_custom(hud) -> void:
 	_last_extra = extra
 
 
-## 점수판. rows는 Authority.score_rows 줄([id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]).
+## 점수판. rows는 Authority.score_rows 줄(칸 번호는 match_score.gd의 ROW_...).
 ## 죽었거나 판이 끝났을 때(force), 또는 Tab을 누르는 동안 보인다.
 func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	learn_names(rows)
 	_own_id = own_id
-	_check_captures(rows, own_id)
+	_check_own_row(rows, own_id)
 	var shown := (force and not _death_focus()) or Input.is_action_pressed("scoreboard")
 	var lines: Array = []
 	if shown:
@@ -433,24 +459,31 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var id := int(row[0])
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
-				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row)])
+				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
+				MatchScore.row_assists(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
-	if custom.is_solo():
-		hud.set_rule("solo", true)
+	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
 
 
-## 점령전에서 내 점령 수(점수판 목표 칸)가 오르면 경험치. 처음 본 수와 판이 바뀌어 줄어든 수는
-## 기준으로만 삼는다.
-func _check_captures(rows: Array, own_id: int) -> void:
+## 점수판의 내 줄에서 오른 것에 경험치를 준다: 도움, 점령전의 점령 수, 감염에서 버틴 시간(목표 칸).
+## 처음 본 수와 판이 바뀌어 줄어든 수는 기준으로만 삼는다.
+func _check_own_row(rows: Array, own_id: int) -> void:
 	for row: Array in rows:
 		if int(row[0]) != own_id:
 			continue
-		var captured := MatchScore.row_objective(row)
-		if _own_objective >= 0 and _domination and xp != null:
-			for capture in maxi(captured - _own_objective, 0):
-				xp.on_capture()
-		_own_objective = captured
+		var objective := MatchScore.row_objective(row)
+		if _own_objective >= 0 and xp != null:
+			if _domination:
+				for capture in maxi(objective - _own_objective, 0):
+					xp.on_capture()
+			elif str(extra.get("mode", "")) == "inf":
+				xp.on_held(_own_objective, objective)
+		_own_objective = objective
+		var assists := [MatchScore.row_assists(row), MatchScore.row_assist_xp(row)]
+		if int(_own_assists[0]) >= 0 and assists[0] > _own_assists[0] and xp != null:
+			xp.on_assist(assists[0] - _own_assists[0], assists[1] - _own_assists[1])
+		_own_assists = assists
 
 
 ## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.

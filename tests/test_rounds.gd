@@ -297,3 +297,37 @@ static func _member(kind: String, team: int, alive: bool, kills: int) -> Diction
 	entry["player"].alive = alive
 	entry["kills"] = kills
 	return entry
+
+
+## 감염이 시간보다 빨리 퍼진 판의 감염자는 느리게 퍼진 판의 감염자보다 약하고 늦게 돌아온다.
+func test_infected_get_tougher_when_the_infection_is_slow() -> String:
+	var healths: Array = []
+	var waits: Array = []
+	for turned: int in [6, 1]:
+		var made := _start({"mode": "inf", "enemies": 9, "time": 120}, 9)
+		var rules: MatchRules = made[0]
+		var peers: Dictionary = made[1]
+		rules.update(Infection.OUTBREAK, peers, made[2], {})
+		var ids: Array = peers.keys().filter(
+			func(id: int) -> bool: return int(peers[id]["team"]) == Infection.SURVIVORS)
+		for index in turned:
+			peers[ids[index]]["team"] = Infection.INFECTED
+		rules.update(40.0, peers, made[2], {})
+		Roster.may_respawn(rules, peers[ids[0]])
+		healths.append(float(peers[ids[0]]["max_health"]))
+		waits.append(rules.respawn_delay())
+	if healths[0] > healths[1] * 0.6:
+		return "health when fast and slow: %s" % [healths]
+	return "" if waits[0] > waits[1] + 2.0 else "respawn when fast and slow: %s" % [waits]
+
+
+## 열두 명이면 첫 감염자가 둘이고, 넷이면 하나다.
+func test_a_full_match_starts_with_two_infected() -> String:
+	for wanted: Array in [[3, 1], [11, 2]]:
+		var made := _start({"mode": "inf", "enemies": wanted[0]}, wanted[0])
+		var rules: MatchRules = made[0]
+		rules.update(Infection.OUTBREAK, made[1], made[2], {})
+		if int(made[2][1]) != wanted[1]:
+			return "%d players should start with %d infected: %s" % [
+				int(wanted[0]) + 1, wanted[1], made[2]]
+	return ""

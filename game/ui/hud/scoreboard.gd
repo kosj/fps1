@@ -1,19 +1,19 @@
 extends PanelContainer
 ## 점수판: 왼쪽 내 팀, 오른쪽 적 팀. 팀마다 색 띠 머리글(이름과 경기 점수, 위의 점수 막대와 같은 수),
-## 줄마다 이름·점수·킬·데스와 방식별 목표 기록(점령 CAPS, 군번줄 TAGS, 하드포인트 TIME).
+## 줄마다 이름·점수·킬·데스·도움과 방식별 목표 기록(점령 CAPS, 군번줄 TAGS, 하드포인트 TIME).
 ## 점수가 높은 순이다. 내 줄은 밝은 띠, 봇은 이름 뒤에 작은 로봇 표시.
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
-const COLUMN_WIDTH := 288.0
+const COLUMN_WIDTH := 306.0
 const MIN_COLUMN := 246.0
 const GAP := 18.0
 const PADDING := 14.0
-const OBJECTIVE_WIDTH := 46.0
-const SCORE_WIDTH := 56.0
-const NUMBER_WIDTH := 28.0
+const OBJECTIVE_WIDTH := 44.0
+const SCORE_WIDTH := 48.0
+const NUMBER_WIDTH := 24.0
 
 var compact := false
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
@@ -44,14 +44,14 @@ func _init() -> void:
 		_columns.append(column)
 
 
-## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 점수와 목표가 없으면
+## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움]. 점수와 목표가 없으면
 ## (예전 서버) 킬로 점수를 셈한다. objective는 목표 칸 머리글이고 비어 있으면 칸이 없다.
 func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	var content_hash := [lines, own_team, compact, objective, solo, room, totals].hash()
 	if content_hash == _hash:
 		return
 	_hash = content_hash
-	var headings := ["PLAYER", "SCORE", "K", "D"]
+	var headings := ["PLAYER", "SCORE", "K", "D", "A"]
 	if not objective.is_empty():
 		headings.append(objective)
 	var ranked := lines.duplicate()
@@ -79,7 +79,8 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 		column.add_child(_row(headings, false, false, -1, true))
 		for index in members.size():
 			var line: Array = members[index]
-			var cells := [str(line[1]), str(_score(line)), str(line[2]), str(line[3])]
+			var cells := [str(line[1]), str(_score(line)), str(line[2]), str(line[3]),
+				str(MatchScore.row_assists(line))]
 			if not objective.is_empty():
 				cells.append(_objective_text(line, objective))
 			column.add_child(_row(cells, bool(line[4]), bool(line[5]) if line.size() > 5 else false,
@@ -142,7 +143,7 @@ func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Contr
 		style = UiStyle.stripe_box(Color(UiStyle.own(), 0.14), UiStyle.own(), 3)
 	var plate := UiStyle.panel(UiStyle.margins(style, 8 if compact else 10,
 		-1 if compact else (0 if heading else 2)))
-	var row := UiStyle.row(6)
+	var row := UiStyle.row(5)
 	plate.add_child(row)
 	var font_size := UiStyle.SIZE_S if compact else UiStyle.SIZE_M
 	for index_cell in cells.size():
@@ -165,7 +166,7 @@ func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Contr
 			var width := NUMBER_WIDTH
 			if index_cell == 1:
 				width = SCORE_WIDTH
-			elif index_cell == 4:
+			elif index_cell == 5:
 				width = OBJECTIVE_WIDTH
 			label.custom_minimum_size = Vector2(width, 0.0)
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

@@ -70,14 +70,15 @@ func show_tab(index: int) -> void:
 			CareerPages.weapons(_page, inner, CareerData.summary())
 
 
+## 이름 칸. 메뉴의 이름표와 CAREER에 하나씩 있어서, 한쪽을 고치면 다른 쪽도 따라 바뀐다.
 static func name_field() -> LineEdit:
 	var field := LineEdit.new()
+	field.add_to_group(NAME_FIELDS)
 	field.text = Names.saved()
 	field.custom_minimum_size.y = UiScreen.tap(36.0)
 	field.max_length = Names.MAX_LENGTH
 	field.placeholder_text = "Your name"
 	field.tooltip_text = "The name other players see"
-	field.add_to_group(NAME_FIELDS)
 	field.text_changed.connect(func(text: String) -> void:
 		var clean := Names.sanitize(text)
 		if not clean.is_empty():

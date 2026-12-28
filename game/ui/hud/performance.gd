@@ -6,13 +6,15 @@ extends PanelContainer
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const MatchScore := preload("res://game/match/match_score.gd")
 const Progression := preload("res://game/core/progression.gd")
 const CARD_WIDTH := 316.0
 const MAX_CHALLENGES := 2
 ## 경험치 내역의 묶음과 거기 드는 이유(xp_tracker.gd). 어디에도 없는 이유는 메달이다.
 const XP_GROUPS := {
-	"MATCH": ["VICTORY", "MATCH"], "KILLS": ["KILL", "HEADSHOT"],
-	"OBJECTIVE": ["CAPTURE", "HARDPOINT", "KILL CONFIRMED", "KILL DENIED"],
+	"MATCH": ["VICTORY", "MATCH"], "KILLS": ["KILL", "HEADSHOT", "ASSIST"],
+	"OBJECTIVE": ["CAPTURE", "HARDPOINT", "KILL CONFIRMED", "KILL DENIED", "WAVE CLEARED",
+		"ROUND WON", "NEXT TIER", "SURVIVED"],
 	"CHALLENGES": ["CHALLENGE"], "MEDALS": [],
 }
 
@@ -26,7 +28,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## info는 hud.gd의 follow가 받은 것(row, rank, players, objective, medals, career).
+## info는 hud.gd의 follow가 받은 것(row, rank, players, objective, medals, career). 칸은 늘 여섯이다.
 func show_info(info: Dictionary) -> void:
 	var row: Array = info.get("row", [])
 	var career: Dictionary = info.get("career", {})
@@ -53,13 +55,15 @@ static func stats(info: Dictionary) -> Array:
 	var deaths := int(row[3])
 	var found: Array = [
 		[str(int(row[6]) if row.size() > 6 else kills * 100), "SCORE"], [str(kills), "KILLS"],
-		[str(deaths), "DEATHS"], ["%.1f" % (kills / maxf(deaths, 1.0)), "K / D"],
+		[str(deaths), "DEATHS"], [str(MatchScore.row_assists(row)), "ASSISTS"],
 	]
 	var objective := str(info.get("objective", ""))
 	if not objective.is_empty() and row.size() > 7:
 		var value := int(row[7])
 		found.append(["%d:%02d" % [value / 60, value % 60] if objective == "TIME" else str(value),
 			objective])
+	else:
+		found.append(["%.1f" % (kills / maxf(deaths, 1.0)), "K / D"])
 	found.append([str(int(info.get("medals", 0))), "MEDALS"])
 	return found
 
@@ -140,7 +144,7 @@ func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	if career.is_empty():
 		return
 	var side := _progress(career)
-	side.custom_minimum_size.x = 0.0 if split else minf(room * 0.27, 260.0)
+	side.custom_minimum_size.x = 0.0 if split else minf(room * 0.23, 260.0)
 	holder.add_child(side)
 	# 아랫줄: 경험치 내역, 그리고 풀린 것과 끝낸 과제. 둘 다 없을 때만 다음에 풀리는 것을 쓴다.
 	var below: BoxContainer = UiStyle.column(4) if split else UiStyle.row(18)

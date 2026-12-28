@@ -78,3 +78,10 @@ func test_the_killer_marker_stays_on_the_screen() -> String:
 		if got.x < wide * 0.5 or got.x > area.x - wide * 0.5 or got.y < 40.0 or got.y > area.y:
 			return "%s was drawn at %s, partly off the screen" % [at, got]
 	return ""
+
+
+## 도움과 방식의 목표는 메달이 아니라 제 묶음에 든다.
+func test_assists_and_goals_are_not_counted_as_medals() -> String:
+	var got := ResultCard.xp_split([["ASSIST", 2, 100], ["WAVE CLEARED", 1, 150],
+		["ROUND WON", 1, 150], ["NEXT TIER", 3, 75], ["SURVIVED", 2, 80]])
+	return "" if got == [["KILLS", 100], ["OBJECTIVE", 455]] else "split into %s" % [got]

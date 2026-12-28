@@ -119,6 +119,7 @@ func _see(view: BotView, row: Array) -> void:
 	record["height"] = row[3]
 	record["facing"] = row[4]
 	record["shielded"] = row[6]
+	record["blade"] = row[7]
 	record["seen_at"] = view.now
 	if float(record["aware"]) >= 1.0:
 		# 엄폐물 뒤에서 다시 나온 적에게는 짧게 다시 반응한다.
@@ -181,6 +182,6 @@ func _note(view: BotView, at: Vector3, error: float, level: int) -> void:
 static func _blank() -> Dictionary:
 	return {
 		"visible": false, "aware": 0.0, "met": false, "feet": Vector3.ZERO,
-		"velocity": Vector3.ZERO, "height": 1.1, "facing": false, "shielded": false,
+		"velocity": Vector3.ZERO, "height": 1.1, "facing": false, "shielded": false, "blade": false,
 		"seen_at": -100.0, "act_at": 0.0,
 	}

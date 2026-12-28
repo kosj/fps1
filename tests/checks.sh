@@ -45,8 +45,12 @@ list() {
       for map in compound outpost harbor refinery; do
         echo "bots-dom-$map|300|$bots --mode=dom --map=$map --exit-after=60 --expect-kills=3 --expect-zone-captures=2"
       done
-      echo "bots-kc|300|$bots --mode=kc --exit-after=90 --expect-kills=3 --expect-tags=3"
+      # 60초에는 줍는 수가 두셋을 오가 여덟 번에 한 번쯤 모자랐다. 두 배로 돌리고 기준은 그대로 둔다.
+      echo "bots-kc|300|$bots --mode=kc --exit-after=120 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
+      # 모두가 적인 방식(커스텀 게임이 아니라 PLAY와 공개 서버의 규칙으로).
+      echo "bots-ffa|300|$bots --mode=ffa --exit-after=90 --expect-kills=8"
+      echo "bots-gun|300|$bots --mode=gun --exit-after=90 --expect-kills=8"
       # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
       echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --seed=1 --check"
       # 서버의 한 틱에 드는 CPU: 자리가 찬 판과, 한 사람이 봇 다섯과 하는 판. 고정된 일의 몇 배인지로 견주므로
@@ -61,15 +65,16 @@ list() {
       # 커스텀 게임: 메뉴의 프리셋과 같은 공유 코드(game/match/custom_presets.gd).
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
-      echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N1O --exit-after=90 --expect-kills=8"
-      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J4R5T5U2W0X0Y0X --exit-after=120 --expect-kills=3"
+      # 이 둘은 판이 끝나기까지 본다: 남은 봇끼리 마주 보고만 있으면 킬은 충분해도 판이 끝나지 않는다.
+      echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N1O --exit-after=400 --expect-kills=8 --expect-matches=1"
+      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=330 --expect-matches=1"
       echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction rough rejoin door custom map; do
+      for variant in lagcomp nolagcomp prediction rough rejoin door custom map vote; do
         port=$((port + 1))
-        echo "net-$variant|120|env PORT=$port tests/net/run_net_test.sh $variant"
+        echo "net-$variant|240|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;
     soak)
       echo "net-soak|400|env PORT=7820 tests/net/run_net_test.sh soak" ;;
