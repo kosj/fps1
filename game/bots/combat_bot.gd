@@ -62,6 +62,7 @@ var _slide_wait := 3.0
 var _last_shot_at := -100.0
 var _flank := Vector3.INF
 var _flank_until := 0.0
+var _no_flank := false
 ## 쫓기: 살필 곳, 끝나는 시각, 움직일지.
 var _hunt_spot := Vector3.ZERO
 var _hunt_until := -1.0
@@ -71,6 +72,8 @@ var _hint_seen := -100.0
 var _cover_spot := Vector3.ZERO
 var _cover_low := false
 var _cover_until := -1.0
+## 이때까지는 다치지 않았어도 숨어서 기다린다(산탄총이 모퉁이에서 적을 기다릴 때).
+var _ambush_until := -1.0
 var _cover_from := Vector3.ZERO
 var _evade_until := -1.0
 var _evade_way := Vector3.ZERO
@@ -111,6 +114,7 @@ func respawned(yaw: float) -> void:
 	_think_left = 0.0
 	_hunt_until = -1.0
 	_cover_until = -1.0
+	_ambush_until = -1.0
 	_evade_until = -1.0
 	_hunted = 0
 	_gaze = Vector3.INF
@@ -206,6 +210,7 @@ func _meet(view: BotView) -> void:
 	_would_hide = _rng.randf() < skill.cover
 	_dodge_left = 0.0
 	_flank = Vector3.INF
+	_no_flank = false
 
 
 func _sees_crouched(view: BotView) -> bool:
@@ -364,6 +369,7 @@ func _flank_toward(view: BotView, feet: Vector3) -> Vector3:
 				and not view.clear(feet + LOOK_UP, point + LOOK_UP):
 			best = cost
 			_flank = point
+	_no_flank = _flank == feet
 	return _flank
 
 
@@ -485,9 +491,14 @@ func _should_hide(view: BotView) -> bool:
 	var hurt := _would_hide and view.health < brave and distance > 5.0
 	var empty := view.reloading and target != 0 and distance > 9.0 and _would_hide \
 		and view.primary_ammo == 0
-	if not hurt and not empty:
+	# 산탄총으로 먼 적과 마주 보면 맞서지 않고 모퉁이로 물러나 다가오기를 기다린다.
+	var outranged: bool = _sense.wants_close() and target != 0 and distance > _sense.reach * 1.15 \
+		and bool(memory.known[target]["facing"])
+	if not hurt and not empty and not outranged:
 		return false
-	_would_hide = false
+	if outranged and not hurt:
+		_ambush_until = view.now + 1.2 + 2.5 * skill.patience
+	_would_hide = _would_hide and not hurt and not empty
 	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
 	if spot.is_empty():
 		return false
@@ -500,7 +511,8 @@ func _should_hide(view: BotView) -> bool:
 
 ## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에 왔으면 나온다.
 func _stay_hidden(view: BotView) -> bool:
-	var healed := view.health > 0.85 and not view.reloading and view.primary_ammo > 0
+	var healed := view.health > 0.85 and not view.reloading and view.primary_ammo > 0 \
+		and view.now > _ambush_until
 	var found := target != 0 and (BotLegs.flat(view.feet, _cover_spot) < 1.6 \
 		or view.feet.distance_to(memory.known[target]["feet"]) < 6.0)
 	if healed or found:
@@ -684,9 +696,9 @@ func _best_slot(view: BotView, distance: float) -> int:
 		return 1 if distance < (10.0 if view.slot == 1 else 7.5) else 0
 	if view.primary_ammo <= 0 and distance < 16.0:
 		return 1
-	if main.style == WeaponSense.Style.SCATTER and distance > main.reach and distance < 30.0 \
-			and view.order == BotView.Order.HOLD:
-		return 1
+	if main.style == WeaponSense.Style.SCATTER and distance > main.reach and distance < 30.0:
+		# 다가갈 길이 없는 산탄총은 권총으로 맞선다.
+		return 1 if view.order == BotView.Order.HOLD or _no_flank else 0
 	return 0
 
 

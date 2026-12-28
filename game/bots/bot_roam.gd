@@ -85,8 +85,12 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 		return {"spot": spot, "via": Vector3.INF, "hold": true}
 	var best: Vector3 = _points[0]
 	var best_value := -INF
-	for point: Vector3 in _points:
+	for index in _points.size():
+		var point: Vector3 = _points[index]
 		var value := _value(id, point, view.feet, news, courage) + randf() * 14.0
+		if sense.wants_close() and _cover != null:
+			# 붙어야 이기는 무기는 멀리서 보이는 빈터를 피해 다닌다.
+			value -= _cover.exposure(index) * 1.2
 		if value > best_value:
 			best = point
 			best_value = value

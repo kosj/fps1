@@ -114,6 +114,15 @@ func outlook(at: Vector3) -> Array:
 	return found
 
 
+## 이동 지점이 얼마나 트여 있는지: 15 m보다 먼 곳에서 이 지점이 보이는 지점 수.
+func exposure(index: int) -> float:
+	var at: Vector3 = points[index]
+	var count := 0
+	for other: int in vistas[index]:
+		count += int(at.distance_to(points[other]) > 15.0)
+	return count
+
+
 ## 가장 멀리 보이는 지점들(저격 자리). 앞쪽 절반만 고르려면 side(그쪽을 보는 방향)를 준다.
 func overlooks(side: Vector3, count: int) -> Array:
 	var rated: Array = []
