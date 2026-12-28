@@ -268,9 +268,9 @@ func _add_cabin_top(center: Vector3) -> void:
 	var ceiling := [top + Vector3.DOWN * 0.06, Vector3(CABIN_SIZE.x, 0.1, CABIN_SIZE.y)]
 	Kit.add_box_batch(self, [ceiling], Surfaces.material(PLANKS))
 	var lamp := OmniLight3D.new()
-	lamp.position = center + Vector3(0.0, CABIN_HEIGHT - 0.8, 1.0)
+	lamp.position = center + Vector3(0.0, CABIN_HEIGHT - 1.1, 1.0)
 	lamp.light_color = Color(1.0, 0.8, 0.55)
-	lamp.light_energy = 1.6
+	lamp.light_energy = 3.2
 	lamp.omni_range = 10.0
 	add_child(lamp)
 
