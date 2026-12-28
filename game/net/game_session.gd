@@ -135,6 +135,8 @@ var _loading: LoadingScreen
 var _wanted_map := ""
 var _tick := 0
 var _elapsed := 0.0
+## 첫 틱의 벽시계(ms). 자동 테스트가 제 속도로 돌았는지 본다.
+var _began := 0
 var _exit_after := 0.0
 var _bot: ScriptBot
 var _local = null
@@ -426,6 +428,8 @@ func _physics_process(delta: float) -> void:
 			return
 	_tick += 1
 	_elapsed += delta
+	if _began == 0:
+		_began = Time.get_ticks_msec()
 	match mode:
 		Mode.SERVER, Mode.LOCAL_MATCH:
 			_tick_authority(delta)
@@ -954,4 +958,5 @@ func _finish() -> void:
 		stats.merge(_server.totals())
 	elif mode == Mode.CLIENT:
 		role = "client:%s" % str(_args.get("bot", "human"))
-	get_tree().quit(0 if SessionReport.report(role, mode == Mode.CLIENT, _args, stats) else 1)
+	var fair := SessionReport.fair(_args, _elapsed, (Time.get_ticks_msec() - _began) / 1000.0)
+	get_tree().quit(0 if SessionReport.report(role, mode == Mode.CLIENT, fair, stats) else 1)

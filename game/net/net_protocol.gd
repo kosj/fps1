@@ -13,6 +13,9 @@ const SNAPSHOT_INTERVAL := 2
 const SCORE_INTERVAL := 60
 ## 경기 상태를 달라진 칸만이 아니라 통째로 보내는 간격(틱). 받는 쪽 버퍼가 넘쳐 패킷이 버려져도 곧 맞는다.
 const FULL_STATUS_INTERVAL := 120
+## 접속의 첫 인사(WebSocket의 HTTP 왕복)를 기다리는 시간(초). 엔진의 기본(3초)은 방금 깨어난 무료 서버나
+## 느린 휴대폰에는 짧아, 되었을 접속이 끊기고 처음부터 다시 하게 된다.
+const HANDSHAKE_TIME := 10.0
 ## 다른 플레이어를 이만큼 과거 시점으로 보간해 그린다(틱). 6틱은 100ms.
 const INTERP_TICKS := 6
 ## 지연 보상으로 되감을 수 있는 최대 틱. 18틱은 300ms.

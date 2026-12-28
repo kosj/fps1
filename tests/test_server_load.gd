@@ -2,6 +2,7 @@ extends RefCounted
 ## 서버의 형편을 보는 부분(game/net/server_load.gd)과, 나쁜 회선 흉내(game/net/test_line.gd).
 
 const ServerLoad := preload("res://game/net/server_load.gd")
+const SessionReport := preload("res://game/net/session_report.gd")
 const TestLine := preload("res://game/net/test_line.gd")
 const CpuQuota := preload("res://tests/telemetry/cpu_quota.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
@@ -98,3 +99,11 @@ func test_a_tenth_of_a_core_holds_small_matches_only() -> String:
 	if CpuQuota.late_share(heavy, 0.1) < 5.0:
 		return "twice the share is late only %.1f %% of the time" % CpuQuota.late_share(heavy, 0.1)
 	return "" if CpuQuota.late_share(heavy, 0.25) == 0.0 else "3 ms ticks do not fit a quarter core"
+
+
+func test_a_starved_machine_is_not_blamed_on_the_line() -> String:
+	var asked := {"max-stale": "15", "max-rejected": "0", "expect-kills": "3"}
+	if SessionReport.fair(asked, 115.0, 120.0) != asked:
+		return "limits were dropped although the game kept its speed"
+	var rest := SessionReport.fair(asked, 60.0, 120.0)
+	return "" if rest == {"max-rejected": "0", "expect-kills": "3"} else "half speed kept %s" % [rest]

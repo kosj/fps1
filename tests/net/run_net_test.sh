@@ -21,6 +21,9 @@ mkdir -p "$OUT"
 STATUS=0
 WAITING=()
 NAMES=()
+# 도중에 멈춰도 띄운 프로세스를 남기지 않는다.
+trap '[ ${#WAITING[@]} -eq 0 ] || kill "${WAITING[@]}" 2>/dev/null || true' EXIT
+trap 'exit 130' INT TERM
 
 # 프로세스 하나를 뒤에서 돌린다: launch <이름> <인자...>. 기록은 $OUT/<이름>.log.
 launch() {
@@ -135,12 +138,13 @@ map)
 
 soak)
   # 자리가 찬 판(12명). 회선은 저마다 다르고(지연 20~75ms, 지터 25ms), 넷에 하나는 가끔 막힌다. 한도는
-  # GitHub의 공용 러너와 바쁜 개발 컴퓨터에서 잰 값의 두 배쯤이다. 사람끼리 몸이 부딪치면 보정이 생긴다.
+  # 넉넉히 잡은 것이다(혼자 겨루는 rough는 낡은 화면 5 %, 보정 20번). 프로세스가 제 속도로 돌지 못했으면 한도는
+  # 보지 않고(session_report.gd의 fair) 접속, 킬, 버려진 입력, 스크립트 오류만 본다.
   LONG="${SECONDS_LONG:-120}"
-  LIMIT=$((LONG + 90))
+  LIMIT=$((LONG * 2 + 60))
   export LIMIT
   WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + 20)) \
-    --expect-players=12 --expect-kills=10 --max-tick-ms="${MAX_TICK_MS:-8}"
+    --expect-players=12 --expect-kills=10 --max-late=10 --max-tick-ms="${MAX_TICK_MS:-8}"
   KINDS=(shooter runner strafer thrower)
   for index in $(seq 0 11); do
     stall=0

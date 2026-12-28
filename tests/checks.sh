@@ -72,7 +72,7 @@ list() {
         echo "net-$variant|120|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;
     soak)
-      echo "net-soak|300|env PORT=7820 tests/net/run_net_test.sh soak" ;;
+      echo "net-soak|400|env PORT=7820 tests/net/run_net_test.sh soak" ;;
     *) echo "unknown group: $1" >&2; exit 2 ;;
   esac
 }

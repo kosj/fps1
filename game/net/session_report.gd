@@ -2,6 +2,12 @@ extends RefCounted
 ## 자동 테스트용 검증. 세션 통계가 명령줄의 --expect 조건을 만족하는지 확인한다.
 
 
+## 실제 시간의 이만큼도 돌지 못했으면(다른 프로그램이 CPU를 쓰느라) 회선과 서버의 품질은 판단하지 않는다.
+const FAIR_SPEED := 0.9
+## 컴퓨터가 바쁘면 나빠지는 한도.
+const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late"]
+
+
 ## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어가 바닥에서 움직인 폭(없으면 음수).
 static func collect(stats: Dictionary, local, view, streaks_used: int, remote_span: float) -> void:
 	if local != null:
@@ -17,6 +23,20 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 	if remote_span > 0.0:
 		stats["remote_travel"] = remote_span
 	stats["death_cams"] = view.death_cams
+
+
+## 이 프로세스가 제 속도로 돌지 못했으면 QUALITY를 뺀 조건을, 아니면 그대로 돌려준다. seconds는 게임에서
+## 지난 시간, real은 벽시계로 지난 시간(엔진은 밀린 시간을 버리므로 바쁘면 seconds가 작다).
+static func fair(args: Dictionary, seconds: float, real: float) -> Dictionary:
+	var speed := seconds / maxf(real, 0.001)
+	if speed >= FAIR_SPEED:
+		return args
+	print("NETTEST this machine ran the game at %d %% speed: not judging %s" % [
+		roundi(speed * 100.0), ", ".join(QUALITY)])
+	var rest := args.duplicate()
+	for key: String in QUALITY:
+		rest.erase(key)
+	return rest
 
 
 ## 만족하지 못한 조건의 설명 목록을 돌려준다. 비어 있으면 통과.

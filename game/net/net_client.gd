@@ -50,6 +50,9 @@ func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
 	_count_bytes = count_bytes
 	_session = session
 	_stats = stats
+	if DisplayServer.get_name() == "headless":
+		# 화면 없는 클라이언트(접속 시험)가 코어 하나를 다 쓰며 헛돌지 않게, 실제 화면처럼 돈다.
+		Engine.max_fps = Protocol.TICK_RATE
 
 
 ## 서버가 보낸 스냅샷. data는 SnapshotCodec, changes는 MatchStatus의 달라진 칸.

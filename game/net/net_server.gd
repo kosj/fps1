@@ -34,6 +34,7 @@ func _init(session: Node) -> void:
 ## 접속을 받기 시작한다. 포트를 열지 못하면 false.
 func listen(port: int) -> bool:
 	var peer := WebSocketMultiplayerPeer.new()
+	peer.handshake_timeout = Protocol.HANDSHAKE_TIME
 	var error := peer.create_server(port)
 	if error != OK:
 		printerr("could not listen on port %d (error %d)" % [port, error])
