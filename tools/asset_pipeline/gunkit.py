@@ -24,6 +24,8 @@ MATERIALS = {
     "tan": ((0.42, 0.34, 0.22), 0.0, 0.7),
     "glass": ((0.02, 0.05, 0.08), 0.6, 0.08),
     "brass": ((0.75, 0.55, 0.2), 1.0, 0.3),
+    # 탄두의 구리(경기관총 탄띠).
+    "copper": ((0.62, 0.3, 0.17), 1.0, 0.35),
     # 손잡이·앞손잡이의 점각(스티플링) 폴리머와 노브·장전 손잡이의 너링 강철.
     "grip": ((0.06, 0.062, 0.065), 0.0, 0.7),
     "knurl": ((0.3, 0.31, 0.33), 0.7, 0.4),
@@ -295,8 +297,15 @@ class Gun:
                 bpy.ops.object.select_all(action="DESELECT")
                 obj.select_set(True)
                 bpy.context.view_layer.objects.active = obj
+                own = next((m for m in obj.data.materials if m is not None), None)
+                if own is None:
+                    raise ValueError(f"{self.name}: {obj.name} ({group}) has no material")
                 for mod in list(obj.modifiers):
                     bpy.ops.object.modifier_apply(modifier=mod.name)
+                # 재질이 없는 자르개가 빈 재질 칸을 남길 수 있다. 부품 하나의 재질은 늘 하나다.
+                obj.data.materials.clear()
+                obj.data.materials.append(own)
+                obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
                 angle = math.radians(60 if obj["smooth"] else 32)
                 bpy.ops.object.shade_smooth_by_angle(angle=angle)
             bpy.ops.object.select_all(action="DESELECT")
@@ -334,6 +343,7 @@ WEAR = {
     "polymer": ((0.2, 0.2, 0.2), 0.7), "rubber": ((0.12, 0.12, 0.12), 0.4),
     "olive": ((0.35, 0.36, 0.3), 0.8), "tan": ((0.6, 0.55, 0.45), 0.8),
     "glass": ((0.02, 0.05, 0.08), 0.0), "brass": ((0.9, 0.75, 0.4), 0.5),
+    "copper": ((0.8, 0.5, 0.35), 0.4),
     "grip": ((0.17, 0.17, 0.17), 0.6), "knurl": ((0.75, 0.75, 0.77), 0.7),
     "shell": ((0.5, 0.2, 0.18), 0.5), "can": ((0.42, 0.42, 0.43), 0.8),
     "optic": ((0.5, 0.5, 0.52), 0.3),
@@ -345,6 +355,7 @@ MICRO = {
     "polymer": ("noise", 900.0, 0.09), "rubber": ("noise", 350.0, 0.12),
     "olive": ("noise", 900.0, 0.09), "tan": ("noise", 900.0, 0.09),
     "glass": ("none", 1.0, 0.0), "brass": ("none", 1.0, 0.0),
+    "copper": ("none", 1.0, 0.0),
     "grip": ("stipple", 650.0, 0.45), "knurl": ("knurl", 900.0, 0.5),
     "shell": ("noise", 500.0, 0.05), "can": ("noise", 1100.0, 0.06),
     "optic": ("noise", 1600.0, 0.012),
@@ -438,7 +449,7 @@ def bake_material(name, mode, image):
         nt.links.new(rough_var.outputs[0], rough_worn.inputs[1])
         metal_worn = nt.nodes.new("ShaderNodeMixRGB")
         metal_worn.inputs[1].default_value = (metallic,) * 3 + (1.0,)
-        target = 1.0 if name in ("metal", "steel", "brass") else metallic
+        target = 1.0 if name in ("metal", "steel", "brass", "copper") else metallic
         metal_worn.inputs[2].default_value = (target,) * 3 + (1.0,)
         nt.links.new(wear_scaled.outputs[0], metal_worn.inputs[0])
         combine = nt.nodes.new("ShaderNodeCombineColor")

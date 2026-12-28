@@ -78,6 +78,7 @@ func _process(delta: float) -> void:
 func _blast(at: Vector3) -> void:
 	var parent := get_parent()
 	Effects.bomb(parent, at)
+	get_tree().call_group(&"blast_feel", &"feel_blast", at)
 	WorldSound.at(parent, "airstrike", at)
 
 

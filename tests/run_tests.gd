@@ -38,6 +38,7 @@ const SUITES := {
 	"hits": preload("res://tests/test_hits.gd"),
 	"prediction": preload("res://tests/test_prediction.gd"),
 	"look": preload("res://tests/test_look.gd"),
+	"gun_motion": preload("res://tests/test_gun_motion.gd"),
 }
 
 

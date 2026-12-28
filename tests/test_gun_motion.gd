@@ -1,0 +1,271 @@
+extends RefCounted
+## 총격의 화면 계산: 재장전 순서, 조준선 정렬, 조준선 틈, 킬 마커, 화면 흔들림, 귓가를 스친 탄,
+## 쓰러지는 쪽, 달리기 뒤 발사, 수류탄 쥐고 있기.
+
+const ReloadTrack := preload("res://game/weapons/reload_track.gd")
+const Armory := preload("res://game/weapons/armory.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
+const ViewModel := preload("res://game/weapons/view_model.gd")
+const WeaponData := preload("res://game/weapons/weapon_data.gd")
+const WeaponState := preload("res://game/weapons/weapon_state.gd")
+const Crosshair := preload("res://game/ui/crosshair.gd")
+const CameraShake := preload("res://game/player/camera_shake.gd")
+const HitMath := preload("res://game/combat/hit_math.gd")
+const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const BodyMotion := preload("res://game/player/body_motion.gd")
+const DeathClips := preload("res://game/player/death_clips.gd")
+const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const Recoil := preload("res://game/weapons/recoil.gd")
+const TICK := 1.0 / 60.0
+
+
+## 어느 방식이든 처음과 끝은 총을 든 자세이고, 탄창은 화면 밖에서 바뀌고, 끊긴 곳 없이 움직인다.
+func test_reload_tracks_start_and_end_at_rest() -> String:
+	var track := ReloadTrack.new()
+	for style: String in ReloadTrack.TRACKS:
+		for empty: bool in [false, true]:
+			var total := 2.4 if empty else 2.0
+			var hidden := false
+			var deepest := 0.0
+			var last := 0.0
+			for step in 241:
+				track.sample(style, total * step / 240.0, 2.0, total, empty)
+				if step in [0, 240] and track.gun + track.hand + track.drop + track.hand_action > 0.01:
+					return "%s does not rest at step %d" % [style, step]
+				if absf(track.drop - last) > 0.2:
+					return "%s: the magazine jumps" % style
+				last = track.drop
+				deepest = maxf(deepest, track.drop)
+				hidden = hidden or not track.mag_shown
+			if not hidden or deepest < 1.0:
+				return "%s never swaps the magazine out of sight" % style
+			if track.pull > 0.01 or track.cover > 0.01:
+				return "%s leaves the action open" % style
+	return ""
+
+
+func test_only_an_empty_reload_racks_the_action() -> String:
+	var track := ReloadTrack.new()
+	for empty: bool in [false, true]:
+		var pulled := 0.0
+		for step in 240:
+			track.sample("mag", 2.4 * step / 240.0 if empty else 2.0 * step / 240.0, 2.0,
+				2.4 if empty else 2.0, empty)
+			pulled = maxf(pulled, track.pull)
+		if (pulled > 0.9) != empty:
+			return "empty %s pulled the handle by %.2f" % [empty, pulled]
+	return ""
+
+
+## 한 발씩 넣는 총: 탄이 들어가는 순간(weapon_state.gd)에 손이 끝까지 밀어 넣은 자리에 있다.
+func test_shells_go_in_when_the_hand_pushes() -> String:
+	var gun: WeaponData = Armory.WEAPONS[2]
+	var state := WeaponState.new(gun)
+	state.ammo = 3
+	state.start_reload()
+	var track := ReloadTrack.new()
+	var elapsed := 0.0
+	var loaded := 0
+	while state.phase == WeaponState.Phase.RELOADING and elapsed < 10.0:
+		var before := state.ammo
+		track.sample_shells(elapsed, state.reload_total, gun.reload_time * 0.5, gun.shell_time)
+		var pushed := track.push
+		state.update(TICK)
+		elapsed += TICK
+		if state.ammo != before:
+			loaded += 1
+			if pushed < 0.8:
+				return "shell %d went in with the hand at %.2f" % [loaded, pushed]
+	return "" if loaded == 3 else "loaded %d of 3 shells" % loaded
+
+
+func test_firing_stops_a_shell_reload() -> String:
+	var gun: WeaponData = Armory.WEAPONS[2]
+	var state := WeaponState.new(gun)
+	state.ammo = 1
+	state.start_reload()
+	for tick in roundi((gun.reload_time * 0.5 + gun.shell_time * 2.2) / TICK):
+		state.update(TICK)
+	if state.ammo != 3 or not state.can_fire() or not state.try_fire():
+		return "with %d shells in, the reload should give way to a shot" % state.ammo
+	if state.phase != WeaponState.Phase.READY or state.ammo != 2:
+		return "the reload went on after the shot"
+	var rifle := WeaponState.new(Armory.WEAPONS[0])
+	rifle.ammo = 3
+	rifle.start_reload()
+	return "" if not rifle.can_fire() else "a magazine reload was interrupted by a shot"
+
+
+func test_empty_reloads_take_longer() -> String:
+	for id: int in Armory.PRIMARIES:
+		var gun: WeaponData = Armory.WEAPONS[id]
+		var some: float = WeaponState.reload_duration(gun, 1)
+		var none: float = WeaponState.reload_duration(gun, 0)
+		if none <= some:
+			return "%s reloads as fast from empty" % gun.display_name
+	return ""
+
+
+## 가늠자로 겨누면 화면 한가운데가 가늠쇠 끝이고, 조준경을 달면 창의 가운데다. 총을 바꿔도 흔들림은
+## 정조준 중에 거의 없다.
+func test_aiming_puts_the_sight_on_the_shot() -> String:
+	if ViewModel.ADS_SWAY > 0.1 or ViewModel.ADS_TURN > 0.03:
+		return "the sights drift while aiming"
+	# 총을 시선보다 늦게 끌고 다녀도(30도/초) 조준선은 0.1도 안에 머문다.
+	var spring := preload("res://game/core/spring.gd").new(170.0, 17.0)
+	var worst := 0.0
+	for frame in 120:
+		var pixels := 30.0 / 60.0 / 0.08
+		spring.add_impulse(Vector3(-pixels * 0.0025, 0.0, 0.0))
+		worst = maxf(worst, spring.update(Vector3.ZERO, TICK).length())
+	var gun: WeaponData = Armory.WEAPONS[0]
+	var off := rad_to_deg(atan(worst * ViewModel.ADS_SWAY / (gun.aim_distance + 0.55)))
+	if off > 0.1:
+		return "the front sight trails %.2f degrees behind at 30 degrees a second" % off
+	for id: int in [0, 1, 2, 6, 7]:
+		var plain: WeaponData = Armory.WEAPONS[id]
+		# 총구를 든 산탄총도 구슬은 화면 가운데에 있다.
+		var bead := Vector3(0.0, plain.sight_height, -plain.bead_distance)
+		var seen: Vector3 = ViewModel.aimed_position(plain)
+		seen += Basis(Vector3.RIGHT, deg_to_rad(plain.aim_tilt)) * bead
+		if Vector2(seen.x, seen.y).length() > 0.0001 or seen.z > -plain.aim_distance:
+			return "%s aims with its sight at %s" % [plain.display_name, seen]
+		var dot: Resource = Attachments.apply(plain, Attachments.build_code(1, 0, 0))
+		if float(dot.get("sight_height")) <= plain.sight_height:
+			return "%s: the red dot sits below the iron sights" % plain.display_name
+	return ""
+
+
+## 조준선 틈은 실제 퍼짐 각도와 같은 화면 길이다.
+func test_crosshair_gap_matches_the_spread() -> String:
+	var height := 720.0
+	if absf(Crosshair.gap_pixels(40.0, 80.0, height) - height * 0.5) > 0.5:
+		return "half the field of view should reach the screen edge"
+	var near := Crosshair.gap_pixels(2.0, 80.0, height)
+	if absf(near - 15.0) > 0.5:
+		return "2 degrees took %.1f pixels" % near
+	if Crosshair.gap_pixels(2.0, 40.0, height) <= near * 2.0:
+		return "zooming in should widen the same angle on screen"
+	if Crosshair.kill_scale(1.0) < 1.4 or Crosshair.kill_scale(0.5) != 1.0:
+		return "the kill marker should pop and settle"
+	return ""
+
+
+func test_shake_fades_and_follows_distance() -> String:
+	if CameraShake.blast_trauma(1.0) <= CameraShake.blast_trauma(10.0):
+		return "a near blast should shake more"
+	if CameraShake.blast_trauma(20.0) != 0.0:
+		return "a blast 20 m away should not shake"
+	var shake := CameraShake.new()
+	shake.add(5.0)
+	var biggest := 0.0
+	for frame in 90:
+		biggest = maxf(biggest, shake.update(TICK).length())
+	if biggest <= 0.0 or biggest > deg_to_rad(4.0):
+		return "the biggest shake is %.1f degrees" % rad_to_deg(biggest)
+	return "" if shake.update(TICK) == Vector3.ZERO else "still shaking after 1.5 s"
+
+
+func test_bullets_passing_the_ear_are_noticed() -> String:
+	var ear := Vector3(0.0, 1.6, 0.0)
+	var near: Array = HitMath.closest_pass(Vector3(1.0, 1.6, -20.0), Vector3(1.0, 1.6, 20.0), ear)
+	if absf(float(near[0]) - 1.0) > 0.01 or (near[1] as Vector3).z != 0.0:
+		return "a bullet 1 m to the side passed at %s" % [near]
+	var short: Array = HitMath.closest_pass(Vector3(0.0, 1.6, -20.0), Vector3(0.0, 1.6, -9.0), ear)
+	if absf(float(short[0]) - 9.0) > 0.01:
+		return "a bullet that stopped 9 m short passed at %s" % [short]
+	return ""
+
+
+func test_bodies_fall_away_from_the_shot() -> String:
+	# 아바타 기준: 정면은 -Z. 앞에서 맞으면 뒤(+Z)로 밀린다.
+	if RemoteAvatar.fall_clip(Vector3.BACK, false) != "back":
+		return "shot from the front should fall backwards"
+	if RemoteAvatar.fall_clip(Vector3.FORWARD, false) != "front":
+		return "shot from behind should fall forwards"
+	if RemoteAvatar.fall_clip(Vector3.RIGHT, true) != "head":
+		return "a headshot should have its own fall"
+	if BodyMotion.flinch_curve(0.0) != 0.0 or BodyMotion.flinch_curve(1.0) != 0.0:
+		return "a flinch should start and end at rest"
+	if absf(BodyMotion.flinch_curve(BodyMotion.FLINCH_PEAK) - 1.0) > 0.001:
+		return "a flinch should peak"
+	return ""
+
+
+## 병사 모델에서 쓰러지는 동작 셋이 만들어지고, 끝에는 몸이 땅에 누워 있다.
+func test_fall_clips_lie_down_on_this_skeleton() -> String:
+	var body := RemoteAvatar.SOLDIER.instantiate() as Node3D
+	var skeleton := body.find_child("Skeleton3D", true, false) as Skeleton3D
+	var library := DeathClips.build(skeleton, "Armature/Skeleton3D")
+	var problem := ""
+	for kind: String in DeathClips.KINDS:
+		var clip := library.get_animation(kind)
+		for track in clip.get_track_count():
+			var bone := skeleton.find_bone(clip.track_get_path(track).get_concatenated_subnames())
+			var last := clip.track_get_key_count(track) - 1
+			var value: Variant = clip.track_get_key_value(track, last)
+			if value is Vector3:
+				skeleton.set_bone_pose_position(bone, value)
+			else:
+				skeleton.set_bone_pose_rotation(bone, value)
+		for part: String in ["Head", "Hips", "LeftFoot", "RightFoot", "LeftHand", "RightHand"]:
+			var at := _bone_at(skeleton, skeleton.find_bone(part))
+			# 옆으로 누우면 위쪽 팔은 몸통 위에 얹힌다.
+			if at.y > 0.3 or at.y < -0.06:
+				problem = "%s: %s ends %.2f above the ground" % [kind, part, at.y]
+	body.free()
+	return problem
+
+
+## 뼈의 자리(뼈대 기준). 트리 밖에서는 get_bone_global_pose가 새 자세를 따라오지 않아 직접 곱한다.
+func _bone_at(skeleton: Skeleton3D, bone: int) -> Vector3:
+	var at := Vector3.ZERO
+	while bone >= 0:
+		at = skeleton.get_bone_pose_position(bone) + skeleton.get_bone_pose_rotation(bone) * at
+		bone = skeleton.get_bone_parent(bone)
+	return at
+
+
+## 누르고 있으면 신관이 타고, 놓으면 그만큼 빨리 터진다. 끝까지 쥐고 있으면 손에서 터진다.
+func test_holding_a_frag_cooks_it() -> String:
+	var timer := GrenadeThrow.new()
+	timer.start("frag")
+	var thrown := ""
+	for tick in roundi(1.5 / TICK):
+		thrown = timer.tick(TICK, true)
+		if not thrown.is_empty():
+			return "it left the hand while held"
+	if not timer.holding() or absf(timer.cooked - (1.5 - GrenadeThrow.WIND)) > 0.05:
+		return "cooked %.2f s after holding 1.5 s" % timer.cooked
+	var ticks := 0
+	while thrown.is_empty() and ticks < 60:
+		thrown = timer.tick(TICK, false)
+		ticks += 1
+	if thrown != "frag" or absf(ticks * TICK - GrenadeThrow.SWING) > 0.04:
+		return "let go, it left after %d ticks" % ticks
+	timer = GrenadeThrow.new()
+	timer.start("frag")
+	for tick in roundi((GrenadeThrow.WIND + GrenadeThrow.FUSE) / TICK) + 3:
+		if not timer.tick(TICK, true).is_empty():
+			return ""
+	return "a frag held past its fuse did not go off"
+
+
+## 쏘는 동안에는 반동이 돌아오지 않고, 눌러 잡은 몫은 멈춘 뒤에도 되돌아오지 않는다.
+func test_countered_recoil_stays_countered() -> String:
+	var recoil := Recoil.new()
+	for shot in 10:
+		recoil.add_kick(Vector2(0.0, 0.4))
+		for tick in 5:
+			recoil.update(TICK, 10.0)
+	if recoil.offset.y < 3.5:
+		return "ten shots of 0.4 degrees climbed only %.2f" % recoil.offset.y
+	var used := recoil.absorb(Vector2(0.0, -3.0))
+	if absf(used.y - 3.0) > 0.01:
+		return "pulling down 3 degrees absorbed %s" % used
+	var left := recoil.offset.y
+	for tick in 120:
+		recoil.update(TICK, 10.0)
+	if absf(recoil.offset.y) > 0.02 or left > 1.1:
+		return "after pulling down, %.2f degrees were still to come back" % left
+	return ""

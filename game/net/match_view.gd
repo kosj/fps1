@@ -24,6 +24,8 @@ const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
+const Grenades := preload("res://game/combat/grenades.gd")
+const HitMath := preload("res://game/combat/hit_math.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
@@ -35,7 +37,10 @@ const FRESH_TIME := 5.0
 const LAST_MINUTE := 60.0
 
 ## 화면 주인의 팀. 색은 항상 이 팀을 기준으로 아군은 파랑, 적군은 빨강이다.
-var own_team := 0
+var own_team := 0:
+	set(value):
+		own_team = value
+		Grenades.viewer_team = value
 ## 화면 주인의 경험치. 사람이 하는 경기에서만 있다(테스트 봇, 연습장, 서버는 null).
 var xp: XpTracker
 ## 참가자 이름(id -> 이름). 점수판 줄에서 배운다.
@@ -86,6 +91,8 @@ var _own_kills := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
 var _rows: Array = []
 var _own_id := 0
+## 클라이언트가 그리고 있는 다른 플레이어들(id -> RemoteAvatar).
+var _avatars := {}
 ## 데스캠과 그동안 쉬는 플레이어 카메라, 지금 죽어 있는지.
 var _death_cam: DeathCam
 var _player_camera: Camera3D
@@ -232,8 +239,14 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 
 
 func show_kill(
-	hud, killer: int, victim: int, killer_team: int, headshot: bool, own_id: int
+	hud, killer: int, victim: int, killer_team: int, headshot: bool, own_id: int, how := []
 ) -> void:
+	Grenades.viewer_id = own_id
+	if _avatars.has(victim):
+		var from: Vector3 = hud.get_parent().global_position if hud != null else Vector3.ZERO
+		if killer != own_id and _avatars.has(killer):
+			from = _avatars[killer].global_position
+		_avatars[victim].hit_from(_avatars[victim].global_position - from, headshot, true)
 	if xp != null and killer == own_id and victim != own_id:
 		xp.on_kill(headshot)
 	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
@@ -250,8 +263,30 @@ func show_kill(
 		return
 	hud.add_kill(
 		name_of(killer, own_id), hud_color(killer_team), name_of(victim, own_id),
-		hud_color(victim_team), headshot, killer == own_id or victim == own_id
+		hud_color(victim_team), headshot, killer == own_id or victim == own_id, how
 	)
+
+
+## 광선이 화면의 살아 있는 적 아바타에 닿는 거리. 없으면 -1. 내 탄의 줄을 몸에서 끊는 데 쓴다.
+func avatar_distance(origin: Vector3, direction: Vector3) -> float:
+	var nearest := -1.0
+	for id: int in _avatars:
+		var avatar: RemoteAvatar = _avatars[id]
+		if not avatar.alive or int(avatar.get_meta("team", -1)) == own_team:
+			continue
+		var found := HitMath.player_hit(origin, direction, avatar.global_position, avatar.low)
+		var distance: float = found[0]
+		if distance >= 0.0 and (nearest < 0.0 or distance < nearest):
+			nearest = distance
+	return nearest
+
+
+## 서버가 알려 준 맞은 자리(at)에 있는 아바타를 움찔하게 한다. from은 쏜 사람의 위치.
+func flinch_at(at: Vector3, from: Vector3, headshot: bool) -> void:
+	for avatar: RemoteAvatar in _avatars.values():
+		if avatar.global_position.distance_to(at) < 2.2:
+			avatar.hit_from(avatar.global_position - from, headshot, false)
+			return
 
 
 ## 내 킬 수가 늘었으면 서버가 알려 준 마지막 킬(last_kill)로 거리 메달을 정한다.
@@ -421,6 +456,7 @@ func _check_captures(rows: Array, own_id: int) -> void:
 ## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.
 ## avatars는 id -> RemoteAvatar 사전이고 이 함수가 내용을 바꾼다.
 func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array) -> void:
+	_avatars = avatars
 	var seen := {}
 	for row: Array in others:
 		var id: int = row[0]
@@ -433,11 +469,15 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		var flags: int = row[3]
 		var is_low := (flags & Protocol.FLAG_LOW) != 0
 		var is_alive := (flags & Protocol.FLAG_ALIVE) != 0
-		avatar.push(tick, row[1], row[2], is_low, is_alive)
+		avatar.push(tick, row[1], row[2], is_low, is_alive, row[5])
 		avatar.set_color(relative_color(int(row[4])))
 		avatar.set_meta("team", int(row[4]))
 		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
-		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK)
+		avatar.aiming = (flags & Protocol.FLAG_AIMING) != 0
+		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK,
+			(flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK)
+		if (flags & Protocol.FLAG_HURT) != 0:
+			avatar.hurt()
 		avatar.set_reloading((flags & Protocol.FLAG_RELOADING) != 0)
 		if (flags & Protocol.FLAG_FIRED) != 0:
 			# 소음기는 작은 소리만 나고 미니맵에 뜨지 않는다.

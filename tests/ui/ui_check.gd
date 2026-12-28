@@ -3,6 +3,7 @@ extends Node
 ##
 ##   godot --headless --fixed-fps 60 res://tests/ui/ui_check.tscn
 ##   ... -- --only=menu_custom --size=844x390      화면이나 크기를 골라서(이름의 일부)
+##   ... -- --kind=phone                           휴대폰 크기만(desktop이면 그 밖의 크기만)
 ##   ... -- --snap=/tmp/ui --only=hud              화면이 있으면(xvfb-run) 그림도 저장한다
 ##
 ## 창 크기(논리 픽셀)와 UI 크기로 실제 게임과 같은 캔버스 크기를 구해 그 크기의 SubViewport에 띄운다.
@@ -52,6 +53,8 @@ func _run() -> void:
 		var window: Vector2 = size[0]
 		var tag := "%dx%d" % [window.x, window.y]
 		if _args.has("size") and str(_args["size"]) != tag:
+			continue
+		if _args.has("kind") and (str(_args["kind"]) == "phone") != bool(size[1]):
 			continue
 		if _args.has("scale") and not is_equal_approx(float(_args["scale"]), size[2]):
 			continue

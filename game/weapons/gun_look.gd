@@ -8,6 +8,8 @@ const Surfaces := preload("res://game/world/surfaces.gd")
 const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
+## 총구 자리(muzzle)가 없는 모델일 때 쓰는 총구 위치.
+const MUZZLE_POSITION := Vector3(0.0, 0.0, -0.72)
 ## 쇠 부분에 곱하는 색(sRGB). 구운 텍스처가 밝아, 검게 산화시킨 쇠로 보이게 누른다.
 const METAL := Color(0.45, 0.455, 0.47)
 ## 총마다 플라스틱 부분의 색. 멀리서도 무슨 총인지 알 수 있게 다르게 둔다(무기 번호별).
@@ -24,16 +26,17 @@ const POLYMERS := {
 static var _materials := {}
 
 
-## 총 하나를 다듬고 총구 위치(모델 좌표)를 돌려준다. muzzle_at은 부착물이 없을 때의 총구.
-static func prepare(
-	model: Node3D, data: Resource, muzzle_at: Vector3, first_person: bool
-) -> Vector3:
-	muzzle_at = AttachmentParts.attach(model, data, muzzle_at)
+## 총 하나에 부착물을 달고 재질을 입힌다. 부착물까지 단 총구 위치(총 모델 좌표)를 돌려준다.
+## own은 내가 든 총인지: 조준경에 조준점이 비치고, 재질이 가까이서 볼 결까지 그린다.
+static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
+	var muzzle := model.find_child("muzzle", true, false) as Node3D
+	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
+	muzzle_at = AttachmentParts.attach(model, data, muzzle_at, own)
 	var polymer: Color = POLYMERS.get(Armory.id_of(data), METAL)
 	for found in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := found as MeshInstance3D
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if not first_person:
+		if not own:
 			WorldLight.cast_actor(mesh)
 		if mesh.material_override != null:
 			continue
@@ -41,7 +44,7 @@ static func prepare(
 			var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
 			if source != null:
 				mesh.set_surface_override_material(
-					surface, _gun_material(source, polymer, first_person)
+					surface, _gun_material(source, polymer, own)
 				)
 	return muzzle_at
 

@@ -10,8 +10,6 @@ const TRACER_SPEED := 260.0
 const TRACER_LENGTH := 9.0
 const HOLE_TIME := 14.0
 const SCORCH_TIME := 25.0
-## 탄착에 붙인 소리가 끝날 때까지 남겨 두는 시간(초).
-const IMPACT_NODE_TIME := 2.0
 const GROUND_LAYER := 1
 
 static var _flash_meshes: Array[ArrayMesh] = []
@@ -64,20 +62,9 @@ static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 
 
 ## 탄착: 맞은 표면에 맞는 탄흔, 먼지, 불꽃, 파편과 소리(kind가 비면 맵의 배치에서 찾는다).
-## 돌려준 노드에 소리 같은 것을 더 붙일 수 있고 IMPACT_NODE_TIME 뒤에 사라진다.
-static func impact(parent: Node, point: Vector3, normal: Vector3, kind := "") -> Node3D:
-	wall_hit(parent, point, normal, kind)
+## 내 총알과 다른 사람의 총알이 함께 쓴다. 노드는 만들지 않는다.
+static func impact(parent: Node, point: Vector3, normal: Vector3, kind := "") -> void:
 	WorldSound.impact(parent, point)
-	var root := Node3D.new()
-	parent.add_child(root)
-	if root.is_inside_tree():
-		root.global_position = point + normal * 0.05
-		parent.get_tree().create_timer(IMPACT_NODE_TIME).timeout.connect(root.queue_free)
-	return root
-
-
-## 노드를 만들지 않는 탄착. 다른 사람이 쏜 총알에 쓴다.
-static func wall_hit(parent: Node, point: Vector3, normal: Vector3, kind := "") -> void:
 	var hub: FxHub = FxHub.of(parent)
 	if hub == null:
 		return
