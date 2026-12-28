@@ -1,6 +1,9 @@
 extends RefCounted
 ## 성장: 레벨과 풀리는 것, 무기 레벨과 위장, 도전 과제, 전적, 커스텀 게임의 경험치 제한.
 
+const CallingCard := preload("res://game/core/calling_card.gd")
+const Names := preload("res://game/core/names.gd")
+const SaveCode := preload("res://game/match/save_code.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Career := preload("res://game/match/career.gd")
@@ -70,6 +73,76 @@ func test_every_level_up_to_the_cap_unlocks_something() -> String:
 		if level < 2 or Progression.is_unlocked(weapon_id, level - 1) \
 				or not Progression.unlocked_at(level).has(weapon_id):
 			return "weapon %d does not unlock exactly at level %d" % [weapon_id, level]
+	return ""
+
+
+func test_there_is_something_to_reach_for_after_the_last_gun() -> String:
+	var last := Progression.CORE_LEVEL
+	for reward: Array in Progression.REWARDS:
+		if int(reward[0]) - last > 4:
+			return "nothing opens between level %d and %d" % [last, reward[0]]
+		last = maxi(last, int(reward[0]))
+		if reward[1] == "card" and not Progression.CARDS.has(reward[2]):
+			return "no picture for the card %s" % reward[2]
+	return "" if last == Progression.MAX_LEVEL else "the last reward is at level %d" % last
+
+
+## 남에게 보이는 레벨, 칭호, 명함: 그대로 오가고, 그 레벨에 얻을 수 없는 것은 서버가 뺀다.
+func test_the_badge_others_see_cannot_claim_unearned_things() -> String:
+	var badge := CallingCard.pack(32, "LEGEND", "stripes")
+	if CallingCard.unpack(CallingCard.clean(badge)) != {
+			"level": 32, "title": "LEGEND", "card": "stripes"}:
+		return "a fair badge became %s" % [CallingCard.unpack(CallingCard.clean(badge))]
+	for title: String in CallingCard.names_of("title"):
+		if CallingCard.unpack(CallingCard.pack(99, title, "gold"))["title"] != title:
+			return "the title %s does not survive the trip" % title
+	var early := CallingCard.unpack(CallingCard.clean(CallingCard.pack(12, "LEGEND", "gold")))
+	if early != {"level": 12, "title": "", "card": ""}:
+		return "level 12 claimed %s" % [early]
+	var wild := CallingCard.unpack(CallingCard.clean(9223372036854775807))
+	if int(wild["level"]) > Progression.MAX_LEVEL or CallingCard.unpack(
+			CallingCard.clean(-5))["level"] != 1:
+		return "a broken badge became %s" % [wild]
+	return "" if CallingCard.unpack(0)["level"] == 0 else "a bot should have no level"
+
+
+## 저장 코드: 다른 기기에 옮기면 레벨과 전적이 그대로이고, 틀린 코드는 아무것도 바꾸지 않는다.
+func test_a_save_code_carries_everything_over() -> String:
+	var career := Career.new()
+	for kill in 30:
+		career.count("kills")
+		career.weapon_kill(2, false, 9)
+	career.finish_match("kc", true)
+	var data := {Progression.XP_KEY: 123456, Career.KEY: career.to_data(),
+		CallingCard.TITLE_KEY: "GHOST", Names.KEY: "Ace <b>"}
+	var code := SaveCode.encode(data)
+	var back := SaveCode.decode("  " + code.insert(40, "\n") + " ")
+	if back.get(Progression.XP_KEY) != 123456 or back.get(CallingCard.TITLE_KEY) != "GHOST":
+		return "came back as %s" % [back]
+	if back[Names.KEY] != "Ace b":
+		return "the name was not cleaned: %s" % back[Names.KEY]
+	var moved := Career.new(back[Career.KEY]).summary()
+	if moved["kills"] != 30 or moved["weapons"][0]["kills"] != 30 or moved["modes"].size() != 1:
+		return "the record became %s" % [moved]
+	for wrong: String in ["", "IY1-", code.left(-1), code.replace(code[30], "~"), code + "A",
+			code.replace("IY1-", "IY2-")]:
+		if not SaveCode.decode(wrong).is_empty():
+			return "a wrong code was accepted: %s" % wrong.left(30)
+	return ""
+
+
+func test_a_save_code_from_a_stranger_is_checked() -> String:
+	var data := {Progression.XP_KEY: -50, "audio/master": 0.0, Career.KEY: {
+		"totals": {"kills": "many", 4: 4, "wins": 7}, "modes": [1, 2],
+		"weapons": {0: [1, 2], 1: [5, 1, 20, -9]}, "challenges": {"daily": 3}}}
+	var back := SaveCode.decode(SaveCode.encode(data))
+	if back.has("audio/master") or back[Progression.XP_KEY] != 0:
+		return "accepted %s" % [back]
+	var career: Dictionary = back[Career.KEY]
+	if career["totals"] != {"wins": 7} or career["modes"] != {} \
+			or career["weapons"] != {1: [5, 1, 20, 0]}:
+		return "the record was not checked: %s" % [career]
+	Career.new(career).summary()
 	return ""
 
 

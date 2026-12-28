@@ -44,6 +44,11 @@ static func saved() -> RefCounted:
 	return _shared
 
 
+## 저장된 것이 바뀌었으니(save_code.gd) 다음에 새로 읽는다.
+static func forget_saved() -> void:
+	_shared = null
+
+
 func save() -> void:
 	Settings.write(KEY, to_data())
 

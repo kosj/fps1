@@ -19,11 +19,13 @@ const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.
 const PODIUM_SIZE := 3
 
-## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수].
+## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수,
+## 레벨과 칭호와 명함(calling_card.gd)].
 const ROW_SCORE := 6
 const ROW_OBJECTIVE := 7
 const ROW_ASSISTS := 8
 const ROW_ASSIST_XP := 9
+const ROW_BADGE := 10
 
 
 static func score_of(entry: Dictionary) -> int:
@@ -89,7 +91,11 @@ static func row_assist_xp(row: Array) -> int:
 	return int(row[ROW_ASSIST_XP]) if row.size() > ROW_ASSIST_XP else 0
 
 
-## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지], ...]. 점수 0인 사람은 넣지 않는다.
+static func row_badge(row: Array) -> int:
+	return int(row[ROW_BADGE]) if row.size() > ROW_BADGE else 0
+
+
+## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지, 명함], ...]. 점수 0인 사람은 넣지 않는다.
 ## rows는 점수판 줄, names는 id -> 이름(없으면 줄의 이름).
 static func podium(rows: Array, names: Dictionary, own_id: int) -> Array:
 	var sorted := rows.duplicate()
@@ -101,5 +107,5 @@ static func podium(rows: Array, names: Dictionary, own_id: int) -> Array:
 		var id := int(row[0])
 		var fallback := str(row[5]) if row.size() > 5 else "PLAYER %d" % id
 		top.append([str(names.get(id, fallback)), int(row[1]), row_score(row), int(row[2]),
-			int(row[3]), id == own_id])
+			int(row[3]), id == own_id, row_badge(row)])
 	return top

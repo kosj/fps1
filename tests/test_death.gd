@@ -59,7 +59,9 @@ class FakeHud:
 	func set_rule(_rule: String, _on: bool) -> void:
 		pass
 
-	func set_death(dead: bool, killer: String, info: Array = [], color := Color.WHITE) -> void:
+	func set_death(
+		dead: bool, killer: String, info: Array = [], color := Color.WHITE, _badge := 0
+	) -> void:
 		death = [dead, killer, info, color]
 
 	func set_scoreboard(shown: bool, _lines: Array, _own_team: int, _objective := "") -> void:

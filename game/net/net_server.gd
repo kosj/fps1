@@ -12,6 +12,7 @@ const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const ServerLoad := preload("res://game/net/server_load.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
 const FAREWELL := 0.5
@@ -81,7 +82,7 @@ func rests() -> bool:
 
 
 ## 첫 인사. 버전이 맞고 자리가 있으면 판에 넣는다.
-func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
+func welcome(id: int, version: int, wanted_name: String, loadout: int, badge: int) -> void:
 	if _door.is_leaving(id):
 		return
 	var refusal := _door.hello(id, version, Protocol.VERSION, _humans().size())
@@ -94,6 +95,7 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
 	entry["joined"] = _now()
 	entry["link"] = PeerLink.new(_session.tick_number())
 	Names.rename(peers, id, wanted_name)
+	entry["badge"] = CallingCard.clean(badge)
 	Authority.choose_primary(entry, loadout, _session.rules())
 	send_map(id, _session.map_name())
 	send_scores()
@@ -133,6 +135,13 @@ func take_loadout(id: int, code: int, now: float) -> void:
 	var entry: Dictionary = _session.peers().get(id, {})
 	if not entry.is_empty() and ServerDoor.may_ask(entry, "loadout", now):
 		Authority.choose_primary(entry, code, _session.rules())
+
+
+## 레벨이 올랐거나 칭호를 바꾼 사람이 다시 알린다.
+func take_badge(id: int, badge: int, now: float) -> void:
+	var entry: Dictionary = _session.peers().get(id, {})
+	if not entry.is_empty() and ServerDoor.may_ask(entry, "badge", now):
+		entry["badge"] = CallingCard.clean(badge)
 
 
 ## 다음 판 투표. 후보에 없는 번호는 next_vote.gd가 버린다.

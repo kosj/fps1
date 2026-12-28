@@ -1,6 +1,9 @@
 extends VBoxContainer
-## 시작 화면의 CAREER 판. 위에는 내 카드(레벨, 이름, 칭호, 경험치), 아래는 탭 넷:
-## 레벨마다의 보상, 도전 과제, 전적, 무기 레벨. 탭의 내용은 career_pages.gd가 만든다.
+## 시작 화면의 CAREER 판. 위에는 내 카드(레벨, 이름, 칭호, 명함, 경험치), 아래는 탭 다섯:
+## 레벨마다의 보상, 도전 과제, 전적, 무기 레벨, 저장 코드(backup_page.gd). 나머지 탭은 career_pages.gd가 만든다.
+
+## 저장 코드로 기록을 되돌렸다. 메뉴를 새로 그려야 한다.
+signal restored
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
@@ -10,9 +13,12 @@ const Progression := preload("res://game/core/progression.gd")
 const Names := preload("res://game/core/names.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerPages := preload("res://game/ui/menu/career_pages.gd")
+const BackupPage := preload("res://game/ui/menu/backup_page.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
+const CardArt := preload("res://game/ui/card_art.gd")
 ## 이름 칸이 모두 드는 그룹(위쪽의 내 카드와 CAREER 판에 하나씩 있다).
 const NAME_FIELDS := &"name_fields"
-const TABS := ["REWARDS", "CHALLENGES", "RECORD", "WEAPONS"]
+const TABS := ["REWARDS", "CHALLENGES", "RECORD", "WEAPONS", "BACKUP"]
 
 var name_edit: LineEdit
 
@@ -68,6 +74,10 @@ func show_tab(index: int) -> void:
 			CareerPages.record(_page, inner, CareerData.summary())
 		3:
 			CareerPages.weapons(_page, inner, CareerData.summary())
+		4:
+			var backup := BackupPage.new(inner)
+			backup.restored.connect(restored.emit)
+			_page.add_child(backup)
 
 
 ## 이름 칸. 메뉴의 이름표와 CAREER에 하나씩 있어서, 한쪽을 고치면 다른 쪽도 따라 바뀐다.
@@ -141,7 +151,12 @@ func _level_card() -> Control:
 	who.add_child(name_edit)
 	var titles := Progression.earned_rewards("title", Progression.saved_level())
 	if not titles.is_empty():
-		who.add_child(_title_picker(titles))
+		var pickers := UiStyle.row(6)
+		who.add_child(pickers)
+		pickers.add_child(_title_picker(titles))
+		var cards := Progression.earned_rewards("card", Progression.saved_level())
+		if not cards.is_empty():
+			pickers.add_child(_card_picker(cards))
 	var progress := UiStyle.column(6)
 	progress.alignment = BoxContainer.ALIGNMENT_CENTER
 	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -160,12 +175,13 @@ func _level_card() -> Control:
 	return panel
 
 
-## 얻은 칭호 가운데 하나를 고르는 단추(누를 때마다 다음 것). 메뉴의 내 카드와 결과 화면에 보인다.
+## 얻은 칭호 가운데 하나를 고르는 단추(누를 때마다 다음 것). 점수판과 결과 화면에서 모두에게 보인다.
 func _title_picker(titles: Array) -> Button:
 	var button := Button.new()
 	button.theme_type_variation = "SegmentButton"
 	button.custom_minimum_size = Vector2(150.0, UiScreen.tap(32.0))
-	button.tooltip_text = "Press to change your title"
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.tooltip_text = "Press to change your title. Other players see it."
 	var choices := [""] + titles
 	var show_title := func() -> void:
 		var now := CareerData.title()
@@ -175,4 +191,25 @@ func _title_picker(titles: Array) -> Button:
 		Settings.write(CareerData.TITLE_KEY, choices[(at + 1) % choices.size()])
 		show_title.call())
 	show_title.call()
+	return button
+
+
+## 얻은 명함 가운데 하나를 고르는 단추(누를 때마다 다음 것). 나에게 쓰러진 사람의 화면과 상위 3명에 깔린다.
+func _card_picker(cards: Array) -> Button:
+	var button := Button.new()
+	button.theme_type_variation = "SegmentButton"
+	button.custom_minimum_size = Vector2(84.0, UiScreen.tap(32.0))
+	button.tooltip_text = "Press to change your calling card. Players you kill see it."
+	var choices := [""] + cards
+	var show_card := func() -> void:
+		MenuKit.clear(button)
+		button.text = "NO CARD" if CareerData.card().is_empty() else ""
+		var patch := CardArt.swatch(CareerData.card())
+		patch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+		button.add_child(patch)
+	button.pressed.connect(func() -> void:
+		var at := choices.find(CareerData.card())
+		Settings.write(CallingCard.CARD_KEY, choices[(at + 1) % choices.size()])
+		show_card.call())
+	show_card.call()
 	return button

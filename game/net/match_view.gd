@@ -321,6 +321,14 @@ func _team_of(id: int, fallback: int) -> int:
 	return fallback
 
 
+## 점수판 줄에서 본 id의 레벨과 칭호와 명함. 봇이거나 모르면 0.
+func _badge_of(id: int) -> int:
+	for row: Array in _rows:
+		if int(row[0]) == id:
+			return MatchScore.row_badge(row)
+	return 0
+
+
 ## team에서 점수가 가장 높은 사람(KINGSLAYER 메달). 개인전은 모두 가운데서 찾는다. 모두 0점이면 -1.
 func _leader(team: int) -> int:
 	var best := -1
@@ -458,7 +466,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row)])
+				MatchScore.row_assists(row), MatchScore.row_badge(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
@@ -689,7 +697,7 @@ func _show_death(hud, dead: bool) -> void:
 		color = hud_color(int(info[6]))
 		if killer.is_empty():
 			killer = name_of(int(info[0]), -1)
-	hud.set_death(dead, killer, info, color)
+	hud.set_death(dead, killer, info, color, _badge_of(int(info[0])) if not info.is_empty() else 0)
 
 
 ## 죽은 뒤 데스캠이 죽인 사람을 비추는 동안. Call of Duty처럼 점수판을 저절로 띄우지 않는다

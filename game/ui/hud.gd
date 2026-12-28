@@ -249,8 +249,11 @@ func set_match_score(
 
 
 ## 죽었을 때의 카드. killer가 비어 있으면 남은 초만 보인다.
-## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색.
-func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
+## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색, badge는 그 사람의
+## 레벨과 칭호와 명함(calling_card.gd, 봇은 0).
+func set_death(
+	dead: bool, killer: String, info: Array = [], color := UiStyle.enemy(), badge := 0
+) -> void:
 	_dead = dead
 	_death.visible = dead and not _watching
 	# 죽어 있는 동안은 조준선을 지운다(데스캠이 죽인 사람을 가운데에 비춘다).
@@ -258,11 +261,11 @@ func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.en
 	if dead:
 		# 낮은 화면에서 점수판을 함께 열면 남은 초만 남긴다.
 		_death.brief = _is_board_open() and UiScreen.is_short(UiScreen.view(self))
-		_death.show_killer(killer, info, color)
+		_death.show_killer(killer, info, color, badge)
 
 
 ## 판 결과. outcome이 비어 있으면 숨긴다(victory, defeat, draw).
-## podium은 상위 3명([[이름, 아군인지, 점수, 킬, 데스, 나인지], ...]). 비어 있으면 없다.
+## podium은 상위 3명([[이름, 아군인지, 점수, 킬, 데스, 나인지, 명함], ...]). 비어 있으면 없다.
 func set_result(outcome: String, mine: int, theirs: int, podium: Array = []) -> void:
 	if outcome.is_empty():
 		wants_next = false
@@ -291,7 +294,7 @@ func follow(info: Dictionary) -> void:
 		_notices.push(line)
 
 
-## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 내 팀이 왼쪽에 온다.
+## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움, 명함]. 내 팀이 왼쪽에 온다.
 ## objective는 목표 칸 머리글(CAPS, TAGS, TIME). 팀 데스매치는 비워 칸을 없앤다.
 ## 판이 끝났으면 결과 화면 안의 점수판에 싣는다.
 func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -> void:

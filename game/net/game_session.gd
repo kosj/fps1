@@ -52,6 +52,7 @@ const NetServer := preload("res://game/net/net_server.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Progression := preload("res://game/core/progression.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
@@ -159,6 +160,8 @@ var _client: NetClient
 var _server: NetServer
 ## 지난번에 화면에 그린 상태(혼자 하는 경기).
 var _shown: Array = []
+## 서버에 마지막으로 알린 내 레벨, 칭호, 명함.
+var _badge := 0
 ## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
 var _rules := MatchRules.new()
 var _view := MatchView.new()
@@ -384,6 +387,7 @@ func _start_local(map_name: String, game_mode: String, bots: int) -> void:
 	mode = Mode.LOCAL_MATCH
 	_set_game_mode(game_mode)
 	_local = add_participant(LOCAL_ID, "local")["player"]
+	_peers[LOCAL_ID]["badge"] = CallingCard.mine()
 	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
 	_start_xp()
 	flow.add_bots(bots)
@@ -523,12 +527,12 @@ func _start_server(port: int) -> void:
 		get_tree().quit(1)
 
 
-## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃]. 이것을 받아야 판에 넣는다.
+## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃, 명함(calling_card.gd)]. 이것을 받아야 판에 넣는다.
 ## 이름이 가장 앞이라 RPC 번호가 늘 0이다(고도는 이름순으로 번호를 매긴다). 그래서 다른 버전끼리도 통한다.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_0_hello(version: int, wanted_name: String, loadout: int) -> void:
+func _rpc_0_hello(version: int, wanted_name: String, loadout: int, badge := 0) -> void:
 	if _server != null:
-		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout)
+		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout, badge)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -675,6 +679,8 @@ func _start_new_match() -> void:
 	if changed:
 		_use_rules(plan["rules"])
 	flow.open_match(_map, plan["mode"], changed)
+	if mode == Mode.LOCAL_MATCH and _peers.has(LOCAL_ID):
+		_peers[LOCAL_ID]["badge"] = CallingCard.mine()
 	if _server != null:
 		_server.announce_match(plan["map"])
 
@@ -785,8 +791,10 @@ func _on_connected() -> void:
 	stats["connected"] = true
 	_local = _spawn_player(true, 0)
 	_local.weapon.resolve_shot = _client_resolve_shot
+	_badge = CallingCard.mine()
 	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
-		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary())
+		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
+		_badge)
 	_start_xp()
 	print("connected as peer %d" % multiplayer.get_unique_id())
 
@@ -874,6 +882,13 @@ func _rpc_loadout(id: int) -> void:
 		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
 
 
+## 레벨, 칭호, 명함이 바뀌었으면 새 판을 시작할 때 다시 알린다.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_badge(badge: int) -> void:
+	if _server != null:
+		_server.take_badge(multiplayer.get_remote_sender_id(), badge, _elapsed)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_vote(choice: int) -> void:
 	if _server != null:
@@ -902,6 +917,9 @@ func _rpc_map(map_name: String) -> void:
 	var parts := CustomCode.split_map(map_name)
 	_use_rules(parts[1])
 	_change_map(parts[0])
+	if _badge != CallingCard.mine():
+		_badge = CallingCard.mine()
+		_rpc_badge.rpc_id(1, _badge)
 
 
 @rpc("authority", "call_remote", "reliable")

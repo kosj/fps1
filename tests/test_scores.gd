@@ -1,6 +1,8 @@
 extends RefCounted
 ## 점수판 점수와 목표 칸, 점령 기록, 판마다 초기화, 메달, 결과 화면 상위 3명.
 
+const CallingCard := preload("res://game/core/calling_card.gd")
+const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const Assists := preload("res://game/match/assists.gd")
@@ -58,7 +60,7 @@ func test_score_rows_sort_by_score_not_kills() -> String:
 	holder["kills"] = 2
 	holder["captures"] = 2
 	var rows := Authority.score_rows({1: fragger, 2: holder})
-	if int(rows[0][0]) != 2 or rows[0].size() != 10:
+	if int(rows[0][0]) != 2 or rows[0].size() != 11:
 		return "the objective player (600) should lead the kill player (400): %s" % [rows]
 	if MatchScore.row_score(rows[0]) != 600 or MatchScore.row_objective(rows[0]) != 2:
 		return "row score or objective is wrong: %s" % [rows[0]]
@@ -165,6 +167,35 @@ func test_scoreboard_shows_score_and_objective_columns() -> String:
 	board.free()
 	if texts != ["MATE", "700", "3", "0", "0", "2"]:
 		return "the higher score should be first with score and objective: %s" % [texts]
+	return ""
+
+
+## 사람의 줄에는 레벨과 칭호가 붙고 봇의 줄에는 붙지 않는다.
+func test_levels_and_titles_show_next_to_people() -> String:
+	var badge := CallingCard.pack(41, "IRONCLAD", "")
+	var board := Scoreboard.new()
+	board.set_lines([[0, "ME", 2, 1, true, false, 400, 1, 0, badge],
+		[0, "MATE", 3, 0, false, true, 700, 2, 0, 0]], 0)
+	var mine: VBoxContainer = board._columns[0]
+	var rows := [_texts(mine.get_child(2)), _texts(mine.get_child(3))]
+	board.free()
+	if rows[0].has("41") or not rows[1].has("41") or not rows[1].has("IRONCLAD"):
+		return "the rows show %s" % [rows]
+	var rowed := [1, 0, 5, 1, false, "ACE", 900, 2, 0, 0, badge]
+	var banner := ResultBanner.new()
+	banner.show_result("victory", 30, 20, MatchScore.podium([rowed], {}, 2))
+	var plate := " ".join(PackedStringArray(_texts(banner._podium.get_child(0))))
+	banner.free()
+	if not plate.contains("LEVEL 41") or not plate.contains("IRONCLAD"):
+		return "the MVP plate shows %s" % plate
+	var card := DeathCard.new()
+	card.show_killer("ACE", [1, "gun", 0, 50, 10, false, 1], Color.RED, badge)
+	var killed := card._caption.text
+	card.show_killer("BOT", [1, "gun", 0, 50, 10, false, 1])
+	var by_bot := card._caption.text
+	card.free()
+	if not killed.contains("LEVEL 41  IRONCLAD") or by_bot != "KILLED BY":
+		return "the kill cards show '%s' and '%s'" % [killed, by_bot]
 	return ""
 
 

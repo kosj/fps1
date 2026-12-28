@@ -4,7 +4,8 @@ extends RefCounted
 ## 쌓인 경험치는 전적(game/match/career.gd)에 무기마다 저장한다.
 
 const Settings := preload("res://game/core/settings.gd")
-const MAX_LEVEL := 25
+## 금색(25)까지가 한 총을 익힌 것이고(약 200킬), 그 위의 둘은 그 총만 오래 쓴 사람의 것이다(약 350킬).
+const MAX_LEVEL := 35
 const KILL_XP := 100
 const HEADSHOT_XP := 50
 const FIRST_SPAN := 300
@@ -37,6 +38,10 @@ const CAMOS := {
 		[Color(0.82, 0.84, 0.87), Color(0.82, 0.84, 0.87), Color(1.0, 1.0, 1.0)], 1.0, 0.15],
 	"gold": ["GOLD", 25, "solid",
 		[Color(1.0, 0.74, 0.28), Color(1.0, 0.74, 0.28), Color(1.0, 0.9, 0.6)], 1.0, 0.22],
+	"obsidian": ["OBSIDIAN", 30, "splinter",
+		[Color(0.03, 0.03, 0.04), Color(0.1, 0.1, 0.13), Color(1.0, 0.45, 0.1)], 0.7, 0.18],
+	"aurora": ["AURORA", 35, "waves",
+		[Color(0.05, 0.1, 0.25), Color(0.1, 0.85, 0.6), Color(0.75, 0.35, 1.0)], 0.8, 0.2],
 }
 
 

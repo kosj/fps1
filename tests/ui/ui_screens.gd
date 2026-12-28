@@ -18,6 +18,8 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
+const SpectateBar := preload("res://game/ui/hud/spectate_bar.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
@@ -28,7 +30,7 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const MENU := [
 	"menu_play", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
 	"menu_loadout_locked", "menu_career", "menu_career_goals", "menu_career_record",
-	"menu_career_weapons", "menu_notice",
+	"menu_career_weapons", "menu_career_backup", "menu_notice",
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
@@ -36,7 +38,7 @@ const PAUSE := [
 ]
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
-	"hud_solo_board", "hud_result", "hud_result_online",
+	"hud_solo_board", "hud_result", "hud_result_online", "hud_watch",
 ]
 const WAIT := ["loading", "connecting"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
@@ -73,9 +75,10 @@ static func names(touch: bool) -> Array:
 func show(screen: String) -> void:
 	var xp := 2700
 	if screen.begins_with("menu_career"):
-		xp = 23600
+		xp = 330000
 		CareerData.sample = career_sample()
-		Settings.write(CareerData.TITLE_KEY, "SHARPSHOOTER")
+		Settings.write(CallingCard.TITLE_KEY, "SHARPSHOOTER")
+		Settings.write(CallingCard.CARD_KEY, "ember")
 	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") else xp)
 	if screen.begins_with("menu_") or screen.begins_with("settings_"):
 		_show_menu(screen)
@@ -254,10 +257,17 @@ func _show_hud(state: String) -> void:
 			_tip("objective", mode)
 		"start":
 			_hud.banner.show_state(mode, 25, {"start": 3.0})
+		"watch":
+			var bar := SpectateBar.new()
+			_hud.add_child(bar)
+			bar.show_watched("OUT OF LIVES", "WWWWWWWWWWWWWW", UiStyle.ally(), true, _touch)
+			_hud.set_rule("watching", true)
+			_hud.set_death(true, "")
 	var board := state in ["dead_board", "board", "solo_board"]
 	if state.begins_with("dead"):
 		_hud.set_scoreboard(board, lines(6), 0, "CAPS" if board else "")
-		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy())
+		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy(),
+			badge(6))
 		data["extra"]["respawn"] = 2.4
 	if state.begins_with("result"):
 		_hud.result.can_skip = true
@@ -271,8 +281,9 @@ func _show_hud(state: String) -> void:
 			data["next"]["proposal"] = [
 				CustomCode.encode(CustomPresets.rules(3)), "WWWWWWWWWWWWWW", 1, 7]
 		_hud.set_result("victory" if state == "result" else "defeat", 150, 97, [
-			["SilverFalcon77", true, 2450, 21, 8, true], ["WWWWWWWWWWWWWW", false, 1900, 17, 9, false],
-			["Moss", true, 1500, 12, 11, false]])
+			["SilverFalcon77", true, 2450, 21, 8, true, badge(2)],
+			["WWWWWWWWWWWWWW", false, 1900, 17, 9, false, badge(6)],
+			["Moss", true, 1500, 12, 11, false, 0]])
 	if board or state.begins_with("result"):
 		_hud.set_rule("solo", state == "solo_board")
 		_hud.set_scoreboard(true, lines(6), 0, {"dom": "CAPS", "hp": "TIME"}.get(mode, ""))
@@ -301,8 +312,16 @@ static func lines(count: int) -> Array:
 	var found: Array = []
 	for index in count * 2:
 		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2, index != 2,
-			2450 - index * 170, 65 + index * 7, 12 - index])
+			2450 - index * 170, 65 + index * 7, 12 - index, badge(index) if index % 2 == 0 else 0])
 	return found
+
+
+## 사람마다 다른 레벨, 칭호(가장 긴 것부터), 명함.
+static func badge(index: int) -> int:
+	var titles := CallingCard.names_of("title")
+	titles.sort_custom(func(a: String, b: String) -> bool: return a.length() > b.length())
+	var cards := CallingCard.names_of("card")
+	return CallingCard.pack(99 - index * 7, titles[index % titles.size()], cards[index % cards.size()])
 
 
 ## 한참 한 사람의 전적(가장 긴 글과 끝낸 과제가 섞이게).
@@ -352,10 +371,10 @@ func _show_menu(screen: String) -> void:
 	match screen:
 		"menu_online", "menu_career", "menu_loadout":
 			menu.show_section(screen.trim_prefix("menu_"))
-		"menu_career_goals", "menu_career_record", "menu_career_weapons":
+		"menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_career_backup":
 			menu.show_section("career")
 			menu.section("career").show_tab(
-				["goals", "record", "weapons"].find(screen.trim_prefix("menu_career_")) + 1)
+				["goals", "record", "weapons", "backup"].find(screen.trim_prefix("menu_career_")) + 1)
 		"menu_custom":
 			menu.custom.load_rules(CustomPresets.rules(3))
 			menu.show_section("custom")
