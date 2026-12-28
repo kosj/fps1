@@ -1,7 +1,7 @@
 extends Node3D
 ## 맵의 트인 정도를 잰다: 양 팀 진영과 가운데 사이(4 <= |z| <= 22 m)의 바닥에 3 m 간격 점을 깔고,
 ## 45 m 안의 맞은편 점 쌍 중 눈높이(1.6 m)에서 서로 보이는 비율을 출력한다.
-## 맵을 고칠 때 비교용(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.14, Refinery 0.17).
+## 맵을 고칠 때 비교용(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.16, Refinery 0.17).
 ## 실행: godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost
 
 const Catalog := preload("res://maps/catalog.gd")
