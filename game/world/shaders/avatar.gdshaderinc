@@ -63,7 +63,9 @@ void fragment() {
 		// 테두리 빛과, 멀수록 조금씩 스스로 밝아지는 몫(그늘 속의 먼 적도 윤곽을 잃지 않는다).
 		EMISSION = shown(pow(color, vec3(2.2)) * (bounce_light * light.y + blast_on(world_position, n))
 			+ pow(team, vec3(2.2)) * (rim * 0.8 + far * 0.10 * dye));
-		sun_visible = dot(n, sun_back) > 0.0 ? sun_visibility(world_position, n, false) : 0.0;
+		// 해를 등지는 경계를 부드럽게 넘긴다(칼로 자르면 각진 면의 모양이 소매와 어깨에 그대로 드러난다).
+		float turned = smoothstep(0.0, 0.35, dot(n, sun_back));
+		sun_visible = turned > 0.0 ? turned * sun_visibility(world_position, n, false) : 0.0;
 	}
 }
 
