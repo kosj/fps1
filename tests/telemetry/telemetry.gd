@@ -4,9 +4,13 @@ extends Node
 ##
 ##   godot --headless --fixed-fps 60 res://tests/telemetry/telemetry.tscn -- \
 ##     --spectate --bots=10 --map=depot --mode=tdm --seed=1 --time=300 --out=/tmp/depot.json
+## --equal을 주면(봇 12명) 두 팀이 주무기 여섯 가지를 하나씩 똑같이 든다: 총끼리 견줄 때 쓴다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Armory := preload("res://game/weapons/armory.gd")
+const Authority := preload("res://game/net/authority.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
 const SAMPLE_TICKS := 30
 
 var _args := {}
@@ -36,6 +40,8 @@ func _physics_process(_delta: float) -> void:
 	if str(_args.get("mode", "tdm")) == "tdm":
 		_game.set("_team_scores", [0, 0])
 	var peers: Dictionary = _game.get("_peers")
+	if _tick == 10 and _args.has("equal"):
+		_share_guns(peers)
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
 		var player: Node3D = entry["player"]
@@ -57,6 +63,18 @@ func _physics_process(_delta: float) -> void:
 			_samples.append([int(entry["team"]), snappedf(at.x, 0.1), snappedf(at.z, 0.1)])
 	if _tick >= _limit:
 		_save()
+
+
+## 팀마다 주무기를 차례로 하나씩 나눠 준다. 부착물은 봇이 원래 받는 것을 그대로 쓴다.
+func _share_guns(peers: Dictionary) -> void:
+	var given := {}
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		var team := int(entry["team"])
+		var turn := int(given.get(team, 0))
+		given[team] = turn + 1
+		var gun: int = Armory.PRIMARIES[turn % Armory.PRIMARIES.size()]
+		Authority.choose_primary(entry, Attachments.pack(gun, Attachments.bot_build(turn)))
 
 
 func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> void:
