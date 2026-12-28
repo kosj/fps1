@@ -28,6 +28,8 @@ var _rules: RefCounted
 var _spawns: RefCounted
 ## 봇에게 총을 나눠 주는 쪽(봇이 있을 때만).
 var _guns: BotLoadout
+## 이번 판을 점수와 상관없이 끝낼지.
+var _cut := false
 
 
 func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCounted) -> void:
@@ -107,9 +109,15 @@ func _seat_bots(coming := 0) -> void:
 
 ## 새 판의 시계. 생존은 첫 물결 전의 쉬는 시간이 있어 카운트다운이 없다.
 func start_clock() -> void:
+	_cut = false
 	_clock.extra = 0.0 if args.has("no-overtime") else MatchClock.OVERTIME
 	_clock.start(float(args.get("match-seconds", _rules.custom.value("time"))),
 		0.0 if _rules.survival != null or args.has("no-countdown") else MatchClock.COUNTDOWN)
+
+
+## 지금 판을 여기서 끝낸다(방의 주인이 새 규칙을 골랐을 때).
+func cut_short() -> void:
+	_cut = true
 
 
 ## 판의 한 틱: 점수, 끝났는지, 비겼는지. ready면 결과 화면을 건너뛴다. 다음 판을 시작할 때면 true.
@@ -124,7 +132,7 @@ func tick(delta: float, ready: bool) -> bool:
 			_spawns.reset()
 		_clock.hold(_rules.hold_time)
 		_rules.hold_time = 0.0
-	var decided := _clock.scoring() and Roster.is_over(_rules, peers, scores)
+	var decided := _clock.scoring() and (_cut or Roster.is_over(_rules, peers, scores))
 	# 비겼는지는 시간이 다 됐거나 연장전일 때만 묻는다.
 	var tied := _clock.needs_tie(delta) and Roster.is_tied(_rules, peers, scores)
 	match _clock.tick(delta, decided, tied):

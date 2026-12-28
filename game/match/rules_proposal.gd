@@ -8,6 +8,7 @@ extends RefCounted
 ## - 들어오자마자는 못 한다(SETTLE). 한 번 제안한 사람은 REST판을 쉬고, 누가 냈든 GAP초에 하나만
 ##   받는다. 그래야 한 사람이 자리를 차지하거나, 나갔다 들어오며 도배하지 못한다.
 ## - 제안으로 하는 판에는 새 제안을 받지 않는다: 별난 판이 이어지지 않는다.
+## 친구끼리 쓰는 방(--room)에서는 주인이 표도 기다림도 없이 정한다(decree). 서버를 지키는 LIMITS만 남는다.
 
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
@@ -64,6 +65,17 @@ func submit(
 	return ""
 
 
+## 방의 주인이 규칙을 정한다. 받아들였으면 빈 글자, 아니면 이유.
+func decree(id: int, text: String) -> String:
+	var read: CustomRules = CustomCode.decode(text) if text.length() <= MAX_CODE else null
+	if read == null:
+		return BAD_CODE
+	rules = tamed(read, true)
+	code = CustomCode.encode(rules)
+	by = id
+	return ""
+
+
 func clear() -> void:
 	rules = null
 	code = ""
@@ -76,11 +88,11 @@ func leave(id: int) -> void:
 		clear()
 
 
-## 공개 서버에서 써도 되게 낮춘 규칙.
-static func tamed(wanted: CustomRules) -> CustomRules:
+## 공개 서버에서 써도 되게 낮춘 규칙. 서로 아는 사이인 방(room)에서는 아군 사격도 된다.
+static func tamed(wanted: CustomRules, room := false) -> CustomRules:
 	var made: CustomRules = wanted.copy()
 	made.custom = true
-	for key: String in FORBIDDEN:
+	for key: String in ({} if room else FORBIDDEN):
 		made.set_value(key, FORBIDDEN[key])
 	for key: String in LIMITS:
 		if float(made.value(key)) > float(LIMITS[key]):

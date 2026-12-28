@@ -2,7 +2,8 @@ extends VBoxContainer
 ## 일시 정지 화면의 PROPOSE 판(접속했을 때만): 다음 판의 규칙을 서버 사람들에게 제안한다.
 ## 미리 만든 규칙이나 내가 저장한 규칙을 누르거나 코드를 붙여 넣고 PROPOSE. 결과 화면에서 절반이 넘게
 ## 준비를 누르면 다음 한 판을 그 규칙으로 한다. 받아 줄지는 서버가 정하고(rules_proposal.gd), 그 답과
-## 지금 올라온 제안을 위쪽 한 줄에 보인다.
+## 지금 올라온 제안을 위쪽 한 줄에 보인다. 친구끼리 쓰는 방(next_match.gd의 hosted)에서는 주인이 고른
+## 규칙이 바로 새 판이 되고, 다른 사람에게는 누가 주인인지만 보인다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
@@ -14,6 +15,9 @@ const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const HELP := "Offer rules for the next match. If more than half of the players ready up on " \
 	+ "them, one match is played that way. Then the server goes back to its usual rotation."
+const HOST_HELP := "This is your room. The rules you pick start a new match at once and stay " \
+	+ "until you pick others."
+const GUEST_HELP := "%s is the host of this room and picks the rules."
 
 var code_edit: LineEdit
 var send_button: Button
@@ -33,7 +37,9 @@ func _init(room: float, next: Callable, send: Callable) -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_theme_constant_override("separation", 8)
-	add_child(MenuKit.note(HELP))
+	var room_host: Array = next.call().get("host", [])
+	add_child(MenuKit.note(HELP if room_host.is_empty() \
+		else (HOST_HELP if room_host[1] else GUEST_HELP % room_host[0])))
 	_status = MenuKit.note("", UiStyle.ACCENT)
 	add_child(_status)
 	var parts := MenuKit.scroll_column(6)
@@ -70,11 +76,15 @@ func refresh() -> void:
 	var proposal: Array = next.get("proposal", [])
 	var rules = CustomCode.decode(code_edit.text) if code_edit.text.length() \
 		<= RulesProposal.MAX_CODE else null
-	send_button.disabled = rules == null or not proposal.is_empty() or next.has("special")
+	var room_host: Array = next.get("host", [])
+	send_button.text = "PROPOSE" if room_host.is_empty() else "START"
+	send_button.disabled = rules == null or not proposal.is_empty() or next.has("special") \
+		or not room_host.is_empty() and not room_host[1]
 	var told := str(next.get("told", "")) if _sent else ""
 	if not proposal.is_empty():
 		var offered = CustomCode.decode(proposal[0])
-		told = "%s proposed %s. Ready up on it after this match" % [
+		told = ("%s proposed %s. Ready up on it after this match" if room_host.is_empty()
+			else "%s picked %s. It starts after the results") % [
 			proposal[1], CustomPresets.title_of(offered) if offered != null else "rules"]
 	elif next.has("special"):
 		told = RulesProposal.NOT_NOW

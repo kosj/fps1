@@ -137,6 +137,32 @@ func test_a_server_of_one_mode_goes_back_to_it() -> String:
 	return "" if next.take("depot", peers)["mode"] == "dom" else "the server's own mode was lost"
 
 
+func test_in_a_room_the_first_to_join_sets_the_rules() -> String:
+	var next := _server()
+	next.hosted = true
+	var peers := _people(2)
+	var wanted := CustomPresets.build({"mode": "dom", "friendly": true, "rotate": false})
+	next.propose(peers, 2, CustomCode.encode(wanted), 0.0)
+	if peers[2]["told"] != NextMatch.NOT_HOST or next.proposal.rules != null:
+		return "only the host may set the rules"
+	# 주인은 들어오자마자, 표 없이 정한다. 친구끼리라 아군 사격도 그대로다.
+	next.propose(peers, 1, CustomCode.encode(wanted), 0.0)
+	next.open("depot", peers)
+	var plan := next.take("depot", peers)
+	if plan["mode"] != "dom" or not plan["rules"].value("friendly"):
+		return "the host's rules should be next without a vote: %s" % [plan]
+	next._rules.custom = plan["rules"]
+	next._rules.next_match(null, plan["mode"])
+	next.open("depot", peers)
+	if not NextMatch.same(next.take("depot", peers)["rules"], plan["rules"]):
+		return "the host's rules should stay"
+	# 주인이 나가면 다음 사람이 잇는다.
+	peers.erase(1)
+	next.propose(peers, 2, CustomCode.encode(CustomPresets.rules(4)), 1.0)
+	return "" if next.proposal.rules != null and next.status_for(peers[2], "depot", peers)["host"][1] \
+		else "the next in line should become the host"
+
+
 func test_proposals_cannot_be_abused() -> String:
 	var proposal := RulesProposal.new()
 	var good := CustomCode.encode(CustomPresets.rules(3))

@@ -5,6 +5,8 @@ extends RefCounted
 ## - 서버를 한 방식으로 켰으면 방식은 그대로고 맵만 고른다.
 ## - 돌아가며 하는 서버와 혼자 하는 경기는 방식도 고른다.
 ## - 제안이 받아들여지면 한 판만 그 규칙으로 하고(special), 그다음은 원래대로 돌아간다.
+## - 친구끼리 쓰는 방(hosted, 서버의 --room)에서는 먼저 들어온 사람이 주인이다. 주인이 낸 규칙은 투표 없이
+##   바로 다음 판이 되고, 다른 규칙을 낼 때까지 이어진다. 주인이 나가면 그다음에 들어온 사람이 잇는다.
 
 const Catalog := preload("res://maps/catalog.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
@@ -15,6 +17,7 @@ const Playlist := preload("res://game/match/playlist.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const ONE_SET := "This server plays one set of rules"
 const TOO_LATE := "The vote has started. Propose again in the next match"
+const NOT_HOST := "Only the host sets the rules in this room"
 
 var vote := NextVote.new()
 var proposal := RulesProposal.new()
@@ -22,6 +25,8 @@ var proposal := RulesProposal.new()
 var special := false
 ## 혼자 하는 경기인지. 방식도 고를 수 있고, 제안은 없다(규칙은 CUSTOM에서 마음대로 고른다).
 var alone := false
+## 친구끼리 쓰는 방인지.
+var hosted := false
 
 var _rules: MatchRules
 ## 제안한 판을 하기 전의 방식(한 방식으로 켠 서버가 돌아갈 곳).
@@ -38,6 +43,9 @@ func _init(rules: MatchRules) -> void:
 ## 없다. 제안한 사람은 제안에 표를 던진 것으로 친다.
 func open(map_name: String, peers: Dictionary) -> void:
 	var options: Array = []
+	if _decreed():
+		vote.open(options, peers)
+		return
 	if Catalog.names().has(map_name) and (special or bool(_rules.custom.value("rotate"))):
 		var first := default_plan(map_name)
 		var modes: Array = [first["mode"]]
@@ -64,7 +72,7 @@ func default_plan(map_name: String) -> Dictionary:
 func plan(map_name: String, peers: Dictionary) -> Dictionary:
 	var made := default_plan(map_name)
 	var leading := vote.leading(peers)
-	if leading == NextVote.PROPOSAL and proposal.rules != null:
+	if _decreed() or leading == NextVote.PROPOSAL and proposal.rules != null:
 		var wanted: CustomRules = proposal.rules
 		return {"map": str(wanted.value("map")), "mode": str(wanted.value("mode")), "rules": wanted}
 	if leading < vote.options.size():
@@ -80,7 +88,7 @@ func take(map_name: String, peers: Dictionary) -> Dictionary:
 	var made := plan(map_name, peers)
 	if not special:
 		_home = _rules.mode
-	special = proposal.rules != null and made["rules"] == proposal.rules
+	special = not hosted and proposal.rules != null and made["rules"] == proposal.rules
 	proposal.clear()
 	vote.close()
 	return made
@@ -89,7 +97,9 @@ func take(map_name: String, peers: Dictionary) -> Dictionary:
 ## 규칙 코드를 제안받는다. 받아들이지 않으면 이유를 그 사람에게만 알린다(status_for의 told).
 func propose(peers: Dictionary, id: int, code: String, now: float) -> void:
 	var entry: Dictionary = peers[id]
-	if alone or (_rules.custom.custom and not special):
+	if hosted:
+		entry["told"] = proposal.decree(id, code) if id == host(peers) else NOT_HOST
+	elif alone or (_rules.custom.custom and not special):
 		entry["told"] = ONE_SET
 	elif vote.is_open:
 		entry["told"] = TOO_LATE
@@ -97,12 +107,28 @@ func propose(peers: Dictionary, id: int, code: String, now: float) -> void:
 		entry["told"] = proposal.submit(entry, id, code, now, _rules.match_index, special)
 
 
-## 한 사람에게 보여 줄 것. 판이 끝났을 때는 투표와 다음 판, 제안이 있으면 그 내용
+## 방의 주인: 지금 있는 사람 가운데 가장 먼저 들어온 사람(기록은 들어온 차례로 쌓인다). 없으면 0.
+static func host(peers: Dictionary) -> int:
+	for id: int in peers:
+		if str(peers[id]["kind"]) != "bot":
+			return id
+	return 0
+
+
+## 방의 주인이 정해 둔 다음 판이 있는지.
+func _decreed() -> bool:
+	return hosted and proposal.rules != null
+
+
+## 한 사람에게 보여 줄 것. 방이면 주인의 이름과 내가 주인인지(host). 판이 끝났을 때는 투표와 다음 판, 제안이 있으면 그 내용
 ## (코드, 낸 사람, 준비한 사람 수, 필요한 수).
 func status_for(entry: Dictionary, map_name: String, peers: Dictionary) -> Dictionary:
 	var made := {}
 	if special:
 		made["special"] = true
+	if hosted and peers.has(host(peers)):
+		var first: Dictionary = peers[host(peers)]
+		made["host"] = [str(first["name"]), first == entry]
 	if not str(entry.get("told", "")).is_empty():
 		made["told"] = entry["told"]
 	if proposal.rules != null and peers.has(proposal.by):

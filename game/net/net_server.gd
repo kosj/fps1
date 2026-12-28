@@ -42,6 +42,7 @@ func listen(port: int) -> bool:
 		return false
 	_door.seats = clampi(int(LaunchArgs.parse().get("max-people", str(ServerDoor.MAX_HUMANS))),
 		1, ServerDoor.MAX_HUMANS)
+	_session.flow.next.hosted = LaunchArgs.parse().has("room")
 	var multiplayer := _session.multiplayer as SceneMultiplayer
 	# 접속한 사람끼리 서버를 거쳐 직접 주고받지 못하게 한다.
 	multiplayer.server_relay = false
@@ -153,12 +154,16 @@ func take_vote(id: int, choice: int) -> void:
 	next.vote.cast(entry, choice, next.proposal.rules != null)
 
 
-## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다.
+## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다. 방의 주인이 정했으면
+## 지금 판을 끝내고 바로 그 규칙으로 넘어간다.
 func take_proposal(id: int, code: String) -> void:
 	var entry: Dictionary = _session.peers().get(id, {})
 	if entry.is_empty() or not ServerDoor.may_ask(entry, "propose", _now()):
 		return
-	_session.flow.next.propose(_session.peers(), id, code, _now())
+	var next = _session.flow.next
+	next.propose(_session.peers(), id, code, _now())
+	if next.hosted and next.proposal.rules != null:
+		_session.flow.cut_short()
 	print("peer %d proposed rules: %s" % [id, "accepted" if str(entry["told"]).is_empty()
 		else str(entry["told"])])
 
