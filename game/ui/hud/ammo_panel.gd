@@ -1,9 +1,10 @@
 extends PanelContainer
-## 무기와 탄약: 무기 옆모습, 탄창 남은 수(크게)와 탄창 크기, 무기 이름, 수류탄·섬광탄 수와 누를 키.
+## 무기와 탄약: 무기 옆모습, 탄창 남은 수(크게)와 탄창 크기, 무기 이름, 던질 것 둘의 그림과 수, 누를 키.
 ## 탄이 적으면 적 색으로, 재장전 중이면 이름 자리에 호박색 RELOADING.
 ## 터치에서는 그림과 탄약만 한 줄로 보인다(수류탄 수는 단추에 붙는다).
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const GearIcon := preload("res://game/ui/gear_icon.gd")
 const KeyCap := preload("res://game/ui/key_cap.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
@@ -54,9 +55,9 @@ func _init() -> void:
 	_name = UiStyle.caption("", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bottom.add_child(_name)
-	for item: Array in [["grenade", "bomb"], ["tactical", "bolt"]]:
+	for item: Array in [["grenade", "frag"], ["tactical", "flash"]]:
 		var cap := KeyCap.of_action(item[0])
-		var icon := UiStyle.icon(item[1], UiStyle.SIZE_S)
+		var icon := GearIcon.new(item[1], 20.0, UiStyle.TEXT)
 		var number := UiStyle.label("0", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD)
 		number.custom_minimum_size.x = 14.0
 		for node: Control in [cap, icon, number]:
@@ -100,6 +101,12 @@ func set_reloading(reloading: bool) -> void:
 		_ammo.add_theme_color_override("font_color", UiStyle.ACCENT)
 	else:
 		_ammo.add_theme_color_override("font_color", UiStyle.enemy() if _low else UiStyle.TEXT)
+
+
+## 고른 살상 장비와 전술 장비의 이름(game/match/field_kit.gd).
+func set_kit(lethal: String, tactical: String) -> void:
+	(_throwables["grenade"][1] as GearIcon).kind = lethal
+	(_throwables["tactical"][1] as GearIcon).kind = tactical
 
 
 func set_grenades(frags: int, flashes: int) -> void:

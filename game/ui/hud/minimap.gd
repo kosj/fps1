@@ -11,6 +11,7 @@ extends Control
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Turned := preload("res://maps/turned.gd")
 ## 미니맵 한 변이 보여 주는 거리(m).
 const VIEW_METERS := 42.0
 ## 지도 이미지의 해상도(1 m당 픽셀). 휴대폰의 고해상도 화면에서도 번지지 않을 정도.
@@ -221,9 +222,26 @@ static func layout_image(arena: Vector2, boxes: Array) -> Image:
 			if not pass_roofs:
 				color = COVER if _top(box) < LOW_COVER else WALL
 				color = PIT if _top(box) < 0.0 else color
+			if Turned.yaw_of(box) != 0.0:
+				_fill_turned(image, origin, box, color)
+				continue
 			var corner := Vector2(center.x - box_size.x / 2.0, center.z - box_size.z / 2.0)
 			image.fill_rect(_image_rect(origin, corner, Vector2(box_size.x, box_size.z)), color)
 	return image
+
+
+## 비스듬히 놓인 상자: 가운데가 상자 안에 드는 점만 칠한다.
+static func _fill_turned(image: Image, origin: Vector2, box: Array, color: Color) -> void:
+	var center: Vector3 = box[0]
+	var reach := Turned.reach_of(box)
+	var spots := _image_rect(origin, Vector2(center.x - reach.x, center.z - reach.z),
+		Vector2(reach.x, reach.z) * 2.0).intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+	for y in range(spots.position.y, spots.end.y):
+		for x in range(spots.position.x, spots.end.x):
+			var at := origin + (Vector2(x, y) + Vector2.ONE * 0.5) / IMAGE_PPM
+			var gap := Turned.gap(box, Vector3(at.x, center.y, at.y))
+			if maxf(gap.x, gap.z) <= 0.0:
+				image.set_pixel(x, y, color)
 
 
 static func _top(box: Array) -> float:

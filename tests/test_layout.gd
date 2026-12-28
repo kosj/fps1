@@ -1,8 +1,10 @@
 extends RefCounted
-## 맵의 짝 만들기(돌리기와 비추기), 땅을 판 바닥, 구역 이름 표시, 앞쪽 스폰과 목표에 맞춘 리스폰.
+## 맵의 짝 만들기(돌리기와 비추기), 비스듬히 놓은 상자, 땅을 판 바닥, 구역 이름 표시, 앞쪽 스폰의 몫과
+## 목표에 맞춘 리스폰.
 
 const ArenaBase := preload("res://maps/arena_base.gd")
 const Pits := preload("res://maps/arena_pits.gd")
+const Turned := preload("res://maps/turned.gd")
 const Props := preload("res://game/world/props.gd")
 const Sculpt := preload("res://game/world/sculpt.gd")
 const AreaLabel := preload("res://game/ui/hud/area_label.gd")
@@ -76,6 +78,32 @@ func test_reflected_props_and_shapes_are_not_inside_out() -> String:
 		if (b - a).cross(c - a).dot(work._normals[work._indices[start]]) >= 0.0:
 			return "triangle %d of the reflected box faces inwards" % (start / 3)
 	return ""
+
+
+## 비스듬히 놓은 상자: 충돌, 배치 목록, 미니맵이 읽는 꼭짓점이 같은 자리를 가리키고, 짝도 맞게 돈다.
+func test_a_turned_box_is_the_same_box_everywhere() -> String:
+	for reflect: bool in [false, true]:
+		var arena := _arena(reflect)
+		arena.half_boxes = [[Vector3(5.0, 0.5, 8.0), Vector3(4.0, 1.0, 1.0), "crate", 30.0]]
+		arena.build_arena(Vector2(30.0, 40.0), 3.0, "quay_wall")
+		var pair: Array = arena.layout_boxes.filter(func(box: Array) -> bool: return box[2] == "crate")
+		var bodies := arena.find_children("*", "StaticBody3D", false, false)
+		var message := "" if pair.size() == 2 else "expected the crate and its twin: %s" % [pair]
+		for box: Array in pair:
+			# 이 상자의 남동쪽 꼭짓점은 짝에서도 (비추었거나 돌린) 같은 꼭짓점이어야 한다.
+			var tip := Turned.place_of(pair[0]) * Vector3(1.99, 0.0, 0.49)
+			var want: Vector3 = tip if box == pair[0] else arena.mirror(tip)
+			var gap := Turned.gap(box, want)
+			if gap[gap.max_axis_index()] > 0.0:
+				message = "the turned crate at %s does not reach %s" % [box[0], want]
+			if not bodies.any(func(body: Node3D) -> bool:
+				return body.transform.is_equal_approx(Turned.place_of(box))):
+				message = "no body stands where the turned crate at %s is drawn" % box[0]
+		arena.free()
+		if message != "":
+			return message
+	var corners := Turned.corners_of([Vector3.ZERO, Vector3(2.0, 1.0, 4.0), "crate", 90.0])
+	return "" if corners[0].is_equal_approx(Vector2(-2.0, 1.0)) else "wrong corners: %s" % [corners]
 
 
 ## 바닥 윗면의 높이를 상자에서 되찾는다. 바닥이 없으면 -INF.
@@ -165,6 +193,38 @@ func test_front_spawns_open_after_the_start_and_close_under_pressure() -> String
 	return "" if pushed[2] == 0 else "enemies at the exit should close it, got %s" % [pushed]
 
 
+## 한 자리에서만 나오면 상대가 그 앞을 지킨다: 앞쪽 무리마다 몫이 있어야 한다.
+func test_no_side_lane_gives_most_of_the_spawns() -> String:
+	var arena := _arena(false)
+	arena.half_spawns.append([Vector3(-26.0, 0.0, 18.0), 0.0, 2])
+	arena.half_spawns.append([Vector3(-26.0, 0.0, 21.0), 0.0, 2])
+	arena.half_spawns.append([Vector3(24.0, 0.0, 23.0), 0.0, true])
+	var enemy := Body.new()
+	enemy.global_position = Vector3(0.0, 0.0, -38.0)
+	var peers := {
+		1: {"team": 0, "player": Body.new()}, 2: {"team": 1, "player": enemy},
+	}
+	var picker := SpawnPicker.new()
+	picker.tick(60.0)
+	var births: Array = []
+	# 가진 거점이 옆길 바로 앞이라 늘 그 옆길로 끌리는 판이다.
+	for turn in 60:
+		picker.tick(4.0)
+		var at := picker.choose(
+			arena, peers, 1, 0, false, [[Vector3(24.0, 0.0, 8.0), SpawnPicker.HELD_BONUS]]
+		).origin
+		births.append(0 if at.z > 30.0 else (1 if at.x > 0.0 else 2))
+	arena.free()
+	for start in births.size() - 10:
+		var window := births.slice(start, start + 10)
+		for group: int in [1, 2]:
+			if window.count(group) > 5:
+				return "side lane %d gave %d of 10 spawns: %s" % [group, window.count(group), window]
+	if births.count(1) < 15 or births.count(2) == 0:
+		return "both side lanes should be used, the nearer one more: %s" % [births]
+	return ""
+
+
 func test_spawns_lean_towards_what_the_team_plays_for() -> String:
 	var arena := _arena(false)
 	var rules := Rules.new()
@@ -176,7 +236,7 @@ func test_spawns_lean_towards_what_the_team_plays_for() -> String:
 		message = "a team without flags has nothing to spawn near"
 	rules.domination.owners[0] = 0
 	var held := _picks(arena, [Vector3(0.0, 0.0, -40.0)], SpawnPicker.goals(rules, 0), true)
-	if message.is_empty() and held[0] < 30:
+	if message.is_empty() and held[0] < 22:
 		message = "spawns should lean to the held flag, got %s" % [held]
 	rules.domination.capturing[0] = 1
 	if message.is_empty() and not SpawnPicker.goals(rules, 0).is_empty():

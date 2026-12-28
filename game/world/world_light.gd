@@ -9,6 +9,7 @@ extends Node3D
 ## 메뉴 배경처럼 맵이 둘 떠 있으면 나중에 들어온 맵의 빛을 쓰고, 나가면 앞의 것으로 돌아간다.
 
 const Settings := preload("res://game/core/settings.gd")
+const Turned := preload("res://maps/turned.gd")
 ## 그림자 지도 카메라만 보는 층. 게임 카메라의 기본 cull_mask(1~20층) 밖이라 화면에는 영향이 없다.
 const STATIC_LAYER := 1 << 20
 const ACTOR_LAYER := 1 << 21
@@ -127,6 +128,8 @@ static func layout_hash(boxes: Array, sun_back: Vector3) -> int:
 		text += "|%.2f,%.2f,%.2f/%.2f,%.2f,%.2f" % [
 			center.x, center.y, center.z, size.x, size.y, size.z
 		]
+		if Turned.yaw_of(box) != 0.0:
+			text += "@%.1f" % Turned.yaw_of(box)
 	return text.hash() & 0xffffff
 
 

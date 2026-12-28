@@ -4,11 +4,13 @@ extends RefCounted
 ##   3 대 3이면 두 판, 6 대 6이면 한 판 안에 여섯이 모두 나온다.
 ## - 두 팀의 같은 차례 봇은 같은 총을 받는다. 어느 팀도 총 때문에 유리하지 않다.
 ## - 넓은 맵에서는 붙어야 이기는 총(산탄총)을 주머니에 한 번 걸러 넣는다.
+## - 부착물과 장비, 킬스트릭은 저마다 아무렇게나 고른다(서로 다른 연막탄과 폭격을 만나게 된다).
 ## - 저마다 두 벌을 받는다. 킬 없이 DRY_LIVES번 쓰러지면 다시 나올 때 다른 한 벌로 바꾼다(사람도 그렇게 한다).
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Authority := preload("res://game/net/authority.gd")
+const FieldKit := preload("res://game/match/field_kit.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const DRY_LIVES := 2
 ## 무기를 스스로 고르는 방식(다른 방식은 규칙이 무기를 정한다).
@@ -98,7 +100,8 @@ func _second(first: int, wide: bool) -> int:
 
 
 func _dress(id: int) -> int:
-	return Attachments.pack(id, _rng.randi_range(0, Attachments.BUILD_COUNT - 1))
+	return Attachments.pack(id, _rng.randi_range(0, Attachments.BUILD_COUNT - 1),
+		_rng.randi_range(0, FieldKit.COUNT - 1))
 
 
 static func _count_from(entry: Dictionary) -> void:

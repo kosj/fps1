@@ -90,6 +90,8 @@ const URGENT := [
 const ModeLine := preload("res://game/match/mode_line.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const Playlist := preload("res://game/match/playlist.gd")
+const QuickMatch := preload("res://game/match/quick_match.gd")
+const RangeCourse := preload("res://game/match/range_course.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
@@ -105,6 +107,7 @@ var stats := {
 	"grenades": 0,
 	"blast_hits": 0,
 	"flashed": 0,
+	"smokes": 0,
 	"melee_hits": 0,
 	"score_rows": 0,
 	"snapshots": 0,
@@ -194,6 +197,10 @@ func _ready() -> void:
 	flow.args = _args
 	add_child(_grenades)
 	_grenades.exploded.connect(_on_grenade_exploded)
+	_grenades.body_of = _body_of
+	_combat.watch(_grenades)
+	_view.smoke = _grenades.smoke
+	_director.smoke = _grenades.smoke
 	if _left_game:
 		# 링크(?connect=, ?bots=, ?rules=)로 들어왔다가 나온 뒤에는 다시 시작하지 않고 시작 화면을 보여 준다.
 		for key: String in ["connect", "bots", "rules"]:
@@ -243,6 +250,8 @@ func _change_map(map_name: String, heading := "") -> void:
 	# 같은 맵이어도 남긴다: 접속 확인(CI의 휴대폰 접속 검사)이 이 줄을 본다.
 	print("map: %s" % map_name)
 	_wanted_map = map_name
+	# 맵을 받는 동안 서버가 알려 줄 연기까지 지우지 않게 먼저 치운다.
+	_grenades.clear()
 	if Catalog.path(map_name) == _map.scene_file_path:
 		# 다른 맵을 받던 중에 되돌아왔으면 그 맵은 버린다.
 		if _loading != null:
@@ -252,7 +261,6 @@ func _change_map(map_name: String, heading := "") -> void:
 	if DisplayServer.get_name() != "headless" and not await _wait_for_map(map_name, heading):
 		return
 	_load_map(Catalog.path(map_name))
-	_grenades.clear()
 	_apply_quality()
 	_view.clear_zones()
 	_rules.change_map(_map)
@@ -355,8 +363,10 @@ func _start_from_args() -> void:
 
 
 func _on_start_requested(kind: String, options: Dictionary) -> void:
-	_menu.queue_free()
-	_menu = null
+	# 사격장에서 바로 시작할 때는 메뉴가 없다.
+	if _menu != null:
+		_menu.queue_free()
+		_menu = null
 	_started = true
 	match kind:
 		"join":
@@ -373,7 +383,8 @@ func _on_start_requested(kind: String, options: Dictionary) -> void:
 			_start_local(str(options.get("map", "depot")), str(options.get("mode", "tdm")),
 				int(options.get("bots", 5)))
 	_apply_quality()
-	_add_pause_menu()
+	if _pause == null:
+		_add_pause_menu()
 
 
 ## 서버 없이 봇과 하는 경기.
@@ -396,6 +407,17 @@ func _start_range() -> void:
 		_map.call("spawn_offline_targets")
 	_local = _spawn_player(true, 0)
 	_local.set_primary(_saved_primary())
+	var course := RangeCourse.new(_local, _grenades, _map)
+	course.start_requested.connect(_leave_range)
+	_local.add_child(course)
+
+
+## 사격장의 START MATCH: PLAY 판에서 마지막으로 고른 경기를 시작한다.
+func _leave_range() -> void:
+	_local.queue_free()
+	_local = null
+	var wanted := QuickMatch.request(QuickMatch.saved())
+	_on_start_requested(wanted[0], wanted[1])
 
 
 func _add_pause_menu() -> void:
@@ -460,6 +482,8 @@ func _physics_process(delta: float) -> void:
 				if _bot != null:
 					_local.hud.wants_next = _bot.speak(
 						_client.status[MatchStatus.Field.NEXT], _elapsed, _cast_vote, _propose)
+			if _local != null:
+				_local.hud.link.follow(_client.late_for(), _view.own_ping, delta)
 		_:
 			if _local != null:
 				_local.simulate(next_cmd(delta), delta)
@@ -517,6 +541,7 @@ func next_cmd(delta: float) -> InputCmd:
 
 func _start_server(port: int) -> void:
 	_server = NetServer.new(self)
+	_server.smoke = _grenades.smoke
 	if _server.listen(port):
 		mode = Mode.SERVER
 	else:
@@ -554,7 +579,7 @@ func add_participant(id: int, kind: String) -> Dictionary:
 		entry["avatar"] = avatar
 	_peers[id] = entry
 	Roster.enlist(_rules, entry, _team_scores)
-	player.set_primary(int(entry["primary"]))
+	Authority.arm(entry)
 	place(entry, id)
 	_recolor_avatars()
 	stats["peak_players"] = maxi(stats["peak_players"], _peers.size())
@@ -721,6 +746,14 @@ func _on_grenade_exploded(owner_id: int, at: Vector3, kind: String) -> void:
 		_combat.explode(owner_id, at, kind)
 
 
+## 살아 있는 참가자의 몸(붙은 점착 폭탄이 따라간다). 없거나 쓰러졌으면 null.
+func _body_of(id: int) -> Node3D:
+	var body: Node3D = _peers[id]["player"] if _peers.has(id) else null
+	if mode == Mode.CLIENT:
+		body = _local if id == multiplayer.get_unique_id() else _client.avatars.get(id)
+	return body if body != null and body.get("alive") else null
+
+
 # 아래는 session_combat.gd가 부른다.
 
 
@@ -749,11 +782,10 @@ func send_to(id: int, method: StringName, arguments: Array) -> void:
 	callv("rpc_id", [id, method] + arguments)
 
 
-func throw_grenade(owner: int, from: Vector3, to: Vector3, kind: String, cooked: float) -> void:
-	var item := [owner, from, to, kind, cooked, int(_peers[owner]["team"])]
-	_grenades.callv("throw", item)
+## 던진 것에 생긴 일(던짐, 붙음, 연기)을 접속한 모두에게 알린다.
+func tell_all(method: StringName, arguments: Array) -> void:
 	if _server != null:
-		_server.to_all(&"_rpc_grenade", [item])
+		_server.to_all(method, arguments)
 
 
 ## kill은 [죽인 사람, 죽은 사람, 죽인 사람의 팀, 헤드샷, [원인(총이면 빈 글자), 무기 번호]].
@@ -803,7 +835,9 @@ func _on_connection_lost(reason: String) -> void:
 
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
-	_local.weapon.resolve_visual_only(origin, direction, _view.avatar_distance(origin, direction))
+	var reach := _view.avatar_distance(origin, direction)
+	if _local.weapon.resolve_visual_only(origin, direction, reach):
+		_view.show_own_hit(self, origin + direction * reach, _local.global_position, false, false)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -816,12 +850,12 @@ func _rpc_snapshot(data: PackedByteArray, changes: Array) -> void:
 func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
 	if mode != Mode.CLIENT or _local == null:
 		return
-	Effects.hit_puff(self, at)
 	stats["hits"] += 1
 	if killed:
 		stats["kills"] += 1
 	_local.show_hit(headshot, killed)
-	_view.flinch_at(at, _local.global_position, headshot)
+	_local.melee_busy = _local.MELEE_BUSY
+	_view.show_own_hit(self, at, _local.global_position, headshot, true)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -847,10 +881,11 @@ func choose_primary(id: int) -> bool:
 
 
 ## 고른 주무기와 부착물(로드아웃 코드). 테스트용 스크립트 봇(--bot)은 설정 대신 --primary와
-## --build(부착물 빌드 코드)를 쓴다. 사람은 레벨이 모자라 잠긴 총을 고를 수 없다.
+## --build(부착물 빌드 코드), --kit(장비 코드)을 쓴다. 사람은 레벨이 모자라 잠긴 총을 고를 수 없다.
 func _saved_primary() -> int:
 	if _bot != null:
-		return Armory.Attachments.pack(int(_args.get("primary", 0)), int(_args.get("build", 0)))
+		return Armory.Attachments.pack(
+			int(_args.get("primary", 0)), int(_args.get("build", 0)), int(_args.get("kit", 0)))
 	var saved := int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY))
 	return Progression.allowed_code(
 		Armory.Attachments.saved_code(saved), Armory.DEFAULT_PRIMARY)
@@ -889,6 +924,27 @@ func _rpc_propose(code: String) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _rpc_grenade(item: Array) -> void:
 	_grenades.callv("throw", item)
+
+
+## 가까운 누가 핀을 뽑았다. 몸의 상태(스냅샷)에 자리가 없어 따로 온다.
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_pin(id: int) -> void:
+	if _client != null and _client.avatars.has(id):
+		_client.avatars[id].pull_pin()
+
+
+## 점착 폭탄이 누구에게 붙었는지. 사람에게 붙는 것은 서버만 정한다.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_stuck(number: int, id: int, offset: Vector3) -> void:
+	_grenades.stick(number, id, offset)
+
+
+## 연기 덩이들: [[터진 자리, 지난 시간(초)], ...]. 새로 터졌을 때와, 늦게 들어왔을 때 받는다.
+@rpc("authority", "call_remote", "reliable")
+func _rpc_smoke(rows: Array) -> void:
+	stats["smokes"] += rows.size()
+	for row: Array in rows:
+		_grenades.add_smoke(row[0], row[1])
 
 
 @rpc("authority", "call_remote", "reliable")

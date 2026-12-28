@@ -12,6 +12,8 @@ const ALL := {
 	"crouch": ["input/crouch_mode", "hold", ["hold", "toggle"]],
 	"sprint": ["input/sprint_mode", "hold", ["hold", "toggle", "auto"]],
 	"invert_y": ["input/invert_y", false, [false, true]],
+	## 조준경을 보는 총(LR-12)에서 정조준 감도에 더 곱하는 배율.
+	"scope_speed": ["input/scope_sensitivity", 1.0, Vector3(0.3, 2.0, 0.05)],
 	"pad_speed": ["pad/speed", 1.0, Vector3(0.3, 2.5, 0.05)],
 	"pad_deadzone": ["pad/deadzone", 0.12, Vector3(0.04, 0.4, 0.01)],
 	"pad_assist": ["pad/aim_assist", true, [false, true]],
@@ -21,6 +23,9 @@ const ALL := {
 	"touch_crouch": ["touch/crouch_mode", "toggle", ["toggle", "hold"]],
 	## 조준선이 보이는 적의 몸 위에 있으면 알아서 쏜다.
 	"touch_autofire": ["touch/auto_fire", false, [false, true]],
+	## 조준 보조의 세기(aim_assist.gd)와 보기 감도. 감도는 따로 정하기 전에는 마우스 감도를 따른다(FOLLOWS).
+	"touch_assist": ["touch/aim_assist", "normal", ["off", "low", "normal"]],
+	"touch_speed": ["touch/look_speed", 1.0, Vector3(0.2, 4.0, 0.05)],
 	"touch_left": ["touch/left_handed", false, [false, true]],
 	"touch_size": ["touch/button_size", 1.0, Vector3(0.8, 1.3, 0.05)],
 	"crosshair_shape": ["crosshair/shape", "cross", ["cross", "tee", "circle", "dot"]],
@@ -42,11 +47,17 @@ const ALL := {
 	"auto_full": ["video/auto_full", true, [false, true]],
 }
 
+## 저장한 적이 없으면 다른 설정의 저장 키를 따르는 것.
+const FOLLOWS := {"touch_speed": Settings.SENSITIVITY}
+
 
 ## 지금 값. 저장된 값이 목록에 없거나 범위를 벗어나면 고쳐서 돌려준다.
 static func value(option: String) -> Variant:
 	var row: Array = ALL[option]
-	return clean(option, Settings.read(row[0], row[1]))
+	var start: Variant = row[1]
+	if FOLLOWS.has(option):
+		start = Settings.read(FOLLOWS[option], start)
+	return clean(option, Settings.read(row[0], start))
 
 
 static func on(option: String) -> bool:

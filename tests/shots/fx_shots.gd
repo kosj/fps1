@@ -4,15 +4,21 @@ extends "res://tests/shots/fight_shots.gd"
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fx_shots.tscn -- --out=/tmp/fx
+##   ... -- --gear --out=/tmp/fx                    고르는 장비와 저격 조준경의 반짝임만: 연막(밖, 가장자리,
+##                                                 속, 걷힐 때), 겨누는 저격수, 숨 막대가 보이는 조준경,
+##                                                 붙은 점착 폭탄
 ##   ... -- --map=refinery --zones --out=/tmp/fx     그 맵의 점령전 거점들에 놓인 고리만
 
 const Effects := preload("res://game/fx/effects.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
+const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 ## 터지고 나서 찍는 때(틱).
 const BLAST_AT := [2, 5, 11, 24, 50, 100]
-const FLASH_VIEW := 3
+const FLASH_AT := [3, 8, 24]
+## LR-12의 무기 번호(game/weapons/armory.gd의 WEAPONS).
+const SNIPER := 3
 const KINDS := ["wall", "container", "crate", "ground", "brick", "snow", "shed_glass"]
 
 var _zone: Node3D
@@ -28,15 +34,18 @@ func _make_plan() -> Array:
 			at += 40
 		plan.append([at, _quit])
 		return plan
+	if OS.get_cmdline_user_args().has("--gear"):
+		return plan + _gear_plan(at)
 	for name: String in ["grenade", "bomb"]:
 		plan.append([at, _blast.bind(name)])
 		for after: int in BLAST_AT:
 			plan.append([at + after, "%s_%03d" % [name, after]])
 		at += 300
 	plan.append([at, _flashbang])
-	plan.append([at + FLASH_VIEW, "flashbang"])
+	for after: int in FLASH_AT:
+		plan.append([at + after, "flashbang" if after == FLASH_AT[0] else "flashbang_%03d" % after])
 	at += 200
-	for step: Array in [["hip", 0], ["ads", 0], ["shotgun", 2], ["sniper", 6]]:
+	for step: Array in [["hip", 0], ["ads", 0], ["shotgun", 2], ["sniper", SNIPER]]:
 		plan.append([at, _arm.bind(step[1], step[0] != "hip")])
 		plan.append([at + 50, _press.bind("fire")])
 		plan.append([at + 51, "muzzle_%s" % step[0]])
@@ -52,6 +61,55 @@ func _make_plan() -> Array:
 		at += 20
 	plan.append([at + 20, _quit])
 	return plan
+
+
+## 연막은 SmokeField의 시간표(피어나기 0.9초, 9초부터 걷힘)에 맞춰 찍는다.
+func _gear_plan(at: int) -> Array:
+	return [
+		[at, _smoke.bind(11.0)], [at + 20, "smoke_020"], [at + 60, "smoke_060"],
+		[at + 300, "smoke_300"], [at + 570, "smoke_570"],
+		[at + 640, _smoke.bind(5.2)], [at + 760, "smoke_edge"],
+		[at + 1300, _smoke.bind(0.5)], [at + 1420, "smoke_inside"],
+		[at + 2000, _aim_at_me], [at + 2050, "glint"],
+		[at + 2060, _arm.bind(3, true)], [at + 2130, "scope"], [at + 2134, _release.bind("aim")],
+		[at + 2150, _stick], [at + 2162, "sticky"], [at + 2170, _quit],
+	]
+
+
+func _smoke(away: float) -> void:
+	(_game.get("_grenades") as Object).call("add_smoke", _ahead(away) + Vector3.UP * 0.1)
+
+
+## 앞의 벽에 붙은 점착 폭탄(1.5 m 앞).
+func _stick() -> void:
+	_face_sunny_wall()
+	var eye: Vector3 = _player.call("eye_position")
+	(_game.get("_grenades") as Object).callv(
+		"throw", [1, eye - _player.global_basis.z * 0.4, -_player.global_basis.z, "sticky", 0.0, 0])
+
+
+## 20 m 앞에서 저격총으로 나를 겨누는 적(진짜 봇은 _clear가 치워 두므로 모습만 세운다).
+func _aim_at_me() -> void:
+	_face(true)
+	_turn_to_open(21.0)
+	var foe := RemoteAvatar.new()
+	_game.add_child(foe)
+	foe.set_weapon(3)
+	foe.global_position = _ahead(20.0)
+	foe.rotation.y = _player.rotation.y + PI
+	foe.aiming = true
+
+
+## away(m)만큼 앞이 트인 쪽으로 돌아선다. 맵의 상자가 옮겨져도 앞의 적이 벽 뒤에 서지 않게 한다.
+func _turn_to_open(away: float) -> void:
+	var eye: Vector3 = _player.call("eye_position")
+	var space := _player.get_world_3d().direct_space_state
+	for turn in 36:
+		var way := (-_player.global_basis.z).rotated(Vector3.UP, turn * TAU / 36.0)
+		var query := PhysicsRayQueryParameters3D.create(eye, eye + way * away, 1)
+		if space.intersect_ray(query).is_empty():
+			_player.call("add_view_rotation", turn * TAU / 36.0, 0.0)
+			return
 
 
 func _clear() -> void:

@@ -28,6 +28,7 @@ list() {
     play)
       echo "smoke|300|$sim res://tests/smoke/smoke.tscn"
       echo "combat|300|$sim res://tests/smoke/combat_smoke.tscn"
+      echo "range|300|$sim res://tests/smoke/range_smoke.tscn"
       echo "menu|300|$sim res://tests/smoke/menu_smoke.tscn"
       echo "custom-menu|300|$sim res://tests/smoke/custom_smoke.tscn" ;;
     ui)
@@ -72,7 +73,7 @@ list() {
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction rough rejoin door custom map vote; do
+      for variant in lagcomp nolagcomp prediction rough rejoin door custom map gear vote; do
         port=$((port + 1))
         echo "net-$variant|240|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;

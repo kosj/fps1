@@ -3,8 +3,9 @@
 
   python3 tools/audio/make_voice.py <원본 폴더> game/audio/voice [--check <whisper 모델 폴더>]
 
-원본은 VARCO Sound의 varco_text_to_speech(목소리 David, emotion neutral)로 만든 WAV다. BATCHES의
-글을 그대로 넣으면 다시 만들 수 있다(한 번에 200자까지). 목소리를 바꾸려면 모든 묶음을 새로 만든다.
+원본은 VARCO Sound의 varco_text_to_speech(목소리 David)로 만든 WAV다. BATCHES는 emotion neutral로 읽힌
+차분한 교신이고, ACTED는 angry, happy, sad로 읽힌 외침이다. 표의 글을 그대로 넣으면 다시 만들 수 있다(한 번에
+200자까지. ACTED는 새로 만들면 자를 자리도 다시 재야 한다). 목소리를 바꾸려면 모든 묶음을 새로 만든다.
 필요한 것: numpy, scipy, soundfile, praat-parselmouth, ffmpeg. --check는 sherpa-onnx의
 whisper base.en으로 원본을 받아써 대본과 맞는지 본다(무료, 이 컴퓨터에서 돈다).
 """
@@ -21,15 +22,15 @@ from parselmouth.praat import call
 from scipy import signal
 
 RATE = 32000
-# 원본 파일 이름의 앞부분: [(파일 이름, 대사)...]. 순서가 읽는 순서다.
+# 원본 파일 이름의 앞부분: [(파일 이름, 대사)...]. 순서가 읽는 순서다. 이름이 없는 줄은 쓰지 않는다.
 BATCHES = {
     "David_Eliminate": [
-        ("start_tdm", "Eliminate the enemy."), ("start_dom", "Secure the objectives."),
-        ("start_kc", "Collect enemy tags."), ("start_hp", "Hold the hardpoint."),
-        ("start_ffa", "Free for all."), ("start_gun", "Gun game."), ("start_surv", "Survive."),
-        ("victory", "Victory."), ("defeat", "Defeat."), ("draw", "Draw."),
-        ("one_minute", "One minute remaining."), ("thirty_seconds", "Thirty seconds left."),
-        ("ten_seconds", "Ten seconds.")],
+        (None, "Eliminate the enemy."), (None, "Secure the objectives."),
+        (None, "Collect enemy tags."), (None, "Hold the hardpoint."),
+        (None, "Free for all."), (None, "Gun game."), (None, "Survive."),
+        (None, "Victory."), (None, "Defeat."), (None, "Draw."),
+        ("one_minute_2", "One minute remaining."), ("thirty_seconds_2", "Thirty seconds left."),
+        ("ten_seconds_2", "Ten seconds.")],
     "David_Alpha": [
         ("zone_a_taken", "Alpha secured."), ("zone_b_taken", "Bravo secured."),
         ("zone_c_taken", "Charlie secured."), ("zone_a_lost", "Alpha lost."),
@@ -38,8 +39,8 @@ BATCHES = {
         ("hill_moving", "Hardpoint moving."), ("hill_contested", "Hardpoint contested."),
         ("hill_taken", "Hardpoint secured."), ("hill_lost", "Hardpoint lost.")],
     "David_Overtime": [
-        ("overtime", "Overtime."), ("match_point", "Match point."),
-        ("enemy_match_point", "Enemy match point."), ("lead_taken", "Lead taken."),
+        (None, "Overtime."), (None, "Match point."),
+        (None, "Enemy match point."), ("lead_taken", "Lead taken."),
         ("lead_lost", "Lead lost."), ("zone_taken", "Objective secured."),
         ("zone_lost", "Objective lost."), ("tag_confirmed", "Kill confirmed."),
         ("tag_denied", "Kill denied."), ("last_life", "Last life."),
@@ -57,7 +58,7 @@ BATCHES = {
         ("wave_final", "Final wave."), ("wave_boss", "Juggernaut incoming."),
         ("wave_rush", "Fast attack incoming.")],
     "David_Survive": [
-        ("start_inf", "Survive the infection."), ("start_elim", "Eliminate their team."),
+        (None, "Survive the infection."), (None, "Eliminate their team."),
         ("outbreak", "Infection started."), ("infected", "You are infected."),
         ("last_survivor", "One survivor left."), ("round_won", "Round won."),
         ("round_lost", "Round lost."), ("round_next", "Next round.")],
@@ -77,6 +78,53 @@ BATCHES = {
         ("wave_start_2", "Wave inbound."), ("wave_cleared_2", "Area clear."),
         ("round_won_2", "We took that round."), ("round_lost_2", "They took it.")],
 }
+# 외치는 말. (파일 이름, 대사, 원본에서의 시작과 끝 초). medal_로 시작하는 것은 medals.gd의 이름과 같다.
+ACTED = {
+    "David_Double": [  # angry
+        ("medal_double_kill", "Double kill!", 0.32, 1.14), ("medal_triple_kill", "Triple kill!", 1.40, 2.42),
+        ("medal_fury_kill", "Fury kill!", 2.66, 3.50), ("medal_frenzy_kill", "Frenzy kill!", 3.66, 4.80),
+        ("medal_super_kill", "Super kill!", 4.88, 5.88), ("medal_first_blood", "First blood!", 6.38, 7.13),
+        ("medal_revenge", "Revenge!", 7.72, 8.60), ("medal_kingslayer", "Kingslayer!", 9.18, 10.05),
+        ("medal_bloodthirsty", "Bloodthirsty!", 10.62, 11.56), ("medal_merciless", "Merciless!", 11.96, 12.73),
+        ("medal_ruthless", "Ruthless!", 13.08, 13.83), ("medal_relentless", "Relentless!", 14.07, 15.10),
+        ("medal_brutal", "Brutal!", 15.64, 16.25)],
+    "David_Victory": [  # happy
+        ("victory", "Victory! Outstanding work!", 0.16, 3.07),
+        ("victory_2", "Mission accomplished! That's a win!", 3.27, 5.90)],
+    "David_Defeat": [  # sad
+        ("defeat", "Defeat. We'll take the next one.", 0.08, 2.48),
+        ("defeat_2", "We lost this fight. Regroup, and hit back.", 3.52, 6.33),
+        ("draw", "A draw. Nobody wins this one.", 7.38, 10.05)],
+    "David_Match": [  # angry
+        ("match_point", "Match point! Finish it!", 0.18, 2.03),
+        ("match_point_2", "One last push! This is match point!", 2.11, 5.13),
+        ("enemy_match_point", "Enemy match point! Hold them off!", 5.91, 7.99),
+        ("enemy_match_point_2", "They're about to win! Stop them!", 8.42, 10.56),
+        ("overtime", "Overtime! This is it!", 11.32, 12.73),
+        ("overtime_2", "Overtime! Leave nothing behind!", 13.28, 15.68)],
+    "David_Sixty": [  # angry
+        ("one_minute", "Sixty seconds left!", 0.22, 1.61),
+        ("thirty_seconds", "Thirty seconds, keep moving!", 3.72, 5.50),
+        ("ten_seconds", "Ten seconds, hold on!", 7.09, 8.75), ("bomb_planted", "Bomb planted!", 10.22, 11.17),
+        ("bomb_defused", "Bomb defused!", 12.63, 13.49), ("attack", "Attack the objective!", 14.60, 15.83),
+        ("defend", "Defend the objective!", 16.85, 18.19)],
+    "David_Weapons": [  # angry
+        ("start_tdm", "Weapons free! Eliminate the enemy!", 0.31, 2.66),
+        ("start_dom", "Move out! Secure the objectives!", 3.18, 5.75),
+        ("start_kc", "Take them down! Collect their tags!", 6.32, 8.85),
+        ("start_hp", "Go! Take the hardpoint!", 9.55, 11.43),
+        ("start_surv", "Hold your ground! Survive!", 12.00, 14.48)],
+    "David_Free": [  # angry
+        ("start_ffa", "Free for all! Trust no one!", 0.14, 2.45),
+        ("start_gun", "Gun game! New kill, new weapon!", 3.43, 5.93),
+        ("start_inf", "The infection is spreading! Stay alive!", 6.79, 9.25),
+        ("start_elim", "One life each! Eliminate their team!", 10.13, 12.56)],
+}
+# 외치는 말은 원본이 두 배쯤 높다. 침착한 말과 같은 사람으로 들리게 가운데를 끌어내리되(원본의 높이 차이는 이
+# 지수만큼 남긴다), 말의 오르내림은 그대로 둔다. 문장 사이의 쉼은 이 길이(초)로 줄인다.
+CALM_HZ = 105.0
+ACTED_LIFT = 0.55
+ACTED_PAUSE = 0.16
 # 침착한 교신으로 들리게: 줄마다 높이의 가운데를 맞추고, 오르내림을 줄이고, 울림통을 조금 키운다.
 PITCH_HZ = 98.0
 PITCH_RANGE = 0.75
@@ -132,6 +180,33 @@ def calm(x):
     return out.values[0]
 
 
+def acted(x):
+    """외친 말을 침착한 말과 같은 목소리로: 높이의 가운데와 울림통만 옮기고 오르내림은 남긴다."""
+    sound = parselmouth.Sound(x, RATE)
+    heights = sound.to_pitch_ac(pitch_floor=75, pitch_ceiling=600).selected_array["frequency"]
+    middle = float(np.median(heights[heights > 0]))
+    goal = PITCH_HZ * (max(middle, CALM_HZ) / CALM_HZ) ** ACTED_LIFT
+    return call(sound, "Change gender", 75, 600, FORMANT, goal, 1.0, 1.0).values[0]
+
+
+def tighten(x):
+    """문장 사이의 긴 쉼을 ACTED_PAUSE로 줄인다."""
+    step = RATE // 100
+    level = np.sqrt((x[:len(x) // step * step].reshape(-1, step) ** 2).mean(axis=1))
+    loud = np.flatnonzero(level > level.max() * 10 ** (-32 / 20))
+    keep = np.ones(len(x), bool)
+    for a, b in zip(loud, loud[1:]):
+        spare = (b - a) * step - int(ACTED_PAUSE * RATE)
+        if spare > 0:
+            begin = a * step + int(ACTED_PAUSE * RATE * 0.6)
+            keep[begin:begin + spare] = False
+            # 이은 자리가 튀지 않게 앞뒤 5 ms를 줄였다 키운다.
+            edge = RATE // 200
+            x[begin - edge:begin] *= np.linspace(1, 0, edge)
+            x[begin + spare:begin + spare + edge] *= np.linspace(0, 1, edge)
+    return x[keep]
+
+
 def radio(x):
     """무전 처리: 대역을 좁히고, 말소리를 또렷하게, 고르게 누르고, 살짝 찌그러뜨린다."""
     x = signal.sosfilt(signal.butter(4, 170, "highpass", fs=RATE, output="sos"), x)
@@ -169,7 +244,8 @@ def save(x, path):
 
 
 def words(text):
-    text = text.lower().replace("30", "thirty").replace("10", "ten").replace("hard point", "hardpoint")
+    text = text.lower().replace("30", "thirty").replace("10", "ten").replace("hard point", "hardpoint").replace("60", "sixty")
+    text = text.replace("over time", "overtime").replace("king slayer", "kingslayer")
     # 소리가 같은 말은 같은 것으로 본다.
     text = text.replace("air strike", "airstrike").replace("round one", "round won")
     text = text.replace("infections started", "infection started")
@@ -197,21 +273,28 @@ def main():
     args = parser.parse_args()
     wrong = 0
     print("| file | line | s | LUFS (400 ms) | peak dBFS |\n|---|---|---|---|---|")
-    for prefix, lines in BATCHES.items():
+    for prefix, lines in list(BATCHES.items()) + list(ACTED.items()):
         if not prefix.startswith(args.only):
             continue
         x = read(next(iter(sorted(args.source.glob(prefix + "*.wav")))))
+        if prefix in ACTED:
+            cuts = [(int(row[2] * RATE), int(row[3] * RATE)) for row in lines]
+        else:
+            cuts = segments(x, len(lines))
         made = []
-        for (name, text), (a, b) in zip(lines, segments(x, len(lines))):
-            y = level(radio(calm(x[a:b])))
-            save(y, args.target / (name + ".ogg"))
+        for row, (a, b) in zip(lines, cuts):
+            y = tighten(acted(x[a:b])) if prefix in ACTED else calm(x[a:b])
+            y = level(radio(y))
             made += [y, np.zeros(int(GAP * RATE))]
+            if row[0] is None:
+                continue
+            save(y, args.target / (row[0] + ".ogg"))
             print("| %s | %s | %.2f | %.1f | %.1f |" % (
-                name, text, len(y) / RATE, loudest(y), 20 * np.log10(np.abs(y).max())))
+                row[0], row[1], len(y) / RATE, loudest(y), 20 * np.log10(np.abs(y).max())))
         if args.check:
             # 처리가 끝난 소리를 다시 이어 붙여 받아쓴다(짧은 한 줄만 주면 받아쓰기가 헛돈다).
             heard = words(transcribe(args.check, np.concatenate(made)))
-            asked = [w for _, text in lines for w in words(text)]
+            asked = [w for row in lines for w in words(row[1])]
             wrong += heard != asked
             print("%s %s: %s" % ("OK" if heard == asked else "DIFFERENT", prefix, " ".join(heard)))
     sys.exit(1 if wrong else 0)

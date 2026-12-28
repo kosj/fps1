@@ -4,7 +4,7 @@ python tools/asset_pipeline/dress_soldier.py -- <원본 soldier.glb> <나올 sol
 (bpy, numpy, Pillow, scipy)
 
 merge_character.py가 만든 GLB(편 손, 회색 한 장짜리 텍스처)를 받아
-1. 편 손을 잘라내고 build_arms.py의 장갑으로 바꾼다: 오른손은 손잡이를 쥐고(grip), 왼손은 덮개를 받치거나
+1. 소매의 모난 면을 둥글리고, 편 손을 잘라내고 build_arms.py의 장갑으로 바꾼다: 오른손은 손잡이를 쥐고(grip), 왼손은 덮개를 받치거나
    (support) 권총을 쥔 오른손을 감싼다(wrap).
 2. 골라 보이는 부품(PARTS)을 더한다. 메시는 하나이고, 정점 색의 빨강에 부품 번호를 적어 두면 셰이더
    (game/world/shaders/avatar.gdshaderinc)가 고르지 않은 부품을 접는다. 그래서 그리기 호출이 늘지 않는다.
@@ -29,7 +29,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image, ImageDraw
-from scipy import ndimage, signal
+from scipy import ndimage, signal, sparse
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +39,13 @@ MIDDLE = 0.0292
 WRIST = {"left": 0.4088, "right": -0.3505}
 CUT = 0.004
 GLOVE_SCALE = 1.06 / 1.8
-GLOVE_TRIS = 620
+GLOVE_TRIS = 720
+## 소매(팔을 벌린 자세에서 가운데로부터의 거리)의 모난 면을 고르는 범위와 되풀이하는 횟수.
+SLEEVE = (0.150, 0.372)
+SLEEVE_ROUNDS = 10
+## 소매 끝에서 오므리는 길이와 끝의 배율.
+CUFF = 0.036
+CUFF_SIZE = 0.80
 ## 골라 보이는 부품. game/player/avatar_look.gd의 번호와 같아야 한다.
 PARTS = {"body": 0, "left_support": 1, "left_wrap": 2, "armor": 3, "night_vision": 4,
          "bedroll": 5, "radio": 6, "holster": 7}
@@ -73,16 +79,73 @@ def cut_hands(body):
     """손목 바깥을 잘라내고 구멍을 막는다."""
     bm = bmesh.new()
     bm.from_mesh(body.data)
+    # UV 솔기에서 갈라진 점을 먼저 붙인다. 갈라진 채로는 잘린 둘레가 닫히지 않아 막히지 않고, 소매 끝이 뚫려
+    # 찢어진 조각처럼 보인다.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
     for side, at in WRIST.items():
         sign = 1.0 if side == "left" else -1.0
         geom = [g for g in list(bm.verts) + list(bm.edges) + list(bm.faces)]
         cut = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=(at - sign * CUT, 0, 0),
                                      plane_no=(sign, 0, 0), clear_outer=True)
         edges = [e for e in cut["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
-        bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+        lids = bmesh.ops.holes_fill(bm, edges=edges, sides=0)["faces"]
+        for lid in lids:
+            lid.normal_update()
+            if lid.normal.x * sign < 0.0:
+                lid.normal_flip()
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
     bm.to_mesh(body.data)
     bm.free()
+
+
+def smooth_sleeves(body):
+    """소매의 모난 면을 둥글린다. 부풀렸다 줄이기를 번갈아 하므로(타우빈) 팔이 가늘어지지 않는다.
+    원본의 모난 노멀도 버린다."""
+    activate(body)
+    if body.data.has_custom_normals:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    mesh = body.data
+    points = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3)
+    edges = np.array([edge.vertices[:] for edge in mesh.edges])
+    wide = np.abs(points[:, 0] - MIDDLE)
+    inner, outer = SLEEVE
+    share = np.clip((wide - inner) / 0.03, 0.0, 1.0) * np.clip((outer - wide) / 0.02, 0.0, 1.0)
+    share *= points[:, 2] > 0.70
+    count = np.zeros(len(points))
+    np.add.at(count, edges[:, 0], 1.0)
+    np.add.at(count, edges[:, 1], 1.0)
+    for step in range(SLEEVE_ROUNDS * 2):
+        total = np.zeros_like(points)
+        np.add.at(total, edges[:, 0], points[edges[:, 1]])
+        np.add.at(total, edges[:, 1], points[edges[:, 0]])
+        move = total / np.maximum(count, 1.0)[:, None] - points
+        points += move * (share * (0.5 if step % 2 == 0 else -0.52))[:, None]
+    mesh.vertices.foreach_set("co", points.ravel())
+    mesh.update()
+
+
+def fit_cuffs(body):
+    """소매 끝을 손목에 맞게 오므리고, 손을 따라 꺾여 삐져나오지 않게 손 뼈의 몫을 모두 아래팔로 옮긴다."""
+    for side, at in WRIST.items():
+        sign = 1.0 if side == "left" else -1.0
+        cuff = [vert for vert in body.data.vertices
+                if (at - vert.co.x) * sign < CUFF and vert.co.z > 0.70]
+        middle = sum((vert.co for vert in cuff), Vector()) / len(cuff)
+        for vert in cuff:
+            near = 1.0 - max((at - vert.co.x) * sign - CUT, 0.0) / (CUFF - CUT)
+            size = 1.0 - (1.0 - CUFF_SIZE) * near * near * (3.0 - 2.0 * near)
+            vert.co.y = middle.y + (vert.co.y - middle.y) * size
+            vert.co.z = middle.z + (vert.co.z - middle.z) * size
+    groups = body.vertex_groups
+    for cap in ("Left", "Right"):
+        hand, fore = groups[cap + "Hand"].index, groups[cap + "ForeArm"]
+        for vert in body.data.vertices:
+            moved = sum(group.weight for group in vert.groups if group.group == hand)
+            if moved > 0.0:
+                fore.add([vert.index], moved, "ADD")
+        groups[cap + "Hand"].remove(range(len(body.data.vertices)))
 
 
 def ints(obj, name, value):
@@ -99,14 +162,14 @@ def rig(obj, weights):
 
 def add_glove(arms, pose, side, part):
     """build_arms.py의 장갑을 손 뼈 자리에 맞춘다(팔을 벌린 자세: 손끝이 바깥, 손등이 위, 엄지가 앞)."""
-    glove, _paths = arms.build_glove("soldier_%s_%s" % (side, pose), pose)
+    glove = arms.build_glove("soldier_%s_%s" % (side, pose), pose)
     activate(glove)
     ratio = GLOVE_TRIS / sum(len(p.vertices) - 2 for p in glove.data.polygons)
     modifier = glove.modifiers.new("fewer", "DECIMATE")
     modifier.ratio = min(ratio, 1.0)
     bpy.ops.object.modifier_apply(modifier="fewer")
-    # 손목 밴드는 아래팔을 따라간다: 손목이 꺾여도 소매 밖으로 삐져나오지 않는다.
-    along = [vertex.co.y for vertex in glove.data.vertices]
+    # 손목 밴드는 아래팔을 따라간다: 손목이 꺾여도 소매 밖으로 삐져나오지 않는다. "data"는 편 자세의 자리다.
+    along = [layer.color[1] for layer in glove.data.attributes["data"].data]
     # 오른손 장갑은 손끝 +Y, 손등 +Z, 엄지 -X다. 오른팔은 -X로 뻗으므로 왼쪽으로 90도 돌리면
     # 손끝이 -X, 엄지가 -Y(앞)가 된다. 왼손은 그것을 가운데에서 뒤집은 것이다.
     turn = Matrix.Rotation(math.radians(90.0), 4, "Z")
@@ -486,7 +549,7 @@ def pack(uv, area, chart, grid=768, gap=1):
         flat = max(np.abs(signed[mine]).sum(), 1e-12)
         pieces.append((index, uv[mine] * math.sqrt(area[mine].sum() / flat / area.sum())))
     pieces.sort(key=lambda item: -np.prod(np.ptp(item[1].reshape(-1, 2), axis=0)))
-    low, high, best = 0.60, 0.95, None
+    low, high, best = 0.55, 0.95, None
     for _ in range(6):
         middle = (low + high) * 0.5
         spots = place_all(pieces, middle, grid, gap)
@@ -498,6 +561,16 @@ def pack(uv, area, chart, grid=768, gap=1):
     for index, _piece in pieces:
         placed[chart == index] = best[index]
     return placed
+
+
+def islands(chart, edges):
+    """솔기로 갈라져 서로 떨어진 조각마다 새 번호를 준다. 떨어진 조각을 한 덩어리로 놓으면 그 사이가 모두
+    버려져 그림이 흐려지고, 심하면 다 들어가지 않는다."""
+    joined = [faces for faces in edges.values()
+              if len(faces) == 2 and chart[faces[0]] == chart[faces[1]]]
+    first, second = np.array(joined).T
+    links = sparse.coo_matrix((np.ones(len(first)), (first, second)), shape=(len(chart),) * 2)
+    return sparse.csgraph.connected_components(links, directed=False)[1]
 
 
 def unwrap(body, luma, count):
@@ -521,6 +594,7 @@ def unwrap(body, luma, count):
         print("UV round", _round, "charts", len(np.unique(chart)), "split", broken)
         if broken == 0:
             break
+    chart = islands(chart, edges)
     uv = pack(corner_uv(mesh, "atlas"), area, chart)
     mesh.uv_layers["atlas"].data.foreach_set("uv", uv.reshape(-1))
     signed = flat_area(uv)
@@ -668,6 +742,8 @@ def build(source, work, size, charts):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.remove_doubles(threshold=1e-6)
     bpy.ops.object.mode_set(mode="OBJECT")
+    smooth_sleeves(body)
+    fit_cuffs(body)
     ints(body, "part", 0)
     ints(body, "zone", 0)
     body.data.attributes.new("data", "FLOAT_COLOR", "POINT")

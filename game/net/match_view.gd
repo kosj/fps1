@@ -28,7 +28,10 @@ const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
+const SmokeField := preload("res://game/combat/smoke_field.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
+const HitEcho := preload("res://game/net/hit_echo.gd")
+const Effects := preload("res://game/fx/effects.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
@@ -39,11 +42,15 @@ const FRESH_TIME := 5.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
 const LAST_MINUTE := 60.0
 
+## 서버가 잰 내 왕복 지연(밀리초). 혼자 하는 판이면 -1.
+var own_ping := -1
 ## 화면 주인의 팀. 색은 항상 이 팀을 기준으로 아군은 파랑, 적군은 빨강이다.
 var own_team := 0:
 	set(value):
 		own_team = value
 		Grenades.viewer_team = value
+## 피어 있는 연기(game/combat/smoke_field.gd). 그 너머의 적에게는 조준 보조가 붙지 않는다.
+var smoke: SmokeField
 ## 화면 주인의 경험치. 사람이 하는 경기에서만 있다(테스트 봇, 연습장, 서버는 null).
 var xp: XpTracker
 ## 참가자 이름(id -> 이름). 점수판 줄에서 배운다.
@@ -98,6 +105,8 @@ var _rows: Array = []
 var _own_id := 0
 ## 클라이언트가 그리고 있는 다른 플레이어들(id -> RemoteAvatar).
 var _avatars := {}
+## 서버가 답하기 전에 미리 보인 명중.
+var _echo := HitEcho.new()
 ## 데스캠과 그동안 쉬는 플레이어 카메라, 지금 죽어 있는지.
 var _death_cam: DeathCam
 var _player_camera: Camera3D
@@ -289,8 +298,21 @@ func avatar_distance(origin: Vector3, direction: Vector3) -> float:
 	return nearest
 
 
-## 서버가 알려 준 맞은 자리(at)에 있는 아바타를 움찔하게 한다. from은 쏜 사람의 위치.
-func flinch_at(at: Vector3, from: Vector3, headshot: bool) -> void:
+## 내가 쏜 탄이 맞았다. 화면의 몸(at)에 닿은 순간(confirmed가 false)에는 서버의 답을 기다리지 않고 피가 튀고
+## 움찔한다. 서버가 확인해 주면(true) 미리 보인 것은 되풀이하지 않는다. 헤드샷은 이제야 알았으므로 고개를 젖힌다.
+func show_own_hit(
+	parent: Node, at: Vector3, from: Vector3, headshot: bool, confirmed: bool
+) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fresh := not _echo.confirm(at, now) if confirmed else _echo.show(at, now)
+	if fresh:
+		Effects.hit_puff(parent, at)
+	if fresh or headshot:
+		_flinch_at(at, from, headshot)
+
+
+## 맞은 자리(at)에 있는 아바타를 움찔하게 한다. from은 쏜 사람의 위치.
+func _flinch_at(at: Vector3, from: Vector3, headshot: bool) -> void:
 	for avatar: RemoteAvatar in _avatars.values():
 		if avatar.global_position.distance_to(at) < 2.2:
 			avatar.hit_from(avatar.global_position - from, headshot, false)
@@ -460,7 +482,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row)])
+				MatchScore.row_assists(row), MatchScore.row_ping(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
@@ -472,6 +494,7 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 	for row: Array in rows:
 		if int(row[0]) != own_id:
 			continue
+		own_ping = MatchScore.row_ping(row)
 		var objective := MatchScore.row_objective(row)
 		if _own_objective >= 0 and xp != null:
 			if _domination:
@@ -529,7 +552,9 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 func track_others(local, others: Dictionary, avatars: bool) -> void:
 	_update_death_cam(local, others, avatars)
 	if local.touch != null or local.input.assisted():
-		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
+		var eye: Vector3 = local.eye_position()
+		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team).filter(
+			func(at: Vector3) -> bool: return smoke == null or not smoke.blocks(eye, at))
 	var hud = local.hud
 	if hud == null or hud.minimap == null:
 		return
@@ -565,8 +590,13 @@ func show_streaks(parent: Node, hud, status: Array) -> void:
 	var gained := int(status[1]) & ~int(before[1])
 	for index in Killstreaks.KINDS.size():
 		if (gained & (1 << index)) != 0:
-			hud.show_notice(hud.streaks.ready_text(index))
-			hud.streaks.cue("ready")
+			var text: String = hud.streaks.ready_text(Killstreaks.KINDS[index])
+			if not text.is_empty():
+				hud.show_notice(text)
+				hud.streaks.cue("ready")
+	if status.size() > 7 and int(status[7]) > int(before[7]):
+		hud.show_notice("RESUPPLIED  ·  ARMOR, AMMO AND GRENADES")
+		hud.streaks.cue("tag")
 	# 효과가 새로 켜지거나 늘어난 것(1초 넘게 오른 것)만 알린다.
 	var now := Time.get_ticks_msec()
 	for event: Array in STREAK_EVENTS:
@@ -593,7 +623,8 @@ func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
 			fx.setup(row[2], float(row[3]))
 			parent.add_child(fx)
 		if not first:
-			hud.show_notice("AIRSTRIKE INBOUND" if ally else "ENEMY AIRSTRIKE INBOUND")
+			var what := "CARPET BOMBING" if (row[2] as Array).size() > Killstreaks.BOMBS else "AIRSTRIKE"
+			hud.show_notice("%s INBOUND" % (what if ally else "ENEMY " + what))
 			hud.streaks.cue("uav" if ally else "alarm")
 	hud.minimap.set_strikes(marks)
 
@@ -713,6 +744,7 @@ func _update_death_cam(local, others: Dictionary, avatars: bool) -> void:
 		return
 	_player_camera = eye
 	_death_cam = DeathCam.new()
+	_death_cam.others = others
 	death_cams += 1
 	local.get_parent().add_child(_death_cam)
 	var killer: Node3D = others[killer_id] if avatars else others[killer_id]["player"]

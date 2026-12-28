@@ -7,10 +7,11 @@ const MatchStatus := preload("res://game/net/match_status.gd")
 const GameSession := preload("res://game/net/game_session.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
+const MatchScore := preload("res://game/match/match_score.gd")
 ## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 8
-const PRINT := 1445968978
+const VERSION := 9
+const PRINT := 1773989173
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:
@@ -147,4 +148,5 @@ func _fingerprint() -> int:
 	parts.append(str(CustomRules.FIELDS))
 	parts.append(Codec.pack(1, 2, 3, _own(Vector3.ONE, 0.5),
 		[[3, Vector3.ONE, 1.0, 0xF0F, 1, 0.5]]).hex_encode())
+	parts.append(str(MatchScore.ROW_PING))
 	return "|".join(parts).hash()

@@ -99,18 +99,52 @@ def muzzle_side(cell, seed):
     put(cell, heat, heat, heat * 0.35)
 
 
+def billow(size, balls, noise, fine, swirl=0.22, soft=0.10):
+    """둥근 덩이(x, y, 반지름)를 뭉친 연기의 두께와 밝기. 위 왼쪽에서 빛을 받아 덩이마다 볕과 그늘이 있다."""
+    x, y = grid(size)
+    x = x + (noise[0] - 0.5) * swirl
+    y = y + (noise[1] - 0.5) * swirl
+    total = np.zeros((size, size))
+    for bx, by, radius in balls:
+        d = np.hypot(x - bx, y - by) / radius
+        lump = np.sqrt(np.clip(1 - d ** 2, 0, 1)) * radius
+        total += np.exp(lump / soft) - 1
+    height = np.log1p(total) * soft
+    rough = height + (fine - 0.5) * 0.055 * smooth(0.0, 0.25, height)
+    rough = gaussian_filter(rough, size / 128 * 1.5)
+    down, right = np.gradient(rough, 2.0 / size)
+    normal = np.stack([-right, -down, np.full_like(rough, 0.8)])
+    normal /= np.linalg.norm(normal, axis=0)
+    lit = normal[0] * -0.42 + normal[1] * -0.76 + normal[2] * 0.42
+    # 연기는 속에서 빛이 퍼지므로 그늘도 아주 어둡지는 않다.
+    return height, np.clip(0.62 + 0.46 * lit - 0.10 * y, 0.26, 1.0)
+
+
 def smoke(first):
+    """뭉게뭉게 피었다가 구멍이 나며 옅어지는 연기. 크기는 줄지 않는다(사라질 때 점으로 보이지 않게)."""
     x, y = grid()
     r = np.hypot(x, y)
     noise = cloud(CELL, 64, 3.0, 11)
-    fine = cloud(CELL, 64, 2.1, 12)
+    fine = cloud(CELL, 64, 2.2, 12)
+    local = np.random.default_rng(13)
+    around = [(k / 11 * 6.28 + local.uniform(-0.2, 0.2), local.uniform(0.40, 0.54), local.uniform(0.17, 0.30))
+              for k in range(11)]
+    around += [(k / 5 * 6.28 + local.uniform(-0.4, 0.4), local.uniform(0.16, 0.28), local.uniform(0.18, 0.28))
+               for k in range(5)]
     for frame in range(8):
         age = frame / 7
-        n = noise[frame * 2] * 0.6 + fine[frame * 2] * 0.4
-        ball = smooth(1.0, 0.25, r + (n - 0.5) * (0.6 + 0.3 * age))
-        density = ball * smooth(0.05 + 0.40 * age, 0.55 + 0.42 * age, n * 0.6 + ball * 0.45)
-        density = gaussian_filter(density, 1.0 + age)
-        put(first + frame, shade(density, 4.5), np.zeros_like(r), density ** 0.9)
+        reach = 0.86 + 0.30 * age
+        balls = [(0.0, 0.0, 0.40)] + [
+            (np.cos(at) * away * reach, np.sin(at) * away * reach, wide) for at, away, wide in around]
+        wisps = noise[frame * 2] * 0.55 + fine[frame * 2] * 0.45
+        bend = noise * 0.45 + fine * 0.55
+        thick, lit = billow(CELL, balls, (bend[frame * 2], bend[frame * 2 + 24]), fine[frame], 0.20, 0.045)
+        body = smooth(0.0, 0.40, thick * (0.45 + 1.1 * wisps))
+        eaten = smooth(0.55 * age - 0.12, 0.55 * age + 0.30 + 0.45 * age, wisps + 0.30 * body)
+        density = gaussian_filter(body * eaten, 0.8 + 1.6 * age) * smooth(1.0, 0.72, r)
+        # 옅어지면 덩이의 그늘도 풀린다.
+        put(first + frame, lit * (1 - 0.6 * age) + 0.80 * 0.6 * age, np.zeros_like(r),
+            density ** 0.9 * (1.0 - 0.4 * age))
 
 
 def fire(first):
@@ -267,17 +301,38 @@ def big_things():
         rays = np.maximum(rays, np.exp(-(away / local.uniform(0.03, 0.10)) ** 2) * smooth(reach, 0.2, r))
     body = smooth(0.62, 0.05, r + (noise - 0.5) * 0.5)
     put(48, 0.12 + 0.25 * noise, zero, np.clip(body * 0.85 + rays * 0.5 * (0.5 + noise), 0, 1) * 0.92, 2)
-    # 50 흙먼지 기둥(아래에서 위로): 큰 폭발용
-    noise = cloud(n, 4, 2.7, 610)[0] * 0.6 + cloud(n, 4, 1.9, 611)[0] * 0.4
-    t = (0.96 - y) / 1.85
-    wide = 0.24 + 0.42 * smooth(0.0, 0.9, t)
-    column = np.exp(-(x / wide) ** 4) * smooth(0.0, 0.05, t) * smooth(1.04, 0.62, t + (noise - 0.5) * 0.4)
-    density = column * smooth(0.30, 1.05, noise * 0.8 + column * 0.35)
-    put(50, shade(gaussian_filter(density, 1.5), 5.0), zero, np.clip(density * 1.1, 0, 1), 2)
-    # 52 바닥으로 퍼지는 먼지 고리
-    noise = cloud(n, 4, 2.4, 620)[0]
-    ring = np.exp(-((r - 0.70 + (noise - 0.5) * 0.25) / 0.17) ** 2) * smooth(0.25, 0.7, noise * 0.6 + 0.35)
-    put(52, shade(ring, 4.0), zero, np.clip(ring, 0, 1), 2)
+    # 50 흙먼지 기둥(아래에서 위로): 큰 폭발용. 밑동은 넓게 퍼지며 옅어져 땅에 녹아든다.
+    noise = cloud(n, 4, 2.8, 610)
+    fine = cloud(n, 4, 2.0, 611)
+    local = np.random.default_rng(612)
+    balls = []
+    for k in range(90):
+        t = (k + local.uniform(0, 1)) / 90
+        half = 0.13 + 0.30 * smooth(0.20, 0.75, t) + 0.26 * smooth(0.16, 0.0, t)
+        balls.append((local.uniform(-1, 1) * half, 0.86 - 1.45 * t, local.uniform(0.07, 0.15) + 0.06 * t))
+    bend = noise * 0.4 + fine * 0.6
+    thick, lit = billow(n, balls, (bend[0], bend[2]), fine[1], 0.17, 0.03)
+    t = (0.98 - y) / 1.9
+    wisps = noise[1] * 0.5 + fine[2] * 0.5
+    density = smooth(0.0, 0.24, thick * (0.35 + 1.3 * wisps)) * smooth(0.10, 0.55, wisps + 0.55 * smooth(0.0, 0.22, thick))
+    density *= smooth(0.0, 0.20, t) * smooth(1.0, 0.80, t + (noise[3] - 0.5) * 0.2) * smooth(0.95, 0.75, abs(x))
+    put(50, lit * (0.86 + 0.14 * smooth(0.0, 0.5, t)), zero, np.clip(gaussian_filter(density, 1.2), 0, 1), 2)
+    # 52 섬광탄의 빛: 작은 속, 부드러운 둘레, 길고 가는 살. 살마다 길이와 굵기가 다르다.
+    local = np.random.default_rng(620)
+    rays = np.zeros_like(r)
+    for index in range(30):
+        at = local.uniform(0, 6.28)
+        reach = local.uniform(0.35, 0.65) if index % 3 else local.uniform(0.80, 0.99)
+        thin = local.uniform(0.006, 0.013)
+        off = np.angle(np.exp(1j * (angle - at)))
+        # 화면에서의 굵기가 끝으로 갈수록 가늘어진다(각도가 아니라 거리로 잰다).
+        side = np.abs(np.sin(off)) * r + (np.abs(off) > 1.5)
+        rays = np.maximum(rays, np.exp(-(side / (thin * (1.15 - r / reach).clip(0.12))) ** 2)
+                          * smooth(reach, 0.05, r) ** 1.2)
+    core = np.exp(-(r / 0.11) ** 2) * 1.25
+    halo = 0.55 * np.exp(-r / 0.13) + 0.16 * smooth(0.85, 0.0, r) ** 2
+    heat = np.clip(core + halo + rays * 0.85, 0, 1)
+    put(52, heat, heat, np.clip(core, 0, 1) * 0.6, 2)
     # 54 폭발 섬광: 크고 뾰족한 별
     rays = np.zeros_like(r)
     local = np.random.default_rng(630)

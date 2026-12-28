@@ -97,14 +97,14 @@ def chevron_rear(g, y, rail_top, tip):
             (0.0096, top - 0.0052))], "mark", "sight_rear", bevel=0.0)
 
 
-def post_front(g, y, rail_top, tip, width=0.0028, kind="ears"):
-    """가늠쇠 기둥(끝에 흰 점)과 보호대: ears는 기둥보다 낮은 두 귀, hood는 둥근 덮개,
+def post_front(g, y, rail_top, tip, width=0.0028, kind="ears", dot="mark"):
+    """가늠쇠 기둥(끝에 스스로 보이는 점. dot은 그 색)과 보호대: ears는 기둥보다 낮은 두 귀, hood는 둥근 덮개,
     wings는 바깥으로 벌어진 두 날개."""
     z = _leaf(g, "sight_front", y, rail_top)
     group = "sight_front"
     g.profile([(y - 0.001, z - 0.001), (y + 0.0055, z - 0.001), (y + 0.0034, tip),
                (y + 0.0008, tip)], width, "steel", group, bevel=0.0003, segments=1)
-    front_mark(g, y + 0.0008, tip, width, group)
+    front_mark(g, y + 0.0008, tip, width, group, dot)
     if kind == "hood":
         g.lathe([(-0.004, 0.0082), (0.006, 0.0082), (0.006, 0.0094), (-0.004, 0.0094)], "metal",
                 group, seg=32, center=(0.0, y + 0.002, tip - 0.0012), closed=True)
@@ -120,10 +120,9 @@ def post_front(g, y, rail_top, tip, width=0.0028, kind="ears"):
     g.box(y - 0.002, y + 0.0065, z - 0.001, z + 0.0014, 0.0164, "metal", group, bevel=0.0005)
 
 
-def front_mark(g, y, tip, width, group):
-    """기둥 끝의 눈 쪽 면에 찍은 흰 점."""
-    g.box(y - 0.0009, y + 0.0006, tip - 0.0031, tip - 0.0004, width * 0.72, "mark", group,
-          bevel=0.0)
+def front_mark(g, y, tip, width, group, dot="mark"):
+    """기둥 끝의 눈 쪽 면에 박은 점(형광 섬유나 흰 칠). 기둥의 테가 양옆에 남아 하늘 앞에서도 끝이 보인다."""
+    g.box(y - 0.0012, y + 0.0006, tip - 0.0046, tip - 0.0003, width * 0.8, dot, group, bevel=0.0)
 
 
 def block_rear(g, y, rail_top, tip):

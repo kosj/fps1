@@ -1,25 +1,27 @@
 # 아나운서 음성
 
-VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutral`)으로 여러 줄을 한 번에 읽힌 뒤,
-`tools/audio/make_voice.py`가 줄마다 자르고 같은 처리를 했다: 줄마다 높이의 가운데를 98 Hz로 맞추고 오르내림을
-4분의 3으로 줄임, 무전기처럼 좁힌 대역과 가벼운 압축, 음량 -17 LUFS(모노 한 채널, 가장 큰 400 ms). 대사가 맞게
-읽혔는지는 `--check`가 whisper로 받아써 확인한다. 원본 ID는 `tools/audio/SOURCES.md`에 있다.
+VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David)으로 여러 줄을 한 번에 읽힌 뒤, `tools/audio/make_voice.py`가
+줄마다 자르고 다듬었다. 차분한 교신(BATCHES)은 높이의 가운데를 98 Hz로 맞추고 오르내림을 4분의 3으로 줄였다.
+외치는 말(ACTED: 시작, 결과, 매치 포인트, 연장전, 남은 시간, 폭탄, 메달)은 감정을 넣어 읽힌 것이라 오르내림을 그대로
+두고, 같은 사람으로 들리게 가운데만 100~220 Hz로 내렸다. 둘 다 무전기처럼 좁힌 대역과 가벼운 압축을 거쳐 음량이
+-17 LUFS(모노 한 채널, 가장 큰 400 ms)다. 대사가 맞게 읽혔는지는 `--check`가 whisper로 받아써 확인한다(받아쓰기는
+Fury를 fairy로 듣는다). 원본 ID는 `tools/audio/SOURCES.md`에 있다.
 
 | 파일 | 대사 | 쓰는 때 |
 |---|---|---|
-| start_tdm | Eliminate the enemy. | 팀전 시작 |
-| start_dom | Secure the objectives. | 점령전 시작 |
-| start_kc | Collect enemy tags. | 킬 컨펌드 시작 |
-| start_hp | Hold the hardpoint. | 하드포인트 시작 |
-| start_ffa | Free for all. | 개인전 시작 |
-| start_gun | Gun game. | 건 게임 시작 |
-| start_surv | Survive. | 생존 시작 |
-| victory | Victory. | 이김 |
-| defeat | Defeat. | 짐 |
-| draw | Draw. | 비김 |
-| one_minute | One minute remaining. | 남은 시간 1분 |
-| thirty_seconds | Thirty seconds left. | 남은 시간 30초 |
-| ten_seconds | Ten seconds. | 남은 시간 10초 |
+| start_tdm | Weapons free! Eliminate the enemy! | 팀전 시작 |
+| start_dom | Move out! Secure the objectives! | 점령전 시작 |
+| start_kc | Take them down! Collect their tags! | 킬 컨펌드 시작 |
+| start_hp | Go! Take the hardpoint! | 하드포인트 시작 |
+| start_ffa | Free for all! Trust no one! | 개인전 시작 |
+| start_gun | Gun game! New kill, new weapon! | 건 게임 시작 |
+| start_surv | Hold your ground! Survive! | 생존 시작 |
+| victory | Victory! Outstanding work! | 이김 |
+| defeat | Defeat. We'll take the next one. | 짐 |
+| draw | A draw. Nobody wins this one. | 비김 |
+| one_minute | Sixty seconds left! | 남은 시간 1분 |
+| thirty_seconds | Thirty seconds, keep moving! | 남은 시간 30초 |
+| ten_seconds | Ten seconds, hold on! | 남은 시간 10초 |
 | zone_a_taken | Alpha secured. | 거점 A를 얻음 |
 | zone_b_taken | Bravo secured. | 거점 B를 얻음 |
 | zone_c_taken | Charlie secured. | 거점 C를 얻음 |
@@ -32,9 +34,9 @@ VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutra
 | hill_contested | Hardpoint contested. | 두 팀이 함께 서 있음 |
 | hill_taken | Hardpoint secured. | 우리가 차지함 |
 | hill_lost | Hardpoint lost. | 적이 차지함 |
-| overtime | Overtime. | 연장전 |
-| match_point | Match point. | 우리가 한 점(점령전·하드포인트는 10점) 남음 |
-| enemy_match_point | Enemy match point. | 상대가 한 점 남음 |
+| overtime | Overtime! This is it! | 연장전 |
+| match_point | Match point! Finish it! | 우리가 한 점(점령전·하드포인트는 10점) 남음 |
+| enemy_match_point | Enemy match point! Hold them off! | 상대가 한 점 남음 |
 | lead_taken | Lead taken. | 역전함 |
 | lead_lost | Lead lost. | 역전당함 |
 | zone_taken | Objective secured. | 거점을 얻음(글자를 모를 때) |
@@ -59,8 +61,8 @@ VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutra
 | wave_final | Final wave. | 마지막 물결 |
 | wave_boss | Juggernaut incoming. | 저거너트 물결 |
 | wave_rush | Fast attack incoming. | 돌격 물결 |
-| start_inf | Survive the infection. | 감염 시작 |
-| start_elim | Eliminate their team. | 섬멸전 시작 |
+| start_inf | The infection is spreading! Stay alive! | 감염 시작 |
+| start_elim | One life each! Eliminate their team! | 섬멸전 시작 |
 | outbreak | Infection started. | 첫 감염자가 정해짐 |
 | infected | You are infected. | 내가 감염됨 |
 | last_survivor | One survivor left. | 생존자가 한 명 남음 |
@@ -68,6 +70,11 @@ VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutra
 | round_next | Next round. | 섬멸전의 다음 라운드 |
 | round_draw | Round draw. | 섬멸전의 라운드가 점수 없이 끝남 |
 | grenade / grenade_2 | Grenade! / Grenade, move! | 위험한 수류탄이 발밑에 머묾 |
+| bomb_planted / bomb_defused | Bomb planted! / Bomb defused! | 폭탄을 설치함 / 해체함 |
+| attack / defend | Attack the objective! / Defend the objective! | 공격하는 편 / 막는 편의 라운드 시작 |
+| medal_double_kill, _triple_kill, _fury_kill, _frenzy_kill, _super_kill | Double kill! 등 | 연달아 잡음(`medal_sound.gd`) |
+| medal_first_blood, _revenge, _kingslayer | First blood! 등 | 그 이름의 메달 |
+| medal_bloodthirsty, _merciless, _ruthless, _relentless, _brutal | Bloodthirsty! 등 | 죽지 않고 5, 10, 15, 20, 25명 |
 
 자주 나오는 말은 뜻이 같은 다른 표현이 `_2`로 하나 더 있고 번갈아 쓴다(`announcer.gd`의 TAKES, 대사는
-`make_voice.py`의 BATCHES).
+`make_voice.py`의 표).

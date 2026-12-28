@@ -212,6 +212,29 @@ func test_zoom_frames_far_killers_and_leaves_close_ones() -> String:
 	return ""
 
 
+## 앞을 지나는 병사의 다리가 화면을 채우면 그 병사를 지나쳐 앞으로, 앞이 막혔으면 옆으로 비켜선다.
+func test_the_death_cam_steps_past_a_soldier_in_front_of_it() -> String:
+	var eye := Vector3(0.0, 0.55, 0.0)
+	var killer := Vector3(0.0, 1.2, -14.0)
+	var open := func(_offset: Vector3) -> bool: return true
+	var walker: Array[Vector3] = [Vector3(-0.4, 0.0, -1.5)]
+	var moved := DeathCam.step_clear(eye, killer, walker, open)
+	if moved.z > -1.5 or absf(moved.x) > 0.01:
+		return "the camera should pass the soldier, but moved %s" % moved
+	if DeathCam.blocked_at(eye + moved, killer, walker) >= 0.0:
+		return "the soldier still fills the frame after moving %s" % moved
+	var walled := func(offset: Vector3) -> bool: return offset.z > -1.0
+	moved = DeathCam.step_clear(eye, killer, walker, walled)
+	if absf(moved.x) < 1.0 or DeathCam.blocked_at(eye + moved, killer, walker) >= 0.0:
+		return "with a wall ahead the camera should step aside, but moved %s" % moved
+	# 멀거나 옆이나 뒤에 있는 병사, 바로 앞의 죽인 사람 때문에는 움직이지 않는다.
+	var harmless: Array[Vector3] = [Vector3(0.0, 0.0, -6.0), Vector3(3.0, 0.0, -1.5),
+		Vector3(0.0, 0.0, 2.0), Vector3(0.0, 4.0, -1.5)]
+	if DeathCam.step_clear(eye, killer, harmless, open) != Vector3.ZERO:
+		return "the camera moved although nobody blocks the view"
+	return ""
+
+
 func test_ramps_rise_from_zero_to_one() -> String:
 	if DeathCam.ramp(0.0, 0.1, 0.5) != 0.0 or DeathCam.ramp(0.6, 0.1, 0.5) != 1.0:
 		return "a ramp should go from 0 to 1"

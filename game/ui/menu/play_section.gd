@@ -2,9 +2,12 @@ extends VBoxContainer
 ## 시작 화면의 PLAY 판: 경기 방식 카드, 맵 카드(사진 위에 이름), 아래에 봇 수와 난이도, START MATCH.
 ## 카드 부분만 스크롤되고 START MATCH는 언제나 화면에 보인다. 고른 값은 설정에 저장해 다음에 그대로 보인다.
 ## 사격장(PRACTICE)은 넓은 화면에서는 경기 방식 줄의 오른쪽 끝에, 휴대폰에서는 START MATCH 옆에 있다.
-## 처음 하는 사람에게는 맨 위에서 한 번 권한다(_offer).
+## 규칙이 따로 필요한 방식(생존, 감염, 섬멸)은 기본 여섯 가지 아래에 한 줄로 있다(MORE).
+## 처음 하는 사람에게는 사격장을 한 번 권한다(offer). 제목 줄이 있는 화면에서는 시작 화면이 그 줄에 놓아
+## 맵 카드가 밀려나지 않는다.
 
-signal start_requested(options: Dictionary)
+## kind와 options는 quick_match.gd의 request가 만든 것.
+signal start_requested(kind: String, options: Dictionary)
 ## 사격장으로 가려고 할 때.
 signal range_requested
 
@@ -19,6 +22,7 @@ const Stepper := preload("res://game/ui/menu/stepper.gd")
 const TeamPicture := preload("res://game/ui/menu/team_picture.gd")
 const OptionRows := preload("res://game/ui/menu/option_rows.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const QuickMatch := preload("res://game/match/quick_match.gd")
 const Playlist := preload("res://game/match/playlist.gd")
 ## 경기 방식 카드: [값, 이름, 아이콘, 설명, 좁은 화면용 짧은 설명]. %d는 봇 수에 맞춘 목표 점수.
 const MODES := [
@@ -29,17 +33,21 @@ const MODES := [
 	["ffa", "FREE-FOR-ALL", "person-rifle", "No teams. First to %d kills", "No teams, %d kills"],
 	["gun", "GUN GAME", "ranking-star", "Every kill, a new weapon. %d tiers", "%d weapon tiers"],
 ]
+## 규칙이 따로 필요한 방식. 칸이 낮아 짧은 설명만 있다.
+const MORE := [
+	["surv", "SURVIVAL", "shield-halved", "Hold out for 10 waves", "Hold out for 10 waves"],
+	["inf", "INFECTED", "person-running", "The fallen turn on you", "The fallen turn on you"],
+	["elim", "ELIMINATION", "users", "One life per round", "One life per round"],
+]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {
 	"depot": "Containers, open lanes", "compound": "Mud-brick, close quarters",
-	"outpost": "Snow base, three lanes", "harbor": "Foggy dock, central shed",
+	"outpost": "Snow base, three lanes", "harbor": "Car ferry and terminal",
 	"refinery": "Evening tanks and pipes",
 }
 const THUMBS := "res://game/ui/maps/%s.jpg"
 ## 사격장을 권했는지.
 const OFFERED := "menu/range_offered"
-const DEFAULT_BOTS := 9
-const DEFAULT_BOTS_MOBILE := 5
 
 var play_button: Button
 var range_button: Button
@@ -54,6 +62,7 @@ var _teams: TeamPicture
 ## 방식 -> [설명 글자, 목표 점수가 들어갈 문구].
 var _goals := {}
 var _short := false
+var _squat := false
 var _room := 0.0
 
 
@@ -65,8 +74,9 @@ func _init(canvas: Vector2, room: float) -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_theme_constant_override("separation", 8 if _short else 14)
 	if wants_offer():
-		offer = _inset(_offer())
-		add_child(offer)
+		offer = _offer()
+		if _short:
+			add_child(_inset(offer))
 	var parts := MenuKit.scroll_column(6 if _short else 8)
 	add_child(parts[0])
 	var cards: VBoxContainer = parts[1]
@@ -74,10 +84,17 @@ func _init(canvas: Vector2, room: float) -> void:
 	if not _short:
 		cards.add_child(_mode_line())
 	cards.add_child(_mode_grid())
+	# 휴대폰을 UI 크기 1로 쓰면 넓지만 단추가 커서 높이가 모자란다.
+	_squat = not _short and _room >= 700.0 and UiScreen.tap(0.0) > 0.0
+	var more := _more_grid()
 	if not _short:
-		cards.add_child(UiStyle.spacer(0.0, 4.0))
-		cards.add_child(UiStyle.caption("Map"))
+		cards.add_child(more)
+		if not _squat:
+			cards.add_child(UiStyle.caption("Map"))
 	cards.add_child(_map_grid())
+	# 낮은 화면에서는 맵이 먼저 보여야 하므로 맨 아래로 간다.
+	if _short:
+		cards.add_child(more)
 	add_child(_inset(_footer()))
 	_show_teams()
 	_modes.pressed.connect(func(_card: BaseButton) -> void: _show_teams())
@@ -91,32 +108,29 @@ static func wants_offer() -> bool:
 	return Progression.saved_xp() == 0 and not bool(Settings.read(OFFERED, false))
 
 
-## 권하는 줄: 왜 가 볼 만한지 한 줄과 단추 둘. 어느 단추든(START MATCH도) 누르면 다시 나오지 않는다.
+## 권하는 줄: 왜 가 볼 만한지 짧게와 단추 둘. 어느 단추든(START MATCH도) 누르면 다시 나오지 않는다.
+## 좁은 화면(세로 휴대폰)에서는 단추의 글이 권하는 말을 겸한다.
 func _offer() -> Control:
+	var line := UiStyle.row(6)
+	line.alignment = BoxContainer.ALIGNMENT_END
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var narrow := _room < 700.0
-	var style := UiStyle.stripe_box(Color(UiStyle.ACCENT, 0.12), UiStyle.ACCENT, 4)
-	var plate := UiStyle.panel(UiStyle.margins(style, 14, 5 if _short else 8))
-	plate.mouse_filter = Control.MOUSE_FILTER_PASS
-	var line: BoxContainer = UiStyle.column(6) if narrow else UiStyle.row(12)
-	plate.add_child(line)
-	var text := UiStyle.column(-1)
-	text.alignment = BoxContainer.ALIGNMENT_CENTER
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.add_child(text)
-	text.add_child(UiStyle.label("FIRST TIME HERE?", UiStyle.SIZE_M, Color.WHITE,
-		UiStyle.display_font()))
-	text.add_child(MenuKit.note("Learn the controls on targets that do not shoot back.",
-		UiStyle.TEXT, UiStyle.SIZE_XS))
-	var buttons := UiStyle.row(8)
-	buttons.alignment = BoxContainer.ALIGNMENT_END
-	line.add_child(buttons)
-	var later := MenuKit.button("NOT NOW", "GhostButton")
-	later.pressed.connect(_dismiss)
-	buttons.add_child(later)
-	var go := MenuKit.icon_button("TRY THE RANGE", "bullseye")
+	if not narrow:
+		var text := UiStyle.label("First time here? Learn the controls on targets.", UiStyle.SIZE_S,
+			UiStyle.ACCENT, UiStyle.FONT_BOLD)
+		text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if _short:
+			text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(text)
+	var go := MenuKit.icon_button("LEARN TO PLAY" if narrow else "TRY THE RANGE", "bullseye")
 	go.pressed.connect(_on_range)
-	buttons.add_child(go)
-	return plate
+	line.add_child(go)
+	var later := MenuKit.button("X" if narrow else "NOT NOW", "GhostButton")
+	later.tooltip_text = "Not now"
+	later.custom_minimum_size.x = UiScreen.tap(30.0)
+	later.pressed.connect(_dismiss)
+	line.add_child(later)
+	return line
 
 
 func _dismiss() -> void:
@@ -144,16 +158,14 @@ func selected_difficulty() -> String:
 
 
 func _on_play() -> void:
-	var options := {
+	var picked := {
 		"bots": int(bot_count.value), "mode": selected_mode(),
 		"difficulty": selected_difficulty(), "map": selected_map(),
 	}
-	Settings.write(Settings.BOT_COUNT, options["bots"])
-	Settings.write(Settings.GAME_MODE, options["mode"])
-	Settings.write(Settings.DIFFICULTY, options["difficulty"])
-	Settings.write(Settings.MAP, options["map"])
+	QuickMatch.remember(picked)
 	_dismiss()
-	start_requested.emit(options)
+	var wanted := QuickMatch.request(picked)
+	start_requested.emit(wanted[0], wanted[1])
 
 
 func _grid(columns: int) -> GridContainer:
@@ -171,32 +183,51 @@ func _mode_grid() -> Control:
 	var saved := str(Settings.read(Settings.GAME_MODE, "tdm"))
 	for mode: Array in MODES:
 		grid.add_child(_mode_card(mode, mode[0] == saved))
-	if _modes.get_pressed_button() == null:
+	if not saved in QuickMatch.EXTRA and _modes.get_pressed_button() == null:
 		_modes.get_buttons()[0].button_pressed = true
 	return grid
 
 
-func _mode_card(mode: Array, on: bool) -> Button:
+## 나머지 방식 한 줄. 좁은 화면에서는 이름만 있다.
+func _more_grid() -> Control:
+	var grid := _grid(3)
+	var saved := str(Settings.read(Settings.GAME_MODE, "tdm"))
+	for mode: Array in MORE:
+		grid.add_child(_mode_card(mode, mode[0] == saved, true))
+	return grid
+
+
+## 방식 카드. slim이면 한 줄짜리다: 넓은 화면은 이름 옆에 설명, 좁은 화면은 이름만.
+func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	var card := MenuKit.card_toggle(_modes, mode[0], on)
-	card.custom_minimum_size.y = UiScreen.tap(50.0 if _short else 62.0)
+	card.custom_minimum_size.y = UiScreen.tap(36.0 if slim else (50.0 if _short else 58.0))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var row := UiStyle.row(9 if _short else 12)
-	MenuKit.fill(card, row, 10, 4 if _short else 6)
-	var icon := UiStyle.icon(mode[2], UiStyle.SIZE_M if _short else UiStyle.SIZE_L + 4, UiStyle.ACCENT)
-	icon.custom_minimum_size.x = 22.0 if _short else 30.0
+	var narrow := _room < 480.0
+	var little := _short or slim
+	var tight := slim and _room < 700.0 and not _short
+	var row := UiStyle.row(6 if tight else (9 if _short else 12))
+	MenuKit.fill(card, row, 8 if tight else 10, 4 if _short else 6)
+	var icon := UiStyle.icon(mode[2], UiStyle.SIZE_M if little else UiStyle.SIZE_L + 4, UiStyle.ACCENT)
+	icon.custom_minimum_size.x = 22.0 if _short or tight else 30.0
 	row.add_child(icon)
-	var text := UiStyle.column(0)
-	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	var text: BoxContainer = UiStyle.row(10) if slim and not _short else UiStyle.column(0)
+	if text.vertical:
+		text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
-	var small := _short or _room < 480.0
+	var small := _short or narrow or slim
 	var title := UiStyle.label(mode[1], UiStyle.SIZE_S if small else UiStyle.SIZE_M + 1,
 		Color.WHITE, UiStyle.display_font())
-	text.add_child(MenuKit.trimmed(title))
-	var about := MenuKit.note(mode[4] if _short else mode[3], UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
-	_goals[mode[0]] = [about, mode[4] if _short else mode[3]]
-	text.add_child(MenuKit.trimmed(about) if _short else about)
-	if _short:
+	text.add_child(title if slim and not _short else MenuKit.trimmed(title))
+	if tight:
+		return card
+	# 낮거나 좁으면 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
+	var said: String = mode[4] if _short or narrow else mode[3]
+	var about := MenuKit.note(said, UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
+	if not slim:
+		_goals[mode[0]] = [about, said]
+	text.add_child(MenuKit.trimmed(about) if little else about)
+	if little:
 		about.autowrap_mode = TextServer.AUTOWRAP_OFF
 	return card
 
@@ -224,7 +255,7 @@ func _map_card(map_name: String, title: String, on: bool) -> Button:
 	var card := MenuKit.card_toggle(_maps, map_name, on)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 92.0 if _short else 150.0
+	card.custom_minimum_size.y = 92.0 if _short or _squat else 142.0
 	card.clip_contents = false
 	var path := THUMBS % map_name
 	var texture: Texture2D = load(path) if ResourceLoader.exists(path) else null
@@ -292,8 +323,7 @@ func _footer() -> Control:
 	options.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(options)
 	var narrow := _room < 540.0
-	var fallback := DEFAULT_BOTS_MOBILE if Settings.is_mobile() else DEFAULT_BOTS
-	bot_count = Stepper.new(1.0, 11.0, float(Settings.read(Settings.BOT_COUNT, fallback)))
+	bot_count = Stepper.new(1.0, 11.0, float(QuickMatch.saved()["bots"]))
 	bot_count.value_changed.connect(func(_value: float) -> void: _show_teams())
 	options.add_child(_titled("Bots", bot_count))
 	if _short:
@@ -359,10 +389,9 @@ func _titled(title: String, content: Control) -> VBoxContainer:
 
 func _show_teams() -> void:
 	var total := int(bot_count.value) + 1
-	if selected_mode() in Playlist.SOLO:
-		_teams.set_teams(0, total - 1, true)
-	else:
-		_teams.set_teams(ceili(total / 2.0) - 1, floori(total / 2.0))
+	var mode_now := selected_mode()
+	var split := QuickMatch.teams(mode_now, total - 1)
+	_teams.set_teams(split[0], split[1], mode_now in Playlist.SOLO or mode_now == "inf")
 	# 목표 점수는 인원에 따라 달라진다.
 	for mode: String in _goals:
 		(_goals[mode][0] as Label).text = str(_goals[mode][1]) % MatchRules.score_limit_for(

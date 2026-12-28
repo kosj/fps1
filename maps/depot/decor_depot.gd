@@ -8,6 +8,7 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Kit := preload("res://maps/arena_kit.gd")
 const RailCars := preload("res://game/world/rail_cars.gd")
+const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
 
 const YELLOW := Color(0.80, 0.60, 0.14)
 const DARK := Color(0.13, 0.13, 0.14)
@@ -32,11 +33,13 @@ const HALF := [
 	["wall_pipes", Vector3(8.6, 0.0, 39.98), 180.0],
 	["wall_pipes", Vector3(-19.4, 0.0, 39.98), 180.0],
 	["crates_small", Vector3(-17.6, 0.0, 39.98), 180.0],
-	["gas_bottles", Vector3(23.6, 0.0, 39.7), 180.0],
+	["gas_bottles", Vector3(21.6, 0.0, 39.7), 180.0],
 	["hose_box", Vector3(17.4, 1.25, 39.98), 180.0],
 	["boards_lean", Vector3(-29.98, 0.0, 34.4), 90.0],
-	["tyre_lean", Vector3(29.98, 0.0, 37.6), -90.0],
-	["tyre_lean", Vector3(29.98, 0.0, 36.8), -90.0],
+	["tyre_lean", Vector3(25.68, 0.0, 37.79), 225.0],
+	["tyre_lean", Vector3(26.25, 0.0, 37.23), 225.0],
+	["wall_lamp", Vector3(26.74, 3.2, 36.74), 225.0],
+	["wall_pipes", Vector3(28.4, 0.0, 35.08), 225.0],
 	["wall_lamp", Vector3(-11.0, 2.9, 39.98), 180.0],
 	["wall_lamp", Vector3(11.0, 2.9, 39.98), 180.0],
 	["wall_lamp", Vector3(-29.98, 2.9, 24.0), 90.0],
@@ -47,7 +50,7 @@ const HALF := [
 	["pallet_stack", Vector3(5.0, 2.5, 21.2), 94.0],
 	["pipe_stack", Vector3(-11.0, 5.0, 14.5), 90.0],
 	["tarp_pile", Vector3(-11.0, 5.0, 21.6), 90.0, GREEN],
-	["cartons", Vector3(-6.2, 2.5, 8.0), 12.0],
+	["cartons", Vector3(-4.6, 2.5, 8.1), 32.0],
 	["ladder", Vector3(-21.98, 0.0, 38.4), 90.0],
 	# 철길 야적장
 	["tyre_lean", Vector3(-29.98, 0.0, 20.0), 90.0],
@@ -122,7 +125,7 @@ const HALF_MARKS := [
 	["hatch", Vector3(9.0, 0.0, 6.2), 0.0, Vector2(2.4, 1.6), OLD_YELLOW],
 	["hatch", Vector3(-9.0, 0.0, 6.2), 0.0, Vector2(2.4, 1.6), OLD_YELLOW],
 	["arrow", Vector3(-5.4, 0.0, 27.4), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
-	["arrow", Vector3(8.4, 0.0, 24.6), -90.0, Vector2(1.6, 2.4), OLD_WHITE],
+	["arrow", Vector3(10.4, 0.0, 23.4), -90.0, Vector2(1.6, 2.4), OLD_WHITE],
 	# 벽: 녹물, 물자국, 벽보
 	["streak", Vector3(-21.99, 3.4, 38.4), 90.0, Vector2(2.4, 1.8), Color(1, 1, 1, 0.8), true],
 	["posters", Vector3(19.4, 1.6, 33.21), 0.0, Vector2(1.3, 1.3), Color.WHITE, true],
@@ -147,6 +150,7 @@ static func build(map: Node3D) -> void:
 	work.at(Transform3D.IDENTITY)
 	_hoist(work)
 	work.finish(map, "Gantry")
+	DepotRooms.build(map)
 	# 두 진영에서 읽히는 이름판. 크레인의 보에 붙는다.
 	Kit.add_sign(map, Vector3(-3.6, 9.6, 5.0), 0.0, "EASTLINE FREIGHT", 0.62, NIGHT)
 	Kit.add_sign(map, Vector3(3.6, 9.6, -5.0), 180.0, "EASTLINE FREIGHT", 0.62, NIGHT)

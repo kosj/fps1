@@ -45,7 +45,7 @@ var _hold_time := 0.0
 var _cook_blend := 0.0
 
 
-## kind("frag", "flash")를 던지는 동작을 처음부터. release는 누른 뒤 손을 놓을 때까지(초).
+## kind(game/match/field_kit.gd의 이름)를 던지는 동작을 처음부터. release는 누른 뒤 손을 놓을 때까지(초).
 func play(kind: String, release: float) -> void:
 	if _arm == null:
 		_build_arm()
@@ -146,7 +146,9 @@ func _build_arm() -> void:
 	for found_mesh in meshes:
 		(found_mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_in_hand["frag"] = _frag()
-	_in_hand["flash"] = _flash()
+	_in_hand["sticky"] = _sticky()
+	_in_hand["flash"] = _can(Color(0.66, 0.68, 0.7), 0.6)
+	_in_hand["smoke"] = _can(Color(0.3, 0.36, 0.28), 0.2)
 	for item: Node3D in _in_hand.values():
 		item.position = HELD_AT
 		_arm.add_child(item)
@@ -180,14 +182,35 @@ static func _frag() -> Node3D:
 	return root
 
 
-## 손에 쥔 섬광탄: 밝은 회색 원통.
-static func _flash() -> Node3D:
+## 손에 쥔 점착 폭탄: 검은 공에 붉은 띠와 짧은 손잡이.
+static func _sticky() -> Node3D:
+	var root := Node3D.new()
+	var body := SphereMesh.new()
+	body.radius = 0.034
+	body.height = 0.068
+	root.add_child(_part(body, Color(0.13, 0.12, 0.12), 0.0, Vector3.ZERO))
+	var band := CylinderMesh.new()
+	band.top_radius = 0.0352
+	band.bottom_radius = 0.0352
+	band.height = 0.016
+	root.add_child(_part(band, Color(0.5, 0.13, 0.08), 0.0, Vector3.ZERO))
+	var fuse := CylinderMesh.new()
+	fuse.top_radius = 0.011
+	fuse.bottom_radius = 0.013
+	fuse.height = 0.024
+	root.add_child(_part(fuse, Color(0.42, 0.43, 0.42), 0.7, Vector3(0.0, 0.042, 0.0)))
+	root.rotation.x = -PI * 0.5
+	return root
+
+
+## 손에 쥔 원통: 밝은 회색은 섬광탄, 짙은 녹색은 연막탄.
+static func _can(color: Color, metallic: float) -> Node3D:
 	var root := Node3D.new()
 	var can := CylinderMesh.new()
 	can.top_radius = 0.022
 	can.bottom_radius = 0.022
 	can.height = 0.088
-	root.add_child(_part(can, Color(0.66, 0.68, 0.7), 0.6, Vector3.ZERO))
+	root.add_child(_part(can, color, metallic, Vector3.ZERO))
 	var cap := CylinderMesh.new()
 	cap.top_radius = 0.012
 	cap.bottom_radius = 0.014

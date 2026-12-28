@@ -3,6 +3,7 @@ extends RefCounted
 ## 맵이 기록한 상자 목록(arena_base.gd의 layout_boxes: [중심, 크기, 재질 이름])에서 찾으므로
 ## 맵의 충돌체에는 아무 표시도 필요 없다. 재질 이름은 game/world/surfaces.gd의 것이다.
 
+const Turned := preload("res://maps/turned.gd")
 const DEFAULT := "concrete"
 ## 재질 이름의 앞머리 → 소리 갈래. 가장 긴 앞머리가 이기고, 아무것도 아니면 콘크리트다.
 const FAMILIES := {
@@ -53,7 +54,7 @@ static func at(map: Node, point: Vector3, floor_only := false) -> String:
 
 ## 점에서 상자 겉면까지의 거리. floor_only면 윗면까지만 잰다.
 static func _gap(point: Vector3, box: Array, floor_only: bool) -> float:
-	var away: Vector3 = (point - box[0]).abs() - box[1] * 0.5
+	var away := Turned.gap(box, point)
 	if floor_only:
 		if maxf(away.x, away.z) > REACH:
 			return INF
@@ -101,7 +102,7 @@ static func _index(map: Node, boxes: Array) -> void:
 		var entry := box
 		if box[2] == "ramp":
 			entry = [box[0], box[1], ramp_kind(map.get("half_ramps"), box[0], reflect)]
-		var half: Vector3 = box[1] * 0.5 + Vector3.ONE * REACH
+		var half := Turned.reach_of(box) + Vector3.ONE * REACH
 		var from := _cell(box[0] - half)
 		var to := _cell(box[0] + half)
 		for x in range(from.x, to.x + 1):

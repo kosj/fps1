@@ -19,7 +19,8 @@ global uniform vec3 volume_origin;
 global uniform vec3 volume_scale;
 // 튕긴 햇빛의 색과 세기.
 global uniform vec3 bounce_light;
-// 폭발과 총구 화염의 빛 하나: 자리(xyz)와 닿는 거리(m, 0이면 꺼짐). game/fx/fx_hub.gd가 채운다.
+// 폭발과 총구 화염의 빛 하나: 자리(xyz)와 닿는 거리(m, 0이면 꺼짐, 음수면 섬광탄의 푸른 흰빛).
+// game/fx/fx_hub.gd가 채운다.
 global uniform vec4 blast_light;
 // 그림자 지도 카메라의 축과, 두 지도의 가운데(xyz)와 한 변의 길이(w).
 global uniform vec3 sun_right;
@@ -107,6 +108,18 @@ float sun_test_16(sampler2D map, vec3 at, float size) {
 	return sum;
 }
 
+// 바닥에서 잰 높이(m). 0보다 낮은 곳은 파 놓은 수로(maps/refinery/refinery.gd의 DITCH)이고 그 바닥이 땅이다.
+// 땅에서 튄 흙과 녹(각 재질의 low)을 이 높이로 재야 수로의 벽이 온통 흙빛으로 덮이지 않는다.
+const float DITCH = -1.8;
+float above_floor(float y) {
+	return y < 0.0 ? max(y - DITCH, 0.0) : y;
+}
+
+// 수로 바닥에 서서 땅 위로 솟은 상자(sunk 1)는 끝까지 수로 바닥에서 잰다. 0 m에 금이 생기지 않는다.
+float above_floor(float y, float sunk) {
+	return sunk > 0.5 ? max(y - DITCH, 0.0) : above_floor(y);
+}
+
 // 해가 보이는 정도(0~1). normal 쪽으로 조금 띄워 재서 제 면의 그림자 얼룩을 막는다.
 float sun_visibility(vec3 at, vec3 normal, bool actors) {
 	if (sun_frame.w <= 0.0) {
@@ -167,19 +180,26 @@ vec3 held_light(vec3 at, vec3 normal) {
 
 // 폭발 빛이 그 면을 비추는 양(선형).
 vec3 blast_on(vec3 at, vec3 normal) {
-	if (blast_light.w <= 0.0) {
+	if (blast_light.w == 0.0) {
 		return vec3(0.0);
 	}
 	vec3 offset = blast_light.xyz - at;
-	float away = length(offset) / blast_light.w;
+	float away = length(offset) / abs(blast_light.w);
 	float fall = max(1.0 - away, 0.0);
 	float facing = dot(normal, offset / max(length(offset), 0.01)) * 0.7 + 0.3;
-	return vec3(2.6, 1.35, 0.5) * (fall * fall * max(facing, 0.0));
+	vec3 glow = blast_light.w > 0.0 ? vec3(2.6, 1.35, 0.5) : vec3(2.5, 2.8, 3.3);
+	return glow * (fall * fall * max(facing, 0.0));
 }
 
 // 튕긴 햇빛의 몫과 폭발 빛. 색에 곱해 EMISSION에 더한다.
 vec3 bounced(float amount, vec3 at, vec3 normal) {
 	return shown(bounce_light * amount + blast_on(at, normal));
+}
+
+// 눈: 빛이 속에서 흩어져 그늘에서도 푸르게 비친다. snow는 하늘이 보이는 정도.
+const vec3 SNOW_GLOW = vec3(0.035, 0.065, 0.12);
+vec3 bounced(float amount, vec3 at, vec3 normal, float snow) {
+	return shown(bounce_light * amount + blast_on(at, normal) + SNOW_GLOW * snow);
 }
 
 // 내 손과 총에만 보태는 빛: 튕긴 햇빛에, 카메라 왼쪽 위에서 늘 비추는 약한 빛을 더한다. 그늘에서도
@@ -198,7 +218,9 @@ void add_light(
 	float facing = max(dot(normal, light), 0.0);
 	diffuse += color * (facing * attenuation / PI);
 #ifndef LOW_GRAPHICS
-	vec3 halfway = normalize(light + view);
+	// 등불이 눈과 물체 사이에 있으면(정조준한 총구의 불) 합이 0에 가까워, 그대로 나누면 검은 점이 찍힌다.
+	vec3 halfway = light + view;
+	halfway /= max(length(halfway), 0.001);
 	float alpha = max(roughness * roughness, 0.02);
 	float a2 = alpha * alpha;
 	float nh = max(dot(normal, halfway), 0.0);
@@ -207,7 +229,7 @@ void add_light(
 	float spread = a2 / (PI * base * base);
 	float mask = 0.5 / mix(2.0 * facing * nv, facing + nv, alpha);
 	vec3 f0 = mix(vec3(0.04), albedo, metallic);
-	float grazing = pow(1.0 - max(dot(light, halfway), 0.0), 5.0);
+	float grazing = pow(1.0 - clamp(dot(light, halfway), 0.0, 1.0), 5.0);
 	vec3 fresnel = f0 + (vec3(clamp(50.0 * f0.g, 0.0, 1.0)) - f0) * grazing;
 	specular += color * fresnel * (spread * min(mask, 4.0) * facing * attenuation);
 #endif

@@ -241,7 +241,9 @@ func _think(view: BotView) -> void:
 		legs.gave_up = false
 		if mode == Mode.ORDER:
 			_gaze_left = 0.0
-	if mode in [Mode.FIGHT, Mode.HUNT] and not _sense.is_melee():
+	if mode == Mode.COVER and before != Mode.COVER:
+		_arm.consider_retreat(view, _cover_from)
+	elif mode in [Mode.FIGHT, Mode.HUNT] and not _sense.is_melee():
 		_arm.consider(view, memory, target, _hunt_spot if mode == Mode.HUNT else Vector3.INF)
 	elif mode == Mode.ORDER:
 		_arm.consider_entry(view)
@@ -538,12 +540,15 @@ func _hunt(cmd: InputCmd, view: BotView) -> void:
 	if view.now - _last_shot_at < press and not _sense.is_semi() and view.ready:
 		cmd.buttons |= InputCmd.AIM | InputCmd.FIRE
 		return
+	if view.in_smoke and not _hunt_moves:
+		# 연기 속에서는 기다려도 보이지 않는다. 살피던 쪽으로 빠져나간다.
+		_hunt_moves = _may_leave(view, _hunt_spot)
 	if not _hunt_moves:
 		if distance > _sense.hip and not _uses_blade(view):
 			cmd.buttons |= InputCmd.AIM
 		if _crouches:
 			cmd.buttons |= InputCmd.CROUCH
-		_strafe(cmd, view, 0.25)
+		_strafe(cmd, view, 1.0 if view.in_smoke else 0.25)
 		return
 	var goal := _hunt_spot
 	if _uses_blade(view) and distance > 8.0:
@@ -731,6 +736,10 @@ func _follow_order(cmd: InputCmd, view: BotView) -> void:
 ## 자리를 지키며 들어올 길목을 번갈아 본다. 멀리 보는 총은 겨눈 채로 기다린다.
 func _guard(cmd: InputCmd, view: BotView) -> void:
 	_scan(view, Vector3.ZERO)
+	if view.in_smoke:
+		# 자리는 지키되, 보이지 않는 채로 한곳에 서 있지 않는다.
+		_strafe(cmd, view, 1.0)
+		return
 	var push := BotLegs.shove(view)
 	if push != Vector3.ZERO:
 		BotLegs.push(cmd, push, aim.yaw)

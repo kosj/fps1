@@ -17,15 +17,16 @@ def build():
     _upper(g)
     _lower(g)
     ergo_grip(g, -0.07, -0.038, scale=0.93)
-    trigger_and_guard(g, -0.05, -0.038, length=0.075, depth=0.021, guard_mat="polymer")
+    trigger_and_guard(g, -0.05, -0.038, length=0.075, depth=0.021, guard_mat="frame")
     _front(g)
     ring_rear(g, -0.084, 0.0545, 0.0845)
-    post_front(g, 0.3, 0.0545, 0.0845, kind="hood")
+    post_front(g, 0.3, 0.0545, 0.0845, kind="hood", dot="mark")
     polymer_mag(g, 0.111, -0.055, 0.15, 0.037, 0.024, 0.0, ribs=(0.22, 0.44))
     # 확장 탄창: 같은 단면으로 50 mm 더 길다.
     polymer_mag(g, 0.111, -0.055, 0.2, 0.037, 0.024, 0.0, ribs=(0.165, 0.33, 0.495),
                 group="mag_ext")
     _stock(g)
+    _markings(g)
     g.muzzle = Vector((0, 0.419, BORE_Z))
     return g.build()
 
@@ -52,11 +53,11 @@ def _upper(g):
 def _lower(g):
     body = g.profile([(-0.12, -0.003), (0.136, -0.003), (0.136, -0.035), (0.131, -0.062),
                       (0.088, -0.062), (0.082, -0.038), (-0.105, -0.038), (-0.12, -0.025)],
-                     0.04, "polymer", bevel=0.0025)
+                     0.04, "frame", bevel=0.0025)
     g.cut(body, [g.cutter_box(0.093, 0.128, -0.056, -0.014, side * 0.0185, side * 0.03)
                  for side in (-1, 1)])
     g.profile([(0.085, -0.055), (0.134, -0.055), (0.138, -0.07), (0.081, -0.07)], 0.044,
-              "polymer", bevel=0.0025)
+              "frame", bevel=0.0025)
     # 탄창 멈치(오른쪽), 노리쇠 멈치(왼쪽), 조정간(왼쪽), 핀.
     g.lathe([(0.02, 0.0), (0.02, 0.0045), (0.0232, 0.0045), (0.0248, 0.0034), (0.0252, 0.0)],
             "steel", seg=16, axis="x", center=(0.0, 0.074, -0.022))
@@ -79,7 +80,7 @@ def _front(g):
     g.profile([(0.288, -0.018), (0.318, -0.018), (0.322, -0.024), (0.312, -0.033),
                (0.3, -0.033)], 0.02, "polymer", bevel=0.002)
     g.lathe([(0.33, 0.0), (0.33, 0.0092), (0.345, 0.0092), (0.348, 0.0082), (0.376, 0.0082),
-             (0.376, 0.0)], "steel", seg=24, center=(0.0, 0.0, BORE_Z))
+             (0.376, 0.0)], "barrel", seg=24, center=(0.0, 0.0, BORE_Z))
     birdcage(g, 0.374, BORE_Z, radius=0.011, length=0.044)
 
 
@@ -95,8 +96,19 @@ def _stock(g):
     g.lathe([(-0.34, 0.0), (-0.34, 0.0052), (-0.136, 0.0052), (-0.136, 0.0)], "metal", seg=16,
             center=(0.0, 0.0, -0.02))
     plate = g.profile([(-0.362, 0.044), (-0.334, 0.044), (-0.334, -0.07), (-0.342, -0.078),
-                       (-0.362, -0.078)], 0.042, "polymer", bevel=0.004, segments=3)
+                       (-0.362, -0.078)], 0.042, "frame", bevel=0.004, segments=3)
     g.cut(plate, [g.cutter_slot(-0.352, -0.344, -0.02, 0.003, -0.03, 0.03)])
     pad = g.box(-0.374, -0.36, -0.08, 0.046, 0.044, "rubber", bevel=0.004)
     g.cut(pad, [g.cutter_box(-0.378, -0.371, z, z + 0.003, -0.03, 0.03)
                 for z in (-0.06, -0.04, -0.02, 0.0, 0.02)])
+
+
+def _markings(g):
+    """각인: 삽입구의 이름, 리시버의 구경과 제조 번호, 조정간의 안전·발사 표시."""
+    for side in (-1, 1):
+        g.label("K-9", 0.1105, -0.0345, side * 0.0185, 0.027, 0.0165, "white", "frame", bold=True)
+        g.label("KESTREL", 0.156, 0.014, side * 0.022, 0.05, 0.0105, "etch", bold=True)
+    g.label("9 MM  SN 40118", -0.045, 0.014, -0.022, 0.048, 0.0062)
+    g.label("S", -0.066, -0.0085, -0.02, 0.0042, 0.0058, "white", "frame")
+    g.label("[bullet]", -0.044, -0.0262, -0.02, 0.0085, 0.0046, "red", "frame")
+    g.label("[bars]", 0.02, -0.021, 0.02, 0.034, 0.0064, "dark", "frame")

@@ -23,6 +23,7 @@ const SPARK := 24
 const EMBER := 25
 const CHUNK := 26
 const SPRAY := 29
+const RING := 30
 const GLOW := 31
 const HOLE_CONCRETE := 32
 const HOLE_METAL := 34
@@ -34,7 +35,7 @@ const FAN := 44
 const SPLINTER := 46
 const SCORCH := 48
 const COLUMN := 50
-const DUST_RING := 52
+const FLARE := 52
 const STAR := 54
 ## emit의 frames.y가 0이면 두 칸짜리 큰 그림이다.
 const BIG := 0
@@ -136,12 +137,13 @@ func mark(
 	mesh.set_instance_custom_data(index, Color(cell, 2.0 if big else 1.0, 0.0, 0.0))
 
 
-## 번쩍이는 빛. 한 번에 하나뿐이라, 지금 남은 빛보다 멀리 닿을 때만 바꾼다.
-func light(at: Vector3, reach: float, time: float) -> void:
-	if _light_left > 0.0 and reach < _light_reach * _light_left / _light_time:
+## 번쩍이는 빛. 한 번에 하나뿐이라, 지금 남은 빛보다 멀리 닿을 때만 바꾼다. cold면 섬광탄의 푸른 흰빛이다
+## (셰이더에는 닿는 거리를 음수로 넘겨 알린다. world_light.gdshaderinc의 blast_on).
+func light(at: Vector3, reach: float, time: float, cold := false) -> void:
+	if _light_left > 0.0 and reach < absf(_light_reach) * _light_left / _light_time:
 		return
 	_light_at = at
-	_light_reach = reach
+	_light_reach = -reach if cold else reach
 	_light_left = time
 	_light_time = time
 

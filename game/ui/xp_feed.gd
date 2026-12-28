@@ -4,6 +4,7 @@ extends Control
 ## 레벨이 오르면 점수판 아래 알림 자리(notice_stack.gd)에 새로 풀린 것과 함께 알린다.
 
 const Mixer := preload("res://game/audio/mixer.gd")
+const MedalSound := preload("res://game/audio/medal_sound.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const HudLayout := preload("res://game/ui/hud/hud_layout.gd")
 const AWARD_TIME := 1.7
@@ -66,7 +67,7 @@ func show_award(text: String, medal := false) -> void:
 		spot, BoxContainer.ALIGNMENT_CENTER)
 	if medal:
 		row.add_child(_medal_badge())
-		Mixer.play(_medal_sound)
+		MedalSound.play(_medal_sound, parts[-1].strip_edges())
 	var amount := UiStyle.label(parts[0], UiStyle.SIZE_L + 2, UiStyle.ACCENT, UiStyle.FONT_DISPLAY)
 	row.add_child(_outline(amount))
 	if parts.size() > 1:

@@ -5,6 +5,7 @@ extends RefCounted
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const Props := preload("res://game/world/props.gd")
+const ContainerMarks := preload("res://game/world/container_marks.gd")
 
 
 ## map_name("depot" 등)이 쓰는 파일(res:// 경로, 가나다순). host는 씬 트리에 있는 아무 노드나 된다.
@@ -21,7 +22,8 @@ static func collect(map_name: String, host: Node) -> PackedStringArray:
 	if ResourceLoader.exists(WorldLight.volume_path(path)):
 		files.append(WorldLight.volume_path(path))
 	if ResourceLoader.exists(Props.decor_path(path)):
-		files.append_array(PackedStringArray([Props.KIT, Props.SHEET, Props.RELIEF, Props.DECALS]))
+		files.append_array(PackedStringArray([
+			Props.KIT, Props.SHEET, Props.RELIEF, Props.DECALS, ContainerMarks.ATLAS]))
 	map.free()
 	files.sort()
 	return files

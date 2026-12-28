@@ -172,11 +172,21 @@ func test_a_grenade_warning_cannot_wait() -> String:
 func test_frequent_lines_alternate_between_two_takes() -> String:
 	var voice := Announcer.new()
 	var said := [voice.take("tag_denied"), voice.take("tag_denied"), voice.take("tag_denied"),
-		voice.take("victory"), voice.take("victory")]
+		voice.take("last_life"), voice.take("last_life")]
 	voice.free()
-	if said != ["tag_denied", "tag_denied_2", "tag_denied", "victory", "victory"]:
+	if said != ["tag_denied", "tag_denied_2", "tag_denied", "last_life", "last_life"]:
 		return "said %s" % [said]
 	return ""
+
+
+## 한 판에 한 번 하는 말도 다음 판에는 다른 표현으로 한다.
+func test_the_next_match_uses_the_other_take() -> String:
+	var said: Array = []
+	for game in 2:
+		var voice := Announcer.new()
+		said.append(voice.take("victory"))
+		voice.free()
+	return "" if said[0] != said[1] else "both matches end with %s" % said[0]
 
 
 func test_zone_lines_name_the_letter() -> String:

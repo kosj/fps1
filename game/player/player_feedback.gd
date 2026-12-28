@@ -1,7 +1,7 @@
 extends Node
 ## 내 화면(1인칭)의 총격 연출: 예광탄과 탄착, 화면 흔들림, 발밑 수류탄 경고, 공습 미리보기,
-## 벽 앞에서 총 물리기, 패드 진동. player.gd에서 떼어 냈고 로컬 플레이어에게만 있다.
-## 판정에는 관여하지 않는다.
+## 벽 앞에서 총 물리기, 저격총의 숨 흔들림, 패드 진동. player.gd에서 떼어 냈고 로컬 플레이어에게만 있다.
+## 판정에는 관여하지 않는다(숨 흔들림도 반동처럼 시점을 움직일 뿐이다).
 
 const Effects := preload("res://game/fx/effects.gd")
 const CameraShake := preload("res://game/player/camera_shake.gd")
@@ -9,17 +9,20 @@ const StrikePreview := preload("res://game/combat/strike_preview.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Options := preload("res://game/core/options.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
+const Sway := preload("res://game/weapons/sway.gd")
+const KeyCap := preload("res://game/ui/key_cap.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
 ## 산탄 한 번에 줄을 그리는 알 수. 여덟 알 모두 내면 뭉개진다.
 const PELLET_TRACERS := 3
-## 킬스트릭 공습의 칸 번호(killstreaks.gd의 KINDS 순서).
-const STRIKE_SLOT := 2
 ## 눈앞 이 거리(m) 안에 벽이 있으면 총을 몸 쪽으로 물린다.
 const WALL_NEAR := 0.95
 const WALL_TOUCH := 0.45
+## 터치와 패드에서는 숨 참는 단추가 멀어 덜 흔든다.
+const THUMB_SWAY := 0.5
 
 var shake := CameraShake.new()
 var strike: StrikePreview
+var sway := Sway.new()
 
 var _player: CharacterBody3D
 var _camera: Camera3D
@@ -72,16 +75,35 @@ func update(delta: float) -> void:
 	_camera.rotation = turn * Options.shake_scale()
 	_player.hud.crosshair.grenade_marks = _grenade_marks()
 	_player.view_model.wall_push = _wall_push() if _player.alive else 0.0
-	if _player.aiming_strike and strike_ready():
-		strike.aim_at(_player.eye_position(), -_camera.global_transform.basis.z)
+	_breathe(delta)
+	if strike_ready():
+		strike.aim_at(_player.eye_position(), -_camera.global_transform.basis.z,
+			_player.aiming_strike == "carpet")
 	else:
 		strike.clear()
 
 
-## 공습을 부를 수 있는지(HUD에 준비됐다고 나와 있는지).
+## 누르고 있는 공습을 부를 수 있는지(HUD에 준비됐다고 나와 있는지).
 func strike_ready() -> bool:
-	var state: Array = _player.hud.streaks.state_of(STRIKE_SLOT)
-	return bool(state[2])
+	var slot: int = _player.hud.streaks.kinds.find(_player.aiming_strike)
+	return slot >= 0 and bool(_player.hud.streaks.state_of(slot)[2])
+
+
+## 숨: 겨누는 동안 시점을 천천히 흔들고, 숨을 참으면 가라앉힌다. 남은 숨은 조준경 아래에 보인다.
+func _breathe(delta: float) -> void:
+	var width: float = _player.weapon.data.sway_deg * _player.weapon.aim_blend
+	width *= float(_player.alive)
+	width *= Sway.LOW if _player.is_low() else 1.0
+	width *= lerpf(1.0, Sway.WALKING, clampf(_player.horizontal_speed() / 3.0, 0.0, 1.0))
+	var thumbs: bool = _player.touch != null or _player.input.assisted()
+	if thumbs:
+		width *= THUMB_SWAY
+	var change := sway.update(delta, width, _player.holds_breath)
+	if change != Vector2.ZERO:
+		_player.add_view_rotation(-deg_to_rad(change.x), deg_to_rad(change.y))
+	var shown := width > 0.0
+	_player.hud.crosshair.breath = sway.breath if shown else -1.0
+	_player.hud.crosshair.breath_key = KeyCap.key_of("sprint") if shown and not thumbs else ""
 
 
 ## 맞을 수 있는 수류탄이 가까이 있으면 그 방향: [화면 기준 각도, 가까운 정도(0~1), 남은 시간].

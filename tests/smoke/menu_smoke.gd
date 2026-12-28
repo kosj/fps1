@@ -168,6 +168,8 @@ func _check_reset() -> void:
 	_set_in_pause(Settings.SENSITIVITY, 2.0)
 	Options.store("palette", "blue_orange")
 	var settings: Node = _game.call("pause_menu").get("_settings")
+	# 모두 되돌리기는 마지막 탭의 끝에만 있다. 탭마다 있는 것은 그 탭만 되돌린다.
+	settings.call("show_tab", "hud")
 	var button: Button = null
 	for found: Button in settings.find_children("*", "Button", true, false):
 		if found.text == "RESET ALL":

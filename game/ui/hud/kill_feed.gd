@@ -6,7 +6,9 @@ extends VBoxContainer
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 ## 총이 아닌 원인의 아이콘(session_combat.gd의 cause).
-const CAUSES := {"frag": "bomb", "airstrike": "jet-fighter-up", "melee": "hand-fist"}
+const CAUSES := {
+	"frag": "bomb", "sticky": "burst", "airstrike": "jet-fighter-up", "melee": "hand-fist",
+}
 const GUN_SIZE := Vector2(46.0, 17.0)
 const LIFE := 5.0
 const MAX_LINES := 5

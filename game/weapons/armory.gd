@@ -43,9 +43,13 @@ const DEFAULT_PRIMARY := 0
 const MAX_SHOT_DAMAGE := 100.0
 const MAX_RPM := 950.0
 const MAX_RANGE := 70.0
-const SLOWEST_ADS := 0.45
-## 반동 막대가 바닥이 되는 세기(정조준 중 1초에 위로 튀는 도). 손으로 넘기는 총은 한 발의 튐으로 잰다.
+const SLOWEST_ADS := 0.55
+## 반동 막대가 바닥이 되는 세기(정조준 중 1초에 튀는 도). 손으로 넘기는 총은 한 발의 튐으로 잰다.
 const WILDEST_CLIMB := 9.0
+const SIDE_WEIGHT := 0.5
+## 움직임 막대의 바닥과 끝(_pace).
+const SLOWEST_PACE := 0.5
+const FASTEST_PACE := 1.0
 
 
 static func is_primary(id: int) -> bool:
@@ -87,7 +91,7 @@ static func title(id: int) -> String:
 	return str(WEAPONS[id].get("display_name"))
 
 
-## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작, 반동 제어]. build는 부착물.
+## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작, 반동 제어, 움직임]. build는 부착물.
 static func stats(id: int, build := 0) -> Array:
 	var data: Resource = Attachments.apply(WEAPONS[id], build)
 	var shot := float(data.get("damage")) * int(data.get("pellets"))
@@ -100,10 +104,16 @@ static func stats(id: int, build := 0) -> Array:
 		clampf(reach / MAX_RANGE, 0.05, 1.0),
 		clampf(handling, 0.05, 1.0),
 		clampf(1.0 - _climb(data) / WILDEST_CLIMB, 0.05, 1.0),
+		clampf((_pace(data) - SLOWEST_PACE) / (FASTEST_PACE - SLOWEST_PACE), 0.05, 1.0),
 	]
 
 
-## 정조준하고 1초 동안 쏘면 위로 튀는 각도(도). 느린 총은 첫 발의 튐.
+## 걷는 빠르기와 겨눈 채 걷는 빠르기의 가운데(맨손으로 걷기를 1로).
+static func _pace(data: Resource) -> float:
+	return float(data.get("move_scale")) * (1.0 + float(data.get("ads_move_scale"))) * 0.5
+
+
+## 정조준하고 1초 동안 쏘면 튀는 각도(도). 옆으로 튀는 것은 SIDE_WEIGHT만큼 센다. 느린 총은 첫 발의 튐.
 static func _climb(data: Resource) -> float:
 	var pattern: PackedVector2Array = data.get("recoil_pattern")
 	if pattern.is_empty():
@@ -111,5 +121,6 @@ static func _climb(data: Resource) -> float:
 	var shots := clampi(ceili(1.0 / float(data.get("fire_interval"))), 1, 12)
 	var sum := 0.0
 	for index in shots:
-		sum += absf(WeaponState.kick_at(data, index).y)
+		var kick: Vector2 = WeaponState.kick_at(data, index)
+		sum += absf(kick.y) + absf(kick.x) * SIDE_WEIGHT
 	return sum * float(data.get("ads_recoil_scale"))

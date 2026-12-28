@@ -15,7 +15,14 @@ const SOUNDS := {
 ## 이 글자가 적힌 버튼은 뒤로 가는 버튼으로 본다.
 const BACK_WORDS := ["back", "cancel", "close", "leave", "quit"]
 
+## 음량 설정의 키 → 그 크기로 들려줄 [파일, 음량(dB), 버스]. 경기에서 나는 크기와 같다.
+const SAMPLES := {
+	"audio/effects": [SFX + "shot_rifle.ogg", -8.6, &"Own"],
+	"audio/voice": ["res://game/audio/voice/get_ready.ogg", -3.0, &"Voice"],
+}
+
 var _players := {}
+var _sampler: AudioStreamPlayer
 ## 터치로 누른 뒤에는 고르는 소리를 내지 않는다.
 var _touched := false
 
@@ -35,6 +42,24 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	Mixer.tick(delta)
+	var changed := Mixer.sample_due(delta)
+	if SAMPLES.has(changed):
+		_play_sample(changed)
+
+
+## 음량을 바꾼 뒤 그 크기로 한 번 들려준다. 음악과 전체 음량은 들리는 음악으로 안다.
+func _play_sample(key: String) -> void:
+	var row: Array = SAMPLES[key]
+	# 웹에서 음성을 아직 받지 못했으면(asset_pack.gd) 넘어간다.
+	if not ResourceLoader.exists(row[0]):
+		return
+	if _sampler == null:
+		_sampler = AudioStreamPlayer.new()
+		add_child(_sampler)
+	_sampler.stream = load(row[0]) as AudioStream
+	_sampler.volume_db = row[1]
+	_sampler.bus = row[2]
+	Mixer.play(_sampler)
 
 
 func _input(event: InputEvent) -> void:

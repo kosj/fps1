@@ -34,8 +34,9 @@ const SPAN_STEP := 200
 ## - charm: 총에 다는 장식(CHARMS). title: 이름 옆의 칭호.
 const REWARDS := [
 	[2, "weapon", 1], [3, "part", [0, 1]], [4, "weapon", 2], [5, "part", [1, 1]],
-	[6, "weapon", 6], [7, "charm", "dog_tag"], [8, "part", [2, 1]], [9, "weapon", 3],
-	[10, "part", [0, 2]], [11, "title", "SHARPSHOOTER"], [12, "weapon", 7],
+	[6, "weapon", 6], [7, "part", [4, 2]], [7, "charm", "dog_tag"], [8, "part", [2, 1]],
+	[9, "weapon", 3],
+	[10, "part", [0, 2]], [11, "part", [4, 1]], [11, "title", "SHARPSHOOTER"], [12, "weapon", 7],
 	[13, "weapon", 8], [13, "charm", "bullet"], [14, "part", [1, 2]], [15, "title", "VETERAN"],
 	[16, "charm", "dice"], [17, "charm", "anchor"], [18, "title", "BREACHER"],
 	[19, "charm", "compass"], [20, "title", "ELITE"], [21, "charm", "gear"],
@@ -156,7 +157,7 @@ static func allowed_build(build: int, level: int) -> int:
 	for slot in chosen.size():
 		if level < part_level(slot, int(chosen[slot])):
 			chosen[slot] = 0
-	return Attachments.build_code(chosen[0], chosen[1], chosen[2], chosen[3])
+	return Attachments.code_of(chosen)
 
 
 static func _part_name(part: Array) -> String:
@@ -194,6 +195,7 @@ static func allowed_primary(weapon_id: int, fallback: int) -> int:
 static func allowed_code(code: int, fallback: int) -> int:
 	var level := saved_level()
 	var primary := Attachments.primary_of(code)
+	var kit := Attachments.kit_of(code)
 	if not is_unlocked(primary, level):
-		return Attachments.pack(fallback, 0)
-	return Attachments.pack(primary, allowed_build(Attachments.build_of(code), level))
+		return Attachments.pack(fallback, 0, kit)
+	return Attachments.pack(primary, allowed_build(Attachments.build_of(code), level), kit)

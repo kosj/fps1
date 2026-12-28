@@ -4,6 +4,7 @@ extends Node
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fight_shots.tscn -- --out=/tmp/fight
+##   ... -- --only=wall,hurt     적은 장만 찍는다(fx_shots도 같다)
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -11,6 +12,10 @@ const BOTS := 3
 const FIRST_BOT := 1000
 ## 찍기 전 이만큼의 프레임만 그린다(소프트웨어 렌더러에서 한 장이 몇 초 걸린다).
 const DRAW_LEAD := 2
+## 이만큼의 프레임 앞에서부터는 체력 표시가 보통대로 돌아와 있다.
+const CALM_LEAD := 8
+## depot에서 서는 자리. 스폰은 무작위라, 고치기 전후를 같은 자리에서 견주려면 옮겨 세워야 한다.
+const STAGE := Vector3(14.6, 0.1, 36.4)
 
 var _out := "/tmp/fight"
 var _game: Node
@@ -27,6 +32,10 @@ func _ready() -> void:
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
 	_plan = _make_plan()
+	var only := str(LaunchArgs.parse().get("only", ""))
+	if only != "":
+		_plan = _plan.filter(func(step: Array) -> bool:
+			return not step[1] is String or step[1] in only.split(","))
 
 
 ## 찍을 차례. 다른 장면(fx_shots.gd)은 이것만 바꾼다.
@@ -80,6 +89,8 @@ func _begin() -> void:
 	_player = _game.call("local_player")
 	_player.set("require_mouse_capture", false)
 	(_game.get("_clock") as Object).call("start", 600.0, 0.0)
+	if str(LaunchArgs.parse().get("map", "depot")) == "depot":
+		_player.global_position = STAGE
 
 
 ## 나를 가장 트인 쪽을 보게 세우고, 총을 쥐여 주고, 적들을 앞에 늘어놓는다.
@@ -97,7 +108,10 @@ func _place(build_step: int, weapon: int, distance: float) -> void:
 func _hold_everyone() -> void:
 	if _player == null:
 		return
-	_player.set("health", 100.0)
+	# 찍지 않는 동안에는 봇의 총알이나 제 수류탄에 죽지 않는다: 죽으면 다음 장이 부활 화면이 된다.
+	var soon := _plan.any(func(step: Array) -> bool:
+		return step[1] is String and absi(int(step[0]) - _tick) <= CALM_LEAD)
+	_player.set("health", 100.0 if soon else 1.0e6)
 	var peers: Dictionary = _game.call("peers")
 	for id: int in _spots:
 		if peers.has(id) and bool(peers[id]["player"].get("alive")):

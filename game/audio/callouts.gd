@@ -17,6 +17,11 @@ const POINT_LEFT := 1
 const FLOW_POINT_LEFT := 10
 ## 효과가 새로 켜진 것으로 보는, 남은 시간이 늘어난 양(초).
 const EFFECT_JUMP := 1.0
+## 킬스트릭을 얻었을 때의 말. 보급은 녹음해 둔 말이 없고, 융단 폭격은 공습의 말을 쓴다.
+const READY_LINES := {
+	"uav": "uav_ready", "counter_uav": "counter_uav_ready", "airstrike": "airstrike_ready",
+	"carpet": "airstrike_ready",
+}
 ## 킬스트릭 효과: [상태 칸(Killstreaks.status_for), 말].
 const EFFECTS := [
 	[2, "uav_friendly"], [3, "uav_enemy"], [5, "counter_uav_friendly"], [4, "counter_uav_enemy"],
@@ -162,8 +167,9 @@ func _check_streaks(before: Array, now: Array, said: Array) -> void:
 		return
 	var gained := int(now[1]) & ~int(before[1])
 	for index in Killstreaks.KINDS.size():
-		if (gained & (1 << index)) != 0:
-			said.append(str(Killstreaks.KINDS[index]) + "_ready")
+		var kind: String = Killstreaks.KINDS[index]
+		if (gained & (1 << index)) != 0 and READY_LINES.has(kind):
+			said.append(READY_LINES[kind])
 	for row: Array in EFFECTS:
 		if float(now[row[0]]) > float(before[row[0]]) + EFFECT_JUMP:
 			said.append(row[1])

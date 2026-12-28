@@ -32,6 +32,7 @@ def build():
     _cylinder(g)
     _rounds(g)
     _grip(g)
+    _markings(g)
     g.muzzle = Vector((0, 0.182, BORE_Z))
     return g.build()
 
@@ -92,7 +93,7 @@ def _barrel(g):
 
 
 def _sights(g):
-    """가늠자(흰 테를 두른 네모 홈)와 경사진 가늠쇠(주황 막대 대신 흰 점)."""
+    """가늠자(흰 테를 두른 네모 홈)와 경사진 가늠쇠(흰 점을 박은 막대)."""
     rear = g.profile([(-0.0405, 0.0215), (-0.022, 0.0215), (-0.024, 0.0245), (-0.0345, TIP),
                       (-0.0395, TIP)], 0.0205, "metal", bevel=0.0006, segments=1)
     g.cut(rear, [g.cutter_box(-0.05, -0.01, 0.0252, 0.04, -0.0021, 0.0021)])
@@ -170,3 +171,10 @@ def _grip(g):
         g.lathe([(side * 0.0138, 0.0), (side * 0.0138, 0.0052), (side * 0.0146, 0.0046),
                  (side * 0.0148, 0.0)], "steel", seg=20, axis="x", center=(0.0, -0.056, -0.052))
         g.screw(-0.062, -0.088, side * 0.0142, radius=0.0026)
+
+
+def _markings(g):
+    """각인: 총열 덮개의 이름과 구경, 프레임의 제조 번호."""
+    g.label("RV-6", 0.142, -0.0055, -0.0068, 0.02, 0.0066, "dark", "steel", bold=True)
+    g.label("IRONYARD .357", 0.118, -0.0055, 0.0068, 0.05, 0.0062, "dark", "steel")
+    g.label("SN 60531", -0.0305, 0.0085, 0.0093, 0.02, 0.0045, "dark", "steel")

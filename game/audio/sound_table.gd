@@ -3,9 +3,10 @@ extends RefCounted
 ## player_audio.gd, remote_audio.gd, ui_sound.gd). tools/audio/check_levels.py가 이 파일을 읽어 음량을 잰다.
 ##
 ## 크기는 듣는 자리에서 잰 값으로 맞췄다(K 가중, 400 ms 가운데 가장 큰 값, tools/audio/capture.gd):
-##   아나운서 -16, 8 m의 폭발 -18, 내 돌격소총 연사 -21(한 발 -29), 킬 -23, 맞힘 -25,
-##   10 m의 적 연사 -28(한 발 -35), 60 m의 한 발 -48, 5 m의 발소리 -35, 15 m의 발소리 -48,
-##   배경음 -45~-49. 총 셋과 폭발 둘이 겹친 싸움은 -15이고 봉우리는 -2.8 dBFS다.
+##   아나운서 -17(싸움이 크면 -15), 폭발은 8 m -18, 40 m -27, 60 m -31, 내 돌격소총 연사 -21(한 발 -29),
+##   킬 -23, 맞힘 -25, 10 m의 적 연사 -28(한 발 -35), 60 m의 한 발 -48, 발소리는 5 m -35, 15 m -48,
+##   적의 핀·던지기·넘기는 5 m -35~-37, 배경음 -45~-49. 총 셋과 폭발 둘이 겹친 싸움은 -15이고 봉우리는
+##   -3 dBFS 언저리다. 작은 스피커 모드(mixer.gd)에서는 10 m의 발소리가 -37, 내 연사가 -23이다.
 ## 모든 값은 tools/audio/check_levels.py의 HEARD에 있고, 1~2 dB만 벗어나도 검사가 실패한다.
 ## 여러 소리가 겹쳐도 넘치지 않게 파일의 봉우리는 -1 dBTP 아래다.
 
@@ -23,7 +24,7 @@ const SHOTS := {
 	"lmg": {"near": 4, "back": 2, "far": "far_lmg", "tail": "tail_heavy", "room": "room_heavy",
 		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -20.0, "room_db": -5.0},
 	"dmr": {"near": 3, "back": 2, "far": "far_dmr", "tail": "tail_dmr", "room": "room_rifle",
-		"own": -5.0, "db": -12.0, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
+		"own": -5.0, "db": -11.4, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
 	"pistol": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol", "room": "room_light",
 		"own": -5.0, "db": -11.0, "far_db": -20.2, "tail_db": -14.0, "room_db": 2.0},
 	"revolver": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol",
@@ -46,6 +47,13 @@ const FAR_RANGE := {"unit": 40.0, "max": 240.0, "cap": -14.0, "ease": 2.0, "bus"
 const QUIET_RANGE := {"unit": 4.0, "max": 32.0, "cap": -5.0, "bus": "Weapons"}
 ## 이 거리(m) 사이에서 가까운 소리가 먼 소리로 서서히 바뀐다.
 const CROSSFADE := Vector2(18.0, 38.0)
+## 폭발도 그렇다. 벽이 가리면 그만큼(m) 더 멀리서 난 것처럼 무뎌진다. 웹에는 벽 뒤의 소리를 깎는 필터가 없어서
+## 거의 먼 소리만 쓴다.
+const BLAST_CROSSFADE := Vector2(25.0, 55.0)
+const BLAST_WALL := 30.0
+const BLAST_WALL_WEB := 46.0
+## 변형이 둘 이상인 울림(tail, room)의 변형 수. 적지 않은 것은 하나다.
+const ECHOES := {"tail_dmr": 2, "tail_pistol": 2, "tail_shotgun": 2, "tail_sniper": 2}
 ## 우리 편의 총소리는 적의 것보다 작다.
 const ALLY_SHOT_DB := -4.0
 
@@ -82,14 +90,16 @@ const RANK_ALLY := 2
 const RANK_FAR := 1
 const RANK_SMALL := 0
 ## 맵에서 나는 소리: file과 count(뒤에 _1.._n이 붙는 변형 수, 1이면 그대로), db, unit, max, cap,
-## wobble(높낮이 흔들림), pitch, bus, rank(적지 않으면 RANK_BODY: 적의 몸에서 나는 소리).
+## wobble(높낮이 흔들림), pitch, bus, rank(적지 않으면 RANK_BODY: 적의 몸에서 나는 소리), far(먼 소리의 [이름, 변형 수]).
+## file이 빈 줄은 소리를 부르는 쪽이 고른다(총마다 다르다).
 const WORLD := {
 	"explosion": {"file": "explosion", "count": 3, "db": 4.0, "unit": 20.0, "max": 160.0,
-		"cap": 4.0, "wobble": 0.04, "bus": "Blast", "rank": RANK_BLAST},
+		"cap": 4.0, "wobble": 0.04, "bus": "Blast", "rank": RANK_BLAST, "far": ["far_explosion", 2]},
 	"flashbang": {"file": "flashbang", "count": 1, "db": 1.0, "unit": 18.0, "max": 130.0,
 		"cap": 1.0, "wobble": 0.03, "bus": "Blast", "rank": RANK_BLAST},
 	"airstrike": {"file": "explosion", "count": 3, "db": -1.0, "unit": 28.0, "max": 200.0,
-		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "bus": "Blast", "rank": RANK_BLAST},
+		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "bus": "Blast", "rank": RANK_BLAST,
+		"far": ["far_explosion", 2]},
 	"bounce": {"file": "bounce", "count": 3, "db": -8.0, "unit": 5.0, "max": 40.0, "cap": -6.0,
 		"wobble": 0.08},
 	"near_miss": {"file": "near_miss", "count": 4, "db": -7.0, "unit": 4.0, "max": 40.0,
@@ -104,12 +114,42 @@ const WORLD := {
 		"wobble": 0.05},
 	"land": {"file": "land", "count": 1, "db": -7.0, "unit": 5.0, "max": 30.0, "cap": -7.0,
 		"wobble": 0.06},
+	# 적이 무엇을 하려는지 알려 주는 작은 소리들. 모퉁이 하나 너머(15 m쯤)까지만 들린다.
+	"pin": {"file": "pin", "count": 1, "db": -4.0, "unit": 4.0, "max": 22.0, "cap": -4.0,
+		"wobble": 0.03},
+	"throw": {"file": "throw", "count": 1, "db": -8.0, "unit": 4.0, "max": 20.0, "cap": -8.0,
+		"wobble": 0.05},
+	"vault": {"file": "vault", "count": 1, "db": -7.0, "unit": 4.0, "max": 24.0, "cap": -7.0,
+		"wobble": 0.05},
+	"jump": {"file": "vault", "count": 1, "db": -12.0, "unit": 4.0, "max": 20.0, "cap": -12.0,
+		"wobble": 0.05, "pitch": 1.3},
+	"equip": {"file": "", "count": 0, "db": -7.0, "unit": 4.0, "max": 20.0, "cap": -7.0,
+		"wobble": 0.04, "rank": RANK_SMALL},
+	"cycle": {"file": "", "count": 0, "db": -8.0, "unit": 4.0, "max": 24.0, "cap": -8.0,
+		"wobble": 0.03},
+	"flesh": {"file": "flesh", "count": 3, "db": -9.0, "unit": 5.0, "max": 25.0, "cap": -9.0,
+		"wobble": 0.08, "rank": RANK_SMALL},
+	# 연막탄, 폭탄 설치와 해체, 붙는 폭약.
+	"smoke_pop": {"file": "smoke_pop", "count": 1, "db": -4.0, "unit": 8.0, "max": 60.0,
+		"cap": -4.0, "wobble": 0.04, "rank": RANK_BLAST},
+	"plant_beep": {"file": "plant_beep", "count": 1, "db": -6.0, "unit": 5.0, "max": 30.0,
+		"cap": -6.0, "wobble": 0.0},
+	"bomb_beep": {"file": "bomb_beep", "count": 1, "db": -4.0, "unit": 10.0, "max": 70.0,
+		"cap": -4.0, "wobble": 0.0, "rank": RANK_BLAST},
+	"sticky": {"file": "sticky", "count": 1, "db": -5.0, "unit": 5.0, "max": 30.0, "cap": -5.0,
+		"wobble": 0.04},
+}
+## 한자리에서 계속 나는 소리: LoopPlayer.setup(WorldSound.stream(SFX + 이름 + ".ogg"), &"World", 0.05, 이 줄)로
+## 만들어 place()로 놓고 start(db)로 튼다.
+const LOOPS := {
+	"smoke_hiss": {"db": -9.0, "unit": 6.0, "max": 40.0, "cap": -9.0, "panning": 1.5},
+	"defuse_loop": {"db": -7.0, "unit": 5.0, "max": 30.0, "cap": -7.0, "panning": 1.5},
 }
 ## 지붕 아래에서 터진 폭발에 얹는 울림: [파일, 폭발에 견준 dB, 높낮이].
 const BLAST_ROOM := ["room_heavy", -12.0, 0.78]
 ## 발소리와 탄착음의 거리.
 const STEP_RANGE := {"unit": 6.0, "max": 30.0, "cap": -9.0}
-const IMPACT_RANGE := {"unit": 6.0, "max": 60.0, "cap": -9.0}
+const IMPACT_RANGE := {"unit": 6.0, "max": 60.0, "cap": -9.0, "bus": "Weapons"}
 const STEP_DB := -10.0
 const IMPACT_DB := -11.0
 ## 표면마다 [파일 이름, 변형 수]. dull은 벽 뒤에서 들리는 무딘 발소리.
@@ -149,13 +189,17 @@ static func files() -> Array:
 		for index in int(row["back"]):
 			found.append(back_path(name, index))
 		for key: String in ["tail", "room"]:
-			if not str(row[key]).is_empty() and not SFX + str(row[key]) + ".ogg" in found:
-				found.append(SFX + str(row[key]) + ".ogg")
-	var rows: Array = STEPS.values() + IMPACTS.values()
+			for index in (0 if str(row[key]).is_empty() else int(ECHOES.get(row[key], 1))):
+				var echo := path(row[key], ECHOES.get(row[key], 1), index)
+				if not echo in found:
+					found.append(echo)
+	var rows: Array = STEPS.values() + IMPACTS.values() + LOOPS.keys().map(
+		func(name: String) -> Array: return [name, 1])
 	for name: String in FAR:
 		rows.append([name, FAR[name]])
 	for row: Dictionary in WORLD.values():
 		rows.append([row["file"], row["count"]])
+		rows.append(row.get("far", ["", 0]))
 	for kind: String in STEPS:
 		if kind != "dull":
 			rows.append(["back_" + str(STEPS[kind][0]), BACK_STEPS])

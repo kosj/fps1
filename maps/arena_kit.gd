@@ -10,6 +10,7 @@ const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const MapLook := preload("res://game/world/map_look.gd")
+const Turned := preload("res://maps/turned.gd")
 const FONT := preload("res://game/ui/fonts/Anton-Regular.ttf")
 ## 충돌층: 구조물(사람, 총알, 시야가 모두 막힌다)과 사람 막이(사람만 막는다).
 const WORLD_LAYER := 1
@@ -42,18 +43,18 @@ void fragment() {
 static var _materials := {}
 
 
-## 모양 없는 상자 충돌.
-static func add_solid(parent: Node3D, center: Vector3, size: Vector3) -> StaticBody3D:
+## 모양 없는 상자 충돌. yaw는 비스듬히 놓는 각도(도).
+static func add_solid(parent: Node3D, center: Vector3, size: Vector3, yaw := 0.0) -> StaticBody3D:
 	var shape := BoxShape3D.new()
 	shape.size = size
-	return _add_body(parent, center, shape, WORLD_LAYER)
+	return _add_body(parent, center, shape, WORLD_LAYER, yaw)
 
 
 ## 사람만 막는 보이지 않는 상자(총알, 수류탄, 시야는 지나간다).
-static func add_clip(parent: Node3D, center: Vector3, size: Vector3) -> StaticBody3D:
+static func add_clip(parent: Node3D, center: Vector3, size: Vector3, yaw := 0.0) -> StaticBody3D:
 	var shape := BoxShape3D.new()
 	shape.size = size
-	return _add_body(parent, center, shape, CLIP_LAYER)
+	return _add_body(parent, center, shape, CLIP_LAYER, yaw)
 
 
 static func add_round_solid(
@@ -214,7 +215,7 @@ static func side_material(color: Color) -> Material:
 	return Surfaces.flat(color, 0.75, 0.0)
 
 
-## 같은 재질의 상자들을 한 메시로 묶어 그린다. 각 항목은 [중심, 크기].
+## 같은 재질의 상자들을 한 메시로 묶어 그린다. 각 항목은 [중심, 크기, (선택) 각도(도)].
 ## 상자 목록을 함께 달아 두면 game/world/map_look.gd가 모서리를 깎고 구역별로 다시 묶는다.
 static func add_box_batch(parent: Node3D, boxes: Array, material: Material) -> MeshInstance3D:
 	var tool := SurfaceTool.new()
@@ -222,7 +223,7 @@ static func add_box_batch(parent: Node3D, boxes: Array, material: Material) -> M
 	for box: Array in boxes:
 		var mesh := BoxMesh.new()
 		mesh.size = box[1]
-		tool.append_from(mesh, 0, Transform3D(Basis.IDENTITY, box[0]))
+		tool.append_from(mesh, 0, Turned.place_of(box))
 	var instance := _add_mesh(parent, tool.commit(), material)
 	instance.set_meta(MapLook.BOXES_META, boxes)
 	return instance
@@ -257,7 +258,7 @@ static func add_dome(
 	return instance
 
 
-## 바닥에 닿은 구조물들의 접지 그림자를 한 메시로 깐다. 각 항목은 [중심, 크기].
+## 바닥에 닿은 구조물들의 접지 그림자를 한 메시로 깐다. 각 항목은 [중심, 크기, (선택) 각도(도)].
 static func add_contact_shadows(parent: Node3D, items: Array) -> void:
 	var low := Settings.low_graphics()
 	var margin := Dressing.LOW_CONTACT_MARGIN if low else Dressing.CONTACT_MARGIN
@@ -271,13 +272,15 @@ static func add_contact_shadows(parent: Node3D, items: Array) -> void:
 			continue
 		var inner := Vector2(size.x, size.z)
 		var outer := inner + Vector2.ONE * margin * 2.0
+		var turn := Turned.basis_of(item)
 		for corner: Vector2 in [
 			Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)
 		]:
 			var spot := (corner - Vector2.ONE * 0.5) * outer
 			tool.set_uv(corner)
 			tool.set_uv2(inner / outer)
-			tool.add_vertex(Vector3(center.x + spot.x, 0.012, center.z + spot.y))
+			var at := center + turn * Vector3(spot.x, 0.0, spot.y)
+			tool.add_vertex(Vector3(at.x, 0.012, at.z))
 	if not _materials.has("shadow"):
 		var shader := Shader.new()
 		shader.code = SHADOW_SHADER
@@ -292,12 +295,13 @@ static func add_contact_shadows(parent: Node3D, items: Array) -> void:
 
 
 static func _add_body(
-	parent: Node3D, at: Vector3, shape: Shape3D, layer: int
+	parent: Node3D, at: Vector3, shape: Shape3D, layer: int, yaw := 0.0
 ) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.collision_layer = layer
 	body.collision_mask = 0
 	body.position = at
+	body.rotation_degrees.y = yaw
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	body.add_child(collision)

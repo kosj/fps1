@@ -92,6 +92,11 @@ func draw(fraction: float) -> void:
 			_high = _high.max(avatar.position)
 
 
+## 마지막 스냅샷을 받은 뒤로 지난 시간(초). 아직 하나도 받지 못했으면 0.
+func late_for() -> float:
+	return (_tick - _fresh_at) / float(Protocol.TICK_RATE) if _latest_tick >= 0 else 0.0
+
+
 ## 화면에서 본 다른 참가자가 바닥에서 움직인 폭(자동 테스트). 본 적이 없으면 음수.
 func remote_span() -> float:
 	return maxf(_high.x - _low.x, _high.z - _low.z)

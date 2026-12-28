@@ -7,6 +7,7 @@ extends Node
 ## --equal을 주면(봇 12명) 두 팀이 주무기 여섯 가지를 하나씩 똑같이 든다: 총끼리 견줄 때 쓴다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
+const Turned := preload("res://maps/turned.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Authority := preload("res://game/net/authority.gd")
@@ -86,7 +87,7 @@ func _share_guns(peers: Dictionary) -> void:
 		given[team] = turn + 1
 		var step := turn + int(_args.get("seed", 0))
 		var gun: int = Armory.PRIMARIES[step % Armory.PRIMARIES.size()]
-		Authority.choose_primary(entry, Attachments.pack(gun, Attachments.bot_build(turn)))
+		Authority.choose_primary(entry, Attachments.pack(gun, (turn * 7 + 3) % Attachments.BUILD_COUNT))
 
 
 ## 태어난 순간의 위험: [가장 가까운 적까지 거리, 나를 볼 수 있는(벽이 안 가리는) 가장 가까운 적까지 거리].
@@ -145,7 +146,9 @@ func _note_map() -> void:
 	for box: Array in map.get("layout_boxes"):
 		var center: Vector3 = box[0]
 		var size: Vector3 = box[1]
-		_boxes.append([center.x, center.y, center.z, size.x, size.y, size.z])
+		_boxes.append([
+			center.x, center.y, center.z, size.x, size.y, size.z, Turned.yaw_of(box),
+		])
 
 
 func _save() -> void:

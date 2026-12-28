@@ -11,6 +11,7 @@ const PeerLink := preload("res://game/net/peer_link.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
+const SmokeField := preload("res://game/combat/smoke_field.gd")
 const ServerLoad := preload("res://game/net/server_load.gd")
 const Names := preload("res://game/core/names.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
@@ -20,6 +21,9 @@ const PUMP_ORDER := 100
 const MAX_FEWER_BOTS := 8
 ## 달라진 상태 한 칸을 보내는 데 드는 바이트의 어림(기록용).
 const CHANGE_BYTES := 8
+
+## 지금 피어 있는 연기(game/combat/smoke_field.gd).
+var smoke: SmokeField
 
 var _session: Node
 var _door := ServerDoor.new()
@@ -96,8 +100,16 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
 	Names.rename(peers, id, wanted_name)
 	Authority.choose_primary(entry, loadout, _session.rules())
 	send_map(id, _session.map_name())
+	_send_smoke(id)
 	send_scores()
 	print("peer %d joined (%d players)" % [id, peers.size()])
+
+
+## 이미 피어 있는 연기를 늦게 들어온 사람에게도 알린다.
+func _send_smoke(id: int) -> void:
+	var rows := smoke.clouds.map(func(cloud: Array) -> Array: return [cloud[0], cloud[1]])
+	if not rows.is_empty():
+		_session.send_to(id, &"_rpc_smoke", [rows])
 
 
 ## 이유를 알려 주고 끊는다.

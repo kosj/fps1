@@ -1,11 +1,12 @@
 extends Control
 ## 체력: 숫자와 가로 막대. 맞으면 줄어든 부분이 흰 꼬리로 잠깐 남았다가 따라 줄고,
-## 35% 아래에서는 빨갛게 깜빡인다.
+## 35% 아래에서는 빨갛게 깜빡인다. 보급으로 입은 방탄복(최대를 넘는 체력)은 막대 위에 겹쳐 보인다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const TRAIL_DELAY := 0.35
 const TRAIL_SPEED := 0.7
 const LOW := 0.35
+const ARMOR_COLOR := Color(0.42, 0.75, 1.0)
 
 ## 터치의 작은 배치: 숫자와 막대를 한 줄에 놓는다.
 var compact := false:
@@ -19,6 +20,8 @@ var _fraction := 1.0
 var _trail := 1.0
 var _trail_wait := 0.0
 var _value := 100
+## 방탄복이 막대를 덮는 만큼(0~1).
+var _armor := 0.0
 var _blink := 0.0
 
 
@@ -27,7 +30,7 @@ var _blink := 0.0
 static func alarm(fraction: float, calm := false) -> float:
 	if fraction <= 0.0 or fraction > LOW:
 		return 0.0
-	return lerpf(0.62, 0.22, fraction / LOW) * (0.55 if calm else 1.0)
+	return lerpf(0.42, 0.17, fraction / LOW) * (0.55 if calm else 1.0)
 
 
 func _init() -> void:
@@ -42,6 +45,7 @@ func set_health(health: float, max_health: float) -> void:
 	else:
 		_trail = maxf(_trail, fraction)
 	_fraction = fraction
+	_armor = clampf(health / maxf(max_health, 1.0) - 1.0, 0.0, 1.0)
 	_value = int(ceilf(health))
 	queue_redraw()
 
@@ -77,6 +81,8 @@ func _draw() -> void:
 	draw_rect(bar, Color(1.0, 1.0, 1.0, 0.16))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), Color(1, 1, 1, 0.5))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _fraction, bar.size.y)), color)
+	if _armor > 0.0:
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _armor, bar.size.y)), ARMOR_COLOR)
 	# 네 칸 눈금.
 	for step in range(1, 4):
 		var x := bar.position.x + bar.size.x * step / 4.0

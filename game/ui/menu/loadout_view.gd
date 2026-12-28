@@ -1,17 +1,22 @@
 extends VBoxContainer
 ## 로드아웃: 왼쪽(좁으면 위)에 주무기 목록, 오른쪽에 고른 총의 모습, 능력치와 부착물.
 ## 총을 누르면 바로 그 총을 들고(저장), 부착물, 위장, 장식도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
-## 잠긴 부착물은 풀리는 레벨이 적혀 있다.
+## 잠긴 부착물은 풀리는 레벨이 적혀 있다. 목록의 맨 위 EQUIPMENT는 모든 총에 함께 쓰는 장비와 킬스트릭의
+## 화면이다(kit_page.gd).
 ## 시작 화면의 LOADOUT 판과 경기 중의 로드아웃 화면(loadout_panel.gd)이 함께 쓴다.
 
 ## 주무기를 골랐을 때(game/weapons/armory.gd의 번호).
 signal chosen(id: int)
-## 부착물을 바꿨을 때(그 총의 번호).
+## 부착물을 바꿨을 때(그 총의 번호). 장비나 킬스트릭을 바꿔도 지금 든 총의 번호로 온다.
 signal fitted(id: int)
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const FieldKit := preload("res://game/match/field_kit.gd")
+const GearIcon := preload("res://game/ui/gear_icon.gd")
+const KitPage := preload("res://game/ui/menu/kit_page.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
+const MoveMath := preload("res://game/movement/move_math.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const StatBar := preload("res://game/ui/menu/stat_bar.gd")
@@ -20,16 +25,18 @@ const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const CamoRow := preload("res://game/ui/menu/camo_row.gd")
 const Charm := preload("res://game/weapons/charm.gd")
 const CharmRow := preload("res://game/ui/menu/charm_row.gd")
-## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
-const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
-## 칸을 보이는 차례(조준경과 탄창, 총구와 보조 무기가 한 줄에 온다).
-const SLOT_ORDER := [0, 2, 1, 3]
+## Armory.stats()가 돌려주는 차례.
+const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL", "MOVEMENT"]
+## 칸을 보이는 차례(두 칸씩 놓으면 조준경과 탄창, 총구와 보조 무기가 한 줄에 오고 개머리판은 혼자다).
+const SLOT_ORDER := [0, 2, 1, 3, Attachments.STOCK_SLOT]
 
 ## 지금 든 주무기.
 var selected := Armory.DEFAULT_PRIMARY
 
 ## 지금 살펴보는 총(잠겨 있어 들 수 없는 총일 수도 있다).
 var _shown := Armory.DEFAULT_PRIMARY
+## 총 대신 장비 화면을 보고 있는지.
+var _on_kit := false
 var _level := 1
 var _wide := true
 var _roomy := false
@@ -37,6 +44,8 @@ var _roomy := false
 var _tight := false
 var _short := false
 var _cards := {}
+var _kit_card: Button
+var _kit_icons: Array = []
 var _group := ButtonGroup.new()
 var _detail: VBoxContainer
 
@@ -65,6 +74,7 @@ func _init(canvas: Vector2, room: float, primary: int) -> void:
 
 ## 주무기를 든다. 잠겨 있으면 살펴보기만 한다.
 func pick(id: int) -> void:
+	_on_kit = false
 	_shown = Armory.valid_primary(id)
 	if Progression.is_unlocked(_shown, _level):
 		selected = _shown
@@ -81,6 +91,20 @@ func fit(slot: int, choice: int) -> void:
 	Attachments.save_build(_shown, Attachments.allowed(data, build))
 	fitted.emit(_shown)
 	_refresh()
+
+
+## 장비와 킬스트릭을 고르는 화면을 연다.
+func open_kit() -> KitPage:
+	_on_kit = true
+	_refresh()
+	return _detail.get_child(0)
+
+
+## 장비와 킬스트릭의 선택(field_kit.gd의 번호). 바로 저장한다.
+func pack_kit(kit: int) -> void:
+	FieldKit.save(kit)
+	fitted.emit(selected)
+	_show_kit()
 
 
 ## 살펴보는 총의 위장을 고른다. 바로 저장하고, 들고 있던 총이면 그 자리에서 갈아입힌다.
@@ -123,9 +147,39 @@ func _weapon_list(room: float) -> Control:
 		list = UiStyle.row(6)
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(list)
+	list.add_child(_equipment_card())
 	for id: int in in_unlock_order():
 		list.add_child(_weapon_card(id))
 	return scroll
+
+
+## 목록의 첫 장: 고른 장비 둘과 킬스트릭 셋의 그림.
+func _equipment_card() -> Control:
+	_kit_card = MenuKit.card_toggle(_group, "kit", false)
+	var tall := 52.0 if _short or _wide else 104.0
+	_kit_card.custom_minimum_size = Vector2(0.0 if _wide else 136.0, tall)
+	_kit_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kit_card.pressed.connect(open_kit)
+	var box := UiStyle.column(3)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	MenuKit.fill(_kit_card, box, 10, 4)
+	box.add_child(MenuKit.trimmed(UiStyle.label("EQUIPMENT", UiStyle.SIZE_M, Color.WHITE,
+		UiStyle.display_font())))
+	var line := UiStyle.row(6)
+	box.add_child(line)
+	for index in FieldKit.PICKS + 2:
+		var icon := GearIcon.new("", 17.0)
+		line.add_child(icon)
+		_kit_icons.append(icon)
+	_show_kit()
+	return _kit_card
+
+
+func _show_kit() -> void:
+	var kit := FieldKit.saved()
+	var kinds := [FieldKit.lethal_of(kit), FieldKit.tactical_of(kit)] + FieldKit.streaks_of(kit)
+	for index in _kit_icons.size():
+		(_kit_icons[index] as GearIcon).kind = kinds[index]
 
 
 ## 목록의 총 한 장: 옆모습, 이름과 종류, 잠겼으면 풀리는 레벨, 들고 있으면 표시.
@@ -161,7 +215,7 @@ func _weapon_card(id: int) -> Control:
 
 func _refresh() -> void:
 	for id: int in _cards:
-		(_cards[id][0] as Button).set_pressed_no_signal(id == _shown)
+		(_cards[id][0] as Button).set_pressed_no_signal(id == _shown and not _on_kit)
 		var state: Label = _cards[id][1]
 		if not Progression.is_unlocked(id, _level):
 			state.text = "Unlocks at level %d" % Progression.unlock_level(id)
@@ -172,7 +226,13 @@ func _refresh() -> void:
 		else:
 			state.text = Armory.ROLES[id]
 			state.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+	_kit_card.set_pressed_no_signal(_on_kit)
 	MenuKit.clear(_detail)
+	if _on_kit:
+		var page := KitPage.new(FieldKit.saved(), not _wide or _tight)
+		page.picked.connect(pack_kit)
+		_detail.add_child(page)
+		return
 	var build := Progression.allowed_build(
 		Attachments.allowed(Armory.WEAPONS[_shown], Attachments.saved_build(_shown)), _level)
 	_detail.add_child(_weapon_head(build))
@@ -224,22 +284,26 @@ func _weapon_head(build: int) -> Control:
 	var now := Armory.stats(_shown, build)
 	var plain := Armory.stats(_shown)
 	var texts := _facts(build)
-	for index in mini(STAT_NAMES.size(), now.size()):
+	for index in STAT_NAMES.size():
 		stats.add_child(StatBar.new(STAT_NAMES[index], float(now[index]), float(plain[index]),
-			texts[index] if index < texts.size() else "%d" % roundi(float(now[index]) * 100.0)))
+			texts[index]))
 	return box
 
 
-## 막대 옆에 쓰는 실제 수치: 한 발의 피해, 분당 발수, 피해가 줄기 시작하는 거리, 정조준 시간.
+## 막대 옆에 쓰는 실제 수치: 한 발의 피해, 분당 발수, 피해가 줄기 시작하는 거리, 정조준 시간, 반동 점수,
+## 걷는 빠르기와 겨눈 채 걷는 빠르기(m/s).
 func _facts(build: int) -> Array:
 	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
 	var pellets := int(data.get("pellets"))
 	var damage := "%d" % roundi(float(data.get("damage")))
+	var pace: float = MoveMath.WALK_SPEED * float(data.get("move_scale"))
 	return [
 		damage if pellets <= 1 else "%s x %d" % [damage, pellets],
 		"%d RPM" % roundi(60.0 / float(data.get("fire_interval"))),
 		"%d M" % roundi(float(data.get("falloff_start"))),
 		"%d MS" % roundi(float(data.get("ads_time")) * 1000.0),
+		"%d" % roundi(float(Armory.stats(_shown, build)[4]) * 100.0),
+		"%.1f / %.1f" % [pace, pace * float(data.get("ads_move_scale"))],
 	]
 
 

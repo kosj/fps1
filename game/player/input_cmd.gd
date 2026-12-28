@@ -15,6 +15,8 @@ const TACTICAL := 256
 const STREAK_1 := 512
 const STREAK_2 := 1024
 const STREAK_3 := 2048
+## 킬스트릭 버튼 비트를 칸의 차례로.
+const STREAKS := [STREAK_1, STREAK_2, STREAK_3]
 ## 결과 화면에서 다음 판을 바로 시작하자는 뜻(온라인).
 const READY := 4096
 const ALL_BUTTONS := 8191

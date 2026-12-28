@@ -51,7 +51,7 @@ func test_codes_round_trip_and_plain_ids_mean_no_attachments() -> String:
 		# 예전 클라이언트가 보내는 주무기 번호는 부착물 없는 코드와 같다.
 		if Attachments.pack(primary, 0) != primary or Attachments.build_of(primary) != 0:
 			return "a plain primary id should be a code without attachments"
-	for wrong: int in [-1, Attachments.PRIMARY_SPAN * Attachments.BUILD_COUNT]:
+	for wrong: int in [-1, Attachments.CODE_COUNT]:
 		if Attachments.primary_of(wrong) != -1 or Attachments.build_of(wrong) != 0:
 			return "code %d out of range should mean the default" % wrong
 	return ""
@@ -59,7 +59,7 @@ func test_codes_round_trip_and_plain_ids_mean_no_attachments() -> String:
 
 func test_build_parts_and_summary() -> String:
 	var build := Attachments.build_code(Attachments.HOLO, Attachments.SUPPRESSOR, 1)
-	if Attachments.parts(build) != [2, 1, 1, 0]:
+	if Attachments.parts(build) != [2, 1, 1, 0, 0]:
 		return "parts of build %d are %s" % [build, Attachments.parts(build)]
 	if Attachments.with_part(build, 1, Attachments.COMPENSATOR) != build + 3:
 		return "changing one slot changed the others"
@@ -109,14 +109,16 @@ func test_muzzles_optics_and_card_stats() -> String:
 func test_every_attachment_costs_something_you_can_feel() -> String:
 	for id: int in Armory.PRIMARIES:
 		var plain: Resource = Armory.WEAPONS[id]
-		for slot in Attachments.SIDEARM_SLOT:
+		for slot: int in [0, 1, 2, Attachments.STOCK_SLOT]:
 			for choice in range(1, Attachments.choices(plain, slot)):
 				var fitted: Resource = Attachments.apply(plain, Attachments.with_part(0, slot, choice))
 				var later: float = fitted.ads_time - plain.ads_time
 				var slower: float = 1.0 - fitted.ads_move_scale / plain.ads_move_scale
 				var reload: float = fitted.reload_time / plain.reload_time - 1.0
+				# 가벼운 개머리판은 반동과 지향 사격으로 값을 치른다.
+				var wild: float = fitted.recoil_pattern[0].length() / plain.recoil_pattern[0].length() - 1.0
 				# 기관단총은 정조준이 0.14초라 한 틱 남짓이면 이미 6분의 1이 늦은 것이다.
-				if later < 0.02 and slower < 0.1 and reload < 0.1:
+				if later < 0.02 and slower < 0.1 and reload < 0.1 and wild < 0.1:
 					return "%s on the %s costs %.0f ms and %.0f %% of its pace" % [
 						Attachments.choice_name(slot, choice), plain.display_name,
 						later * 1000.0, slower * 100.0]
@@ -124,6 +126,21 @@ func test_every_attachment_costs_something_you_can_feel() -> String:
 		Attachments.build_code(0, Attachments.COMPENSATOR, 0))
 	if absf(comp.recoil_pattern[5].x) <= absf(Armory.WEAPONS[RIFLE].recoil_pattern[5].x):
 		return "a compensator should trade climb for side kick"
+	return ""
+
+
+## 개머리판은 셋이 저마다 다른 때에 낫다: 무거우면 반동이 작고, 가벼우면 달리다 빨리 쏘고 겨눈 채 빨리 걷는다.
+func test_each_stock_is_better_at_something() -> String:
+	for id: int in Armory.PRIMARIES:
+		var plain: Resource = Armory.WEAPONS[id]
+		var heavy: Resource = Attachments.apply(plain, Attachments.build_code(0, 0, 0, 0, 1))
+		var light: Resource = Attachments.apply(plain, Attachments.build_code(0, 0, 0, 0, 2))
+		if heavy.recoil_pattern[0].length() >= plain.recoil_pattern[0].length() \
+				or heavy.sprint_out <= plain.sprint_out or heavy.ads_move_scale >= plain.ads_move_scale:
+			return "the heavy stock on the %s should steady it and slow it down" % plain.display_name
+		if light.recoil_pattern[0].length() <= plain.recoil_pattern[0].length() \
+				or light.sprint_out >= plain.sprint_out or light.ads_move_scale <= plain.ads_move_scale:
+			return "the light stock on the %s should quicken it and kick harder" % plain.display_name
 	return ""
 
 
@@ -150,7 +167,7 @@ func test_the_sniper_keeps_its_scope() -> String:
 		return "the sniper should have no optic choice but muzzle choices"
 	var wanted := Attachments.build_code(Attachments.RED_DOT, Attachments.SUPPRESSOR, 1)
 	var kept := Attachments.allowed(sniper, wanted)
-	if Attachments.parts(kept) != [0, 1, 1, 0]:
+	if Attachments.parts(kept) != [0, 1, 1, 0, 0]:
 		return "a red dot on the sniper should be dropped: %s" % [Attachments.parts(kept)]
 	if Attachments.extended_size(5) != 7:
 		return "the sniper's extended mag should hold 7"

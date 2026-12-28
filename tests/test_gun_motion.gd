@@ -16,6 +16,7 @@ const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
 const DeathClips := preload("res://game/player/death_clips.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const GunHold := preload("res://game/player/gun_hold.gd")
 const Recoil := preload("res://game/weapons/recoil.gd")
 const TICK := 1.0 / 60.0
 
@@ -170,6 +171,80 @@ func test_aiming_puts_the_sight_on_the_shot() -> String:
 		if float(dot.get("sight_height")) <= plain.sight_height:
 			return "%s: the red dot sits below the iron sights" % plain.display_name
 	return ""
+
+
+## 정조준하고 쏠 때 총구 화염은 조준선 아래에 머문다(가늠쇠 끝과 목표를 가리지 않는다).
+func test_the_aimed_flash_stays_below_the_sight_line() -> String:
+	for id: int in [0, 1, 6, 7]:
+		var data: Resource = Armory.WEAPONS[id]
+		var gap := float(data.get("sight_height"))
+		for full: float in [0.8, 1.2]:
+			var aimed := ViewModel.flash_scale(full, gap, 1.0)
+			if aimed * ViewModel.FLASH_REACH > gap + 0.0001:
+				return "weapon %d flashes %.3f m high under a %.3f m sight" % [
+					id, aimed * ViewModel.FLASH_REACH, gap]
+			if not is_equal_approx(ViewModel.flash_scale(full, gap, 0.0), full):
+				return "the hip flash of weapon %d should stay as it is" % id
+	return ""
+
+
+## 왼손은 덮개를 아래에서 감싸 쥔다: 손바닥이 밑면에 닿고, 엄지와 손가락이 양옆으로 올라온다.
+func test_the_support_hand_closes_around_every_long_gun() -> String:
+	var arms := (ViewModel.ARMS as PackedScene).instantiate()
+	var glove := arms.find_child("arm_l", true, false) as MeshInstance3D
+	var points := _points(glove)
+	arms.free()
+	for data: WeaponData in Armory.WEAPONS:
+		if data.support_grips or data.blade:
+			continue
+		var gun := data.model.instantiate()
+		var hold := GunHold.wrist(data.support_elbow, data.support_point, data.support_roll)
+		var bottom := _bottom_over(gun, hold.origin.z - 0.06)
+		gun.free()
+		var left := -INF
+		var right := -INF
+		var palm := INF
+		for point in points:
+			# 손목에서 5 cm 넘게 나간 데만 손이다(장갑의 좌표에서 손끝이 -Z).
+			if point.z > -0.05:
+				continue
+			var at := hold * point
+			if absf(at.x) < 0.01:
+				palm = minf(palm, absf(at.y - bottom))
+			elif at.x < 0.0:
+				left = maxf(left, at.y - bottom)
+			else:
+				right = maxf(right, at.y - bottom)
+		if left < 0.02 or right < 0.025:
+			return "%s: thumb %.3f and fingers %.3f m up its sides" % [data.display_name, left, right]
+		if palm > 0.012:
+			return "%s: the palm hangs %.3f m under it" % [data.display_name, palm]
+	return ""
+
+
+## 메시의 모든 점.
+func _points(part: MeshInstance3D) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for surface in part.mesh.get_surface_count():
+		points.append_array(part.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX])
+	return points
+
+
+## 총의 앞뒤 자리 z의 바로 위, 가운데의 가장 낮은 높이(면을 세로로 뚫어 본다).
+func _bottom_over(gun: Node, z: float) -> float:
+	var lowest := INF
+	for part in gun.find_children("*", "MeshInstance3D", true, false):
+		if str(part.name).begins_with("mag"):
+			continue
+		var place: Transform3D = (part as MeshInstance3D).transform
+		var faces := (part as MeshInstance3D).mesh.get_faces()
+		for corner in range(0, faces.size(), 3):
+			var hit = Geometry3D.ray_intersects_triangle(
+				place.affine_inverse() * Vector3(0.0, -1.0, z), place.basis.inverse() * Vector3.UP,
+				faces[corner], faces[corner + 1], faces[corner + 2])
+			if hit != null:
+				lowest = minf(lowest, (place * (hit as Vector3)).y)
+	return lowest
 
 
 ## 조준선 틈은 실제 퍼짐 각도와 같은 화면 길이다.

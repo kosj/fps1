@@ -10,6 +10,8 @@ const Table := preload("res://game/audio/sound_table.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
+const Din := preload("res://game/audio/din.gd")
+const MedalSound := preload("res://game/audio/medal_sound.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
@@ -22,7 +24,7 @@ const FAR_SHOOTERS := [
 	Vector3(8.0, 1.3, -23.0), Vector3(-14.0, 1.3, -29.0), Vector3(20.0, 1.3, -33.0)]
 ## 상황 묶음의 이름. run()에 일부만 넘길 수 있다.
 const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "reloads", "world",
-	"interface", "voices", "beds", "crowd", "fight"]
+	"interface", "voices", "duck", "beds", "crowd", "fight", "small"]
 
 
 ## 내 몸 대신 서 있는 것. player_audio.gd가 보는 값만 있다.
@@ -220,6 +222,20 @@ func _bodies() -> void:
 	for row: Array in [["death", 5], ["slide", 5], ["land", 5], ["swing", 3]]:
 		await _grab("enemy_%s_%d" % row,
 			func() -> void: WorldSound.at(_scene, row[0], Vector3(0.0, 0.5, -row[1])), 1.3)
+	# 적이 무엇을 하려는지 알려 주는 소리들: 가까이와, 들려야 하는 끝자락.
+	for key: String in ["pin", "throw", "vault", "jump", "flesh"]:
+		for away in [5, 12]:
+			await _grab("enemy_%s_%d" % [key, away],
+				func() -> void: WorldSound.at(_scene, key, Vector3(0.0, 1.3, -away)), 1.3)
+	var hands: Node = _avatar.get("_audio")
+	_avatar.position = Vector3(0.0, 0.0, -5.0)
+	for gun: String in ["shotgun", "sniper"]:
+		await _grab("enemy_cycle_%s_5" % gun,
+			func() -> void: hands.call("_hands", "cycle", _guns[gun].get("cycle_sound")), 1.3)
+	for gun: String in ["rifle", "pistol"]:
+		await _grab("enemy_equip_%s_5" % gun, func() -> void: hands.call("_hands", "equip",
+			WorldSound.stream(Table.SFX + str(Table.GEAR[gun]["equip"]) + ".ogg")), 1.3)
+	_avatar.position = Vector3(0.0, 0.0, 200.0)
 
 
 ## 모든 총의 재장전을 처음부터 끝까지: 탄이 남았을 때와 다 비웠을 때, 그리고 4 m 앞의 적이 할 때.
@@ -300,9 +316,16 @@ func _world() -> void:
 	await _grab("impact_shotgun_3", func() -> void:
 		for pellet in 8:
 			WorldSound.impact(_scene, Vector3(randf_range(-0.4, 0.4), 1.6, -3.0)))
-	for row: Array in [["explosion", 8], ["flashbang", 8], ["airstrike", 20], ["bounce", 5]]:
+	for row: Array in [["explosion", 8], ["flashbang", 8], ["airstrike", 20], ["bounce", 5],
+			["explosion", 40], ["explosion", 60], ["smoke_pop", 10], ["plant_beep", 5], ["bomb_beep", 10],
+			["sticky", 5]]:
 		await _grab("%s_%d" % row,
 			func() -> void: WorldSound.at(_scene, row[0], Vector3(0.0, 0.3, -row[1])), 2.6)
+	var wall := _box(Vector3(0.0, 2.0, -5.0), Vector3(8.0, 4.0, 0.3))
+	await _wait(0.2)
+	await _grab("explosion_wall_12",
+		func() -> void: WorldSound.at(_scene, "explosion", Vector3(0.0, 0.3, -12.0)), 2.6)
+	wall.queue_free()
 	await _grab("near_miss_1", func() -> void: WorldSound.at(_scene, "near_miss", EAR + Vector3.RIGHT))
 
 
@@ -327,6 +350,8 @@ func _interface() -> void:
 	var feed: Node = load("res://game/ui/xp_feed.gd").new()
 	_scene.add_child(feed)
 	await _grab("medal", func() -> void: Mixer.play(feed.get("_medal_sound")), 1.0)
+	await _grab("medal_super", func() -> void:
+		MedalSound.play(feed.get("_medal_sound"), "SUPER KILL"), 1.0)
 	await _grab("level_up", func() -> void: Mixer.play(feed.get("_level_sound")), 2.2)
 	feed.queue_free()
 
@@ -342,21 +367,27 @@ func _voices() -> void:
 		await _grab("music_" + event, func() -> void: voice.announce(event), 3.0)
 		await _wait(3.4 if event == "victory" else 0.2)
 	voice.queue_free()
-	for turn in 2:
+	# under_voice는 셋이 쏘고 폭발까지 겹친 싸움, under_own은 나 혼자 쏘는 연사. over_*는 같은 때의 말소리만이다
+	# (싸움이 크면 목소리도 커진다).
+	for title: String in ["under_voice_1", "over_voice_1", "under_voice_2", "under_own", "over_own"]:
 		var speaker := Announcer.new()
 		_scene.add_child(speaker)
-		var bus := AudioServer.get_bus_index("Voice")
-		AudioServer.set_bus_mute(bus, true)
-		_loud_part()
+		var muted := AudioServer.get_bus_index("Voice" if title.begins_with("under") else "Effects")
+		AudioServer.set_bus_mute(muted, true)
+		if title.ends_with("own"):
+			_player.set_weapon(_guns["rifle"])
+			_repeat(30, 0.085, func() -> void: _player.shot(_guns["rifle"]))
+		else:
+			_loud_part()
 		await _wait(0.3)
 		speaker.announce("airstrike_enemy")
 		# 음량이 다 줄어든 뒤부터 말이 끝날 때까지.
 		await _wait(0.15)
-		begin.call("under_voice_%d" % (turn + 1))
+		begin.call(title)
 		await _wait(1.0)
-		finish.call("under_voice_%d" % (turn + 1))
+		finish.call(title)
 		await _wait(2.0)
-		AudioServer.set_bus_mute(bus, false)
+		AudioServer.set_bus_mute(muted, false)
 		speaker.queue_free()
 
 
@@ -411,6 +442,70 @@ func _fight() -> void:
 				voice.announce("airstrike_enemy")
 			_loud_part(), 4.0)
 		voice.queue_free()
+
+
+## 아나운서가 말하는 동안 내 총의 버스가 얼마나 줄어드는지. 고르게 나는 소리로 재므로, 연사의 박자가 밀리는
+## 바쁜 기계의 브라우저에서도 믿을 수 있다. duck_own은 혼자 쏠 때, duck_fight는 여럿이 싸울 때의 크기다.
+## 끝에 voice가 붙은 것은 그때의 말소리다(싸움이 크면 목소리도 커진다).
+func _duck() -> void:
+	var steady := AudioStreamPlayer.new()
+	steady.stream = _tone()
+	steady.volume_db = -12.0
+	steady.bus = &"Own"
+	_scene.add_child(steady)
+	Mixer.play(steady)
+	for row: Array in [["own", Din.BURST], ["fight", Din.BURST + 12.0]]:
+		var speaker := Announcer.new()
+		_scene.add_child(speaker)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Voice"), true)
+		await _wait(1.0)
+		await _grab("duck_%s_before" % row[0], func() -> void: pass, 1.0)
+		WorldSound.din.hear(row[1], Time.get_ticks_msec() * 0.001, 6.0)
+		speaker.announce("airstrike_enemy")
+		await _wait(0.3)
+		await _grab("duck_%s_during" % row[0], func() -> void: pass, 0.5)
+		await _wait(2.0)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Voice"), false)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Own"), true)
+		WorldSound.din = Din.new()
+		WorldSound.din.hear(row[1], Time.get_ticks_msec() * 0.001, 6.0)
+		await _grab("duck_%s_voice" % row[0], func() -> void: speaker.announce("wave_final"), 1.8)
+		await _wait(1.0)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Own"), false)
+		speaker.queue_free()
+		WorldSound.din = Din.new()
+	steady.queue_free()
+
+
+## 끝없이 이어지는 1 kHz 소리.
+func _tone() -> AudioStreamWAV:
+	var count := 4410
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for index in count:
+		data.encode_s16(index * 2, int(12000.0 * sin(TAU * 1000.0 * index / 44100.0)))
+	var tone := AudioStreamWAV.new()
+	tone.format = AudioStreamWAV.FORMAT_16_BITS
+	tone.mix_rate = 44100
+	tone.data = data
+	tone.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	tone.loop_end = count
+	return tone
+
+
+## 작은 스피커·밤 모드: 발소리는 크고, 총과 폭발은 작다. 가장 시끄러운 순간에도 넘치지 않아야 한다.
+func _small() -> void:
+	Mixer.set_small_speakers(true)
+	_player.set_weapon(_guns["rifle"])
+	await _grab("small_step_10", _steps.bind(Vector3(0.0, 0.0, -10.0)), 2.6)
+	await _grab("small_own_auto_rifle",
+		func() -> void: _repeat(15, 0.085, func() -> void: _player.shot(_guns["rifle"])), 2.8)
+	await _grab("small_explosion_8",
+		func() -> void: WorldSound.at(_scene, "explosion", Vector3(0.0, 0.3, -8.0)), 2.6)
+	await _grab("small_heart", func() -> void: _player.play("heart"), 1.3)
+	for index in 2:
+		await _grab("small_fight_%d" % (index + 1), _loud_part, 4.0)
+	Mixer.set_small_speakers(false)
 
 
 func _loud_part() -> void:

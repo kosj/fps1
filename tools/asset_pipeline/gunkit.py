@@ -4,50 +4,27 @@
 좌표: 총구가 +Y, 위가 +Z, 폭이 X (GLB로 내보내면 Godot에서 총구가 -Z, 위가 +Y).
 원점은 방아쇠 위 총열 축 근처. 부품은 몸통(body), 탄창(mag), 움직이는 부품(action)으로 나눈다.
 
-표면은 총 한 자루당 텍스처 세 장으로 굽는다: 색, AO·러프니스·메탈릭, 노멀.
-노멀 맵에는 모든 모서리를 1~2 mm 둥글린 결(Bevel 셰이더)과 재질마다 다른 잔결
-(폴리머 오돌토돌함, 손잡이 점각, 금속 도장 결, 너링)을 담는다. 1인칭에서 가까이 볼 때
-모서리가 빛을 받아 반짝이고 면이 밋밋하지 않게 하는 것이 목적이다.
+표면은 총 한 자루당 텍스처 세 장이다: 색, AO·러프니스·메탈릭, 노멀. 블렌더는 자리·모서리·가림 같은 지도와
+모서리를 1~2 mm 둥글린 노멀(Bevel 셰이더)만 굽고, 색과 결과 각인은 gun_paint.py가 그 위에 칠한다.
+재질의 이름과 색도 gun_paint.py의 LOOK에 있다.
 """
+import json
 import math
 import os
 
+import bpy  # bmesh, mathutils보다 먼저 읽어야 한다(파이썬 모듈 bpy)
 import bmesh
-import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
-MATERIALS = {
-    "metal": ((0.15, 0.155, 0.165), 0.45, 0.4),
-    "steel": ((0.34, 0.35, 0.37), 0.7, 0.3),
-    "polymer": ((0.065, 0.067, 0.07), 0.0, 0.55),
-    "rubber": ((0.02, 0.02, 0.02), 0.0, 0.9),
-    "olive": ((0.16, 0.19, 0.11), 0.0, 0.7),
-    "tan": ((0.42, 0.34, 0.22), 0.0, 0.7),
-    "glass": ((0.02, 0.05, 0.08), 0.6, 0.08),
-    "brass": ((0.75, 0.55, 0.2), 1.0, 0.3),
-    # 탄두의 구리(경기관총 탄띠).
-    "copper": ((0.62, 0.3, 0.17), 1.0, 0.35),
-    # 손잡이·앞손잡이의 점각(스티플링) 폴리머와 노브·장전 손잡이의 너링 강철.
-    "grip": ((0.06, 0.062, 0.065), 0.0, 0.7),
-    "knurl": ((0.3, 0.31, 0.33), 0.7, 0.4),
-    # 산탄 탄피의 빨간 플라스틱.
-    "shell": ((0.32, 0.035, 0.03), 0.0, 0.45),
-    # 소음기의 무광 세라코트 도장.
-    "can": ((0.075, 0.077, 0.08), 0.3, 0.72),
-    # 조준경 몸통의 아노다이징 알루미늄(덮개 테가 얇아 모서리 마모를 약하게 한다).
-    "optic": ((0.1, 0.104, 0.11), 0.5, 0.5),
-    # 리볼버 손잡이의 호두나무.
-    "wood": ((0.2, 0.085, 0.036), 0.0, 0.42),
-    # 가늠쇠 끝에 찍은 흰 점(어두운 벽 앞에서도 끝이 보인다).
-    "mark": ((0.86, 0.85, 0.76), 0.0, 0.6),
-}
+import gun_paint
 
 
 def material(name):
     mat = bpy.data.materials.get(name)
     if mat:
         return mat
-    color, metallic, rough = MATERIALS[name]
+    color, metallic, rough = gun_paint.LOOK[name][:3]
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes["Principled BSDF"]
@@ -68,6 +45,7 @@ class Gun:
         self.muzzle = Vector((0, 0.7, 0))
         self.cutters = []
         self.hinges = {}
+        self.labels = []
 
     def _finish(self, bm, mat, group, bevel, smooth=False, segments=0):
         mesh = bpy.data.meshes.new("part")
@@ -205,6 +183,25 @@ class Gun:
             self.cut(head, [cutter])
         return head
 
+    def label(self, text, y, z, x, width, height, ink="etch", mat="metal", group="body", bold=False):
+        """옆면에 각인을 찍는다: 면(x, 부호가 어느 쪽인지)에서 0.15 mm 뜬 얇은 판이고, 글자는 gun_paint.py가
+        그린다. (y, z)는 가운데. "[bullet]", "[bars]", "[ring]"은 그림이다. mat은 바탕 재질."""
+        side = 1.0 if x > 0.0 else -1.0
+        out = x + side * 0.00015
+        bm = bmesh.new()
+        corners = [(out, y + side * a * width / 2, z + b * height / 2)
+                   for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        bm.faces.new([bm.verts.new(corner) for corner in corners])
+        obj = self._finish(bm, mat, group, 0.0)
+        # 판 하나는 바깥을 저절로 알 수 없다(+X쪽에서 볼 때 총구 쪽이 오른쪽이다).
+        if obj.data.polygons[0].normal.x * side < 0.0:
+            obj.data.flip_normals()
+        self.labels.append({"text": text, "corner": list(corners[0]), "right": [0.0, side, 0.0],
+                            "up": [0.0, 0.0, 1.0], "size": [width, height], "ink": ink,
+                            "bold": bold})
+        obj["label"] = len(self.labels)
+        return obj
+
     # --- 구멍 뚫기(불리언). 자르개는 부품에 들어가지 않고 build()에서 지운다.
 
     def _cutter(self, bm):
@@ -220,6 +217,8 @@ class Gun:
         return obj
 
     def cutter_box(self, y0, y1, z0, z1, x0, x1):
+        # 왼쪽(side * x)이면 x0 > x1이 되어 상자가 뒤집히고, 뒤집힌 상자는 아무것도 파내지 못한다.
+        x0, x1 = min(x0, x1), max(x0, x1)
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1.0)
         for v in bm.verts:
@@ -284,15 +283,18 @@ class Gun:
         """피카티니 레일: 비스듬한 옆면의 바닥(단면 돌출) 위에 이빨을 10 mm 간격으로 늘어놓는다.
         윗면은 z + 0.0085."""
         half = width / 2
-        self.prism(y0, y1, [(-half * 0.7, z), (half * 0.7, z), (half * 0.7, z + 0.0015),
-                            (half, z + 0.003), (half * 0.86, z + 0.0045),
-                            (-half * 0.86, z + 0.0045), (-half, z + 0.003),
-                            (-half * 0.7, z + 0.0015)], mat, group, bevel=0.0)
+        base = self.prism(y0, y1, [(-half * 0.7, z), (half * 0.7, z), (half * 0.7, z + 0.0015),
+                                   (half, z + 0.003), (half * 0.86, z + 0.0045),
+                                   (-half * 0.86, z + 0.0045), (-half, z + 0.003),
+                                   (-half * 0.7, z + 0.0015)], mat, group, bevel=0.0)
+        base["tone"] = 0.0
         y = y0 + 0.003
         while y + 0.0055 < y1:
-            self.prism(y, y + 0.0048, [(-half, z + 0.0045), (half, z + 0.0045),
-                                        (half * 0.93, z + 0.0085), (-half * 0.93, z + 0.0085)],
-                       mat, group, bevel=0.0006, segments=1)
+            tooth = self.prism(y, y + 0.0048, [(-half, z + 0.0045), (half, z + 0.0045),
+                                               (half * 0.93, z + 0.0085),
+                                               (-half * 0.93, z + 0.0085)],
+                               mat, group, bevel=0.0006, segments=1)
+            tooth["tone"] = 0.0
             y += 0.01
 
     def build(self):
@@ -313,6 +315,11 @@ class Gun:
                 obj.data.materials.clear()
                 obj.data.materials.append(own)
                 obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
+                # 부품의 꼬리표: 재질 번호, 부품마다 다른 톤, 각인 번호(gun_paint.py가 읽는다).
+                tag = (gun_paint.NAMES.index(own.name) / 64.0, _tone(obj, own.name),
+                       obj.get("label", 0) / 64.0, 1.0)
+                layer = obj.data.color_attributes.new(name="tag", type="FLOAT_COLOR", domain="CORNER")
+                layer.data.foreach_set("color", tag * len(obj.data.loops))
                 angle = math.radians(60 if obj["smooth"] else 32)
                 bpy.ops.object.shade_smooth_by_angle(angle=angle)
             bpy.ops.object.select_all(action="DESELECT")
@@ -336,6 +343,7 @@ class Gun:
             bpy.data.objects.remove(cutter)
         self.cutters = []
         root = bpy.data.objects.new(self.name, None)
+        root["labels"] = json.dumps(self.labels)
         bpy.context.scene.collection.objects.link(root)
         for obj in result.values():
             obj.parent = root
@@ -346,199 +354,25 @@ class Gun:
         return root
 
 
-## 1인칭에서 가까이 보이므로 2K. 게임은 1K나 512로 줄여 읽으므로(.import의 size_limit) SIZE=1024로 구워도
-## 화면은 같고 네 배 빠르다. 웹 묶음 크기는 build_site가 재는 WEBSIZE로 확인한다.
-TEXTURE_SIZE = int(os.environ.get("SIZE", "2048"))
-## 작게 구우면 줄이면서 고르게 섞일 화소가 없으므로 표본을 늘린다.
-SAMPLES = 8 if TEXTURE_SIZE >= 2048 else 14
-## 재질별 마모 색: 금속은 밝은 쇠가 드러나고, 폴리머·고무는 허옇게 닳는다.
-WEAR = {
-    "metal": ((0.55, 0.55, 0.56), 1.0), "steel": ((0.7, 0.7, 0.72), 0.6),
-    "polymer": ((0.2, 0.2, 0.2), 0.7), "rubber": ((0.12, 0.12, 0.12), 0.4),
-    "olive": ((0.35, 0.36, 0.3), 0.8), "tan": ((0.6, 0.55, 0.45), 0.8),
-    "glass": ((0.02, 0.05, 0.08), 0.0), "brass": ((0.9, 0.75, 0.4), 0.5),
-    "copper": ((0.8, 0.5, 0.35), 0.4),
-    "grip": ((0.17, 0.17, 0.17), 0.6), "knurl": ((0.75, 0.75, 0.77), 0.7),
-    "shell": ((0.5, 0.2, 0.18), 0.5), "can": ((0.42, 0.42, 0.43), 0.8),
-    "optic": ((0.5, 0.5, 0.52), 0.3), "mark": ((0.86, 0.85, 0.76), 0.0),
-    "wood": ((0.36, 0.2, 0.1), 0.5),
-}
-## 노멀 맵 잔결: [무늬, 크기(1 m당 반복), 세기]. 무늬는 noise(오돌토돌), stipple(점각),
-## brushed(한 방향 결), knurl(마름모 너링), none.
-MICRO = {
-    "metal": ("noise", 1400.0, 0.015), "steel": ("brushed", 600.0, 0.03),
-    "polymer": ("noise", 900.0, 0.09), "rubber": ("noise", 350.0, 0.12),
-    "olive": ("noise", 900.0, 0.09), "tan": ("noise", 900.0, 0.09),
-    "glass": ("none", 1.0, 0.0), "brass": ("none", 1.0, 0.0),
-    "copper": ("none", 1.0, 0.0),
-    "grip": ("stipple", 650.0, 0.45), "knurl": ("knurl", 900.0, 0.5),
-    "shell": ("noise", 500.0, 0.05), "can": ("noise", 1100.0, 0.06),
-    "optic": ("noise", 1600.0, 0.012), "mark": ("none", 1.0, 0.0),
-    "wood": ("brushed", 260.0, 0.1),
-}
+## 구워서 칠하는 크기. 게임이 쓰는 크기(OUTPUT)의 두 배로 칠하고 넷을 하나로 줄인다: 표본의 흔들림이 고르게
+## 섞이고 글자와 닳은 모서리가 매끈해진다.
+OUTPUT = int(os.environ.get("SIZE", "1024"))
+BIG = OUTPUT * 2
 ## 확장 탄창처럼 늘 보이지는 않는 그룹. 다른 부품에 그늘을 드리우지 않고 미리보기와 아이콘에서 빠진다.
 SPARE = ("mag_ext", "loader")
-## 노멀 맵에서 모서리를 둥글리는 반지름(m).
+## 노멀 맵에서 모서리를 둥글리는 반지름과, 닳은 자리를 찾는 모서리의 폭(m).
 EDGE_ROUND = 0.0013
+EDGE_WORN = 0.0024
+## 각인과 조준점의 UV를 이만큼 크게 잡는다.
+FINE = {"label": 2.6, "glow": 3.0}
 
 
-def bake_material(name, mode, image):
-    """구울 값을 그대로 내보내는(emission) 재질. mode는 albedo 또는 orm."""
-    color, metallic, rough = MATERIALS[name]
-    wear_color, wear_amount = WEAR[name]
-    mat = bpy.data.materials.new(f"bake_{mode}_{name}")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputMaterial")
-    emit = nt.nodes.new("ShaderNodeEmission")
-    nt.links.new(emit.outputs[0], out.inputs[0])
-
-    # 모서리 찾기: 둥글린 노멀(Bevel)과 실제 노멀이 어긋나는 곳이 모서리다.
-    # (Pointiness는 정점 기준이라 면이 큰 로우폴리에서는 면 전체가 모서리로 잡힌다.)
-    geometry = nt.nodes.new("ShaderNodeNewGeometry")
-    rounded = nt.nodes.new("ShaderNodeBevel")
-    rounded.samples = 8
-    rounded.inputs["Radius"].default_value = 0.004
-    dot = nt.nodes.new("ShaderNodeVectorMath")
-    dot.operation = "DOT_PRODUCT"
-    nt.links.new(rounded.outputs["Normal"], dot.inputs[0])
-    nt.links.new(geometry.outputs["Normal"], dot.inputs[1])
-    edge = nt.nodes.new("ShaderNodeMapRange")
-    edge.inputs["From Min"].default_value = 0.995
-    edge.inputs["From Max"].default_value = 0.9
-    edge.clamp = True
-    nt.links.new(dot.outputs["Value"], edge.inputs["Value"])
-    scratch = nt.nodes.new("ShaderNodeTexNoise")
-    scratch.inputs["Scale"].default_value = 140.0
-    scratch.inputs["Detail"].default_value = 6.0
-    breakup = nt.nodes.new("ShaderNodeValToRGB")
-    breakup.color_ramp.elements[0].position = 0.42
-    breakup.color_ramp.elements[1].position = 0.62
-    nt.links.new(scratch.outputs["Fac"], breakup.inputs[0])
-    wear = nt.nodes.new("ShaderNodeMath")
-    wear.operation = "MULTIPLY"
-    nt.links.new(edge.outputs[0], wear.inputs[0])
-    nt.links.new(breakup.outputs[0], wear.inputs[1])
-    wear_scaled = nt.nodes.new("ShaderNodeMath")
-    wear_scaled.operation = "MULTIPLY"
-    wear_scaled.inputs[1].default_value = wear_amount
-    nt.links.new(wear.outputs[0], wear_scaled.inputs[0])
-
-    blotch = nt.nodes.new("ShaderNodeTexNoise")
-    blotch.inputs["Scale"].default_value = 18.0
-    blotch.inputs["Detail"].default_value = 4.0
-    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
-    ao.inputs["Distance"].default_value = 0.025
-    ao.samples = 16
-
-    if mode == "albedo":
-        tone = nt.nodes.new("ShaderNodeMapRange")
-        tone.inputs["To Min"].default_value = 0.78
-        tone.inputs["To Max"].default_value = 1.22
-        nt.links.new(blotch.outputs["Fac"], tone.inputs["Value"])
-        base = nt.nodes.new("ShaderNodeMixRGB")
-        base.blend_type = "MULTIPLY"
-        base.inputs[0].default_value = 1.0
-        base.inputs[1].default_value = (*color, 1.0)
-        nt.links.new(tone.outputs[0], base.inputs[2])
-        worn = nt.nodes.new("ShaderNodeMixRGB")
-        worn.inputs[2].default_value = (*wear_color, 1.0)
-        nt.links.new(wear_scaled.outputs[0], worn.inputs[0])
-        nt.links.new(base.outputs[0], worn.inputs[1])
-        shade = nt.nodes.new("ShaderNodeMapRange")
-        shade.inputs["To Min"].default_value = 0.45
-        nt.links.new(ao.outputs["AO"], shade.inputs["Value"])
-        final = nt.nodes.new("ShaderNodeMixRGB")
-        final.blend_type = "MULTIPLY"
-        final.inputs[0].default_value = 1.0
-        nt.links.new(worn.outputs[0], final.inputs[1])
-        nt.links.new(shade.outputs[0], final.inputs[2])
-        nt.links.new(final.outputs[0], emit.inputs["Color"])
-    else:
-        # R: AO, G: 러프니스(마모된 곳은 매끈하게, 얼룩으로 조금 흔든다), B: 메탈릭
-        rough_var = nt.nodes.new("ShaderNodeMapRange")
-        rough_var.inputs["To Min"].default_value = max(rough - 0.12, 0.05)
-        rough_var.inputs["To Max"].default_value = min(rough + 0.15, 1.0)
-        nt.links.new(blotch.outputs["Fac"], rough_var.inputs["Value"])
-        rough_worn = nt.nodes.new("ShaderNodeMixRGB")
-        rough_worn.inputs[2].default_value = (0.3, 0.3, 0.3, 1.0)
-        nt.links.new(wear_scaled.outputs[0], rough_worn.inputs[0])
-        nt.links.new(rough_var.outputs[0], rough_worn.inputs[1])
-        metal_worn = nt.nodes.new("ShaderNodeMixRGB")
-        metal_worn.inputs[1].default_value = (metallic,) * 3 + (1.0,)
-        target = 1.0 if name in ("metal", "steel", "brass", "copper") else metallic
-        metal_worn.inputs[2].default_value = (target,) * 3 + (1.0,)
-        nt.links.new(wear_scaled.outputs[0], metal_worn.inputs[0])
-        combine = nt.nodes.new("ShaderNodeCombineColor")
-        nt.links.new(ao.outputs["AO"], combine.inputs[0])
-        nt.links.new(rough_worn.outputs[0], combine.inputs[1])
-        nt.links.new(metal_worn.outputs[0], combine.inputs[2])
-        nt.links.new(combine.outputs[0], emit.inputs["Color"])
-
-    target_node = nt.nodes.new("ShaderNodeTexImage")
-    target_node.image = image
-    nt.nodes.active = target_node
-    return mat
-
-
-def normal_material(name):
-    """모서리를 둥글린 노멀(Bevel)에 재질별 잔결(Bump)을 얹은 재질. NORMAL로 구운다."""
-    kind, scale, strength = MICRO[name]
-    mat = bpy.data.materials.new(f"bake_normal_{name}")
-    mat.use_nodes = True
-    nt = mat.node_tree
-    bsdf = nt.nodes["Principled BSDF"]
-    rounded = nt.nodes.new("ShaderNodeBevel")
-    rounded.samples = 24
-    rounded.inputs["Radius"].default_value = EDGE_ROUND
-    bump = nt.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = strength
-    bump.inputs["Distance"].default_value = 0.0004
-    nt.links.new(rounded.outputs["Normal"], bump.inputs["Normal"])
-    coords = nt.nodes.new("ShaderNodeTexCoord")
-    height = None
-    if kind in ("noise", "brushed"):
-        mapping = nt.nodes.new("ShaderNodeMapping")
-        if kind == "brushed":
-            mapping.inputs["Scale"].default_value = (scale, scale * 0.04, scale)
-        else:
-            mapping.inputs["Scale"].default_value = (scale, scale, scale)
-        nt.links.new(coords.outputs["Object"], mapping.inputs["Vector"])
-        noise = nt.nodes.new("ShaderNodeTexNoise")
-        noise.inputs["Detail"].default_value = 3.0
-        nt.links.new(mapping.outputs["Vector"], noise.inputs["Vector"])
-        height = noise.outputs["Fac"]
-    elif kind == "stipple":
-        voronoi = nt.nodes.new("ShaderNodeTexVoronoi")
-        voronoi.feature = "F1"
-        voronoi.inputs["Scale"].default_value = scale
-        voronoi.inputs["Randomness"].default_value = 0.9
-        nt.links.new(coords.outputs["Object"], voronoi.inputs["Vector"])
-        height = voronoi.outputs["Distance"]
-    elif kind == "knurl":
-        # 두 방향 사선 물결을 곱해 마름모 돌기를 만든다.
-        waves = []
-        for angle in (45.0, -45.0):
-            mapping = nt.nodes.new("ShaderNodeMapping")
-            mapping.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(angle))
-            nt.links.new(coords.outputs["Object"], mapping.inputs["Vector"])
-            wave = nt.nodes.new("ShaderNodeTexWave")
-            wave.wave_profile = "TRI"
-            wave.inputs["Scale"].default_value = scale
-            nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
-            waves.append(wave)
-        product = nt.nodes.new("ShaderNodeMath")
-        product.operation = "MULTIPLY"
-        nt.links.new(waves[0].outputs["Color"], product.inputs[0])
-        nt.links.new(waves[1].outputs["Color"], product.inputs[1])
-        height = product.outputs["Value"]
-    if height is not None:
-        nt.links.new(height, bump.inputs["Height"])
-        nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    else:
-        nt.links.new(rounded.outputs["Normal"], bsdf.inputs["Normal"])
-    return mat
+def _tone(obj, mat):
+    """부품마다 조금씩 다른 톤(0~1). 자리로 정하므로 다시 만들어도 같다. 각인 판은 바탕과 같은 가운데 값."""
+    if obj.get("label") or obj.get("tone") is not None:
+        return obj.get("tone", 0.5)
+    box = [sum(corner[i] for corner in obj.bound_box) / 8.0 for i in (1, 2)]
+    return (math.sin(box[0] * 127.1 + box[1] * 311.7 + len(mat)) * 43758.5453) % 1.0
 
 
 def spread(root, gap=0.12):
@@ -574,9 +408,35 @@ def shown(root):
     return [o for o in meshes if not o.hide_render]
 
 
-def texture(root, name):
-    """부품 전체를 한 UV에 펼치고 절차적 재질을 텍스처로 구운 뒤, 구운 재질 하나로 바꾼다."""
+def texture(root, name, work):
+    """부품 전체를 한 UV에 펼치고, 구운 지도 위에 재질을 칠해(gun_paint.py) 재질 하나로 바꾼다.
+    구운 지도는 work에 남긴다. 거기서 다시 칠하기만 하려면 repaint()를 쓴다."""
     meshes = [o for o in root.children if o.type == "MESH"]
+    _unwrap(meshes)
+    _densities(meshes)
+    maps = _bake(meshes, name)
+    np.savez(os.path.join(work, name + "_maps.npz"), **maps)
+    with open(os.path.join(work, name + "_labels.json"), "w", encoding="utf-8") as file:
+        json.dump(root["labels"], file)
+    for obj in meshes:
+        obj.data.materials.clear()
+        for layer in ("tag", "density"):
+            obj.data.attributes.remove(obj.data.attributes[layer])
+    gather(root)
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(work, name + ".blend"))
+    dress(meshes, name, maps, json.loads(root["labels"]))
+
+
+def repaint(name, work):
+    """앞서 구운 지도로 색만 다시 칠한다(몇 초). 총의 뿌리를 돌려준다."""
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(work, name + ".blend"))
+    root = bpy.data.objects[name]
+    maps = dict(np.load(os.path.join(work, name + "_maps.npz")))
+    dress([o for o in root.children if o.type == "MESH"], name, maps, json.loads(root["labels"]))
+    return root
+
+
+def _unwrap(meshes):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in meshes:
         obj.select_set(True)
@@ -584,53 +444,145 @@ def texture(root, name):
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    glowing = [gun_paint.NAMES.index(kind) for kind in gun_paint.GLOWING]
+    for obj in meshes:
+        tags = _face_values(obj, "tag")
+        kinds, labels = np.rint(tags[:, 0] * 64.0), np.rint(tags[:, 2] * 64.0)
+        uv = obj.data.uv_layers.active.data
+        for poly in obj.data.polygons:
+            grow = FINE["label"] if labels[poly.index] > 0 else (
+                FINE["glow"] if kinds[poly.index] in glowing else 1.0)
+            if grow == 1.0:
+                continue
+            middle = sum((uv[i].uv for i in poly.loop_indices), Vector((0, 0))) / poly.loop_total
+            for i in poly.loop_indices:
+                uv[i].uv = middle + (uv[i].uv - middle) * grow
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.select_all(action="SELECT")
     bpy.ops.uv.pack_islands(margin=0.003, rotate=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
+
+def _face_values(obj, name):
+    """면마다의 값(첫 모서리의 값). tag는 (N, 4)."""
+    mesh = obj.data
+    data = np.empty(len(mesh.loops) * 4, np.float32)
+    mesh.attributes[name].data.foreach_get("color", data)
+    first = np.empty(len(mesh.polygons), np.int32)
+    mesh.polygons.foreach_get("loop_start", first)
+    return data.reshape(-1, 4)[first]
+
+
+def _densities(meshes):
+    """면마다 1 m에 든 화소의 수(노멀 맵에 결을 더할 때 기울기를 재는 데 쓴다)."""
+    for obj in meshes:
+        mesh = obj.data
+        uv = mesh.uv_layers.active.data
+        layer = mesh.attributes.new("density", "FLOAT", "FACE")
+        for poly in mesh.polygons:
+            corners = [uv[i].uv for i in poly.loop_indices]
+            flat = 0.0
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                flat += a.x * b.y - a.y * b.x
+            layer.data[poly.index].value = math.sqrt(
+                abs(flat) * 0.5 / max(poly.area, 1e-12)) * BIG / 1000.0
+
+
+def _bake(meshes, name):
+    """자리, 꼬리표(재질·톤·각인), 화소 밀도, 모서리, 가림, 둥글린 노멀을 굽는다. 위가 0행인 배열이다."""
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = SAMPLES
-    scene.render.bake.margin = max(TEXTURE_SIZE // 256, 4)
+    scene.render.bake.margin = 0
     scene.render.bake.use_selected_to_active = False
     scene.render.bake.use_clear = False
-    images = {}
-    originals = {obj: [slot.material.name for slot in obj.material_slots] for obj in meshes}
-    for mode in ("albedo", "orm", "normal"):
-        image = bpy.data.images.new(f"{name}_{mode}", TEXTURE_SIZE, TEXTURE_SIZE, alpha=False)
-        image.colorspace_settings.name = "sRGB" if mode == "albedo" else "Non-Color"
-        if mode == "normal":
-            image.generated_color = (0.5, 0.5, 1.0, 1.0)
-        images[mode] = image
-        made = {}
-        for obj in meshes:
-            for index, original in enumerate(originals[obj]):
-                if original not in made:
-                    if mode == "normal":
-                        made[original] = normal_material(original)
-                        target = made[original].node_tree.nodes.new("ShaderNodeTexImage")
-                        target.image = image
-                        made[original].node_tree.nodes.active = target
-                    else:
-                        made[original] = bake_material(original, mode, image)
-                obj.material_slots[index].material = made[original]
+    mat = bpy.data.materials.new("bake")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    out = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    target = nt.nodes.new("ShaderNodeTexImage")
+    nt.nodes.active = target
+    geometry = nt.nodes.new("ShaderNodeNewGeometry")
+    tag = nt.nodes.new("ShaderNodeAttribute")
+    tag.attribute_name = "tag"
+    density = nt.nodes.new("ShaderNodeAttribute")
+    density.attribute_name = "density"
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.inputs["Distance"].default_value = 0.025
+    ao.samples = 10
+    # 모서리: 둥글린 노멀과 실제 노멀이 어긋나는 곳. (Pointiness는 면이 큰 모델에서 면 전체를 모서리로 잡는다.)
+    rounded = nt.nodes.new("ShaderNodeBevel")
+    rounded.samples = 8
+    rounded.inputs["Radius"].default_value = EDGE_WORN
+    dot = nt.nodes.new("ShaderNodeVectorMath")
+    dot.operation = "DOT_PRODUCT"
+    nt.links.new(rounded.outputs["Normal"], dot.inputs[0])
+    nt.links.new(geometry.outputs["Normal"], dot.inputs[1])
+    edge = nt.nodes.new("ShaderNodeMapRange")
+    edge.inputs["From Min"].default_value = 0.998
+    edge.inputs["From Max"].default_value = 0.88
+    edge.clamp = True
+    nt.links.new(dot.outputs["Value"], edge.inputs["Value"])
+    soft = nt.nodes.new("ShaderNodeBevel")
+    soft.samples = 8
+    soft.inputs["Radius"].default_value = EDGE_ROUND
+    nt.links.new(soft.outputs["Normal"], bsdf.inputs["Normal"])
+    for obj in meshes:
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+        obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
+    maps = {}
+    plan = (("place", geometry.outputs["Position"], 1), ("tag", tag.outputs["Color"], 1),
+            ("texels", density.outputs["Fac"], 1), ("edge", edge.outputs[0], 2),
+            ("shade", ao.outputs["AO"], 2), ("normal", None, 4))
+    for kind, socket, samples in plan:
+        image = bpy.data.images.new(f"{name}_{kind}", BIG, BIG, alpha=True, float_buffer=True)
+        image.colorspace_settings.name = "Non-Color"
+        image.pixels.foreach_set(np.zeros(BIG * BIG * 4, np.float32))
+        target.image = image
+        scene.cycles.samples = samples
+        if socket is not None:
+            nt.links.new(socket, emit.inputs["Color"])
+            nt.links.new(emit.outputs[0], out.inputs["Surface"])
+        else:
+            nt.links.new(bsdf.outputs[0], out.inputs["Surface"])
         for obj in meshes:
             bpy.ops.object.select_all(action="DESELECT")
             obj.select_set(True)
             bpy.context.view_layer.objects.active = obj
             for other in meshes:
                 other.hide_render = _bake_hidden(obj, other)
-            if mode == "normal":
-                # 둥근 모서리 노멀은 표본마다 흔들리므로 표본을 늘려 고르게 한다.
-                scene.cycles.samples = SAMPLES * 2
-                bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT")
-                scene.cycles.samples = SAMPLES
+            if socket is not None:
+                bpy.ops.object.bake(type="EMIT", margin=0)
             else:
-                bpy.ops.object.bake(type="EMIT")
-        for obj in meshes:
-            obj.hide_render = False
-        image.pack()
+                bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT", margin=0)
+        data = np.empty(BIG * BIG * 4, np.float32)
+        image.pixels.foreach_get(data)
+        maps[kind] = data.reshape(BIG, BIG, 4)[::-1].copy()
+        bpy.data.images.remove(image)
+        print("BAKE", name, kind, flush=True)
+    for obj in meshes:
+        obj.hide_render = False
+    maps["texels"] = maps["texels"][:, :, 0] * 1000.0
+    return maps
 
+
+def dress(meshes, name, maps, labels):
+    """칠한 그림 세 장으로 재질을 만들어 모든 부품에 입힌다."""
+    pictures = gun_paint.paint(maps, labels, OUTPUT)
+    images = {}
+    for mode, picture in pictures.items():
+        image = bpy.data.images.new(f"{name}_{mode}", OUTPUT, OUTPUT, alpha=False)
+        image.colorspace_settings.name = "sRGB" if mode == "albedo" else "Non-Color"
+        pixels = np.ones((OUTPUT, OUTPUT, 4), np.float32)
+        pixels[:, :, :3] = picture[::-1].astype(np.float32) / 255.0
+        image.pixels.foreach_set(pixels.ravel())
+        image.pack()
+        images[mode] = image
     final = bpy.data.materials.new(name)
     final.use_nodes = True
     nt = final.node_tree
@@ -652,9 +604,7 @@ def texture(root, name):
     for obj in meshes:
         obj.data.materials.clear()
         obj.data.materials.append(final)
-        for poly in obj.data.polygons:
-            poly.material_index = 0
-
+        obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
 
 
 def icon(root, path):

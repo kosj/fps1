@@ -20,22 +20,22 @@ const KINDS := {
 	"wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.7, 0.69, 0.68),
 		"mute": 0.4, "grime": Color(0.2, 0.18, 0.16), "grime_amount": 0.75, "bevel": 0.03,
 		"wear": Color(0.68, 0.66, 0.63), "wear_amount": 0.55},
-	"container": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.33, 0.42, 0.36), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
 	"crate": {"map": "plywood", "tile": 0.6, "tint": Color(0.66, 0.6, 0.52), "mute": 0.35,
 		"grime": Color(0.16, 0.12, 0.09), "grime_amount": 0.7, "bevel": 0.012,
-		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5},
-	"container_blue": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5, "grainy": 0.3},
+	"container_blue": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.29, 0.38, 0.45), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"container_rust": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_rust": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.47, 0.35, 0.28), "grime": Color(0.26, 0.17, 0.11), "grime_amount": 0.7,
 		"wear": Color(0.35, 0.21, 0.13), "wear_amount": 0.8, "gloss": 0.9},
-	"container_sand": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_sand": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.55, 0.49, 0.38), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"container_white": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_white": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.58, 0.59, 0.58), "grime": Color(0.32, 0.2, 0.12), "grime_amount": 0.7,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
 	"barrier": {"map": "cracked_concrete_wall", "tile": 0.7, "tint": Color(0.52, 0.52, 0.51),
@@ -49,17 +49,29 @@ const KINDS := {
 		"mute": 0.45, "grime": Color(0.42, 0.34, 0.26), "grime_amount": 0.7},
 	"plaster": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.7, 0.66, 0.6), "mute": 0.5,
 		"grime": Color(0.3, 0.22, 0.16), "grime_amount": 0.75, "bevel": 0.02,
-		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7},
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.17},
+	# 같은 회벽을 다른 색으로 칠한 것(maps/compound/decor_compound.gd의 PAINTS와 방 안의 덧칠)
+	"plaster_lime": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(1.12, 1.08, 1.0),
+		"mute": 0.8, "grime": Color(0.36, 0.28, 0.2), "grime_amount": 0.7, "bevel": 0.02,
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.6, "bare": 0.13},
+	"plaster_ochre": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.98, 0.78, 0.58),
+		"mute": 0.35, "grime": Color(0.3, 0.2, 0.13), "grime_amount": 0.7, "bevel": 0.02,
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.15},
+	"plaster_teal": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.52, 0.72, 0.70),
+		"mute": 0.95, "grime": Color(0.28, 0.24, 0.18), "grime_amount": 0.6, "bare": 0.10},
+	# 방바닥에 깐 벽돌
+	"paving": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.86, 0.80, 0.70), "mute": 0.55,
+		"grime": Color(0.34, 0.27, 0.19), "grime_amount": 0.85},
 	"plaster_far": {"map": "yellow_plaster", "tile": 0.2, "tint": Color(0.62, 0.57, 0.5),
 		"mute": 0.5, "grime": Color(0.3, 0.22, 0.16), "grime_amount": 0.7},
-	"brick": {"map": "red_brick_03", "tile": 0.45, "tint": Color(0.68, 0.64, 0.58), "mute": 0.65,
+	"brick": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.68, 0.64, 0.58), "mute": 0.65,
 		"grime": Color(0.24, 0.18, 0.14), "grime_amount": 0.8, "bevel": 0.015,
 		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.4},
 	"roof": {"map": "corrugated_iron_02", "tile": 0.3, "tint": Color(0.42, 0.38, 0.35),
-		"mute": 0.4, "grime": Color(0.26, 0.15, 0.09), "grime_amount": 0.8},
+		"mute": 0.4, "grime": Color(0.26, 0.15, 0.09), "grime_amount": 0.8, "grainy": 0.2},
 	# Outpost 맵
-	"snow": {"map": "snow_02", "tile": 0.35, "tint": Color(0.86, 0.88, 0.91), "ground": true,
-		"grime": Color(0.42, 0.42, 0.43), "grime_amount": 0.3, "bump": 0.8},
+	"snow": {"map": "snow_02", "tile": 0.35, "tint": Color(1.0, 1.02, 1.05), "ground": true,
+		"grime": Color(0.5, 0.51, 0.54), "grime_amount": 0.3, "bump": 0.8, "snowy": 1.0},
 	"stone": {"map": "castle_wall_slates", "tile": 0.4, "tint": Color(0.6, 0.61, 0.63),
 		"mute": 0.5, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.7, "bevel": 0.03,
 		"wear": Color(0.6, 0.6, 0.6), "wear_amount": 0.25},
@@ -72,35 +84,53 @@ const KINDS := {
 		"wear": Color(0.44, 0.38, 0.32), "wear_amount": 0.5},
 	"planks_far": {"map": "dark_planks", "tile": 0.3, "tint": Color(0.68, 0.64, 0.6), "mute": 0.4,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.5},
-	"roof_snow": {"map": "snow_02", "tile": 0.5, "tint": Color(0.76, 0.78, 0.81),
-		"grime": Color(0.5, 0.51, 0.53), "grime_amount": 0.3, "bevel": 0.03},
+	"roof_snow": {"map": "snow_02", "tile": 0.5, "tint": Color(0.96, 0.98, 1.02),
+		"grime": Color(0.56, 0.58, 0.61), "grime_amount": 0.25, "bevel": 0.03, "snowy": 1.0},
 	# 붉은 적이 벽에 묻히지 않도록 골판 벽은 청회색이다(원본 텍스처는 붉은 벽이다).
 	"shed": {"map": "box_profile_metal_sheet", "color_map": "corrugated_iron_02", "tile": 0.5,
 		"tint": Color(0.82, 0.96, 1.0), "mute": 0.3, "grime": Color(0.27, 0.18, 0.12),
 		"grime_amount": 0.6, "bevel": 0.012, "wear": Color(0.4, 0.3, 0.23), "wear_amount": 0.6},
+	# Depot의 방 안(maps/depot/depot_rooms.gd): 창고 벽의 두 색 칠, 사무실의 칠, 콘크리트 바닥
+	"shed_pale": {"map": "box_profile_metal_sheet", "color_map": "corrugated_iron_02",
+		"tile": 0.5, "tint": Color(1.28, 1.34, 1.30), "mute": 0.75, "grime": Color(0.3, 0.2, 0.13),
+		"grime_amount": 0.45},
+	"shed_dado": {"map": "box_profile_metal_sheet", "color_map": "corrugated_iron_02",
+		"tile": 0.5, "tint": Color(0.66, 0.92, 1.02), "mute": 0.8,
+		"grime": Color(0.24, 0.17, 0.12), "grime_amount": 0.6},
+	"office_pale": {"map": "concrete_slab_wall_02", "tile": 0.476,
+		"tint": Color(1.12, 1.10, 1.02), "mute": 0.7, "grime": Color(0.3, 0.25, 0.2),
+		"grime_amount": 0.6},
+	"office_dado": {"map": "concrete_slab_wall_02", "tile": 0.476,
+		"tint": Color(0.60, 0.78, 0.72), "mute": 0.9, "grime": Color(0.2, 0.18, 0.15),
+		"grime_amount": 0.6},
+	"slab_floor": {"map": "cracked_concrete_wall", "tile": 0.22, "tint": Color(0.54, 0.54, 0.53),
+		"mute": 0.6, "grime": Color(0.17, 0.16, 0.15), "grime_amount": 0.7, "bump": 0.5},
 	# Harbor 맵(새 텍스처 없이 기존 것을 다른 색으로)
 	"dock": {"map": "asphalt_02", "tile": 0.25, "tint": Color(0.56, 0.58, 0.61), "ground": true,
 		"mute": 0.4, "grime": Color(0.19, 0.18, 0.17), "grime_amount": 0.55, "wetness": 0.16},
 	"quay_wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.6, 0.62, 0.64),
 		"mute": 0.5, "grime": Color(0.16, 0.16, 0.15), "grime_amount": 0.8, "bevel": 0.03,
 		"wear": Color(0.6, 0.6, 0.59), "wear_amount": 0.5},
-	"shed_wall": {"map": "container_side", "color_map": "container_grey", "tile": 0.3,
+	"shed_wall": {"map": "container_paint", "tile": 0.3,
 		"tint": Color(0.52, 0.57, 0.58), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.7,
 		"bevel": 0.012, "wear": Color(0.36, 0.24, 0.17), "wear_amount": 0.7},
-	"shed_roof": {"map": "container_side", "color_map": "container_grey", "tile": 0.3,
+	"shed_roof": {"map": "container_paint", "tile": 0.3,
 		"tint": Color(0.42, 0.45, 0.47), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.6},
 	# 부두에 댄 카페리: 짙은 남색 선체, 흰 선교, 붉은 녹막이 칠의 갑판과 바닥
 	"hull": {"tint": Color(0.15, 0.20, 0.27), "roughness": 0.6, "metallic": 0.0,
 		"grime": Color(0.34, 0.20, 0.13), "grime_amount": 0.55, "bevel": 0.02},
 	"ship_white": {"tint": Color(0.60, 0.61, 0.60), "roughness": 0.55, "metallic": 0.0,
 		"grime": Color(0.40, 0.27, 0.18), "grime_amount": 0.5, "bevel": 0.02},
-	"ship_deck": {"map": "box_profile_metal_sheet", "color_map": "container_grey", "tile": 0.35,
-		"tint": Color(0.40, 0.25, 0.21), "grime": Color(0.17, 0.13, 0.11), "grime_amount": 0.75,
-		"bump": 0.4, "wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.5},
+	"ship_deck": {"map": "box_profile_metal_sheet", "color_map": "asphalt_02", "tile": 0.35,
+		"tint": Color(0.78, 0.51, 0.43), "mute": 0.8, "grime": Color(0.17, 0.13, 0.11),
+		"grime_amount": 0.75, "bump": 0.4, "wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.5},
 	# Refinery 맵: 콘크리트 바닥과 벽, 흰 칠 저장 탱크, 바랜 노란 칠 철골, 청회색 펌프 기계
 	"plant_ground": {"map": "concrete_floor", "tile": 0.167, "tint": Color(0.62, 0.6, 0.57),
 		"ground": true, "grime": Color(0.22, 0.2, 0.17), "grime_amount": 0.6, "wetness": 0.04,
 		"shuffle": 0.0},
+	# 경기장 밖의 마른 땅: 항구의 dock과 달리 웅덩이가 없다(멀리서 흰 점으로 반짝인다).
+	"plant_yard": {"map": "asphalt_02", "tile": 0.25, "tint": Color(0.64, 0.62, 0.58),
+		"ground": true, "grime": Color(0.3, 0.27, 0.22), "grime_amount": 0.6},
 	"plant_wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.6, 0.6, 0.6),
 		"mute": 0.5, "grime": Color(0.2, 0.17, 0.14), "grime_amount": 0.8, "bevel": 0.03,
 		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.5},
@@ -117,16 +147,22 @@ const KINDS := {
 		"wear": Color(0.6, 0.58, 0.54), "wear_amount": 0.6},
 	"shed_glass": {"tint": Color(0.10, 0.14, 0.17), "roughness": 0.18, "metallic": 0.0,
 		"grime": Color(0.3, 0.29, 0.26), "grime_amount": 0.4},
-	"machine": {"map": "container_side", "color_map": "container_grey", "tile": 0.6,
-		"tint": Color(0.36, 0.42, 0.45), "grime": Color(0.24, 0.16, 0.11), "grime_amount": 0.7,
+	"machine": {"tint": Color(0.27, 0.32, 0.34), "roughness": 0.55, "metallic": 0.0,
+		"grime": Color(0.24, 0.16, 0.11), "grime_amount": 0.5,
 		"bevel": 0.015, "wear": Color(0.42, 0.36, 0.3), "wear_amount": 0.7},
 }
 ## 재질 슬롯 frame(컨테이너 기둥, 드럼통 테)은 몸통 색을 이만큼 어둡게 한 것이다.
 const FRAME_SHADE := 0.72
 const SHADER_VALUES := [
 	"mute", "grime", "grime_amount", "wear", "wear_amount", "wetness", "bump", "gloss",
-	"roughness", "metallic", "shuffle",
+	"roughness", "metallic", "shuffle", "snowy", "grainy",
 ]
+## 직접 만든 칠한 골판(tools/asset_pipeline/make_container.py). 얼룩은 옅고, orm의 파랑이 녹슨 자리다.
+const PAINTED_STEEL := "container_paint"
+const STEEL_BLOTCH := 0.45
+const STEEL_GRAIN := 0.35
+## 회벽이 떨어져 나간 자리(bare)에 보이는 벽돌.
+const UNDER_PLASTER := "red_brick_03"
 ## 색 텍스처마다의 평균 색(tests/test_look.gd가 그림과 견준다). tint는 여기에 곱하는 값이라, 눈에 보이는
 ## 벽의 색은 둘을 곱해야 나온다. 탄흔과 먼지의 색이 이것을 쓴다.
 const MEANS := {
@@ -134,7 +170,7 @@ const MEANS := {
 	"castle_wall_slates": Color(0.56, 0.51, 0.42),
 	"concrete_floor": Color(0.60, 0.58, 0.55),
 	"concrete_slab_wall_02": Color(0.49, 0.47, 0.44),
-	"container_grey": Color(0.71, 0.71, 0.71),
+	"container_paint": Color(0.71, 0.71, 0.71),
 	"corrugated_iron_02": Color(0.35, 0.35, 0.32),
 	"cracked_concrete_wall": Color(0.74, 0.69, 0.62),
 	"dark_planks": Color(0.40, 0.39, 0.35),
@@ -163,9 +199,20 @@ static func boxes(kind: String) -> ShaderMaterial:
 	return _made(kind, "boxes")
 
 
+## 그 종류의 변형: "boxes" 합친 상자, "panel" 컨테이너 모델의 몸통, "frame" 테두리, "coat" 덧칠한 면,
+## "" 나머지.
+static func look(kind: String, variant: String) -> ShaderMaterial:
+	return _made(kind, variant)
+
+
 ## 컨테이너 기둥처럼 몸통보다 어두운 테두리.
 static func frame(kind: String) -> ShaderMaterial:
 	return _made(kind, "frame")
+
+
+## 자리에서 정한 0~1 값: 같은 종류라도 하나하나 색과 무늬가 조금 다르다. 모든 화면에서 같다.
+static func mark_at(origin: Vector3) -> float:
+	return fposmod(sin(origin.dot(Vector3(12.99, 78.23, 37.72))) * 43758.5453, 1.0)
 
 
 ## 그 표면이 고른 빛 아래에서 눈에 보이는 평균 색.
@@ -260,11 +307,18 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 		var name := "surface"
 		if is_ground(kind):
 			name = "ground"
-		elif variant == "boxes":
-			name = "boxes"
+		elif variant in ["boxes", "panel", "coat"]:
+			name = "patched" if variant == "boxes" and spec.has("bare") else variant
 		made = _shader(name)
 		var prefix: String = TEXTURE_DIR + str(spec["map"])
 		made.set_shader_parameter("tile", spec["tile"])
+		if spec["map"] == PAINTED_STEEL:
+			made.set_shader_parameter("chipped", 1.0)
+			made.set_shader_parameter("blotch", STEEL_BLOTCH)
+			made.set_shader_parameter("grainy", STEEL_GRAIN)
+		if spec.has("bare") and variant in ["boxes", "coat"]:
+			made.set_shader_parameter("bare", spec["bare"])
+			made.set_shader_parameter("under_map", _use(TEXTURE_DIR + UNDER_PLASTER + "_diff.jpg"))
 		made.set_shader_parameter(
 			"albedo_map", _use(TEXTURE_DIR + str(spec.get("color_map", spec["map"])) + "_diff.jpg")
 		)
@@ -282,22 +336,31 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 	return made
 
 
-## 종류와 크기에 맞는 엄폐물 모델을 돌려준다. 그 크기의 모델이 없으면 null(상자로 대신한다).
-## 모델의 재질 슬롯 panel, frame을 이 모음의 재질로 바꿔 끼운다.
-static func prop(kind: String, size: Vector3) -> Node3D:
-	# container_blue 같은 색 변형은 container 모델을 같이 쓴다.
-	var path := "%s%s_%d_%d_%d.glb" % [
+static func has_prop(kind: String, size: Vector3) -> bool:
+	return ResourceLoader.exists(_prop_path(kind, size))
+
+
+## container_blue 같은 색 변형은 container 모델을 같이 쓴다.
+static func _prop_path(kind: String, size: Vector3) -> String:
+	return "%s%s_%d_%d_%d.glb" % [
 		PROP_DIR, kind.get_slice("_", 0),
 		roundi(size.x * 100.0), roundi(size.y * 100.0), roundi(size.z * 100.0)
 	]
+
+
+## 종류와 크기에 맞는 엄폐물 모델을 돌려준다. 그 크기의 모델이 없으면 null(상자로 대신한다).
+## 모델의 재질 슬롯 panel, frame을 이 모음의 재질로 바꿔 끼운다.
+static func prop(kind: String, size: Vector3) -> Node3D:
+	var path := _prop_path(kind, size)
 	if not ResourceLoader.exists(path):
 		return null
 	var node := (_use(path) as PackedScene).instantiate() as Node3D
+	var body := "panel" if kind.begins_with("container") else ""
 	for found in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := found as MeshInstance3D
 		for surface in mesh_instance.mesh.get_surface_count():
 			var slot := mesh_instance.mesh.surface_get_material(surface).resource_name
 			mesh_instance.set_surface_override_material(
-				surface, frame(kind) if slot == "frame" else material(kind)
+				surface, frame(kind) if slot == "frame" else look(kind, body)
 			)
 	return node

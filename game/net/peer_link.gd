@@ -10,6 +10,7 @@ extends RefCounted
 ##   움직인다. 그래서 상대 화면에서 멈췄다가 두 배로 달려 나오지 않는다.
 ## - 시점: 지연 보상으로 되감는 양은 서버가 잰 왕복 지연(trip)에 묶는다. 클라이언트가 그린 시점(view_tick)이라고
 ##   우겨도, 받은 스냅샷(seen)보다 새것일 수 없고 왕복 지연보다 한참 옛것일 수 없다.
+## - 핑: 점수판에 보이는 왕복 지연(ping)은 따로 잰다. 되감는 양을 정하는 trip은 천천히만 오르기 때문이다.
 ## - 밀림: 확인이 한참 늦는 사람에게는 스냅샷을 드물게 보내, 낡은 스냅샷이 전송 버퍼에 쌓이지 않게 한다.
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
@@ -46,6 +47,8 @@ const VIEW_SLACK := 3.0
 ## 확인이 왕복 지연보다 이만큼(틱) 더 늦으면 스냅샷을 SLOW_INTERVAL마다만 보낸다.
 const BEHIND_TICKS := 30
 const SLOW_INTERVAL := 12
+## 새 값 하나가 점수판의 핑에 드는 몫. 초당 30번쯤 재므로 1초 남짓이면 새 값에 가까워진다.
+const PING_SHARE := 0.05
 
 const TOO_FAST := "Your game runs too fast for this server. Reload the page."
 const BAD_INPUT := "The server did not understand this client. Reload the page."
@@ -80,6 +83,8 @@ var _low := Protocol.MAX_QUEUE
 var _slack := 0
 var _window := 0
 var _measured := false
+## 점수판에 보일 왕복 지연(틱). 아직 재지 못했으면 음수.
+var _ping := -1.0
 var _lead := 0.0
 var _silent := 0.0
 var _still := 0.0
@@ -105,6 +110,8 @@ func receive(cmd: InputCmd, now: int) -> void:
 		_still = 0.0
 	if cmd.seen > 0:
 		cmd.seen = clampi(cmd.seen, mini(seen, now), now)
+		if cmd.seen > seen:
+			_note_ping(now - cmd.seen)
 		seen = cmd.seen
 	if queue.size() >= Protocol.MAX_QUEUE:
 		if coasted <= 0:
@@ -187,6 +194,18 @@ func view_tick(cmd: InputCmd, now: int) -> float:
 	var allowed := minf(trip + Protocol.INTERP_TICKS + VIEW_SLACK, Protocol.MAX_REWIND_TICKS)
 	var oldest := now - allowed
 	return clampf(cmd.view_tick, oldest, maxf(float(cmd.seen), oldest))
+
+
+## 점수판에 보일 왕복 지연(밀리초). 아직 모르면 -1.
+func ping() -> int:
+	return roundi(_ping * 1000.0 / Protocol.TICK_RATE) if _ping >= 0.0 else -1
+
+
+## 새 스냅샷을 처음 확인해 준 입력이 온 순간의 차이가 왕복 지연이다. 보낸 틱과 받은 틱이 한 틱씩 걸치므로
+## 하나를 뺀다(같은 컴퓨터에서 0에 가깝게).
+func _note_ping(ticks: int) -> void:
+	var sample := maxf(ticks - 1.0, 0.0)
+	_ping = sample if _ping < 0.0 else lerpf(_ping, sample, PING_SHARE)
 
 
 ## 이번 틱에 스냅샷을 보낼지. 받은 확인이 한참 밀렸으면(전송 버퍼에 쌓이는 중이거나 탭이 숨었다) 드물게 보낸다.

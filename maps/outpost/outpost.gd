@@ -63,6 +63,7 @@ const HALF_OBJECTS := [
 	[Vector3(19.8, FLOOR * 0.5, 21.5), Vector3(8.4, FLOOR, 7.0), ROCK],
 	[Vector3(26.0, 2.6, 21.5), Vector3(4.0, 5.2, 7.0), ROCK],
 	[Vector3(17.4, FLOOR + 1.3, 21.0), Vector3(3.6, 2.6, 1.6), ROCK],
+	[Vector3(22.4, FLOOR + 1.4, 19.4), Vector3(3.4, 2.8, 0.6), STONE],
 	[Vector3(21.6, FLOOR + 1.3, 25.8), Vector3(5.0, 2.6, 1.6), ROCK],
 	[Vector3(14.6, FLOOR + 1.3, 25.7), Vector3(2.4, 2.6, 1.4), ROCK],
 	[Vector3(8.7, FLOOR + 1.2, 25.7), Vector3(1.4, 2.4, 1.4), ROCK],
@@ -87,16 +88,16 @@ const HALF_OBJECTS := [
 	[Vector3(-16.6, 1.2, 0.4), Vector3(0.3, 2.35, 0.3), PLANKS],
 	[Vector3(-14.6, 1.2, 0.4), Vector3(0.3, 2.35, 0.3), PLANKS],
 	# 광장: 군용 트럭, 장작더미, 돌담
-	[Vector3(-7.6, 1.3, 15.8), Vector3(2.4, 2.6, 5.4), "shed_unseen"],
+	[Vector3(-7.6, 1.3, 15.8), Vector3(2.4, 2.6, 5.4), "shed_unseen", -16.0],
 	[Vector3(-3.6, 0.9, 11.6), Vector3(3.0, 1.8, 1.2), PLANKS],
-	[Vector3(0.4, 1.25, 19.2), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(6.4, 0.55, 13.6), Vector3(3.0, 1.1, 0.6), STONE],
-	[Vector3(-8.4, 0.6, 7.4), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(0.4, 1.25, 19.2), Vector3(3.0, 2.5, 1.5), CONTAINER, 18.0],
+	[Vector3(6.4, 0.55, 13.6), Vector3(3.0, 1.1, 0.6), STONE, 22.0],
+	[Vector3(-8.4, 0.6, 7.4), Vector3(2.0, 1.2, 2.0), "crate", 25.0],
 	# 다락 동쪽 문 밖의 계단참
 	[Vector3(-11.7, FLOOR - 0.125, 8.6), Vector3(2.2, 0.25, 2.4), PLANKS],
 	[Vector3(-10.75, 1.2, 9.6), Vector3(0.3, 2.35, 0.3), PLANKS],
 	# 언덕에서 거점 B로 쏘는 줄을 끊는 컨테이너: 광장에서 비탈까지 다가갈 수 있다.
-	[Vector3(8.4, 1.25, 7.2), Vector3(2.0, 2.5, 3.0), CONTAINER],
+	[Vector3(8.4, 1.25, 7.2), Vector3(2.0, 2.5, 3.0), CONTAINER, -17.0],
 	# 거점 B: 무전탑 다리 넷, 발전기, 모래주머니
 	[Vector3(1.7, 4.0, 1.7), Vector3(0.35, 8.0, 0.35), STEEL],
 	[Vector3(-1.7, 4.0, 1.7), Vector3(0.35, 8.0, 0.35), STEEL],
@@ -165,6 +166,8 @@ const HALF_RAILS := [
 const HALF_SIGNS := [
 	[Vector3(-18.5, 4.2, 18.25), 0.0, "A", "C", 1.5],
 	[Vector3(-12.75, 4.3, 12.4), 90.0, "A", "C", 1.3],
+	[Vector3(0.0, 5.5, 1.95), 0.0, "B", "B", 1.3],
+	[Vector3(3.6, 1.35, 4.13), 0.0, "B", "B", 1.2],
 	[Vector3(11.95, 1.3, 16.0), -90.0, "S RIDGE", "N RIDGE", 1.0],
 	[Vector3(0.0, 2.2, 35.9), 180.0, "SOUTH BASE", "NORTH BASE", 1.0],
 ]
@@ -186,7 +189,7 @@ const HALF_SPAWNS := [
 	# 바위 턱
 	[Vector3(12.4, FLOOR + 0.1, 31.6), 0.0],
 	[Vector3(15.4, FLOOR + 0.1, 33.0), 0.0],
-	[Vector3(21.8, FLOOR + 0.1, 33.6), 0.0],
+	[Vector3(18.8, FLOOR + 0.1, 33.8), 0.0],
 	[Vector3(23.4, FLOOR + 0.1, 29.6), 0.0],
 	# 땅
 	[Vector3(-1.6, 0.1, 32.8), 0.0],
@@ -194,16 +197,20 @@ const HALF_SPAWNS := [
 	[Vector3(-11.6, 0.1, 33.4), 0.0],
 	[Vector3(-15.0, 0.1, 34.2), 0.0],
 	[Vector3(-19.4, 0.1, 31.4), 0.0],
-	# 앞쪽: 막사 옆 골목
-	[Vector3(-26.8, 0.1, 19.2), 0.0, true],
-	[Vector3(-26.8, 0.1, 16.6), 0.0, true],
-	[Vector3(-26.8, 0.1, 21.6), 0.0, true],
+	# 앞쪽 1: 막사 옆 골목
+	[Vector3(-26.8, 0.1, 19.2), 0.0, 1],
+	[Vector3(-26.8, 0.1, 16.6), 0.0, 1],
+	[Vector3(-26.8, 0.1, 21.6), 0.0, 1],
+	# 앞쪽 2: 언덕으로 넘어가는 바위 목
+	[Vector3(17.4, FLOOR + 0.1, 22.8), 0.0, 2],
+	[Vector3(20.2, FLOOR + 0.1, 23.6), 0.0, 2],
+	[Vector3(22.7, FLOOR + 0.1, 20.5), 0.0, 2],
 ]
 const HOME_ZONE := Vector3(-18.0, 0.0, 13.4)
-## 하드포인트: 무전탑, 남쪽 막사, 북쪽 막사, 북쪽 언덕, 남쪽 언덕.
+## 하드포인트: 무전탑, 남쪽 막사, 북쪽 막사, 북쪽 언덕, 남쪽 언덕(언덕은 가운데 쪽 비탈 머리다).
 const HILLS := [
-	Vector3.ZERO, HOME_ZONE, Vector3(18.0, 0.0, -13.4), Vector3(-20.4, FLOOR, -11.0),
-	Vector3(20.4, FLOOR, 11.0),
+	Vector3.ZERO, HOME_ZONE, Vector3(18.0, 0.0, -13.4), Vector3(-18.6, FLOOR, -7.0),
+	Vector3(18.6, FLOOR, 7.0),
 ]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
@@ -320,6 +327,7 @@ func _add_snow_caps() -> void:
 		var size: Vector3 = box[1]
 		caps.append([
 			center + Vector3.UP * (size.y * 0.5 + 0.02), Vector3(size.x + 0.08, 0.05, size.z + 0.08),
+			Turned.yaw_of(box),
 		])
 	Kit.add_box_batch(self, caps, Surfaces.material("roof_snow"))
 
