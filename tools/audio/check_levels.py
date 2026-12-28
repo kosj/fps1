@@ -161,6 +161,10 @@ BLASTS_APART = 4.0
 SMALL_GAIN = 5.0
 # 말소리(300~4000 Hz)가 그때 나고 있는 것보다 이 사이(dB)만큼 커야 한다: 작으면 안 들리고, 크면 게임을 덮는다.
 VOICE_LEAD = (4.5, 9.0)
+# 말하는 동안 내 총의 버스가 줄어야 하는 크기(dB): 혼자 쏠 때와 큰 싸움에서(game/audio/din.gd의 BURST_DUCK, MOST).
+DUCKED = {"duck_own": (2.0, 4.0), "duck_fight": (8.5, 11.0)}
+# 큰 싸움에서 목소리가 커져야 하는 크기(dB): din.gd의 FIGHT_DB와 CALM_DB의 차이.
+RAISED = (1.3, 2.7)
 
 
 def decibels(value):
@@ -482,7 +486,7 @@ def check_small(sounds, problems):
             problems.append("small speakers bring footsteps only %.1f dB closer to my gun" % gain)
 
 
-def check_mix(sounds, facts, problems):
+def check_mix(sounds, facts, problems, web):
     """휴대폰 스피커, 아나운서, 자리가 모자란 싸움."""
     for name, most in PHONE.items():
         if name in sounds:
@@ -497,13 +501,28 @@ def check_mix(sounds, facts, problems):
             print("on a phone %sexplosion_8 is %+.1f dB against my own burst" % (mode, lead))
             if lead < 0:
                 problems.append("on a phone my own rifle hides %sexplosion_8" % mode)
+    for name, (least, most) in DUCKED.items():
+        if name + "_before" in sounds and name + "_during" in sounds:
+            # 고른 소리라 50 ms마다 잰 크기의 가운데 값이면 된다(녹음이 400 ms보다 짧아도 잴 수 있다).
+            drop = float(np.median(envelope(sounds[name + "_before"], 50))
+                         - np.median(envelope(sounds[name + "_during"], 50)))
+            print("%-24s lowers my gun by %.1f dB" % (name, drop))
+            if not least <= drop <= most:
+                problems.append("%s lowers my gun by %.1f dB, wanted %.1f to %.1f" % (name, drop, least, most))
+    if "duck_own_voice" in sounds and "duck_fight_voice" in sounds:
+        rise = loudness(sounds["duck_fight_voice"]) - loudness(sounds["duck_own_voice"])
+        print("in a big fight the announcer is %.1f dB louder" % rise)
+        if not RAISED[0] <= rise <= RAISED[1]:
+            problems.append("the announcer is %.1f dB louder in a fight, wanted %.1f to %.1f" % ((rise,) + RAISED))
     for title, under, over in (("the fight", "under_voice_", "over_voice_1"),
                                ("my own burst", "under_own", "over_own")):
         below = [speech(sounds[name]) for name in sounds if name.startswith(under)]
         if below and over in sounds:
             lead = speech(sounds[over]) - max(below)
             print("the announcer is %.1f dB above %s (300 to 4000 Hz)" % (lead, title))
-            if not VOICE_LEAD[0] <= lead <= VOICE_LEAD[1]:
+            # 브라우저에서는 프레임이 밀려 여러 발이 한꺼번에 나거나 비므로 보기만 한다. 거기서는 위의 DUCKED와
+            # RAISED가 고른 소리로 같은 것을 확인한다.
+            if not web and not VOICE_LEAD[0] <= lead <= VOICE_LEAD[1]:
                 problems.append("the announcer is %.1f dB above %s, wanted %.1f to %.1f" % (
                     (lead, title) + VOICE_LEAD))
     for name in ("crowd_32", "crowd_20"):
@@ -555,7 +574,7 @@ def check_captures(folder):
                 problems.append("%s is not quieter than %s" % (far, near))
     check_reloads(sounds, facts, problems)
     check_contrast(sounds, problems)
-    check_mix(sounds, facts, problems)
+    check_mix(sounds, facts, problems, web)
     check_small(sounds, problems)
     return problems
 

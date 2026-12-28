@@ -10,6 +10,7 @@ const Table := preload("res://game/audio/sound_table.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
+const Din := preload("res://game/audio/din.gd")
 const MedalSound := preload("res://game/audio/medal_sound.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
@@ -23,7 +24,7 @@ const FAR_SHOOTERS := [
 	Vector3(8.0, 1.3, -23.0), Vector3(-14.0, 1.3, -29.0), Vector3(20.0, 1.3, -33.0)]
 ## 상황 묶음의 이름. run()에 일부만 넘길 수 있다.
 const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "reloads", "world",
-	"interface", "voices", "beds", "crowd", "fight", "small"]
+	"interface", "voices", "duck", "beds", "crowd", "fight", "small"]
 
 
 ## 내 몸 대신 서 있는 것. player_audio.gd가 보는 값만 있다.
@@ -441,6 +442,55 @@ func _fight() -> void:
 				voice.announce("airstrike_enemy")
 			_loud_part(), 4.0)
 		voice.queue_free()
+
+
+## 아나운서가 말하는 동안 내 총의 버스가 얼마나 줄어드는지. 고르게 나는 소리로 재므로, 연사의 박자가 밀리는
+## 바쁜 기계의 브라우저에서도 믿을 수 있다. duck_own은 혼자 쏠 때, duck_fight는 여럿이 싸울 때의 크기다.
+## 끝에 voice가 붙은 것은 그때의 말소리다(싸움이 크면 목소리도 커진다).
+func _duck() -> void:
+	var steady := AudioStreamPlayer.new()
+	steady.stream = _tone()
+	steady.volume_db = -12.0
+	steady.bus = &"Own"
+	_scene.add_child(steady)
+	Mixer.play(steady)
+	for row: Array in [["own", Din.BURST], ["fight", Din.BURST + 12.0]]:
+		var speaker := Announcer.new()
+		_scene.add_child(speaker)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Voice"), true)
+		await _wait(1.0)
+		await _grab("duck_%s_before" % row[0], func() -> void: pass, 1.0)
+		WorldSound.din.hear(row[1], Time.get_ticks_msec() * 0.001, 6.0)
+		speaker.announce("airstrike_enemy")
+		await _wait(0.3)
+		await _grab("duck_%s_during" % row[0], func() -> void: pass, 0.5)
+		await _wait(2.0)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Voice"), false)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Own"), true)
+		WorldSound.din = Din.new()
+		WorldSound.din.hear(row[1], Time.get_ticks_msec() * 0.001, 6.0)
+		await _grab("duck_%s_voice" % row[0], func() -> void: speaker.announce("wave_final"), 1.8)
+		await _wait(1.0)
+		AudioServer.set_bus_mute(AudioServer.get_bus_index("Own"), false)
+		speaker.queue_free()
+		WorldSound.din = Din.new()
+	steady.queue_free()
+
+
+## 끝없이 이어지는 1 kHz 소리.
+func _tone() -> AudioStreamWAV:
+	var count := 4410
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for index in count:
+		data.encode_s16(index * 2, int(12000.0 * sin(TAU * 1000.0 * index / 44100.0)))
+	var tone := AudioStreamWAV.new()
+	tone.format = AudioStreamWAV.FORMAT_16_BITS
+	tone.mix_rate = 44100
+	tone.data = data
+	tone.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	tone.loop_end = count
+	return tone
 
 
 ## 작은 스피커·밤 모드: 발소리는 크고, 총과 폭발은 작다. 가장 시끄러운 순간에도 넘치지 않아야 한다.
