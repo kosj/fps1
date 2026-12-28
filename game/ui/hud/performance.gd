@@ -83,7 +83,7 @@ static func xp_split(sources: Array) -> Array:
 
 func _build_card(info: Dictionary, career: Dictionary) -> void:
 	custom_minimum_size.x = CARD_WIDTH
-	var column := UiStyle.column(12)
+	var column := UiStyle.column(9)
 	add_child(column)
 	column.add_child(_rank(info, career, 52))
 	if not str(career.get("title", "")).is_empty():
@@ -101,17 +101,24 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 		return
 	var split := xp_split(career.get("sources", []))
 	if not split.is_empty():
-		var list := UiStyle.column(1)
+		var list := GridContainer.new()
+		list.columns = 2
+		list.add_theme_constant_override("h_separation", 20)
+		list.add_theme_constant_override("v_separation", 0)
+		list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		column.add_child(list)
 		for part: Array in split:
 			var line := _xp_part(part)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			list.add_child(line)
 	column.add_child(_progress(career))
-	for gain in _gains(career):
+	var gains := _gains(career)
+	for gain in gains:
 		column.add_child(gain)
+	# 얻은 것이 많으면 카드가 화면을 넘지 않게 다음 것은 뺀다(CAREER에 늘 있다).
 	var next: Dictionary = career.get("next", {})
-	if not next.is_empty():
+	if not next.is_empty() and gains.size() < 2:
 		column.add_child(_next(next))
 
 
