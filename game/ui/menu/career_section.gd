@@ -140,7 +140,8 @@ func _level_card() -> Control:
 	info.mouse_filter = Control.MOUSE_FILTER_PASS
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
-	var stacked := _room >= 640.0 and not _short
+	# 이름 아래에 칭호와 명함. 낮은 화면(눕힌 휴대폰)에서만 한 줄이다.
+	var stacked := not _short
 	var who: BoxContainer = UiStyle.column(6) if stacked else UiStyle.row(6)
 	who.mouse_filter = Control.MOUSE_FILTER_PASS
 	who.alignment = BoxContainer.ALIGNMENT_CENTER
