@@ -12,8 +12,8 @@ const SHOTS := 10
 const BOT := 1000
 ## 상대를 세워 둘 거리(m).
 const RANGE := 4.0
-## 그 거리의 가슴을 겨누는 각도(라디안).
-const CHEST_PITCH := -0.1
+## 가슴의 높이(눈높이의 몇 배). 봇은 싸우다 앉기도 하므로 쏘는 순간의 눈높이로 겨눈다.
+const CHEST := 0.75
 
 var _game: Node
 var _player: Node3D
@@ -58,7 +58,7 @@ func _physics_process(_delta: float) -> void:
 			_face_open_space()
 			_hold_enemy = true
 		340:
-			_aim(CHEST_PITCH)
+			_aim_at_chest()
 			Input.action_press("fire")
 		342:
 			Input.action_release("fire")
@@ -80,6 +80,14 @@ func _begin() -> void:
 ## 위아래로 pitch(라디안)를 겨눈다.
 func _aim(pitch: float) -> void:
 	_player.call("add_view_rotation", 0.0, pitch - float(_player.get("view_pitch")))
+
+
+func _aim_at_chest() -> void:
+	var enemy: Node3D = _game.call("peers")[BOT]["player"]
+	var eye: Vector3 = _player.call("eye_position")
+	var enemy_eye: Vector3 = enemy.call("eye_position")
+	var chest := lerpf(enemy.global_position.y, enemy_eye.y, CHEST)
+	_aim(atan2(chest - eye.y, RANGE))
 
 
 func _on_impact(_point: Vector3, _normal: Vector3) -> void:
