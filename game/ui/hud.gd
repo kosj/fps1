@@ -209,7 +209,6 @@ func set_rule(rule: String, on: bool) -> void:
 	match rule:
 		"hardcore":
 			_hardcore = on
-			_crosshair.hide_lines = on
 			for node: Control in [_ammo, _health]:
 				node.visible = not on
 			streaks.visible = not on and not streaks.touch_mode
@@ -396,6 +395,7 @@ func _uncover() -> void:
 	_health.modulate.a = 0.0 if low or small and _dead else 1.0
 	_ammo.modulate.a = _health.modulate.a
 	_fps.modulate.a = _health.modulate.a
+	_crosshair.hide_lines = _hardcore or counting
 	_markers.spots = [] if board or _dead else minimap.zones()
 	if _touch != null:
 		_touch.set("covered", board or over or _dead or counting)

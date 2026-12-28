@@ -286,6 +286,10 @@ func _page_video() -> Control:
 		full.text = "SWITCH"
 		full.pressed.connect(toggle_fullscreen)
 		page.add_child(_rows.line("Full screen", "Uses the whole screen, without browser bars.", full))
+	if Settings.is_mobile():
+		page.add_child(_rows.option("auto_full", "Full screen in matches",
+			"Hides the browser bars and keeps the phone sideways when a match starts. "
+			+ "iPhones do not allow it."))
 	page.add_child(_rows.toggle("Show frame rate", "Frames per second in the top left corner.",
 		Settings.show_fps(), _save.bind(Settings.SHOW_FPS)))
 	return page

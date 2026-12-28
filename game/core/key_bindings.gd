@@ -218,12 +218,13 @@ static func _key(action: String, kind: int) -> String:
 	return ("bind/" if kind == KEYBOARD else "bind_pad/") + action
 
 
-## 키 이름은 지금 자판 배열로 보인다(프랑스 자판이면 앞으로 가기가 Z).
+## 키 이름은 지금 자판 배열로 보인다(프랑스 자판이면 앞으로 가기가 Z). 브라우저는 배열을 알려 주지
+## 않으므로 웹에서는 미국 자판의 이름이다.
 static func _key_text(physical: int) -> String:
 	if SHORT_KEYS.has(physical):
 		return SHORT_KEYS[physical]
 	var shown := physical
-	if DisplayServer.get_name() != "headless":
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
 		var mapped := DisplayServer.keyboard_get_label_from_physical(physical as Key)
 		shown = mapped if mapped != KEY_NONE else physical
 	return OS.get_keycode_string(shown as Key).to_upper()

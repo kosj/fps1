@@ -20,6 +20,7 @@ const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
 const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
 const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Progression := preload("res://game/core/progression.gd")
 const MenuMusic := preload("res://game/audio/menu_music.gd")
@@ -394,6 +395,9 @@ func _loadout() -> Control:
 func _start(kind: String, options: Dictionary) -> void:
 	if not Settings.touch_enabled() and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# 휴대폰 브라우저는 누른 순간에만 전체 화면을 허락한다(tools/web/shell.html의 fps1Full).
+	if OS.has_feature("web") and Settings.is_mobile() and Options.on("auto_full"):
+		JavaScriptBridge.eval("window.fps1Full && window.fps1Full()", true)
 	start_requested.emit(kind, options)
 
 

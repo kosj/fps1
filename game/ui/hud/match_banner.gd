@@ -49,12 +49,12 @@ func _line(size: int, color: Color, font: Font) -> Label:
 	return label
 
 
-## extra의 start(남은 초)와 overtime을 보고 띄우거나 거둔다.
 ## 시작 카운트다운이 떠 있는지.
 func is_counting() -> bool:
 	return _count > 0
 
 
+## extra의 start(남은 초)와 overtime을 보고 띄우거나 거둔다.
 func show_state(mode: String, limit: int, extra: Dictionary) -> void:
 	var count := ceili(float(extra.get("start", 0.0)))
 	if count > 0:

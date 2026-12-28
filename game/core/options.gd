@@ -29,6 +29,8 @@ const ALL := {
 	"calm_flashes": ["access/reduce_flashes", false, [false, true]],
 	"camera_shake": ["video/camera_shake", true, [false, true]],
 	"hints": ["hud/hints", true, [false, true]],
+	## 휴대폰 브라우저에서 경기를 시작할 때 전체 화면으로 바꾸고 가로로 고정한다.
+	"auto_full": ["video/auto_full", true, [false, true]],
 }
 
 
