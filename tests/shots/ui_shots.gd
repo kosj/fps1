@@ -9,7 +9,7 @@ extends Node
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
 ## 세로로 긴 창(위의 마지막 줄)은 세워 든 휴대폰이고 파일 이름이 portrait_로 시작한다.
 ## 메뉴: menu(처음 하는 사람), menu_again(다시 온 사람), menu_custom(규칙 화면),
-## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭), loadout,
+## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭. 긴 탭은 _end도), loadout,
 ## loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
 ## 경기: start(CLICK TO PLAY), hud, hud_<색>(색 조합마다), ads(홀로그래픽 + 소음기 + 확장 탄창),
 ## ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
@@ -26,6 +26,7 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Options := preload("res://game/core/options.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
+## 설정의 탭들. 휴대폰에는 keys가, 컴퓨터에는 touch가 없다.
 const SETTINGS_TABS := ["controls", "keys", "touch", "video", "audio", "hud", "credits"]
 ## 터치 단추를 누를 때 쓰는 손가락 번호.
 const FINGER := 7
@@ -80,8 +81,13 @@ func _ready() -> void:
 			[0.1, _menu_section.bind("settings")],
 		]
 		for tab: String in SETTINGS_TABS:
+			if tab == ("keys" if phone else "touch"):
+				continue
 			_steps.append([0.1, _settings_tab.bind(tab)])
 			_steps.append([0.6, _snap.bind("settings_" + tab)])
+			if tab == ("touch" if phone else "controls"):
+				_steps.append([0.1, _settings_end])
+				_steps.append([0.6, _snap.bind("settings_%s_end" % tab)])
 		if phone:
 			_steps.append([0.1, _cover.bind(TouchEditor)])
 			_steps.append([0.6, _snap.bind("touch_editor")])
@@ -185,6 +191,12 @@ func _forget_offer() -> void:
 
 func _settings_tab(tab: String) -> void:
 	_game.call("menu").call("section", "settings").call("show_tab", tab)
+
+
+## 긴 탭의 맨 아래(모두 되돌리기 단추가 있는 곳).
+func _settings_end() -> void:
+	var section: Object = _game.call("menu").call("section", "settings")
+	(section.get("_scroll") as ScrollContainer).scroll_vertical = 100000
 
 
 func _cover(screen: GDScript) -> void:
