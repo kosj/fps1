@@ -153,10 +153,7 @@ func _load_volume(scene_path: String) -> ImageTexture3D:
 	var cells := volume_cells(arena)
 	var image := (load(path) as Texture2D).get_image()
 	image.convert(Image.FORMAT_RGBA8)
-	if image.get_size() != Vector2i(cells.x, cells.z * cells.y + 1):
-		push_warning("%s does not fit the arena, bake it again (tools/lighting)" % path)
-		return null
-	if image.get_pixel(0, cells.z * cells.y).to_rgba32() >> 8 != layout_key:
+	if not is_current(image, arena, layout_key):
 		push_warning("%s is out of date, bake it again (tools/lighting)" % path)
 		return null
 	var slices: Array[Image] = []
@@ -165,6 +162,14 @@ func _load_volume(scene_path: String) -> ImageTexture3D:
 	var volume := ImageTexture3D.new()
 	volume.create(Image.FORMAT_RGBA8, cells.x, cells.z, cells.y, false, slices)
 	return volume
+
+
+## 구운 그림이 지금 경기장의 크기와 배치 해시에 맞는지. 맞지 않으면 다시 구워야 한다.
+static func is_current(image: Image, size: Vector2, key: int) -> bool:
+	var cells := volume_cells(size)
+	if image.get_size() != Vector2i(cells.x, cells.z * cells.y + 1):
+		return false
+	return image.get_pixel(0, cells.z * cells.y).to_rgba32() >> 8 == key
 
 
 func has_volume() -> bool:

@@ -30,7 +30,9 @@ global uniform vec4 actor_frame;
 // 그림자 지도의 깊이 범위(m). 카메라는 가운데에서 이 절반만큼 해 쪽에 있다.
 const float SUN_RANGE = 160.0;
 // 하늘이 전혀 보이지 않는 자리에도 남기는 하늘빛의 몫.
-const float ROOM_LIGHT = 0.44;
+const float ROOM_LIGHT = 0.50;
+// 하늘이 보이지 않는 방 안을 떠도는 빛. 바닥에서 튀어 올라 천장과 벽을 밝힌다.
+const float ROOM_BOUNCE = 0.16;
 
 varying vec3 world_position;
 varying vec3 world_normal;
@@ -149,8 +151,10 @@ vec3 baked_light(vec3 at, vec3 normal) {
 	float up = normal.y * 0.5 + 0.5;
 	float sky = clamp(baked.r / (0.5 + 0.5 * max(normal.y, 0.0)), 0.0, 1.0);
 	// 방 안도 하늘빛의 이만큼은 받는다: 사진처럼 어두우면 구석의 적이 보이지 않는다.
+	float room = ROOM_BOUNCE * (1.0 - smoothstep(0.0, 0.4, sky)) * (1.0 - 0.6 * up);
 	sky = mix(ROOM_LIGHT, 1.0, sky);
-	return vec3(sky, mix(baked.g * 1.6, baked.g * 0.1, up) + baked.b * 0.6, baked.a);
+	float bounce = mix(baked.g * 1.6, baked.g * 0.1, up) + baked.b * 0.6;
+	return vec3(sky, bounce + room, baked.a);
 }
 
 // 폭발 빛이 그 면을 비추는 양(선형).

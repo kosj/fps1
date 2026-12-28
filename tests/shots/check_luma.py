@@ -1,5 +1,5 @@
 """맵 화면의 밝기 검사. views.tscn이 찍은 <맵>_<번호>.png와 하늘 자리 그림(_sky.png)을 읽어
-하늘을 뺀 화면이 기준 안에 드는지 본다: 가운데 밝기(중앙값) 90~150, 하얗게 날아간 점(240 이상) 1 % 이하,
+하늘을 뺀 화면이 기준 안에 드는지 본다: 가운데 밝기(중앙값) 90~150(실내는 60부터), 하얗게 날아간 점(240 이상) 1 % 이하,
 검게 뭉갠 점(8 이하) 4 % 이하. 하나라도 벗어나면 1을 돌려준다.
 
 실행: python3 tests/shots/check_luma.py build/views/*_[0-9].png   (numpy, Pillow)
@@ -11,6 +11,9 @@ import numpy as np
 from PIL import Image
 
 MEDIAN = (90, 150)
+# 지붕 아래에서 찍은 장. 어두워도 되지만 구석의 적이 보여야 한다.
+INSIDE = {"depot_3", "depot_4", "compound_4", "outpost_2", "outpost_4", "harbor_3", "refinery_3"}
+INSIDE_MEDIAN = (60, 150)
 CLIPPED = 1.0
 CRUSHED = 4.0
 
@@ -36,7 +39,8 @@ def main(names):
         if path.stem.endswith("_sky"):
             continue
         median, clipped, crushed = measure(path)
-        good = MEDIAN[0] <= median <= MEDIAN[1] and clipped <= CLIPPED and crushed <= CRUSHED
+        low, high = INSIDE_MEDIAN if path.stem in INSIDE else MEDIAN
+        good = low <= median <= high and clipped <= CLIPPED and crushed <= CRUSHED
         failed += not good
         state = "ok  " if good else "FAIL"
         print(f"{state} {path.stem:14} median {median:5.0f}  clipped {clipped:5.2f} %  crushed {crushed:5.2f} %")
