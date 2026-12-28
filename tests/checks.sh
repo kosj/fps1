@@ -66,6 +66,12 @@ list() {
   esac
 }
 
+# 로그의 오류 줄. 끌 때의 정리 메시지와, 끊긴 접속에 보내려다 난 것은 뺀다.
+errors() {
+  grep -E "SCRIPT ERROR|^ERROR:" "$1" | grep -vE " at exit|ready_state != STATE_OPEN"
+}
+export -f errors
+
 one() {
   local name limit command log start
   IFS='|' read -r name limit command <<< "$1"
@@ -77,12 +83,13 @@ one() {
   XDG_DATA_HOME="$home" timeout "$limit" $command > "$log" 2>&1
   local status=$?
   rm -rf "$home"
-  if [ $status -eq 0 ] && ! grep -q "SCRIPT ERROR" "$log"; then
+  if [ $status -eq 0 ] && ! errors "$log" | grep -q .; then
     echo "ok    $name ($((SECONDS - start))s)"
     return 0
   fi
   echo "FAIL  $name (exit $status, $((SECONDS - start))s) — $log"
   grep -E "SCRIPT ERROR|^FAIL|NETTEST FAIL|NETTEST .* failed|MAPCHECK.*FAIL" -A2 "$log" | head -25 | sed 's/^/      /'
+  errors "$log" | sort | uniq -c | head -10 | sed 's/^/      /'
   echo "$name" >> "$FAILED"
 }
 export -f one

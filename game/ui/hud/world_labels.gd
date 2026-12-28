@@ -11,6 +11,8 @@ const MARK_SIZE := 20
 const NAME_RANGE := 45.0
 const FADE_RADIUS := 80.0
 const WORLD_MASK := 1
+## 화면 가장자리에서 이만큼 벗어난 것까지 그린다(이름의 폭).
+const OFF_SCREEN := 160.0
 
 var _next := 0
 var _drawn := false
@@ -57,8 +59,11 @@ func _draw() -> void:
 		var world := label.global_position
 		if camera.is_position_behind(world):
 			continue
-		_drawn = true
 		var at := camera.unproject_position(world)
+		# 화면 밖은 그리지 않는다. 카메라 바로 옆의 점은 좌표가 너무 커서 화살표가 찌그러져 오류가 난다.
+		if not Rect2(Vector2.ZERO, size).grow(OFF_SCREEN).has_point(at):
+			continue
+		_drawn = true
 		var near := clampf(at.distance_to(size * 0.5) / FADE_RADIUS, 0.0, 1.0)
 		var alpha := 1.0 if label.through else lerpf(0.35, 0.95, near)
 		if look(label.seen, label.through, camera.global_position.distance_to(world)) == "arrow":
