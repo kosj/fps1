@@ -2,8 +2,8 @@ shader_type spatial;
 // 연막탄의 연기 한 덩이(game/fx/smoke_cloud.gd). 눌린 공을 시선이 얼마나 깊이 지나는지로 가리는 정도를
 // 정하고, 구름무늬로 가장자리를 뜯어내 뭉게뭉게 보이게 한다. 밖에서는 공의 앞면에 그리고(veil 끔), 눈이 연기
 // 속에 있을 때는 눈을 둘러싼 작은 공의 안쪽에 그린다(veil 켬): 손에 든 총은 보이고 그 너머만 가린다.
-// 깊이를 적으므로 뒤에 있는 불꽃과 예광탄, 먼지도 가린다.
-render_mode unshaded, blend_mix, depth_draw_always, cull_disabled, shadows_disabled, fog_disabled;
+// 뒤에 있는 불꽃과 예광탄을 가리는 깊이는 smoke_core.gdshader가 적는다.
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
 
 // 맵의 공기 중 물체가 받는 밝기(fx_common.gdshaderinc와 같은 값)와, 해가 있는 쪽.
 global uniform vec3 air_light;
@@ -62,7 +62,8 @@ void fragment() {
 		float deep = room / (radius * radius);
 		float solid = smoothstep(0.0, 0.42, deep * 1.25 - (1.0 - puffs) * 0.42);
 		// 바닥과 만나는 선이 칼로 자른 듯 보이지 않게 한다.
-		float height = CAMERA_POSITION_WORLD.y + look.y * (distance(world, CAMERA_POSITION_WORLD)) - ground;
+		float height = CAMERA_POSITION_WORLD.y + look.y * distance(world, CAMERA_POSITION_WORLD)
+			- ground;
 		solid *= smoothstep(-0.1, 0.8, height + (puffs - 0.5) * 0.7);
 		ALPHA = solid * smoothstep(0.0, 0.75, density + (puffs - 0.5) * 0.3 * density);
 	}

@@ -5,12 +5,14 @@ extends "res://tests/shots/fight_shots.gd"
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fx_shots.tscn -- --out=/tmp/fx
 ##   ... -- --gear --out=/tmp/fx                    고르는 장비와 저격 조준경의 반짝임만: 연막(밖, 가장자리,
-##                                                 속, 걷힐 때), 붙은 점착 폭탄, 겨누는 저격수
+##                                                 속, 걷힐 때), 겨누는 저격수, 숨 막대가 보이는 조준경,
+##                                                 붙은 점착 폭탄
 ##   ... -- --map=refinery --zones --out=/tmp/fx     그 맵의 점령전 거점들에 놓인 고리만
 
 const Effects := preload("res://game/fx/effects.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
+const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 ## 터지고 나서 찍는 때(틱).
 const BLAST_AT := [2, 5, 11, 24, 50, 100]
@@ -66,7 +68,8 @@ func _gear_plan(at: int) -> Array:
 		[at + 640, _smoke.bind(5.2)], [at + 760, "smoke_edge"],
 		[at + 1300, _smoke.bind(0.5)], [at + 1420, "smoke_inside"],
 		[at + 2000, _aim_at_me], [at + 2050, "glint"],
-		[at + 2060, _stick], [at + 2072, "sticky"], [at + 2080, _quit],
+		[at + 2060, _arm.bind(3, true)], [at + 2130, "scope"], [at + 2134, _release.bind("aim")],
+		[at + 2150, _stick], [at + 2162, "sticky"], [at + 2170, _quit],
 	]
 
 
@@ -82,14 +85,15 @@ func _stick() -> void:
 		"throw", [1, eye - _player.global_basis.z * 0.4, -_player.global_basis.z, "sticky", 0.0, 0])
 
 
-## 30 m 앞에서 저격총으로 나를 겨누는 적.
+## 30 m 앞에서 저격총으로 나를 겨누는 적(진짜 봇은 _clear가 치워 두므로 모습만 세운다).
 func _aim_at_me() -> void:
 	_face(true)
-	var peer: Dictionary = _game.call("peers")[FIRST_BOT]
-	var foe: Node3D = peer["player"]
-	foe.call("set_primary", 3)
-	_spots[FIRST_BOT] = _ahead(30.0)
+	var foe := RemoteAvatar.new()
+	_game.add_child(foe)
+	foe.set_weapon(3)
+	foe.global_position = _ahead(30.0)
 	foe.rotation.y = _player.rotation.y + PI
+	foe.aiming = true
 
 
 func _clear() -> void:

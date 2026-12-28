@@ -1,12 +1,17 @@
 extends Node3D
 ## 연막탄의 연기 한 덩이가 보이는 모습. 어디를 얼마나 가리는지는 game/combat/smoke_field.gd가 정하고,
-## 여기서는 그 크기에 맞춰 그린다: 속을 채우는 눌린 공 하나(그리기 호출 하나, shaders/smoke.gdshader)와,
+## 여기서는 그 크기에 맞춰 그린다: 속을 채우는 눌린 공 하나(그리기 호출 둘, shaders/smoke*.gdshader)와,
 ## 둘레에서 피어나는 연기 조각(fx_hub.gd가 모아 그린다). 눈이 연기 속으로 들어가면 공을 눈둘레로 옮겨 그린다.
 ## 연기 목록에서 사라지면(다 걷혔거나 판이 바뀌면) 스스로 없어진다.
 
 const SmokeField := preload("res://game/combat/smoke_field.gd")
 const FxHub := preload("res://game/fx/fx_hub.gd")
 const SHADER := preload("res://game/fx/shaders/smoke.gdshader")
+const CORE_SHADER := preload("res://game/fx/shaders/smoke_core.gdshader")
+## 깊이를 적는 속 공의 크기(보이는 공에 견준 비율): 밖에서 볼 때와, 눈이 연기 속일 때. 막보다 작아야
+## 눈앞을 지나는 연기 조각이 막과 만나는 자리에 각진 자국이 남지 않는다.
+const CORE := 0.7
+const CORE_VEIL := 0.45
 ## 보이는 공은 시선을 막는 공보다 이만큼 크다. 그 사이가 옅은 가장자리라, 다 가려진 곳이 곧 막힌 곳이다.
 const FRINGE := 1.2
 ## 눈이 연기 속일 때 눈둘레에 두는 막의 반지름(m). 이보다 가까운 것(손에 든 총)은 보인다.
@@ -30,6 +35,7 @@ var _center := Vector3.ZERO
 var _until_puff := 0.0
 var _shell: MeshInstance3D
 var _material: ShaderMaterial
+var _core: ShaderMaterial
 
 
 ## 이 덩이가 field의 몇 번째 연기인지. add_child 전에 부른다.
@@ -52,12 +58,15 @@ func _ready() -> void:
 		_noise = _make_noise()
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
-	# 연기 조각과 불꽃(fx_hub.gd, 2 이상)보다 먼저 그려야 적어 둔 깊이가 뒤의 것을 가린다.
-	_material.render_priority = 1
+	# 겉을 다 그린 다음 속의 깊이를 적고(1), 그다음에 연기 조각과 불꽃(fx_hub.gd, 2 이상)이 온다.
 	_material.set_shader_parameter("cloudy", _noise)
 	_material.set_shader_parameter("center", _center)
 	_material.set_shader_parameter("flatten", SmokeField.FLATTEN)
 	_material.set_shader_parameter("ground", _center.y - SmokeField.LIFT)
+	_core = ShaderMaterial.new()
+	_core.shader = CORE_SHADER
+	_core.render_priority = 1
+	_material.next_pass = _core
 	_shell = MeshInstance3D.new()
 	_shell.mesh = _ball
 	_shell.material_override = _material
@@ -95,6 +104,7 @@ func _draw_shell() -> void:
 		_shell.transform = Transform3D(
 			Basis.from_scale(Vector3(1.0, SmokeField.FLATTEN, 1.0) * radius * 1.02), _center)
 	_material.set_shader_parameter("veil", inside)
+	_core.set_shader_parameter("share", CORE_VEIL if inside else CORE)
 	_material.set_shader_parameter("radius", radius)
 	_material.set_shader_parameter("density", SmokeField.density_at(_age))
 	_material.set_shader_parameter("age", _age)
