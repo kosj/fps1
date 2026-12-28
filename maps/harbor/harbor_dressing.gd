@@ -1,12 +1,13 @@
 extends RefCounted
-## Harbor 맵의 꾸밈(경기장 안의 계선주 말고는 충돌이 없다): 안벽의 노란 안전선과 물웅덩이, 경기장 밖의 부두 땅과
-## 바다, 컨테이너 크레인, 정박한 화물선, 먼 곶의 방파제와 등대. 새 텍스처 없이 칠한 재질만 쓴다.
+## Harbor 맵의 꾸밈(충돌이 없다): 부두의 노란 안전선, 경기장 밖의 부두 땅과 바다, 컨테이너 크레인, 앞바다의
+## 화물선, 먼 곶의 방파제와 등대. 새 텍스처 없이 칠한 재질만 쓴다. 바다는 동쪽(카페리 너머)에만 있다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Sculpt := preload("res://game/world/sculpt.gd")
-## 경기장 벽 바깥의 부두 땅 끝(바다와 만나는 안벽)과 수면 높이.
-const QUAY_EDGE := 48.0
+## 부두 땅의 동쪽 끝(바다와 만나는 안벽), 땅의 너비, 수면 높이.
+const QUAY_EDGE := 31.0
+const LAND_WIDTH := 900.0
 const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
 ## 비바람에 삭은 짙은 붉은 칠: 바탕, 빛 받는 판, 그늘진 복판. 안개가 붉은색을 분홍으로 띄우므로 어둡게 둔다.
@@ -27,77 +28,67 @@ const CARGO_COLORS := [
 ]
 
 
-## 경기장 안: 안벽 쪽 벽을 따라 노란 안전선. 물웅덩이와 자국은 decor_harbor.gd에 있다.
-static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
-	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
-	for sign_x: float in [-1.0, 1.0]:
-		var line := BoxMesh.new()
-		line.size = Vector3(0.18, 0.01, arena.y - 1.0)
-		_add(parent, line, Vector3(sign_x * (arena.x * 0.5 - 0.7), 0.006, 0.0), paint, false)
+## 경기장 안: 배 옆을 따라 난 노란 안전선과 차량 문으로 이끄는 흰 차선.
+static func add_ground_lines(map: Node3D) -> void:
+	var yellow := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
+	var white := flat(Color(0.66, 0.66, 0.63), 0.85, 0.0)
+	var edge := BoxMesh.new()
+	edge.size = Vector3(0.16, 0.01, 54.0)
+	_add(map, edge, Vector3(15.9, 0.006, 0.0), yellow, false)
+	var dash := BoxMesh.new()
+	dash.size = Vector3(0.14, 0.01, 1.6)
+	for x: float in [20.2, 22.5, 24.8]:
+		for z: float in [28.2, 14.0, 18.0, 22.0]:
+			for at: Vector3 in [Vector3(x, 0.006, z), map.call("mirror", Vector3(x, 0.006, z))]:
+				_add(map, dash, at, white, false)
 
 
-## 경기장 안 안벽 쪽의 계선주: 버섯 모양 쇠기둥(충돌은 원기둥). 반쪽 자리와 180도 돌린 자리에 둔다.
-static func add_bollards(parent: Node3D, half_spots: Array) -> void:
+## 배를 묶는 버섯 모양 쇠기둥(충돌은 맵의 원기둥이 맡는다).
+static func add_bollard(parent: Node3D, at: Vector3) -> void:
 	var parts: Array = []
-	for spot: Vector3 in half_spots:
-		for at: Vector3 in [spot, Vector3(-spot.x, spot.y, -spot.z)]:
-			var body := StaticBody3D.new()
-			body.position = at
-			parent.add_child(body)
-			var shape := CylinderShape3D.new()
-			shape.radius = 0.3
-			shape.height = 0.9
-			var collision := CollisionShape3D.new()
-			collision.shape = shape
-			collision.position.y = 0.45
-			body.add_child(collision)
-			_bollard_parts(parts, at)
-			var foot := Vector3(0.6, 0.9, 0.6)
-			Dressing.add_contact_shadow(parent, at + Vector3(0.0, 0.45, 0.0), foot)
-	_add(parent, merged(parts), Vector3.ZERO, flat(IRON, 0.45, 0.5), true)
+	_bollard_parts(parts, at)
+	_add(parent, merged(parts), Vector3.ZERO, painted(0.5, 0.4), true)
 
 
-## 경기장 밖의 부두 땅(남북으로 길게)과 그 양옆의 바다, 바다로 떨어지는 안벽 면.
+## 경기장 밖의 부두 땅(서쪽으로 넓게)과 동쪽 바다, 바다로 떨어지는 안벽 면, 안벽 끝의 계선주.
 static func add_sea_and_land(parent: Node3D) -> void:
 	var land := PlaneMesh.new()
-	land.size = Vector2(QUAY_EDGE * 2.0, LAND_LENGTH)
-	_add(parent, land, Vector3(0.0, -0.02, 0.0), Surfaces.material("dock"), false)
+	land.size = Vector2(LAND_WIDTH, LAND_LENGTH)
+	var middle := QUAY_EDGE - LAND_WIDTH * 0.5
+	_add(parent, land, Vector3(middle, -0.02, 0.0), Surfaces.material("dock"), false)
 	var sea := PlaneMesh.new()
 	sea.size = Vector2(LAND_LENGTH, LAND_LENGTH)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.11, 0.16, 0.19)
 	water.roughness = 0.1
 	water.metallic = 0.15
-	_add(parent, sea, Vector3(0.0, WATER_Y, 0.0), water, false)
+	_add(parent, sea, Vector3(QUAY_EDGE + LAND_LENGTH * 0.5, WATER_Y, 0.0), water, false)
 	var face := flat(Color(0.34, 0.35, 0.36), 0.9, 0.0)
-	for sign_x: float in [-1.0, 1.0]:
-		var wall := BoxMesh.new()
-		wall.size = Vector3(0.6, -WATER_Y + 0.5, LAND_LENGTH)
-		_add(parent, wall, Vector3(sign_x * QUAY_EDGE, WATER_Y * 0.5 - 0.25, 0.0), face, false)
-	# 경기장 벽 바깥의 노란 안전선과 계선주(안벽 끝).
+	var wall := BoxMesh.new()
+	wall.size = Vector3(0.6, -WATER_Y + 0.5, LAND_LENGTH)
+	_add(parent, wall, Vector3(QUAY_EDGE, WATER_Y * 0.5 - 0.25, 0.0), face, false)
+	var line := BoxMesh.new()
+	line.size = Vector3(0.25, 0.01, LAND_LENGTH)
 	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
+	_add(parent, line, Vector3(QUAY_EDGE - 2.4, 0.0, 0.0), paint, false)
 	var posts: Array = []
-	for sign_x: float in [-1.0, 1.0]:
-		var line := BoxMesh.new()
-		line.size = Vector3(0.25, 0.01, LAND_LENGTH)
-		_add(parent, line, Vector3(sign_x * (QUAY_EDGE - 1.0), 0.0, 0.0), paint, false)
+	for side: float in [-1.0, 1.0]:
 		# 경기장 앞뒤로 보이는 만큼만(그 너머는 안개에 묻힌다).
-		for step in range(-5, 6):
-			_bollard_parts(posts, Vector3(sign_x * (QUAY_EDGE - 1.6), 0.0, step * 14.0))
+		for step in 5:
+			_bollard_parts(posts, Vector3(QUAY_EDGE - 1.2, 0.0, side * (44.0 + step * 14.0)))
 	_add(parent, merged(posts), Vector3.ZERO, flat(IRON, 0.5, 0.4), false)
 
 
-## 컨테이너 크레인: 동쪽(배 쪽)은 붐을 바다 위로 뻗은 셋, 서쪽은 붐을 들어 올린 둘.
-## 다리는 모두 경기장 벽(|x| = 30) 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
-## 크레인 다섯 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
+## 컨테이너 크레인: 경기장 남북의 안벽에 둘씩. 가까운 것은 붐을 바다 위로 뻗고, 먼 것은 붐을 들었다.
+## 다리는 모두 경기장 벽 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
+## 크레인 네 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
 static func add_cranes(parent: Node3D) -> void:
 	var work := Sculpt.new()
-	for z: float in [-34.0, 2.0, 38.0]:
-		work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 8.0, 0.0, z)))
-		_crane(work, false)
-	for z: float in [-22.0, 26.0]:
-		work.at(Transform3D(Basis(Vector3.UP, PI), Vector3(8.0 - QUAY_EDGE, 0.0, z)))
-		_crane(work, true)
+	for side: float in [-1.0, 1.0]:
+		for far: bool in [false, true]:
+			var z := side * (96.0 if far else 58.0)
+			work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 9.0, 0.0, z)))
+			_crane(work, far)
 	work.finish(parent, "Cranes", 0.7, true)
 
 
@@ -229,23 +220,23 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2, true), true)
 
 
-## 서쪽 먼 곶: 낮은 방파제와 끝의 흰 등대, 그리고 만을 둘러싼 흐린 언덕.
+## 동쪽 먼 곶: 낮은 방파제와 끝의 흰 등대, 그리고 만을 둘러싼 흐린 언덕.
 static func add_far_shore(parent: Node3D) -> void:
 	var stone := flat(Color(0.4, 0.41, 0.42), 0.9, 0.0)
 	var mole := BoxMesh.new()
 	mole.size = Vector3(10.0, 3.0, 160.0)
-	_add(parent, mole, Vector3(-170.0, -0.4, 40.0), stone, false)
+	_add(parent, mole, Vector3(230.0, -0.4, -60.0), stone, false)
 	var tower := CylinderMesh.new()
 	tower.top_radius = 2.2
 	tower.bottom_radius = 3.0
 	tower.height = 20.0
 	var white := flat(Color(0.88, 0.88, 0.86), 0.6, 0.0)
-	_add(parent, tower, Vector3(-170.0, 11.0, 120.0), white, false)
+	_add(parent, tower, Vector3(230.0, 11.0, -140.0), white, false)
 	var lamp := CylinderMesh.new()
 	lamp.top_radius = 2.6
 	lamp.bottom_radius = 2.6
 	lamp.height = 4.0
-	_add(parent, lamp, Vector3(-170.0, 23.0, 120.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
+	_add(parent, lamp, Vector3(230.0, 23.0, -140.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
 	var haze := Color(0.6, 0.63, 0.67)
 	Dressing.add_mountains(
 		parent, 760.0, 120.0, Color(0.24, 0.28, 0.27).lerp(haze, 0.55),
