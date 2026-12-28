@@ -35,6 +35,35 @@ static func team_for(
 	return 0 if counts[0] <= counts[1] else 1
 
 
+## 공개 서버에 있어야 할 봇 수. 사람이 없을 때 bots명이 놀고, 첫 사람은 거기 더해지며, 그다음부터는
+## 사람이 들어올 때마다 봇이 하나씩 비켜 준다. 봇이 다 나간 뒤에도 사람이 홀수면 한 명이 남아 짝을 맞춘다.
+static func bots_wanted(bots: int, humans: int) -> int:
+	if bots <= 0 or humans <= 0:
+		return maxi(bots, 0)
+	return maxi(bots + 1 - humans, humans % 2)
+
+
+## 사람에게 자리를 내줄 봇: 인원이 많은 팀에서, 죽어 있는 봇을 먼저, 그다음은 점수가 낮은 봇. 없으면 0.
+static func bot_to_leave(peers: Dictionary) -> int:
+	var counts := {}
+	for id: int in peers:
+		var team := int(peers[id]["team"])
+		counts[team] = int(counts.get(team, 0)) + 1
+	var leaving := 0
+	var lowest := INF
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		if str(entry["kind"]) != "bot":
+			continue
+		var worth := -1000000.0 * int(counts[int(entry["team"])]) + float(entry["kills"])
+		if entry["player"].alive:
+			worth += 10000.0
+		if worth < lowest:
+			lowest = worth
+			leaving = id
+	return leaving
+
+
 ## 새 판의 참가자 기록: 목숨과 건 게임 단계.
 static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> void:
 	if rules.infection != null:

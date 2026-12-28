@@ -12,6 +12,8 @@ const FlashBlind := preload("res://game/fx/flash_blind.gd")
 ## 이번 입력을 만든 사람이 화면에서 보던 틱. 세션이 참가자마다 움직이기 전에 정한다.
 var view_tick := 0.0
 var lag_comp := true
+## 피해를 주는 때인지. 판이 끝나 결과가 나온 뒤에는 쏘고 던져도 아무도 다치지 않는다.
+var armed := true
 
 var _session: Node
 
@@ -62,6 +64,8 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 func apply_damage(
 	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := ""
 ) -> void:
+	if not armed:
+		return
 	var peers: Dictionary = _session.peers()
 	var shooter_entry: Dictionary = peers[shooter_id]
 	var shooter = shooter_entry["player"]

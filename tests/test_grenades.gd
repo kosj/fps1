@@ -108,3 +108,13 @@ func test_bot_lifts_its_aim_to_lob_the_grenade() -> String:
 	empty.consider(view, memory, 0, hidden)
 	return "a bot with nothing left should not throw" if empty.throwing(view, aim, InputCmd.new()) \
 		else ""
+
+
+func test_grenades_in_flight_are_cleared_with_the_match() -> String:
+	var grenades := Grenades.new()
+	grenades.throw(1, Vector3.UP, Vector3.FORWARD, "frag")
+	var before := grenades.count()
+	grenades.clear()
+	var after := grenades.count()
+	grenades.free()
+	return "" if before == 1 and after == 0 else "%d in flight, %d after clearing" % [before, after]

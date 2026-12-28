@@ -233,3 +233,32 @@ func test_the_mode_line_names_rounds_and_the_outbreak() -> String:
 	if ModeLine.goal("inf", 0).contains("%"):
 		return "goal is %s" % ModeLine.goal("inf", 0)
 	return ""
+
+
+func test_bots_make_room_for_people() -> String:
+	# [정한 봇 수, 사람 수, 있어야 할 봇 수]
+	var cases := [[5, 0, 5], [5, 1, 5], [5, 2, 4], [5, 5, 1], [5, 6, 0], [5, 7, 1], [5, 8, 0],
+		[0, 3, 0]]
+	for case: Array in cases:
+		var got := Roster.bots_wanted(case[0], case[1])
+		if got != case[2]:
+			return "%d bots with %d people should become %d, not %d" % [case[0], case[1], case[2], got]
+	return ""
+
+
+func test_the_bot_that_leaves_is_from_the_bigger_team() -> String:
+	var peers := {
+		7: _member("peer", 0, true, 0), 1000: _member("bot", 0, true, 9),
+		1001: _member("bot", 0, true, 2), 1002: _member("bot", 1, true, 0),
+	}
+	if Roster.bot_to_leave(peers) != 1001:
+		return "the weakest bot of the bigger team should leave, not %d" % Roster.bot_to_leave(peers)
+	peers[1000]["player"].alive = false
+	return "" if Roster.bot_to_leave(peers) == 1000 else "a dead bot should leave first"
+
+
+static func _member(kind: String, team: int, alive: bool, kills: int) -> Dictionary:
+	var entry := _entry(team, kind)
+	entry["player"].alive = alive
+	entry["kills"] = kills
+	return entry
