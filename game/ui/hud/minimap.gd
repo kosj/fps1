@@ -11,6 +11,7 @@ extends Control
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const ShapeBatch := preload("res://game/ui/shape_batch.gd")
 ## 미니맵 한 변이 보여 주는 거리(m).
 const VIEW_METERS := 42.0
 ## 지도 이미지의 해상도(1 m당 픽셀). 휴대폰의 고해상도 화면에서도 번지지 않을 정도.
@@ -25,6 +26,7 @@ const UAV_SWEEP := 3.0
 const UAV_PING_TIME := 3.2
 const SWEEP_RING_TIME := 0.7
 const ZONE_BADGE := 10.0
+const ZONE_TEXT := 14
 const ROOF_BOTTOM := 2.0
 const LOW_COVER := 1.6
 const GROUND := Color(0.19, 0.21, 0.24, 1.0)
@@ -37,7 +39,15 @@ const WALL := Color(0.66, 0.69, 0.73, 1.0)
 ## 땅보다 낮은 바닥(도랑).
 const PIT := Color(0.11, 0.13, 0.17, 1.0)
 
+## 네 층: 바탕과 지도 그림, 거점의 원, 글자, 그 위의 표시. 원과 표시는 한 층을 한 번에 그린다(shape_batch.gd).
 var _canvas: Control
+var _under := ShapeBatch.new()
+var _letters := Control.new()
+var _marks := ShapeBatch.new()
+## 화살표와 군번줄의 모양(길이마다 하나).
+var _arrows := {}
+var _diamond: Array = []
+var _zone_texts: Array = []
 var _map: WeakRef = weakref(null)
 var _texture: ImageTexture
 ## 지도 이미지 왼쪽 위 모서리의 월드 좌표(x, z).
@@ -67,7 +77,10 @@ func _init() -> void:
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.draw.connect(_draw_canvas)
-	add_child(_canvas)
+	_letters.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_letters.draw.connect(_draw_letters)
+	for layer: Control in [_canvas, _under, _letters, _marks]:
+		add_child(layer)
 	set_side(176.0)
 
 
@@ -241,6 +254,16 @@ static func _image_rect(origin: Vector2, corner: Vector2, extent: Vector2) -> Re
 
 
 func _draw_canvas() -> void:
+	_under.begin()
+	_marks.begin()
+	_zone_texts.clear()
+	_draw_layers()
+	_under.flush()
+	_marks.flush()
+	_letters.queue_redraw()
+
+
+func _draw_layers() -> void:
 	var half := size / 2.0
 	var scale_m := size.x / VIEW_METERS
 	_canvas.draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.015, 0.86))
@@ -255,8 +278,7 @@ func _draw_canvas() -> void:
 	_draw_view_cone(half)
 	if _uav and _sweep_age < SWEEP_RING_TIME:
 		var grow := _sweep_age / SWEEP_RING_TIME
-		_canvas.draw_arc(half, size.x * 0.75 * grow, 0.0, TAU, 48,
-			Color(UiStyle.enemy(), 0.5 * (1.0 - grow)), 2.0, true)
+		_under.ring(half, size.x * 0.75 * grow, 2.0, Color(UiStyle.enemy(), 0.5 * (1.0 - grow)))
 	var points: Array = []
 	for zone: Array in _zones:
 		var world: Vector3 = zone[1]
@@ -270,11 +292,10 @@ func _draw_canvas() -> void:
 		var world: Vector3 = tag[0]
 		var spot := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half)
 		var color: Color = UiStyle.ally() if tag[1] else UiStyle.ACCENT
-		var diamond := PackedVector2Array([spot + Vector2(0, -4.5), spot + Vector2(4.5, 0),
-			spot + Vector2(0, 4.5), spot + Vector2(-4.5, 0)])
-		_canvas.draw_colored_polygon(diamond, color)
-		diamond.append(diamond[0])
-		_canvas.draw_polyline(diamond, Color(0.0, 0.0, 0.0, 0.7), 1.0, true)
+		if _diamond.is_empty():
+			_diamond = ShapeBatch.outline_of(PackedVector2Array([
+				Vector2(0, -4.5), Vector2(4.5, 0), Vector2(0, 4.5), Vector2(-4.5, 0)]), 0.6, 0.8)
+		_marks.stamp(_diamond, Transform2D(0.0, spot), color, Color(0.0, 0.0, 0.0, 0.7))
 	for death: Array in _deaths:
 		var at := to_screen(death[0], _center, _yaw, scale_m, half)
 		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)
@@ -289,10 +310,9 @@ func _draw_canvas() -> void:
 		var fade := clampf(left / (PING_TIME * 0.6), 0.0, 1.0)
 		var fresh := clampf((left - PING_TIME + 0.35) / 0.35, 0.0, 1.0)
 		if fresh > 0.0:
-			_canvas.draw_arc(at, 4.0 + (1.0 - fresh) * 9.0, 0.0, TAU, 20,
-				Color(UiStyle.enemy(), fresh * 0.8), 1.5, true)
-		_canvas.draw_circle(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
-		_canvas.draw_circle(at, 3.8, Color(UiStyle.enemy(), fade))
+			_marks.ring(at, 4.0 + (1.0 - fresh) * 9.0, 1.5, Color(UiStyle.enemy(), fresh * 0.8))
+		_marks.disc(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
+		_marks.disc(at, 3.8, Color(UiStyle.enemy(), fade))
 	_draw_arrow(half, 0.0, 7.0, UiStyle.own())
 	if _uav:
 		_draw_tag("UAV", UiStyle.ACCENT)
@@ -300,7 +320,11 @@ func _draw_canvas() -> void:
 
 
 func _draw_frame() -> void:
-	_canvas.draw_rect(Rect2(Vector2.ONE * 0.5, size - Vector2.ONE), UiStyle.LINE_STRONG, false, 1.0)
+	var line := UiStyle.LINE_STRONG
+	_marks.box(Rect2(0.0, 0.0, size.x, 1.0), line)
+	_marks.box(Rect2(0.0, size.y - 1.0, size.x, 1.0), line)
+	_marks.box(Rect2(0.0, 1.0, 1.0, size.y - 2.0), line)
+	_marks.box(Rect2(size.x - 1.0, 1.0, 1.0, size.y - 2.0), line)
 	_draw_corners()
 
 
@@ -314,10 +338,10 @@ func _draw_strike(strike: Array, half: Vector2, scale_m: float) -> void:
 	var line := PackedVector2Array()
 	for point: Vector3 in strike[0]:
 		line.append(to_screen(Vector2(point.x, point.z), _center, _yaw, scale_m, half))
-	if line.size() >= 2:
-		_canvas.draw_polyline(line, Color(color, 0.35 * alpha), 5.0, true)
+	for index in line.size() - 1:
+		_marks.line(line[index], line[index + 1], 5.0, Color(color, 0.35 * alpha))
 	for at: Vector2 in line:
-		_canvas.draw_arc(at, 4.0, 0.0, TAU, 16, Color(color, alpha), 1.5, true)
+		_marks.ring(at, 4.0, 1.5, Color(color, alpha))
 		_draw_cross(at, 2.5, Color(color, alpha))
 
 
@@ -336,7 +360,7 @@ func _draw_jammed(half: Vector2) -> void:
 	_draw_frame()
 
 
-## 왼쪽 위 안쪽의 작은 글자 표(UAV, JAMMED).
+## 왼쪽 위 안쪽의 작은 글자 표(UAV, JAMMED). 드물게만 떠서 바탕 층에 바로 그린다.
 func _draw_tag(text: String, color: Color) -> void:
 	var font := UiStyle.FONT_BOLD
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
@@ -400,39 +424,40 @@ func _draw_zone(zone: Array, spot: Array, scale_m: float) -> void:
 	var radius := ZONE_BADGE
 	if spot[1]:
 		radius = maxf(4.0 * scale_m, ZONE_BADGE)
-		_canvas.draw_circle(at, radius, Color(color, 0.22 if zone[3] else 0.12))
-		_canvas.draw_arc(at, radius, 0.0, TAU, 28, Color(color, 0.85), 1.5, true)
+		_under.disc(at, radius, Color(color, 0.22 if zone[3] else 0.12))
+		_under.ring(at, radius, 1.5, Color(color, 0.85))
 	else:
-		_canvas.draw_circle(at, radius, Color(0.0, 0.0, 0.0, 0.6))
-		_canvas.draw_arc(at, radius, 0.0, TAU, 20, Color(color, 0.9), 1.5, true)
+		_under.disc(at, radius, Color(0.0, 0.0, 0.0, 0.6))
+		_under.ring(at, radius, 1.5, Color(color, 0.9))
 	var font := UiStyle.FONT_BOLD
-	var font_size := 14
 	var text := str(zone[0])
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	var baseline := at + Vector2(-width / 2.0, font.get_ascent(font_size) * 0.5 - 1.0)
-	_canvas.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-		font_size, 3, Color(0.0, 0.0, 0.0, 0.7))
-	_canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, ZONE_TEXT).x
+	_zone_texts.append(
+		[at + Vector2(-width / 2.0, font.get_ascent(ZONE_TEXT) * 0.5 - 1.0), text, color])
+
+
+## 거점의 글자: 테두리를 모두 그린 다음 글자를 그린다.
+func _draw_letters() -> void:
+	for text: Array in _zone_texts:
+		_letters.draw_string_outline(UiStyle.FONT_BOLD, text[0], text[1],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, ZONE_TEXT, 3, Color(0.0, 0.0, 0.0, 0.7))
+	for text: Array in _zone_texts:
+		_letters.draw_string(UiStyle.FONT_BOLD, text[0], text[1],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, ZONE_TEXT, text[2])
 
 
 ## 위(0)에서 시계 방향으로 angle만큼 돈 화살표.
 func _draw_arrow(at: Vector2, angle: float, length: float, color: Color) -> void:
-	var points := PackedVector2Array([
-		Vector2(0.0, -length), Vector2(length * 0.72, length * 0.7),
-		Vector2(0.0, length * 0.28), Vector2(-length * 0.72, length * 0.7),
-	])
-	var outline := PackedVector2Array()
-	for index in points.size():
-		points[index] = at + points[index].rotated(angle)
-		outline.append(points[index])
-	outline.append(points[0])
-	_canvas.draw_colored_polygon(points, color)
-	_canvas.draw_polyline(outline, Color(0.0, 0.0, 0.0, 0.75), 1.2, true)
+	if not _arrows.has(length):
+		_arrows[length] = ShapeBatch.outline_of(PackedVector2Array([
+			Vector2(0.0, -length), Vector2(length * 0.72, length * 0.7),
+			Vector2(0.0, length * 0.28), Vector2(-length * 0.72, length * 0.7)]), 0.7, 0.8)
+	_marks.stamp(_arrows[length], Transform2D(angle, at), color, Color(0.0, 0.0, 0.0, 0.75))
 
 
 func _draw_cross(at: Vector2, arm: float, color: Color) -> void:
-	_canvas.draw_line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), color, 2.0, true)
-	_canvas.draw_line(at + Vector2(-arm, arm), at + Vector2(arm, -arm), color, 2.0, true)
+	_marks.line(at + Vector2(-arm, -arm), at + Vector2(arm, arm), 2.0, color)
+	_marks.line(at + Vector2(-arm, arm), at + Vector2(arm, -arm), 2.0, color)
 
 
 ## 모서리마다 짧은 호박색 꺾쇠(HUD 패널과 같은 느낌).
@@ -441,6 +466,6 @@ func _draw_corners() -> void:
 	var color := Color(UiStyle.ACCENT, 0.9)
 	for corner: Vector2 in [Vector2.ZERO, Vector2(size.x, 0.0), Vector2(0.0, size.y), size]:
 		var inward := Vector2(1.0 if corner.x == 0.0 else -1.0, 1.0 if corner.y == 0.0 else -1.0)
-		var tip := corner + inward
-		_canvas.draw_line(tip, tip + Vector2(arm * inward.x, 0.0), color, 2.0)
-		_canvas.draw_line(tip, tip + Vector2(0.0, arm * inward.y), color, 2.0)
+		_marks.box(Rect2(corner, Vector2(arm * inward.x, 2.0 * inward.y)).abs(), color)
+		_marks.box(Rect2(corner + Vector2(0.0, 2.0 * inward.y),
+			Vector2(2.0 * inward.x, (arm - 2.0) * inward.y)).abs(), color)

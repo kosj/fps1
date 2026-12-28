@@ -26,6 +26,7 @@ const Options := preload("res://game/core/options.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
+const ShapeBatch := preload("res://game/ui/shape_batch.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
@@ -95,6 +96,16 @@ var _aim_on := false
 var _crouch_on := false
 var _tap_left := {}
 var _weapon_steps := 0
+## 원과 상자는 뒤에 깔린 한 층에 모아 그리고, 글자는 아이콘 다음에 몰아 그린다(드로우 콜을 줄인다).
+var _shapes := ShapeBatch.new()
+var _texts: Array = []
+## 마지막으로 그린 모습. 달라졌을 때만 다시 그린다.
+var _drawn := 0
+
+
+func _init() -> void:
+	_shapes.show_behind_parent = true
+	add_child(_shapes)
 
 
 func _ready() -> void:
@@ -131,7 +142,11 @@ func _process(delta: float) -> void:
 		_tap_left[key] = float(_tap_left[key]) - delta
 		if float(_tap_left[key]) <= 0.0:
 			_tap_left.erase(key)
-	queue_redraw()
+	var look_now := hash([size, asleep, covered, labels, badges, streaks, _held, _is_aiming(),
+		_crouch_on, _stick_index, _stick_origin, move, _places_for, Settings.revision])
+	if look_now != _drawn:
+		_drawn = look_now
+		queue_redraw()
 
 
 ## 지금 눌린 버튼을 InputCmd 비트로 돌려준다.
@@ -290,6 +305,7 @@ func _layout() -> Dictionary:
 		_hold_crouch = str(Options.value("touch_crouch")) == "hold"
 		_auto_fire = Options.on("touch_autofire")
 		self_modulate.a = Settings.touch_opacity()
+		_shapes.self_modulate = self_modulate
 	return _places
 
 
@@ -311,8 +327,16 @@ func _button_at(at: Vector2) -> String:
 
 
 func _draw() -> void:
-	if asleep:
-		return
+	_shapes.begin()
+	_texts.clear()
+	if not asleep:
+		_draw_all()
+	_shapes.flush()
+	for text: Array in _texts:
+		draw_string(UiStyle.FONT_BOLD, text[0], text[1], HORIZONTAL_ALIGNMENT_LEFT, -1, text[2], text[3])
+
+
+func _draw_all() -> void:
 	var layout := _layout()
 	for button: String in layout:
 		if covered and not button in ALWAYS:
@@ -344,23 +368,23 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 		var index := int(button.trim_prefix("streak_")) - 1
 		var idle := [Killstreaks.KINDS[index], 0.0, false, 0.0, 0.0]
 		var tile := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
-		StreakPanel.draw_tile(self, tile, streaks.get(button, idle), "")
+		StreakPanel.draw_tile(self, tile, streaks.get(button, idle), "", _shapes)
 		return
 	if button == "pause" or button == "score":
 		var rect := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
-		draw_style_box(UiStyle.box(fill, ring, 2, 6), rect)
+		_shapes.box(rect, fill, ring, 2.0, 6.0)
 	else:
-		draw_circle(center, radius, fill)
-		draw_arc(center, radius, 0.0, TAU, 48, ring, 2.0, true)
+		_shapes.disc(center, radius, fill)
+		_shapes.ring(center, radius, 2.0, ring)
 	if button == "fire":
-		draw_arc(center, radius - 9.0, 0.0, TAU, 48, Color(ring, ring.a * 0.5), 1.5, true)
+		_shapes.ring(center, radius - 9.0, 1.5, Color(ring, ring.a * 0.5))
 		_draw_bullet(center, radius * 0.5, ink)
 	else:
 		_draw_icon(str(ICONS[button]), center, int(radius * 0.78), ink)
 	if badges.has(button):
 		var count := int(badges[button])
 		var at := center + Vector2(radius * 0.72, -radius * 0.72)
-		draw_circle(at, 12.0, UiStyle.ACCENT if count > 0 else Color(0.3, 0.32, 0.35))
+		_shapes.disc(at, 12.0, UiStyle.ACCENT if count > 0 else Color(0.3, 0.32, 0.35))
 		var ink_color := UiStyle.ACCENT_DARK if count > 0 else UiStyle.TEXT_DIM
 		_draw_text(str(count), at + Vector2(0.0, 5.5), 15, ink_color)
 	if labels and NAMES.has(button):
@@ -371,7 +395,7 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 func _draw_name(text: String, center: Vector2, radius: float) -> void:
 	var wide := UiStyle.FONT_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	var at := center + Vector2(0.0, radius * 0.86)
-	draw_rect(Rect2(at + Vector2(-wide * 0.5 - 5.0, -9.0), Vector2(wide + 10.0, 18.0)),
+	_shapes.box(Rect2(at + Vector2(-wide * 0.5 - 5.0, -9.0), Vector2(wide + 10.0, 18.0)),
 		Color(0.02, 0.025, 0.03, 0.85))
 	_draw_text(text, at + Vector2(0.0, 5.0), 14, Color.WHITE)
 
@@ -380,8 +404,7 @@ func _draw_name(text: String, center: Vector2, radius: float) -> void:
 func _draw_text(text: String, at: Vector2, font_size: int, color: Color) -> void:
 	var font := UiStyle.FONT_BOLD
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-	draw_string(font, at - Vector2(wide * 0.5, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
-		color)
+	_texts.append([at - Vector2(wide * 0.5, 0.0), text, font_size, color])
 
 
 func _draw_icon(icon_name: String, center: Vector2, font_size: int, color: Color) -> void:
@@ -411,11 +434,11 @@ func _draw_bullet(center: Vector2, height: float, color: Color) -> void:
 
 
 func _draw_stick(origin: Vector2, offset: Vector2, strength: float) -> void:
-	draw_circle(origin, STICK_RADIUS, Color(0.0, 0.0, 0.0, 0.22 * strength))
-	draw_arc(origin, STICK_RADIUS, 0.0, TAU, 56, Color(1.0, 1.0, 1.0, 0.45 * strength), 2.0, true)
+	_shapes.disc(origin, STICK_RADIUS, Color(0.0, 0.0, 0.0, 0.22 * strength))
+	_shapes.ring(origin, STICK_RADIUS, 2.0, Color(1.0, 1.0, 1.0, 0.45 * strength))
 	var sprinting := offset.y < -SPRINT_THRESHOLD
 	var knob := origin + offset * STICK_RADIUS
 	var knob_color := Color(UiStyle.ACCENT, 0.9) if sprinting else Color(1, 1, 1, 0.38 * strength)
-	draw_circle(knob, 32.0, knob_color)
+	_shapes.disc(knob, 32.0, knob_color)
 	if sprinting:
 		_draw_icon("person-running", knob, 26, UiStyle.ACCENT_DARK)
