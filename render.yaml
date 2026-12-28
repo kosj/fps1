@@ -6,7 +6,9 @@ services:
     plan: free
     region: singapore
     dockerfilePath: ./Dockerfile
-    # 웹 빌드와 버전이 어긋나지 않게, CI가 통과한 커밋만 배포한다.
+    # CI가 통과한 커밋만 배포해 달라는 설정이다. 지켜지지 않은 적이 있으므로 믿지 않는다: 2026-12-28에 main이
+    # 바뀐 지 3분 만에, 검사가 도는 동안 새 서버가 떴다(까닭은 모른다). 웹 페이지는 검사를 마치고 15~20분 뒤에
+    # 따라오므로, 그사이 온 옛 페이지에는 서버가 새로 고치라고 알린다(docs/server.md의 "새 버전을 올릴 때").
     autoDeployTrigger: checksPass
     envVars:
       - key: BOTS
