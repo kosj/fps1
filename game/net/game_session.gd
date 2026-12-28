@@ -435,6 +435,8 @@ func _return_to_menu() -> void:
 	_left_game = true
 	if _client != null and not _client.away and _local != null:
 		_rpc_2_link.rpc_id(1, {"bye": true})
+		# 곧바로 끊으면 서버가 이 말과 끊긴 것을 한꺼번에 받아, 말은 읽지 않고 버린다.
+		await get_tree().create_timer(0.15).timeout
 	multiplayer.multiplayer_peer = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()

@@ -6,7 +6,8 @@
 #   prediction  달리기, 슬라이딩, 점프, 앉기를 섞은 이동을 80ms 지연에서 예측한다
 #   rough       지연이 들쭉날쭉하고(지터) 가끔 0.4초씩 막히는 회선에서도 맞히고, 몸이 크게 튀지 않는다
 #   rejoin      접속한 사람이 갑자기 꺼지고 다른 사람이 들어온다. 서버는 자리를 비우고, 새 사람은 바로 싸운다
-#   reconnect   싸우던 사람의 회선이 끊긴다. 스스로 다시 붙어 같은 판의 킬 수를 돌려받고 계속 싸운다
+#   reconnect   싸우던 사람의 회선이 끊긴다. 스스로 다시 붙어 같은 판의 킬 수를 돌려받고 계속 싸운다. 메뉴로
+#               나간 사람의 자리는 맡아 두지 않는다
 #   restart     서버가 새로 뜬다(SIGTERM). 사람들에게 알리고 끝나며, 사람들은 새 서버를 기다렸다가 다시 붙는다
 #   door        버전이나 내용이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
@@ -131,8 +132,11 @@ reconnect)
   client strafer --map=$MAP --bot=strafer --net-delay-ms=50 --exit-after=31
   client shooter --map=$MAP --bot=shooter --net-delay-ms=50 --exit-after=28 --cut-at=14 \
     --expect-connects=2 --expect-hits=5 --expect-remote-moving
+  timeout 60 "$GODOT" --headless --script res://tests/net/leave.gd -- --connect="127.0.0.1:$PORT" \
+    --print=test --map=$MAP --bot=thrower > "$OUT/leaver.log" 2>&1
   verify() {
     grep -q "keeping the seat" "$OUT/server.log" || problem "the server did not keep the seat"
+    grep -qE "left \([0-9]+ players\)$" "$OUT/server.log" || problem "the server kept the seat of one who left"
     grep -qE "back in the same match: [1-9][0-9]* kills" "$OUT/server.log" || problem "the kills were not given back"
   }
   finish ;;
