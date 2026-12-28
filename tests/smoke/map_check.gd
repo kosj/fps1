@@ -41,6 +41,8 @@ const MIN_RAISED_AREA := 40.0
 const MIN_RAMPS := 4
 ## 진짜 경기를 띄우고 자리잡기까지, 떨어뜨린 뒤 쓰러지기까지, 다시 태어나기까지 기다리는 틱 수.
 const MATCH_WARMUP := 30
+## 시험 경기가 이 시간(실제 ms) 안에 사람을 내보내지 않으면 멈춘 것으로 본다.
+const LOAD_LIMIT := 240000
 const FALL_TIME := 90
 const RESPAWN_TIME := 900
 
@@ -126,6 +128,9 @@ func _check_fall() -> void:
 	# 맵을 뒤에서 읽는 동안에는 아직 사람이 없다. 나온 때부터 센다.
 	if player == null:
 		_tick = 0
+		if Time.get_ticks_msec() > LOAD_LIMIT:
+			_fail("the test match never gave us a player")
+			_report()
 		return
 	if _tick < MATCH_WARMUP:
 		return
