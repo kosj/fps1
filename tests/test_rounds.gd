@@ -191,6 +191,27 @@ func test_wave_soldiers_differ_and_get_their_speed_back() -> String:
 	return ""
 
 
+func test_the_second_juggernaut_comes_halfway() -> String:
+	var survival := Survival.new()
+	var peers := {1: _entry(0), 2: _entry(0), 3: _entry(0), 1000: _entry(1)}
+	survival.wave = 10
+	survival.break_left = 0.01
+	survival.tick(peers, 0.1)
+	var size := survival.waiting
+	var came: Array = []
+	for turn in size:
+		peers[1000]["player"].alive = false
+		survival.tick(peers, 2.0)
+		if not survival.admit(peers[1000]):
+			return "enemy %d could not enter" % turn
+		peers[1000]["player"].alive = true
+		if bool(peers[1000]["boss"]):
+			came.append(turn)
+	if came.size() != 2 or came[0] != 0 or absi(int(came[1]) * 2 - size) > 1:
+		return "of %d enemies the juggernauts were number %s" % [size, came]
+	return ""
+
+
 func test_refill_hands_grenades_back() -> String:
 	var made := _start({"mode": "tdm", "refill": 15.0, "frags": 2, "flashes": 1}, 1)
 	var rules: MatchRules = made[0]

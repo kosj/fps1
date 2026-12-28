@@ -2,11 +2,12 @@ extends RefCounted
 ## 생존(협동). 사람과 아군 봇(0팀)이 물결처럼 몰려오는 적 봇(1팀)을 막는다.
 ## Call of Duty: Modern Warfare 3의 서바이벌처럼 물결을 정리하면 잠깐 쉬고 더 센 물결이 온다.
 ## - 물결마다 성격이 다르다(WAVES): 정찰, 돌격, 저격수, 저거넛, 척탄병, 칼잡이, 중화기, 양쪽 공격,
-##   그리고 저거넛 둘이 이끄는 마지막 물결. 열 물결이 넘으면 셋째부터 되풀이하며 수가 더 는다.
+##   그리고 저거넛이 처음과 중간에 하나씩 오는 마지막 물결. 열 물결이 넘으면 셋째부터 되풀이하며 수가 더 는다.
 ## - 적의 수와 한 번에 서 있는 수는 지키는 사람 수에 맞춘다(적 봇 수를 넘지는 못한다). 앞 물결은 넷씩,
 ##   끝의 물결은 여섯씩 온다: 처음부터 여덟이 몰려오면 셋이서는 셋째 물결도 넘기지 못했다.
 ## - 물결이 갈수록 봇이 똑똑해진다(쉬움 -> 보통 -> 어려움 -> 베테랑). 고른 봇 난이도(level)는 이 차례를
-##   통째로 밀어, 쉬움이면 한 단계 늦게, 어려움이면 한 단계 먼저 온다(SHIFT). 쉬움의 적은 더 약하다(FRAIL).
+##   통째로 밀어, 어려움이면 한 단계 먼저 오고 쉬움이면 열째 물결까지 쉬움이다(SHIFT).
+##   쉬움의 적은 체력도 적다(FRAIL).
 ## - 쉬는 동안 쓰러진 우리 편이 돌아오고 체력과 수류탄이 채워진다.
 ## - 사람이 모두 목숨을 다 쓰면 지고, 정한 수의 물결을 막으면 이긴다.
 ## 점수판의 왼쪽은 막은 물결, 오른쪽은 남은 적이다. 노드와 무관한 계산이라 단위 테스트할 수 있다.
@@ -54,7 +55,7 @@ const FRAIL := 0.65
 const PLAYERS := 0
 const ENEMIES := 1
 const LEVELS := ["easy", "normal", "hard", "veteran"]
-const SHIFT := {"easy": -1, "normal": 0, "hard": 1, "veteran": 2}
+const SHIFT := {"easy": -2, "normal": 0, "hard": 1, "veteran": 2}
 ## 섞기를 고르면 들어오는 차례대로 이렇게 민다.
 const MIXED_SHIFT := [0, -1, 1, 0, 2]
 
@@ -68,7 +69,10 @@ var cleared := 0
 var break_left := FIRST_BREAK
 ## 이번 물결에서 아직 들어오지 않은 적.
 var waiting := 0
+## 이번 물결의 저거넛 수와 들어온 수. 적이 _boss_every만큼 들어올 때마다 하나씩 온다.
 var _bosses := 0
+var _bosses_in := 0
+var _boss_every := 1
 var _entered := 0
 ## 지금 서 있는 적과, 이번 물결에서 한 번에 서 있을 수 있는 수.
 var _standing := 0
@@ -119,6 +123,11 @@ func _init(chosen := "normal") -> void:
 	level = chosen
 
 
+## 물결을 막을 때마다 돌려받는 목숨 수.
+func lives_back() -> int:
+	return 2 if level == "easy" else 1
+
+
 func fighting() -> bool:
 	return break_left <= 0.0
 
@@ -162,7 +171,9 @@ func _open(peers: Dictionary) -> void:
 	_together = together(wave, defenders)
 	_standing = 0
 	_bosses = int(plan(wave)[2])
+	_boss_every = ceili(float(waiting) / maxi(_bosses, 1))
 	_entered = 0
+	_bosses_in = 0
 	_entry_left = 0.0
 
 
@@ -183,7 +194,10 @@ func admit(entry: Dictionary) -> bool:
 	_standing += 1
 	_entry_left = ENTRY_GAP
 	var kinds: Array = plan(wave)[3]
-	var kind: String = "boss" if _entered < _bosses else kinds[(_entered - _bosses) % kinds.size()]
+	var kind: String = kinds[(_entered - _bosses_in) % kinds.size()]
+	if _bosses_in < _bosses and _entered >= _bosses_in * _boss_every:
+		kind = "boss"
+		_bosses_in += 1
 	_arm(entry, kind)
 	_entered += 1
 	return true

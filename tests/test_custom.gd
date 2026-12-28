@@ -244,7 +244,7 @@ func test_survival_waves_grow_and_end() -> String:
 	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(10) != "hard":
 		return "waves should get harder"
 	# 고른 봇 난이도는 적에게도 듣는다: 같은 물결이 한 단계씩 다르다.
-	if Survival.difficulty_for(5, "easy") != "easy" or Survival.difficulty_for(6, "hard") != "hard" \
+	if Survival.difficulty_for(10, "easy") != "easy" or Survival.difficulty_for(6, "hard") != "hard" \
 			or Survival.difficulty_for(1, "veteran") != "hard" \
 			or Survival.difficulty_for(12, "veteran") != "veteran":
 		return "the chosen difficulty should shift the waves"
@@ -270,7 +270,19 @@ func test_clearing_a_wave_brings_the_team_back() -> String:
 	rules.update(0.1, peers, [0, 0], {})
 	if rules.survival.cleared != 1 or not Roster.may_respawn(rules, peers[1]):
 		return "a cleared wave should bring the fallen back"
-	return "" if peers[1000]["player"].health == 100.0 else "a cleared wave should heal the team"
+	if peers[1000]["player"].health != 100.0:
+		return "a cleared wave should heal the team"
+	# 쉬움은 목숨을 둘씩 돌려준다. 처음 수를 넘지는 않는다.
+	for row: Array in [["easy", 0, 2], ["easy", 3, 4], ["normal", 0, 1]]:
+		rules = _rules({"mode": "surv", "lives": 5, "difficulty": row[0]})
+		rules.begin(peers)
+		peers[1]["lives"] = row[1]
+		rules.survival.break_left = 0.0
+		rules.survival.waiting = 0
+		rules.update(0.1, peers, [0, 0], {})
+		if int(peers[1]["lives"]) != row[2]:
+			return "a wave on %s turned %d lives into %d" % [row[0], row[1], peers[1]["lives"]]
+	return ""
 
 
 func test_mode_line_tells_the_state() -> String:
