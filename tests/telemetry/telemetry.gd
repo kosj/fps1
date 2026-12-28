@@ -17,6 +17,9 @@ var _args := {}
 var _game: Node
 var _tick := 0
 var _limit := 18000
+var _map_id := 0
+var _arena := Vector2.ZERO
+var _boxes: Array = []
 var _samples: Array = []
 var _kills: Array = []
 var _spawns: Array = []
@@ -35,10 +38,16 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_tick += 1
-	# 판이 끝나면 다음 맵으로 넘어가므로, 한 맵의 자료만 모으도록 시간과 점수를 되돌려 둔다.
+	# 판이 끝나면 다음 맵으로 넘어가므로 시간과 팀 데스매치의 점수를 되돌려 둔다. 점수를 스스로 세는
+	# 방식(점령전 등)은 판이 끝나므로, 맵이 바뀌는 순간 그때까지 모은 한 맵의 자료를 쓰고 끝낸다.
 	(_game.get("_clock") as Object).set("time_left", 200.0)
 	if str(_args.get("mode", "tdm")) == "tdm":
 		_game.set("_team_scores", [0, 0])
+	if _map_id == 0:
+		_note_map()
+	elif not is_instance_id_valid(_map_id):
+		_save()
+		return
 	var peers: Dictionary = _game.get("_peers")
 	if _tick == 10 and _args.has("equal"):
 		_share_guns(peers)
@@ -127,17 +136,22 @@ func _xz(at: Vector3) -> Array:
 	return [snappedf(at.x, 0.1), snappedf(at.z, 0.1)]
 
 
-func _save() -> void:
+func _note_map() -> void:
 	var map: Node = _game.get("_map")
-	var boxes: Array = []
+	if map == null:
+		return
+	_map_id = map.get_instance_id()
+	_arena = map.get("arena_size")
 	for box: Array in map.get("layout_boxes"):
 		var center: Vector3 = box[0]
 		var size: Vector3 = box[1]
-		boxes.append([center.x, center.y, center.z, size.x, size.y, size.z])
-	var arena: Vector2 = map.get("arena_size")
+		_boxes.append([center.x, center.y, center.z, size.x, size.y, size.z])
+
+
+func _save() -> void:
 	var data := {
 		"map": str(_args.get("map", "depot")), "mode": str(_args.get("mode", "tdm")),
-		"seconds": _tick / 60.0, "arena": [arena.x, arena.y], "boxes": boxes,
+		"seconds": _tick / 60.0, "arena": [_arena.x, _arena.y], "boxes": _boxes,
 		"samples": _samples, "kills": _kills, "spawns": _spawns,
 		"scores": _game.get("_team_scores"), "stats": _game.get("stats"),
 	}

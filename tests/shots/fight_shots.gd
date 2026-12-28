@@ -82,7 +82,7 @@ func _place(build_step: int, weapon: int, distance: float) -> void:
 	var side := _player.global_basis.x
 	for index in BOTS:
 		_spots[FIRST_BOT + index] = _player.global_position + ahead * (distance + index * 3.0) \
-			+ side * (index - 1) * 1.8
+			+ side * [0.0, -1.8, 1.8][index]
 
 
 func _hold_everyone() -> void:
@@ -139,9 +139,9 @@ func _hit(headshot: bool, killed: bool) -> void:
 		return
 	var view: Object = _game.get("_view")
 	var hud: Node = _player.get("hud")
-	view.call("show_kill", hud, 1001, 1002, 1, false, 1, ["", 2])
-	view.call("show_kill", hud, 1002, 1000, 0, false, 1, ["frag", 0])
-	view.call("show_kill", hud, 1, 1001, 0, true, 1, ["", 6])
+	view.call("show_kill", hud, 1001, 1002, 0, false, 1, ["", 2])
+	view.call("show_kill", hud, 1002, 1001, 1, false, 1, ["frag", 0])
+	view.call("show_kill", hud, 1, 1000, 0, true, 1, ["", 6])
 
 
 func _hurt() -> void:

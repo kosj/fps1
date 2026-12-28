@@ -80,6 +80,8 @@ def main():
     carried_kills, carried_deaths = Counter(), Counter()
     for name, runs in sorted(maps.items()):
         arena, boxes = runs[0]["arena"], runs[0]["boxes"]
+        if any(r["arena"] != arena for r in runs):
+            sys.exit("%s: the runs have different arenas, one of them crossed into another map" % name)
         kills = [k for r in runs for k in r["kills"]]
         samples = [(s[1], s[2]) for r in runs for s in r["samples"]]
         minutes = sum(r["seconds"] for r in runs) / 60
