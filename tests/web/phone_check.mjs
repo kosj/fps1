@@ -3,7 +3,7 @@
 // 의존성 없이 Node 22의 내장 fetch/WebSocket으로 크롬 디버깅 프로토콜을 직접 쓴다.
 //
 //   (웹 빌드 폴더에서) python3 -m http.server 8123
-//   TAPS="510,345,60000" node tests/web/phone_check.mjs http://127.0.0.1:8123/ /tmp/web mobile
+//   TAPS="700,340,60000" node tests/web/phone_check.mjs http://127.0.0.1:8123/ /tmp/web mobile
 //
 // TAPS는 "x,y,대기ms;..." 형식의 터치 목록. 위 예는 PLAY 화면의 START MATCH를 누르고 60초 기다린다.
 // GESTURES로 누르고 있기·끌기·중간 화면 찍기를 이어서 할 수 있다(아래 코드의 주석 참고).
@@ -16,6 +16,7 @@ const port = 9333;
 const chrome = spawn(process.env.CHROME ?? 'google-chrome', [
   '--headless=new', `--remote-debugging-port=${port}`, '--no-sandbox', '--disable-gpu-sandbox',
   '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
+  '--disable-background-networking', '--disable-component-update', '--no-first-run',
   '--autoplay-policy=no-user-gesture-required', '--user-data-dir=/tmp/chrome-prof-' + Date.now(), 'about:blank',
 ], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

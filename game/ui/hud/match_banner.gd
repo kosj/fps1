@@ -12,6 +12,8 @@ const Mixer := preload("res://game/audio/mixer.gd")
 const GO_TIME := 0.9
 const OVERTIME_TIME := 3.0
 const NUMBER_SIZE := 104
+const NUMBER_SIZE_SHORT := 68
+const SHORT_HEIGHT := 600.0
 
 var _title: Label
 var _goal: Label
@@ -42,9 +44,14 @@ func _line(size: int, color: Color, font: Font) -> Label:
 	var label := UiStyle.label("", size, color, font)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_constant_override("outline_size", 8)
-	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.55))
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.8))
 	add_child(label)
 	return label
+
+
+## 시작 카운트다운이 떠 있는지.
+func is_counting() -> bool:
+	return _count > 0
 
 
 ## extra의 start(남은 초)와 overtime을 보고 띄우거나 거둔다.
@@ -71,6 +78,9 @@ func show_state(mode: String, limit: int, extra: Dictionary) -> void:
 
 
 func _show(title: String, goal: String, number: String) -> void:
+	var short := get_viewport_rect().size.y < SHORT_HEIGHT
+	_title.add_theme_font_size_override("font_size", 34 if short else UiStyle.SIZE_XXL)
+	_number.add_theme_font_size_override("font_size", NUMBER_SIZE_SHORT if short else NUMBER_SIZE)
 	_title.text = title
 	_goal.text = goal
 	_number.text = number

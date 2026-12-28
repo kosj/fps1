@@ -14,7 +14,7 @@ server=$!
 trap 'kill $server' EXIT
 sleep 1
 # 844x390 화면의 PLAY: 세 번째 맵(Outpost)을 고르고 START MATCH.
-MENU_WAIT="${MENU_WAIT:-15000}" TAPS="510,215,1500;510,340,25000" GESTURES="shot,match" \
+MENU_WAIT="${MENU_WAIT:-15000}" TAPS="422,215,1500;700,340,25000" GESTURES="shot,match" \
   timeout 240 node tests/web/phone_check.mjs "http://127.0.0.1:$port/" "$out/phone" mobile | tee "$out/browser.log"
 fail() { echo "WEB CHECK FAILED: $1"; exit 1; }
 grep -q "log: map: outpost" "$out/browser.log" || fail "the match did not start"

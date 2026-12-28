@@ -1,7 +1,7 @@
 extends Control
 ## 조준선과 히트마커. 퍼짐이 커지면 벌어지고, 정조준하면 사라진다.
 
-const LINE_LENGTH := 9.0
+const CrosshairStyle := preload("res://game/ui/crosshair_style.gd")
 const LINE_WIDTH := 2.0
 const HIT_TIME := 0.18
 const HIT_COLOR := Color(1.0, 1.0, 1.0)
@@ -41,19 +41,8 @@ func _draw() -> void:
 	var center := size / 2.0
 	var alpha := 1.0 - aim_blend
 	if alpha > 0.01 and not hide_lines:
-		# 퍼짐 각도를 화면 픽셀로 근사한다.
-		var gap := 4.0 + spread_deg * size.y / maxf(fov, 1.0)
-		var color := Color(1.0, 1.0, 1.0, 0.92 * alpha)
-		var shade := Color(0.0, 0.0, 0.0, 0.45 * alpha)
-		# 밝은 하늘과 눈밭에서도 보이도록 어두운 테두리를 먼저 그린다.
-		for pass_color: Color in [shade, color]:
-			var width := LINE_WIDTH + (2.0 if pass_color == shade else 0.0)
-			for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-				var start := center + direction * gap
-				var pad := direction * (1.0 if pass_color == shade else 0.0)
-				draw_line(start - pad, start + direction * LINE_LENGTH + pad, pass_color, width)
-		draw_circle(center, 2.5, shade)
-		draw_circle(center, 1.5, color)
+		# 퍼짐 각도를 화면 픽셀로 근사한다. 모양과 색은 설정을 따른다.
+		CrosshairStyle.draw(self, center, 4.0 + spread_deg * size.y / maxf(fov, 1.0), alpha)
 	if scope_blend > 0.01:
 		_draw_scope(center)
 	for mark: Array in damage_marks:

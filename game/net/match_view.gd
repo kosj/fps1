@@ -23,6 +23,7 @@ const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
+const CareerData := preload("res://game/ui/menu/career_data.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
@@ -32,9 +33,6 @@ const STREAK_EVENTS := [
 const FRESH_TIME := 5.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
 const LAST_MINUTE := 60.0
-const ALLY_COLOR := Color(0.25, 0.45, 0.9)
-const ENEMY_COLOR := Color(0.85, 0.25, 0.2)
-const NEUTRAL_COLOR := Color(0.75, 0.75, 0.75)
 
 ## 화면 주인의 팀. 색은 항상 이 팀을 기준으로 아군은 파랑, 적군은 빨강이다.
 var own_team := 0
@@ -95,16 +93,14 @@ var _dead := false
 
 
 func relative_color(team: int) -> Color:
-	if team < 0:
-		return NEUTRAL_COLOR
-	return ALLY_COLOR if team == own_team else ENEMY_COLOR
+	return UiStyle.cloth(0 if team < 0 else (1 if team == own_team else -1))
 
 
 ## HUD 글자와 막대에 쓰는 팀 색(어두운 배경에서 잘 읽히는 밝은 색).
 func hud_color(team: int) -> Color:
 	if team < 0:
 		return UiStyle.NEUTRAL
-	return UiStyle.ALLY if team == own_team else UiStyle.ENEMY
+	return UiStyle.ally() if team == own_team else UiStyle.enemy()
 
 
 ## 킬 알림에 쓰는 이름. 나는 YOU, 모르는 사람은 번호.
@@ -314,6 +310,30 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	show_streaks(parent, hud, status[AT.STREAKS])
 	if announcer != null:
 		announcer.present(status, extra, _current_mode(_kill_confirmed))
+	if hud != null:
+		hud.follow(_hud_info(status))
+
+
+## 화면(hud.gd의 follow)이 결과, 내 성적, 남은 시간을 보이는 데 쓰는 것.
+func _hud_info(status: Array) -> Dictionary:
+	var mode := _current_mode(_kill_confirmed)
+	var ranked := _rows.duplicate()
+	MatchScore.sort_rows(ranked)
+	var rank := 0
+	while rank < ranked.size() and int(ranked[rank][0]) != _own_id:
+		rank += 1
+	var first: bool = own_team == 0
+	return {
+		"mode": mode, "limit": int(extra.get("limit", MatchRules.limit_with(custom, mode))),
+		"map": _map_name, "next_map": Catalog.next(_map_name) if custom.value("rotate") else _map_name,
+		"own": status[AT.SCORE_A if first else AT.SCORE_B],
+		"other": status[AT.SCORE_B if first else AT.SCORE_A],
+		"over": status[AT.OVER], "time": status[AT.TIME], "zones": status[AT.ZONES],
+		"team": own_team, "row": ranked[rank] if rank < ranked.size() else [], "rank": rank + 1,
+		"players": ranked.size(), "objective": MatchScore.objective_title(mode),
+		"medals": medals.earned, "career": CareerData.report(xp), "custom": custom.custom,
+		"extra": extra,
+	}
 
 
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].
@@ -350,10 +370,9 @@ func show_match(hud, status: Array) -> void:
 	if custom.custom:
 		_show_custom(hud)
 	if bool(status[4]):
-		hud.set_result(_outcome(own, other), own, other, xp.summary() if xp != null else "",
-			_podium())
+		hud.set_result(_outcome(own, other), own, other, _podium())
 	else:
-		hud.set_result("", 0, 0, "")
+		hud.set_result("", 0, 0)
 	_show_death(hud, not bool(status[4]) and not bool(status[7]))
 
 
@@ -436,7 +455,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 ## others는 클라이언트면 원격 아바타(id → RemoteAvatar), 아니면 참가자 목록(id → 항목)이다.
 func track_others(local, others: Dictionary, avatars: bool) -> void:
 	_update_death_cam(local, others, avatars)
-	if local.touch != null:
+	if local.touch != null or local.input.assisted():
 		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
 	var hud = local.hud
 	if hud == null or hud.minimap == null:
@@ -591,7 +610,7 @@ func _show_death(hud, dead: bool) -> void:
 	_dead = dead
 	var info := death_info if dead and death_info.size() > 6 else []
 	var killer := _killed_by
-	var color := UiStyle.ENEMY
+	var color := UiStyle.enemy()
 	if not info.is_empty():
 		color = hud_color(int(info[6]))
 		if killer.is_empty():

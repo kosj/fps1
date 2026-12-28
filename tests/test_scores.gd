@@ -159,7 +159,7 @@ func test_scoreboard_shows_score_and_objective_columns() -> String:
 	var first_row: Control = mine.get_child(2)
 	var texts := _texts(first_row)
 	board.free()
-	if texts != ["MATE", "BOT", "700", "3", "0", "2"]:
+	if texts != ["MATE", "700", "3", "0", "2"]:
 		return "the higher score should be first with score and objective: %s" % [texts]
 	return ""
 
@@ -175,7 +175,7 @@ func test_result_banner_shows_the_podium() -> String:
 	if str(podium[1][0]) != "SECOND":
 		return "second place is by score: %s" % [podium]
 	var banner := ResultBanner.new()
-	banner.show_result("victory", 30, 20, "", podium)
+	banner.show_result("victory", 30, 20, podium)
 	var cards: HBoxContainer = banner._podium
 	var count := cards.get_child_count()
 	var first := _texts(cards.get_child(0))

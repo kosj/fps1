@@ -1,0 +1,261 @@
+extends VBoxContainer
+## 로드아웃: 왼쪽(좁으면 위)에 주무기 목록, 오른쪽에 고른 총의 모습, 능력치와 부착물.
+## 총을 누르면 바로 그 총을 들고(저장), 부착물도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
+## 잠긴 부착물은 풀리는 레벨이 적혀 있다.
+## 시작 화면의 LOADOUT 판과 경기 중의 로드아웃 화면(loadout_panel.gd)이 함께 쓴다.
+
+## 주무기를 골랐을 때(game/weapons/armory.gd의 번호).
+signal chosen(id: int)
+## 부착물을 바꿨을 때(그 총의 번호).
+signal fitted(id: int)
+
+const Armory := preload("res://game/weapons/armory.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
+const UiStyle := preload("res://game/ui/ui_style.gd")
+const UiScreen := preload("res://game/ui/ui_screen.gd")
+const StatBar := preload("res://game/ui/menu/stat_bar.gd")
+const Progression := preload("res://game/core/progression.gd")
+## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
+const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
+
+## 지금 든 주무기.
+var selected := Armory.DEFAULT_PRIMARY
+
+## 지금 살펴보는 총(잠겨 있어 들 수 없는 총일 수도 있다).
+var _shown := Armory.DEFAULT_PRIMARY
+var _level := 1
+var _wide := true
+var _short := false
+var _cards := {}
+var _group := ButtonGroup.new()
+var _detail: VBoxContainer
+
+
+func _init(canvas: Vector2, room: float, primary: int) -> void:
+	_short = UiScreen.is_short(canvas)
+	_wide = room >= 640.0
+	_level = Progression.saved_level()
+	selected = Armory.valid_primary(primary)
+	_shown = selected
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	var body: BoxContainer = UiStyle.row(18) if _wide else UiStyle.column(10)
+	body.mouse_filter = Control.MOUSE_FILTER_PASS
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	add_child(body)
+	body.add_child(_weapon_list(room))
+	var parts := MenuKit.scroll_column(8 if _short else 14)
+	_detail = parts[1]
+	body.add_child(parts[0])
+	_refresh()
+
+
+## 주무기를 든다. 잠겨 있으면 살펴보기만 한다.
+func pick(id: int) -> void:
+	_shown = Armory.valid_primary(id)
+	if Progression.is_unlocked(_shown, _level):
+		selected = _shown
+		chosen.emit(selected)
+	_refresh()
+
+
+## 살펴보는 총의 부착물 하나를 고른다. 바로 저장한다.
+func fit(slot: int, choice: int) -> void:
+	var data: Resource = Armory.WEAPONS[_shown]
+	if _level < Progression.part_level(slot, choice):
+		return
+	var build := Attachments.with_part(Attachments.saved_build(_shown), slot, choice)
+	Attachments.save_build(_shown, Attachments.allowed(data, build))
+	fitted.emit(_shown)
+	_refresh()
+
+
+func _weapon_list(room: float) -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.follow_focus = true
+	var list: Container
+	if _wide:
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.custom_minimum_size.x = 250.0 if room >= 840.0 else 222.0
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		list = UiStyle.column(6)
+		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		scroll.custom_minimum_size.y = 52.0 if _short else 104.0
+		list = UiStyle.row(6)
+	list.mouse_filter = Control.MOUSE_FILTER_PASS
+	scroll.add_child(list)
+	for id: int in Armory.PRIMARIES:
+		list.add_child(_weapon_card(id))
+	return scroll
+
+
+## 목록의 총 한 장: 옆모습, 이름과 종류, 잠겼으면 풀리는 레벨, 들고 있으면 표시.
+func _weapon_card(id: int) -> Control:
+	var card := MenuKit.card_toggle(_group, id, id == _shown)
+	# 좁은 화면의 가로 목록에서는 그림을 글자 위에 얹는다(낮으면 글자만).
+	var tall := 60.0 if _short else 78.0
+	if not _wide:
+		tall = 52.0 if _short else 104.0
+	card.custom_minimum_size = Vector2(0.0 if _wide else 136.0, tall)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.pressed.connect(pick.bind(id))
+	var row: BoxContainer = UiStyle.row(10) if _wide else UiStyle.column(2)
+	MenuKit.fill(card, row, 10, 5)
+	var text := UiStyle.column(0)
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(text)
+	text.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(id).to_upper(), UiStyle.SIZE_M,
+		Color.WHITE, UiStyle.display_font())))
+	var state := MenuKit.trimmed(UiStyle.label("", UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
+	text.add_child(state)
+	var picture := MenuKit.picture(Armory.ICONS[id], Vector2(74.0 if _short else 96.0, 40.0))
+	row.add_child(picture)
+	if not _wide:
+		row.move_child(picture, 0)
+		picture.visible = not _short
+	if not Progression.is_unlocked(id, _level):
+		picture.modulate = Color(1.0, 1.0, 1.0, 0.3)
+	_cards[id] = [card, state]
+	return card
+
+
+func _refresh() -> void:
+	for id: int in _cards:
+		(_cards[id][0] as Button).set_pressed_no_signal(id == _shown)
+		var state: Label = _cards[id][1]
+		if not Progression.is_unlocked(id, _level):
+			state.text = "Unlocks at level %d" % Progression.unlock_level(id)
+			state.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+		elif id == selected:
+			state.text = "EQUIPPED"
+			state.add_theme_color_override("font_color", UiStyle.ACCENT)
+		else:
+			state.text = Armory.ROLES[id]
+			state.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
+	MenuKit.clear(_detail)
+	var build := Progression.allowed_build(
+		Attachments.allowed(Armory.WEAPONS[_shown], Attachments.saved_build(_shown)), _level)
+	_detail.add_child(_weapon_head(build))
+	if Progression.is_unlocked(_shown, _level):
+		var chosen_parts := Attachments.parts(build)
+		for slot in Attachments.SLOT_NAMES.size():
+			_detail.add_child(_slot_row(slot, int(chosen_parts[slot])))
+	else:
+		_detail.add_child(_locked_note())
+	_detail.add_child(_sidearm_row())
+
+
+## 총의 모습과 이름, 능력치 네 줄.
+func _weapon_head(build: int) -> Control:
+	var box: BoxContainer = UiStyle.row(20) if _wide else UiStyle.column(8)
+	var look := UiStyle.column(2)
+	look.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	look.size_flags_stretch_ratio = 0.9
+	box.add_child(look)
+	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 118.0)))
+	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
+		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
+	look.add_child(UiStyle.caption(Armory.ROLES[_shown], UiStyle.TEXT_DIM))
+	var stats := UiStyle.column(2 if _short else 8)
+	stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_child(stats)
+	var now := Armory.stats(_shown, build)
+	var plain := Armory.stats(_shown)
+	var texts := _facts(build)
+	for index in mini(STAT_NAMES.size(), now.size()):
+		stats.add_child(StatBar.new(STAT_NAMES[index], float(now[index]), float(plain[index]),
+			texts[index]))
+	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
+	stats.add_child(UiStyle.label("%d rounds  ·  %.1f s reload" % [int(data.get("magazine_size")),
+		float(data.get("reload_time"))], UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
+	return box
+
+
+## 막대 옆에 쓰는 실제 수치: 한 발의 피해, 분당 발수, 피해가 줄기 시작하는 거리, 정조준 시간.
+func _facts(build: int) -> Array:
+	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
+	var pellets := int(data.get("pellets"))
+	var damage := "%d" % roundi(float(data.get("damage")))
+	return [
+		damage if pellets <= 1 else "%s x %d" % [damage, pellets],
+		"%d RPM" % roundi(60.0 / float(data.get("fire_interval"))),
+		"%d M" % roundi(float(data.get("falloff_start"))),
+		"%d MS" % roundi(float(data.get("ads_time")) * 1000.0),
+		"",
+	]
+
+
+## 부착물 한 칸: 이름, 고를 것들, 지금 고른 것의 장단점.
+func _slot_row(slot: int, current: int) -> Control:
+	var data: Resource = Armory.WEAPONS[_shown]
+	var count := Attachments.choices(data, slot)
+	var box := UiStyle.column(3)
+	box.mouse_filter = Control.MOUSE_FILTER_PASS
+	var head := UiStyle.row(10)
+	box.add_child(head)
+	head.add_child(UiStyle.caption(Attachments.SLOT_NAMES[slot], UiStyle.ACCENT))
+	var note := "Built-in scope" if count == 1 else Attachments.note(slot, current)
+	head.add_child(MenuKit.trimmed(UiStyle.label(note, UiStyle.SIZE_XS, UiStyle.TEXT_DIM)))
+	if count == 1:
+		return box
+	var line := UiStyle.row(3)
+	line.mouse_filter = Control.MOUSE_FILTER_PASS
+	box.add_child(line)
+	for choice in count:
+		var chip := Button.new()
+		chip.theme_type_variation = "SegmentButton"
+		chip.toggle_mode = true
+		var part := Attachments.choice_name(slot, choice)
+		var needed := Progression.part_level(slot, choice)
+		chip.text = part
+		if _level < needed:
+			chip.text = "%s\nLEVEL %d" % [Attachments.SHORT.get(part, part), needed]
+			chip.add_theme_constant_override("line_spacing", -2)
+			chip.tooltip_text = "Unlocks at level %d" % needed
+			chip.disabled = true
+		chip.button_pressed = choice == current
+		chip.clip_text = true
+		if not _wide or chip.disabled:
+			chip.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
+		chip.custom_minimum_size.y = UiScreen.row_height() - 6.0
+		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chip.pressed.connect(fit.bind(slot, choice), CONNECT_DEFERRED)
+		line.add_child(chip)
+	return box
+
+
+## 잠긴 총: 언제 풀리는지와 거기까지 남은 경험치 막대.
+func _locked_note() -> Control:
+	var needed := Progression.unlock_level(_shown)
+	var goal := Progression.level_start(needed)
+	var xp := Progression.saved_xp()
+	var box := UiStyle.column(6)
+	var head := UiStyle.row(8)
+	box.add_child(head)
+	head.add_child(UiStyle.icon("lock", UiStyle.SIZE_M, UiStyle.ACCENT))
+	head.add_child(UiStyle.label("Unlocks at level %d" % needed, UiStyle.SIZE_M))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 6.0
+	bar.max_value = goal
+	bar.value = xp
+	box.add_child(bar)
+	box.add_child(UiStyle.label("%d XP to go. Kills, medals and finished matches earn XP."
+		% maxi(goal - xp, 0), UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
+	return box
+
+
+func _sidearm_row() -> Control:
+	var row := UiStyle.row(10)
+	row.add_child(MenuKit.picture(Armory.ICONS[Armory.SIDEARM], Vector2(52.0, 28.0)))
+	row.add_child(MenuKit.trimmed(UiStyle.label("%s sidearm, always carried"
+		% Armory.title(Armory.SIDEARM), UiStyle.SIZE_XS, UiStyle.TEXT_DIM)))
+	return row
