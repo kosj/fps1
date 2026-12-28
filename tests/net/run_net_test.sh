@@ -16,8 +16,8 @@ MAP="res://maps/test_flat/test_flat.tscn"
 OUT="build/net-test-$VARIANT"
 mkdir -p "$OUT"
 
-SERVER_FLAGS="--server --no-countdown --port=$PORT --map=$MAP --exit-after=17 --expect-players=2"
-SHOOTER_FLAGS="--expect-hit-ratio=0.4"
+SERVER_FLAGS="--server --no-countdown --port=$PORT --map=$MAP --exit-after=24 --expect-players=2"
+SHOOTER_FLAGS="--expect-hit-ratio=0.7"
 # 맞아 쓰러진 쪽은 서버가 보낸 사망 정보로 데스캠을 켜야 한다(죽인 사람을 비춘다).
 STRAFER_FLAGS="--expect-death-cams=1"
 if [ "$VARIANT" = "nolagcomp" ]; then
@@ -112,11 +112,11 @@ timeout 120 "$GODOT" --headless -- $SERVER_FLAGS > "$OUT/server.log" 2>&1 &
 SERVER_PID=$!
 sleep 3
 timeout 120 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --map=$MAP --bot=strafer \
-  --net-delay-ms=50 --exit-after=12 --max-corrections=40 $STRAFER_FLAGS > "$OUT/strafer.log" 2>&1 &
+  --net-delay-ms=50 --exit-after=19 --max-corrections=40 $STRAFER_FLAGS > "$OUT/strafer.log" 2>&1 &
 STRAFER_PID=$!
 sleep 1
 timeout 120 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --map=$MAP --bot=shooter \
-  --net-delay-ms=50 --exit-after=10 --expect-remote-moving $SHOOTER_FLAGS > "$OUT/shooter.log" 2>&1 &
+  --net-delay-ms=50 --exit-after=17 --expect-remote-moving $SHOOTER_FLAGS > "$OUT/shooter.log" 2>&1 &
 SHOOTER_PID=$!
 
 wait $STRAFER_PID || STATUS=1
