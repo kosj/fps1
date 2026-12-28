@@ -274,10 +274,11 @@ jobs:
 
   # 봇 아홉과 하는 경기의 틱 계산과 그리는 양이 맵마다 예산 안인지. 러너의 빠르기와 상관없는 값만 한도로 삼는다
   # (고른 까닭은 tests/web/perf_check.sh와 docs/decisions.md). 맵마다 2~4분이라 나란히 돌린다.
-  # slowdown 4는 네 배 느린 휴대폰 흉내다: 한 틱이 몇 ms인지 기록에 남기고, 크게 무너진 것만 잡는다.
+  # slowdown 4는 네 배 느린 휴대폰 흉내다: 한 틱이 몇 ms인지 기록에 남기려는 것이라, 실패해도 배포를 막지 않는다.
   perf:
     needs: build
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.slowdown != 1 }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -304,6 +305,8 @@ jobs:
       - name: Performance budget
         env:
           SLOWDOWN: ${{ matrix.slowdown }}
+          WAIT: ${{ matrix.slowdown == 1 && 240000 || 420000 }}
+          LIMIT: ${{ matrix.slowdown == 1 && 330 || 600 }}
         run: |
           tests/web/perf_check.sh build/site ${{ matrix.map }} | tee perf.txt
           tail -n 1 perf.txt >> "$GITHUB_STEP_SUMMARY"
@@ -317,9 +320,12 @@ jobs:
 
   # 크롬이 아닌 브라우저 엔진: 경기가 시작되고, 오류가 없고, 그림이 나오고, 소리가 필터를 거쳐 스피커까지 가는지.
   # 크롬도 같은 검사를 돌린다. 이 기계에서 WebGL2를 못 켜는 엔진은 SKIP으로 적힌다(tests/web/engine_check.mjs).
+  # Firefox와 WebKit은 아직 러너에서 도는 것을 본 적이 없어, 실패해도 빨갛게 보일 뿐 배포를 막지 않는다. 한 번
+  # 통과한 것을 보면 continue-on-error 줄을 지운다.
   engines:
     needs: build
     runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.engine != 'chromium' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -348,8 +354,10 @@ jobs:
           mkdir -p build/live
           python3 tests/web/pages_server.py build/site 8125 > build/live/requests.log 2>&1 &
           sleep 1
-          node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }} | tee engine.txt
+          REQUIRE=chromium node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }} | tee engine.txt
           head -n 1 engine.txt >> "$GITHUB_STEP_SUMMARY"
+          # 건너뛴 엔진은 초록으로 지나가지 않고 노란 경고로 남는다. 크롬은 건너뛸 수 없다.
+          sed -n 's/^SKIP/::warning::skipped/p' engine.txt
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

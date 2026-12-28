@@ -5,7 +5,8 @@
 //   python3 tests/web/pages_server.py build/site 8125 &
 //   node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live [chromium|firefox|webkit]...
 //
-// 확인하는 것: WebGL2가 있고, 맵을 받아 봇 경기가 시작되고(콘솔의 "map: "), 오류가 없고, 화면에 무언가 그려지고,
+// 확인하는 것: WebGL2가 있고, 맵을 받아 봇 경기가 시작되고(콘솔의 "map: "), 오류가 없고(브라우저가 버린 그리기도
+// 오류다. 데스크톱에는 없는 규칙이라 웹에서만 해 그림자가 통째로 사라진 적이 있다), 화면에 무언가 그려지고,
 // 소리의 길(game/audio/mixer.gd가 브라우저의 필터를 끼운 것)이 이어져 있고, 스피커로 소리가 나간다.
 // 엔진이 설치되지 않았거나 그 엔진에 WebGL2가 없으면(그래픽 없는 기계의 WebKit이 그럴 수 있다) SKIP이라고 적고
 // 넘어간다. REQUIRE=firefox,webkit을 주면 그 엔진은 건너뛰지 못한다.
@@ -32,6 +33,7 @@ function load() {
 
 // 페이지보다 먼저 돈다: 이어진 노드를 모두 적고, 스피커로 가는 소리를 옆에서 잰다.
 // 게임의 mixer.gd는 이 위에 자기 connect를 덮는다. 그래서 게임이 끼운 필터도 여기에 적힌다.
+// 엔진은 새 버스를 Master에 이었다가 끊고 제 갈 곳에 다시 잇는다: 끊은 것은 지운다.
 function listen() {
   const joins = (window.audioJoins = []);
   const connect = AudioNode.prototype.connect;
@@ -42,6 +44,14 @@ function listen() {
       connect.call(this, window.audioTap);
     }
     return connect.call(this, to, ...rest);
+  };
+  const disconnect = AudioNode.prototype.disconnect;
+  AudioNode.prototype.disconnect = function (...what) {
+    const to = what[0] instanceof AudioNode ? what[0] : null;
+    for (let at = joins.length - 1; at >= 0; at--) {
+      if (joins[at][0] === this && (!to || joins[at][1] === to)) joins.splice(at, 1);
+    }
+    return disconnect.apply(this, what);
   };
 }
 
@@ -126,6 +136,9 @@ async function check(playwright, name) {
     const route = await page.evaluate(readRoute);
     const picture = await page.screenshot({ path: `${out}/engine_${name}.png` });
     const errors = logs.filter((line) => /EXCEPTION|SCRIPT ERROR|asset pack .* is missing|Failed loading resource/.test(line));
+    // 버린 그리기: 크롬은 GL_INVALID_OPERATION, 사파리는 INVALID_OPERATION, 파이어폭스는 "WebGL warning: draw...".
+    const dropped = logs.filter((line) => /INVALID_(OPERATION|FRAMEBUFFER|ENUM|VALUE)|WebGL warning: draw/.test(line));
+    if (dropped.length) errors.push(`${dropped.length} drawing errors, first: ${dropped[0].slice(0, 200)}`);
     const problems = [...route.problems, ...errors];
     if (route.state !== 'running') problems.push(`the audio is ${route.state}`);
     if (loudest < 0.001) problems.push('no sound reaches the speakers');
