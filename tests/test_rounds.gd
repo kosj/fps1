@@ -299,9 +299,10 @@ static func _member(kind: String, team: int, alive: bool, kills: int) -> Diction
 	return entry
 
 
-## 감염이 시간보다 빨리 퍼진 판의 감염자는 느리게 퍼진 판의 감염자보다 약하다.
+## 감염이 시간보다 빨리 퍼진 판의 감염자는 느리게 퍼진 판의 감염자보다 약하고 늦게 돌아온다.
 func test_infected_get_tougher_when_the_infection_is_slow() -> String:
 	var healths: Array = []
+	var waits: Array = []
 	for turned: int in [6, 1]:
 		var made := _start({"mode": "inf", "enemies": 9, "time": 120}, 9)
 		var rules: MatchRules = made[0]
@@ -314,4 +315,7 @@ func test_infected_get_tougher_when_the_infection_is_slow() -> String:
 		rules.update(40.0, peers, made[2], {})
 		Roster.may_respawn(rules, peers[ids[0]])
 		healths.append(float(peers[ids[0]]["max_health"]))
-	return "" if healths[0] < healths[1] * 0.6 else "health when fast and slow: %s" % [healths]
+		waits.append(rules.respawn_delay())
+	if healths[0] > healths[1] * 0.6:
+		return "health when fast and slow: %s" % [healths]
+	return "" if waits[0] > waits[1] + 2.0 else "respawn when fast and slow: %s" % [waits]

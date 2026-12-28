@@ -3,7 +3,7 @@ extends RefCounted
 ## - 생존자가 쓰러지면(자폭과 추락도) 감염자로 다시 나온다. 감염자는 칼만 들고 끝없이 나온다.
 ## - 첫 감염자는 산탄총을 든다. 한 명이라도 감염시키면 다음 목숨부터 칼로 바뀐다(원작과 같다).
 ## - 감염자가 적을수록 체력이 많고(ALPHA_HEALTH), 수가 늘면 보통 사람보다 약해진다(SWARM_HEALTH).
-## - 감염이 시간보다 빨리 퍼지면 감염자가 약해지고, 느리면 질겨진다(pace). 맵의 넓이, 사람 수, 실력이
+## - 감염이 시간보다 빨리 퍼지면 감염자가 약해지고 늦게 돌아오며, 느리면 질겨진다(pace, rest). 맵의 넓이, 사람 수, 실력이
 ##   달라도 끝까지 누가 이길지 모르게 하려는 것이다.
 ## - 한동안 아무도 감염되지 않으면 감염자가 점점 질겨진다(HUNGER). 끝까지 숨어만 있을 수 없다.
 ## - 시간이 다 될 때까지 생존자가 한 명이라도 남으면 생존자가, 모두 감염되면 감염자가 이긴다.
@@ -25,10 +25,15 @@ const SWARM_HEALTH := 0.35
 const HUNGER := 1.0 / 45.0
 const MAX_HUNGER := 2.5
 const CARRIER_WEAPON := 2
-## 감염된 비율이 지난 시간의 비율과 이만큼(1이면 전부) 어긋날 때마다 바뀌는 체력 배율과, 그 아래위 끝.
+## 감염이 알맞은 빠르기보다 앞선 만큼(ahead) 깎는 체력 배율과, 그 아래위 끝.
 const PACE := 1.8
+## 판이 끝날 때 감염되어 있으면 알맞은 비율. 열둘이면 두셋이 남아 버틴다.
+const LAST_SHARE := 0.8
 const LEAST_PACE := 0.45
 const MOST_PACE := 1.8
+## 앞선 만큼 다시 나올 때까지 더 기다리는 시간(초)과 그 끝.
+const REST := 16.0
+const MOST_REST := 7.0
 const LAST_STAND_HEALTH := 200.0
 
 ## 판의 길이(초). 0이면 끝이 없는 판이라 pace를 따지지 않는다.
@@ -119,7 +124,7 @@ func turn(entry: Dictionary) -> void:
 		turned += 1
 		_quiet = 0.0
 	entry["max_health"] = infected_health(
-		entry["player"].max_health * pace(_share, _spread, length - OUTBREAK), _share, _quiet)
+		entry["player"].max_health * pace(ahead()), _share, _quiet)
 	var armed: bool = entry.get("carrier", false) and turned <= _carriers
 	entry["primary"] = CARRIER_WEAPON if armed else Armory.KNIFE
 
@@ -131,11 +136,24 @@ static func infected_health(base: float, share: float, quiet := 0.0) -> float:
 	return base * (part + minf(quiet * HUNGER, MAX_HUNGER))
 
 
-## 감염이 퍼지는 빠르기에 따른 체력 배율. spent는 첫 감염 뒤 흐른 시간, whole은 그때부터 판 끝까지(초).
-static func pace(share: float, spent: float, whole: float) -> float:
-	if whole <= 0.0:
-		return 1.0
-	return clampf(1.0 + (minf(spent / whole, 1.0) - share) * PACE, LEAST_PACE, MOST_PACE)
+## 감염이 알맞은 빠르기보다 얼마나 앞섰는지(1이면 전부, 늦으면 음수). 감염은 처음에 느리고 뒤로 갈수록
+## 걷잡을 수 없이 빨라지므로, 알맞은 비율은 지난 시간의 비율을 제곱한 것에 LAST_SHARE를 곱해 본다.
+func ahead() -> float:
+	var whole := length - OUTBREAK
+	if whole <= 0.0 or not spreading():
+		return 0.0
+	var spent := minf(_spread / whole, 1.0)
+	return _share - LAST_SHARE * spent * spent
+
+
+## 앞선 만큼에 따른 감염자의 체력 배율.
+static func pace(lead: float) -> float:
+	return clampf(1.0 - lead * PACE, LEAST_PACE, MOST_PACE)
+
+
+## 지금 쓰러지면 다시 나올 때까지 더 기다릴 시간(초). 좁은 맵에서는 약해도 금방 다시 몰려온다.
+func rest() -> float:
+	return clampf(ahead() * REST, 0.0, MOST_REST)
 
 
 ## 마지막 한 명이 남았는지(화면과 봇이 읽는다).
