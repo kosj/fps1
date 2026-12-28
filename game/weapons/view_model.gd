@@ -18,9 +18,9 @@ const SPRINT_ROTATION := Vector3(-0.2, 0.55, 0.1)
 const SPRINT_IN := 6.0
 ## 재장전 자세: 무기 방식마다 [옮기기(m), 돌리기(라디안)]. 탄창과 장전구가 보이게 기울인다.
 const RELOAD_POSES := {
-	"mag": [Vector3(-0.05, 0.02, 0.02), Vector3(0.24, 0.3, -0.5)],
-	"pistol": [Vector3(-0.05, 0.03, 0.04), Vector3(0.35, 0.3, -0.45)],
-	"bolt": [Vector3(-0.03, 0.0, 0.03), Vector3(0.16, 0.22, -0.34)],
+	"mag": [Vector3(-0.06, 0.05, 0.0), Vector3(0.26, 0.32, -0.55)],
+	"pistol": [Vector3(-0.07, 0.1, 0.0), Vector3(0.42, 0.42, -0.6)],
+	"bolt": [Vector3(-0.05, 0.04, 0.0), Vector3(0.18, 0.26, -0.42)],
 	"belt": [Vector3(-0.07, -0.03, -0.02), Vector3(0.02, 0.34, 0.12)],
 	"shells": [Vector3(-0.05, 0.05, 0.02), Vector3(0.34, 0.32, -0.75)],
 }
