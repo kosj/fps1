@@ -51,7 +51,8 @@ var custom: CustomSection
 var bot_count: Control
 
 var _camera: Camera3D
-var _orbit := 0.6
+## 처음에 갠트리 전체와 간판이 보이는 자리에서 돌기 시작한다(라디안. 0.6에서는 벽이 화면을 가렸다).
+var _orbit := 1.5
 var _root: Control
 var _canvas := Vector2(1280.0, 720.0)
 var _shape := Vector3i(-1, -1, -1)
