@@ -642,7 +642,9 @@ func _update_match(delta: float) -> void:
 		_clock.hold(_rules.hold_time)
 		_rules.hold_time = 0.0
 	var decided := _clock.scoring() and Roster.is_over(_rules, _peers, _team_scores)
-	match _clock.tick(delta, decided, Roster.is_tied(_rules, _peers, _team_scores)):
+	# 비겼는지는 시간이 다 됐거나 연장전일 때만 묻는다.
+	var tied := _clock.needs_tie(delta) and Roster.is_tied(_rules, _peers, _team_scores)
+	match _clock.tick(delta, decided, tied):
 		MatchClock.FINISHED:
 			stats["matches_finished"] += 1
 			print("match over: %s" % " - ".join(PackedStringArray(_team_scores.map(str))))

@@ -121,7 +121,7 @@ func _draw() -> void:
 		draw_tile(self, rect, state, KeyCap.key_of("streak_%d" % (index + 1)))
 		var ready: bool = state[2]
 		var left := kills_left(int(_status[0]), int(Killstreaks.COST[state[0]]))
-		var text := "READY" if ready else "%d TO GO" % left
+		var text := "READY" if ready else ("ACTIVE" if float(state[4]) > 0.0 else "%d TO GO" % left)
 		draw_string(font, Vector2(rect.position.x - GAP * 0.5, rect.end.y + 17.0), text,
 			HORIZONTAL_ALIGNMENT_CENTER, _tile + GAP, UiStyle.SIZE_XS,
 			UiStyle.ACCENT if ready else UiStyle.TEXT)

@@ -7,6 +7,7 @@ extends Camera3D
 ## 아래 static 함수는 계산만 하므로 테스트에서 바로 부른다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const WorldLabel := preload("res://game/ui/hud/world_label.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 ## 쓰러지는 데 걸리는 시간(초)과 쓰러진 눈높이(발에서 m), 그때 기우는 각도(도).
 const DROP_TIME := 0.45
@@ -38,8 +39,7 @@ var _start_rotation := Quaternion.IDENTITY
 var _follow := Quaternion.IDENTITY
 var _feet := Vector3.ZERO
 var _base_fov := 75.0
-var _skull: Label3D
-var _name: Label3D
+var _mark: WorldLabel
 
 
 ## 계산: 죽인 사람(발 위치 feet)의 어디를 볼지.
@@ -90,8 +90,14 @@ func start(
 	fov = base_fov
 	near = 0.05
 	global_transform = eye
-	_skull = _marker(UiStyle.glyph("skull"), UiStyle.FONT_ICONS, 44, color)
-	_name = _marker(title.to_upper(), UiStyle.display_font(), 30, color)
+	# 죽인 사람 머리 위의 해골과 이름. 벽에 가려지지 않고 HUD가 그린다.
+	_mark = WorldLabel.new()
+	_mark.top_level = true
+	_mark.through = true
+	_mark.icon = "skull"
+	_mark.text = title.to_upper()
+	_mark.color = color
+	add_child(_mark)
 	_place_markers()
 
 
@@ -124,26 +130,4 @@ func _target_point() -> Vector3:
 func _place_markers() -> void:
 	var head := _aim + Vector3.UP * (HitMath.STAND_HEIGHT - AIM_HEIGHT + 0.55)
 	# 표시는 top_level이라 position이 곧 월드 위치다(트리 밖 테스트에서도 경고 없이 돈다).
-	_skull.position = head + Vector3.UP * 0.35
-	_name.position = head
-
-
-## 죽인 사람 머리 위의 표시(화면에서 늘 같은 크기, 벽에 가려지지 않음).
-func _marker(text: String, font: Font, size: int, color: Color) -> Label3D:
-	var label := Label3D.new()
-	label.top_level = true
-	label.text = text
-	label.font = font
-	label.font_size = size
-	label.outline_size = 10
-	label.modulate = color
-	label.outline_modulate = Color(0.0, 0.0, 0.0, 0.75)
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.fixed_size = true
-	label.pixel_size = 0.0011
-	label.no_depth_test = true
-	label.render_priority = 10
-	label.outline_render_priority = 9
-	label.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(label)
-	return label
+	_mark.position = head

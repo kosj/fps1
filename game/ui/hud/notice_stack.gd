@@ -74,6 +74,14 @@ func _process(delta: float) -> void:
 	modulate.a = minf(clampf(_age * 8.0, 0.0, 1.0), clampf(_left * 4.0, 0.0, 1.0))
 
 
+## 한 줄에 들어가는 가장 큰 글자. 두 줄로 접히면 좁은 화면에서 단추에 닿는다.
+static func _one_line(font: Font, text: String, width: float) -> int:
+	for font_size: int in [UiStyle.SIZE_L, UiStyle.SIZE_M, UiStyle.SIZE_S]:
+		if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x <= width:
+			return font_size
+	return UiStyle.SIZE_S
+
+
 func _next() -> void:
 	visible = not _waiting.is_empty()
 	if _waiting.is_empty():
@@ -85,9 +93,10 @@ func _next() -> void:
 	_text.text = _shown
 	_heading.text = str(item[1]).to_upper()
 	_heading.visible = big and not low
-	_text.add_theme_font_override("font", UiStyle.display_font() if big else UiStyle.caps_font())
+	var font: Font = UiStyle.display_font() if big else UiStyle.caps_font()
+	_text.add_theme_font_override("font", font)
 	_text.add_theme_font_size_override("font_size",
-		UiStyle.SIZE_S if low or not big else UiStyle.SIZE_L)
+		UiStyle.SIZE_S if low or not big else _one_line(font, _shown, room - 34.0))
 	MenuKit.wrap(_text, room - 34.0)
 	var style := UiStyle.box(UiStyle.HUD_PANEL)
 	if big:

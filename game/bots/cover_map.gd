@@ -1,16 +1,18 @@
 extends RefCounted
 ## 맵에서 몸을 숨길 자리와 전망 좋은 자리를 찾아 둔다. 맵마다 따로 적지 않고, 이동 그래프의 지점 둘레를
 ## 물리 광선으로 더듬어 벽이나 상자에 붙은 빈자리를 모은다. 그래서 맵을 고쳐도 저절로 맞는다.
-## 광선이 많아(맵 하나에 수만 개) 맵을 연 뒤 여러 틱에 나눠 만든다(build_step, 시작 신호 전에 끝난다).
+## 광선이 많아(맵 하나에 수만 개) 맵을 연 뒤 여러 틱에 나눠 만든다(build_step). 봇이 멈춰 있는 시작
+## 카운트다운에 몰아서 하고, 그 뒤에는 조금씩 한다.
 ## 자리마다 여덟 방향으로 "앉으면 가려짐"과 "서도 가려짐"을 비트로 적어 두어 찾을 때는 계산이 가볍다.
 
 const WORLD_MASK := 1
 ## 지점에서 사방으로 뻗는 광선 수와 길이(m). 벽에 닿으면 그 앞 GAP m에 자리를 잡는다.
-const FEELERS := 28
+const FEELERS := 24
 const FEELER_REACH := 9.0
 const GAP := 0.6
-## 한 틱에 뻗는 광선 수.
-const PER_STEP := 7
+## 한 번(build_step)에 뻗는 광선 수와, 한 번에 전망을 재는 지점 수.
+const PER_STEP := 6
+const VIEWS_PER_STEP := 70
 const DIRECTIONS := 8
 ## 이만큼(m) 안에 벽이 있으면 붙어 선 것으로 본다.
 const LEAN := 1.15
@@ -19,7 +21,7 @@ const TALL_HEIGHT := 1.5
 ## 숨을 자리를 찾을 때 광선으로 확인해 보는 수.
 const TRIES := 9
 ## 자리끼리 이보다 가까우면 하나만 남긴다(m).
-const SPACING := 1.4
+const SPACING := 1.7
 ## 지점 사이 전망(서로 보이는지)을 재는 가장 먼 거리(m).
 const VISTA := 48.0
 
@@ -36,6 +38,9 @@ var _space: PhysicsDirectSpaceState3D
 var _query := PhysicsRayQueryParameters3D.new()
 var _next := 0
 var _feeler := 0
+var _other := 0
+## 자리가 있는 칸(SPACING m) -> 그 칸의 자리들. 가까운 자리가 이미 있는지 빨리 본다.
+var _cells := {}
 
 
 func _init(nav_points: Array = [], space: PhysicsDirectSpaceState3D = null) -> void:
@@ -55,17 +60,22 @@ func build_step() -> bool:
 	if is_ready():
 		return true
 	var center: Vector3 = points[_next]
-	for step in PER_STEP:
-		_try_spot(center, Vector3.FORWARD.rotated(Vector3.UP, TAU * (_feeler + step) / FEELERS))
-	_feeler += PER_STEP
 	if _feeler < FEELERS:
+		for step in PER_STEP:
+			_try_spot(center, Vector3.FORWARD.rotated(Vector3.UP, TAU * (_feeler + step) / FEELERS))
+		_feeler += PER_STEP
+		_other = _next + 1
 		return false
-	_feeler = 0
-	for other in range(_next + 1, points.size()):
+	var last := mini(_other + VIEWS_PER_STEP, points.size())
+	for other in range(_other, last):
 		var at: Vector3 = points[other]
-		if center.distance_to(at) <= VISTA and _open(center, at, 1.5):
+		if center.distance_squared_to(at) <= VISTA * VISTA and _open(center, at, 1.5):
 			vistas[_next].append(other)
 			vistas[other].append(_next)
+	_other = last
+	if last < points.size():
+		return false
+	_feeler = 0
 	_next += 1
 	if is_ready():
 		_count_views()
@@ -163,10 +173,7 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 		return
 	var at := (wall["position"] as Vector3) - lift + (wall["normal"] as Vector3) * GAP
 	at.y = center.y
-	for spot: Array in spots:
-		if at.distance_squared_to(spot[0]) < SPACING * SPACING:
-			return
-	if not _open(center, at, 0.5) or not _open(center, at, 1.2):
+	if _is_taken(at) or not _open(center, at, 0.5) or not _open(center, at, 1.2):
 		return
 	var floor_hit := _ray(at + Vector3.UP * 0.6, at + Vector3.DOWN * 0.8)
 	if floor_hit.is_empty():
@@ -184,6 +191,25 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 				tall |= 1 << index
 	if low != 0:
 		spots.append([at, low, tall])
+		var cell := _cell(at)
+		if not _cells.has(cell):
+			_cells[cell] = []
+		_cells[cell].append(at)
+
+
+static func _cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / SPACING), floori(at.z / SPACING))
+
+
+## 이미 찾은 자리와 너무 가까운지.
+func _is_taken(at: Vector3) -> bool:
+	var cell := _cell(at)
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			for spot: Vector3 in _cells.get(cell + Vector2i(x, y), []):
+				if at.distance_squared_to(spot) < SPACING * SPACING:
+					return true
+	return false
 
 
 ## 지점에서 자리까지 걸어갈 바닥이 이어지는지(갑판 끝이나 다리 사이의 틈을 건너는 자리는 버린다).

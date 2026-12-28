@@ -9,6 +9,8 @@ const NEAR := 9.0
 const LIFT := 3.0
 const TILE := 24.0
 const FADE_RADIUS := 90.0
+## 가장자리에 붙은 표시끼리 떨어져 있어야 하는 거리(칸과 그 아래 거리 글자).
+const APART := Vector2(40.0, 48.0)
 
 ## 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지]. 미니맵이 받은 것과 같다.
 var spots: Array = []
@@ -40,6 +42,19 @@ static func pin(seen: Vector2, behind: bool, area: Vector2, oval: Vector2) -> Ar
 	return [half + from / maxf(length, 0.001), true]
 
 
+## 겹치는 가장자리 표시를 위아래로 떼어 놓는다(같은 쪽에 있는 거점 둘이 한 자리에 붙는다).
+## taken은 이미 놓은 자리들. 화면 위쪽이면 아래로, 아래쪽이면 위로 민다.
+static func clear_of(at: Vector2, taken: Array, area: Vector2) -> Vector2:
+	var step := APART.y if at.y < area.y * 0.5 else -APART.y
+	var placed := at
+	for attempt in taken.size():
+		for other: Vector2 in taken:
+			var gap := (placed - other).abs()
+			if gap.x < APART.x and gap.y < APART.y:
+				placed.y = other.y + step
+	return placed
+
+
 func _draw() -> void:
 	set_meta("drawn", true)
 	if spots.is_empty():
@@ -48,6 +63,7 @@ func _draw() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
+	var taken: Array = []
 	for spot: Array in spots:
 		var world: Vector3 = spot[1] + Vector3.UP * LIFT
 		var distance := camera.global_position.distance_to(spot[1])
@@ -55,7 +71,9 @@ func _draw() -> void:
 			continue
 		var placed := pin(camera.unproject_position(world), camera.is_position_behind(world), size,
 			reach)
-		_draw_spot(placed[0], bool(placed[1]), spot, distance)
+		var at: Vector2 = clear_of(placed[0], taken, size) if placed[1] else placed[0]
+		taken.append(at)
+		_draw_spot(at, bool(placed[1]), spot, distance)
 
 
 func _draw_spot(at: Vector2, edge: bool, spot: Array, distance: float) -> void:

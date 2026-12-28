@@ -7,6 +7,7 @@ var rays := 0
 var paths := 0
 var path_rays := 0
 var brains := 0
+var hands := 0
 ## 부분 이름 -> 부를 때마다 걸린 시간(마이크로초).
 var spent := {}
 
@@ -21,6 +22,7 @@ func start_tick() -> void:
 	paths = 0
 	path_rays = 0
 	brains = 0
+	hands = 0
 
 
 func use_map(map: Node3D) -> void:
@@ -55,6 +57,7 @@ func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	var from := Time.get_ticks_usec()
 	var cmd := super(peers, id, rules, delta)
+	hands += 1
 	add("hand", from)
 	return cmd
 

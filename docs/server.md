@@ -20,7 +20,7 @@ Region을 **Singapore** 로 고른다.
 
 - 링크로: `https://kosj.github.io/fps1/?connect=wss://fps1-server-xxxx.onrender.com`
   이 링크를 친구에게 보내면 메뉴 없이 바로 서버에 들어온다.
-- 메뉴에서: 주소 칸에 `wss://fps1-server-xxxx.onrender.com` 을 넣고 **JOIN SERVER**.
+- 메뉴에서: ONLINE의 **OTHER SERVER**를 눌러 주소 칸에 `wss://fps1-server-xxxx.onrender.com` 을 넣고 **CONNECT**.
 
 ## 설정
 
