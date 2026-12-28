@@ -23,7 +23,7 @@ const SHOTS := {
 	"lmg": {"near": 4, "back": 2, "far": "far_lmg", "tail": "tail_heavy", "room": "room_heavy",
 		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -20.0, "room_db": -5.0},
 	"dmr": {"near": 3, "back": 2, "far": "far_dmr", "tail": "tail_dmr", "room": "room_rifle",
-		"own": -5.0, "db": -12.0, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
+		"own": -5.0, "db": -11.4, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
 	"pistol": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol", "room": "room_light",
 		"own": -5.0, "db": -11.0, "far_db": -20.2, "tail_db": -14.0, "room_db": 2.0},
 	"revolver": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol",

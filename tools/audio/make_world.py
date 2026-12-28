@@ -39,7 +39,7 @@ def _cuts(name, rows, seconds, level, **options):
         CUTS["%s_%d" % (name, index + 1)] = (source, at, seconds, level, options)
 
 
-_cuts("step", [("concrete_steps_4", t) for t in (0.07, 0.68, 1.18, 1.82, 4.67, 7.95)], 0.28, -23.2,
+_cuts("step", [("concrete_steps_4", t) for t in (0.07, 0.68, 1.18, 1.82, 4.67, 7.95)], 0.28, -22.4,
       tone=CONCRETE, heel=12)
 _cuts("step_metal", [("steel_steps_2", t) for t in (0.05, 0.94, 1.74, 3.96, 5.92)], 0.32, -24)
 _cuts("step_dirt", [("boot_steps_1", 1.94), ("boot_steps_1", 4.05), ("boot_steps_1", 5.84),
@@ -398,7 +398,7 @@ def main():
         if wanted("step_dull"):
             # 벽 뒤의 발소리: 웹에는 거리에 따른 저역 통과가 없어서 무딘 파일을 따로 둔다.
             x = read(target / "sfx" / ("step_%d.ogg" % (index + 1))).mean(axis=1)
-            save(fit(band(x, 60, 520), -29), target / "sfx" / ("step_dull_%d.ogg" % (index + 1)), 2)
+            save(fit(band(x, 60, 520), -28.2), target / "sfx" / ("step_dull_%d.ogg" % (index + 1)), 2)
     for name, names in BEDS.items():
         if wanted(name):
             save(bed(folder, names), target / "sfx" / (name + ".ogg"), 0, 32000)
