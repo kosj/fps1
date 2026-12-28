@@ -2,7 +2,7 @@ extends RefCounted
 ## 경기 방식별 규칙을 한곳에 모은다.
 ## - 팀 데스매치(tdm): 킬마다 1점, 6명이면 45점, 10명부터 75점.
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 200점(game/match/domination.gd). 맵에 거점이 있어야 한다.
-## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 20점, 10명이면 35점(game/match/dog_tags.gd).
+## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 20점, 10명이면 30점(game/match/dog_tags.gd).
 ## - 하드포인트(hp): 거점 하나만 열려 45초마다 옮기고, 혼자 잡은 팀이 초당 1점, 100점
 ##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
 ## - 개인전(ffa, 모두가 적이고 킬마다 1점, 8명이면 20점)과 건 게임(gun, game/match/gun_game.gd)은
@@ -32,7 +32,7 @@ const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
 ## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
 const TDM_PER_PLAYER := 7.5
-const KC_PER_PLAYER := 3.5
+const KC_PER_PLAYER := 3.0
 const FFA_PER_PLAYER := 2.5
 ## 참가자 수와 상관없는 목표 점수(감염은 시간으로만 끝난다).
 const FIXED_LIMITS := {
