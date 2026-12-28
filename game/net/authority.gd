@@ -90,6 +90,9 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 		flags |= (int(player.weapon.weapon_id()) & Protocol.SLOT_MASK) << Protocol.SLOT_SHIFT
 		if player.weapon.data.suppressed:
 			flags |= Protocol.FLAG_SUPPRESSED
+		var gun = player.weapon.get("state")
+		if gun != null and gun.reload_left > 0.0:
+			flags |= Protocol.FLAG_RELOADING
 		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"],
 			player.view_pitch])
 	return rows

@@ -52,6 +52,8 @@ func test_contested_zone_does_not_progress() -> String:
 		return "progress changed while both teams stood in the zone"
 	if int(match_rules.owners[0]) != Domination.NEUTRAL:
 		return "a contested zone changed owner"
+	if not match_rules.state()[0][3] or match_rules.state()[1][3]:
+		return "the contested zone should be shown: %s" % [match_rules.state()]
 	return ""
 
 

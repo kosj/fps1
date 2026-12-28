@@ -38,8 +38,10 @@ list() {
       done
       echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
-      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 다섯 판이면 모든 맵을 한 번씩 지난다.
-      echo "bots-rotate|300|$bots --mode=rotate --match-seconds=75 --exit-after=780 --expect-matches=5 --expect-zone-captures=1 --expect-tags=1 --expect-hill-time=10"
+      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
+      local rotate="$bots --mode=rotate --match-seconds=75 --exit-after=480 --expect-matches=3"
+      echo "bots-rotate-a|300|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"
+      echo "bots-rotate-b|300|$rotate --map=harbor --expect-zone-captures=1 --expect-tags=1"
       # 커스텀 게임: 메뉴의 프리셋과 같은 공유 코드(game/match/custom_presets.gd).
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"

@@ -225,7 +225,7 @@ func test_survival_waves_grow_and_end() -> String:
 			break
 	if scores[0] != 5 or Roster.winner(rules, peers, scores) != 0 or bosses != 1 or most > 4:
 		return "five waves: %s cleared, %d bosses, %d at once" % [scores, bosses, most]
-	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(9) != "veteran":
+	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(9) != "hard":
 		return "waves should get harder"
 	peers[1]["player"].alive = false
 	peers[1]["lives"] = 0

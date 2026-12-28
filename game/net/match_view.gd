@@ -25,7 +25,7 @@ const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
-	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
+	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
 	[5, "COUNTER-UAV ONLINE", "jam"], [4, "ENEMY COUNTER-UAV", "jam"],
 ]
 ## 판이 시작하고 이 시간(초) 안이면 막 시작한 판으로 본다.
@@ -171,9 +171,9 @@ func _announce_zones(states: Array) -> void:
 			if owners[index] == _zone_owners[index]:
 				continue
 			if int(owners[index]) == own_team:
-				announcer.announce("zone_taken")
+				announcer.announce("zone_taken", index)
 			elif int(_zone_owners[index]) == own_team:
-				announcer.announce("zone_lost")
+				announcer.announce("zone_lost", index)
 	_zone_owners = owners
 
 
@@ -218,12 +218,14 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 	for index in states.size():
 		var row: Array = states[index]
 		var color := relative_color(int(row[0]))
+		# 두 팀이 함께 서 있으면 깜빡인다.
+		var blink: bool = row.size() > 3 and row[3] and Time.get_ticks_msec() % 600 < 300
 		if float(row[1]) > 0.0:
 			_markers[index].set_state(relative_color(int(row[2])), float(row[1]))
 		else:
 			_markers[index].set_state(color, 0.0)
 		var owner := int(row[0])
-		items.append([str(zones[index][0]), hud_color(owner), owner >= 0,
+		items.append([str(zones[index][0]), UiStyle.ACCENT if blink else hud_color(owner), owner >= 0,
 			hud_color(int(row[2])), float(row[1])])
 	if hud != null:
 		hud.set_zones(items)
@@ -262,6 +264,7 @@ func _check_kill_detail(kills: int) -> void:
 	if _own_kills >= 0 and kills > _own_kills and last_kill.size() > 6 and xp != null:
 		for medal: String in medals.on_kill_detail(str(last_kill[1]), int(last_kill[4])):
 			xp.on_medal(medal, Medals.xp_for(medal))
+		xp.on_kill_detail(last_kill)
 	_own_kills = kills
 
 
@@ -309,6 +312,8 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	var out: bool = not status[AT.ALIVE] or status[AT.OVER]
 	show_scores(hud, rows, own_id, out)
 	show_streaks(parent, hud, status[AT.STREAKS])
+	if announcer != null:
+		announcer.present(status, extra, _current_mode(_kill_confirmed))
 
 
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].
@@ -320,7 +325,8 @@ func show_match(hud, status: Array) -> void:
 	var other := score_b if team == 0 else score_a
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
-		xp.on_match_state(bool(status[4]), own, other)
+		xp.follow(bool(status[4]), _outcome(own, other), int(status[6]),
+			_current_mode(_kill_confirmed), extra, custom)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()
@@ -413,6 +419,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		avatar.set_meta("team", int(row[4]))
 		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
 		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK)
+		avatar.set_reloading((flags & Protocol.FLAG_RELOADING) != 0)
 		if (flags & Protocol.FLAG_FIRED) != 0:
 			# 소음기는 작은 소리만 나고 미니맵에 뜨지 않는다.
 			var quiet := (flags & Protocol.FLAG_SUPPRESSED) != 0

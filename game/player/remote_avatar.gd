@@ -5,23 +5,7 @@ extends Node3D
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
-const SUPPRESSED_SOUND := preload("res://game/audio/sfx/suppressed.ogg")
-## 멀리서 쏜 총소리(날카로운 파열음 뒤에 건물 사이로 울리는 메아리). 듣는 사람(카메라)과
-## 이보다 멀면 가까운 발사음 대신 이것을 낸다. 거리를 귀로 가늠할 수 있게 한다.
-const DISTANT_SOUND := preload("res://game/audio/sfx/shot_distant.ogg")
-const DISTANT_RANGE := 40.0
-## 발소리 변형(내 발소리와 같은 VARCO 소리). 걸음마다 하나를 골라 3D로 낸다.
-const STEP_SOUNDS := [
-	preload("res://game/audio/sfx/step_1.ogg"),
-	preload("res://game/audio/sfx/step_2.ogg"),
-	preload("res://game/audio/sfx/step_3.ogg"),
-	preload("res://game/audio/sfx/step_4.ogg"),
-	preload("res://game/audio/sfx/step_5.ogg"),
-	preload("res://game/audio/sfx/step_6.ogg"),
-]
-## 이만큼(m) 걸을 때마다 발소리. 앉아 걷거나 천천히 걸으면 내지 않는다.
-const STEP_DISTANCE := 2.4
-const STEP_MIN_SPEED := 3.0
+const RemoteAudio := preload("res://game/player/remote_audio.gd")
 const FLASH_TIME := 0.05
 const TRACER_LENGTH := 45.0
 const SOLDIER := preload("res://game/player/models/soldier.glb")
@@ -50,12 +34,8 @@ var _model: Node3D
 var _animation: AnimationPlayer
 var _material: StandardMaterial3D
 var _tint := Color(0.75, 0.25, 0.2)
-var _shot_audio: AudioStreamPlayer3D
-## 소음기 총소리(처음 들을 때 만든다).
-var _quiet_audio: AudioStreamPlayer3D
-var _step_audio: AudioStreamPlayer3D
-var _far_audio: AudioStreamPlayer3D
-var _step_left := STEP_DISTANCE
+## 총소리와 발소리(remote_audio.gd).
+var _audio: RemoteAudio
 var _last_position := Vector3.ZERO
 var _has_last := false
 var _skeleton: Skeleton3D
@@ -108,7 +88,7 @@ func _process(delta: float) -> void:
 	var local := global_transform.basis.inverse() * velocity
 	_play_movement(Vector2(local.x, local.z))
 	_hold_rifle()
-	_step(velocity, delta)
+	_audio.moved(velocity, low, delta)
 
 
 ## 모델을 만든다. 트리에 넣지 않고 쓰는 테스트에서도 호출할 수 있다.
@@ -132,19 +112,8 @@ func build() -> void:
 		_grip_bone = _skeleton.find_bone(GRIP_BONE)
 		_support_bone = _skeleton.find_bone(SUPPORT_BONE)
 	_play("idle", 1.0)
-	# 거리와 방향이 들리는 3D 총소리. 적의 위치를 귀로 알 수 있게 한다.
-	_shot_audio = AudioStreamPlayer3D.new()
-	_shot_audio.unit_size = 14.0
-	_shot_audio.max_distance = 110.0
-	_shot_audio.max_polyphony = 4
-	_shot_audio.position.y = 1.4
-	add_child(_shot_audio)
-	_step_audio = AudioStreamPlayer3D.new()
-	_step_audio.unit_size = 3.0
-	_step_audio.max_distance = 28.0
-	_step_audio.max_polyphony = 2
-	_step_audio.volume_db = -4.0
-	add_child(_step_audio)
+	_audio = RemoteAudio.new()
+	add_child(_audio)
 	set_weapon(0)
 
 
@@ -152,6 +121,8 @@ func build() -> void:
 ## 들고 있는 무기를 바꾼다. id는 game/weapons/armory.gd의 무기 번호.
 ## 머리 위 이름표. 아군에게만 보인다(적은 이름을 숨겨 위치를 들키지 않게 한다).
 func set_tag(text: String, shown: bool) -> void:
+	if _audio != null:
+		_audio.ally = shown
 	shown = shown and text != ""
 	if _tag == null:
 		if not shown:
@@ -172,11 +143,11 @@ func set_tag(text: String, shown: bool) -> void:
 
 func set_weapon(id: int) -> void:
 	id = clampi(id, 0, Armory.WEAPONS.size() - 1)
-	if id == _weapon_slot or _shot_audio == null:
+	if id == _weapon_slot or _audio == null:
 		return
 	_weapon_slot = id
 	var data: Resource = Armory.WEAPONS[id]
-	_shot_audio.stream = data.get("shot_sound")
+	_audio.set_weapon(data)
 	if _grip_bone < 0 or _support_bone < 0:
 		return
 	if _rifle != null:
@@ -196,16 +167,17 @@ func set_weapon(id: int) -> void:
 	_rifle.add_child(_flash)
 
 
+## 서버가 알려 준 장전 상태. 가까이서 장전 소리가 들린다.
+func set_reloading(on: bool) -> void:
+	if _audio != null:
+		_audio.reloading(on)
+
+
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).
 func play_shot(quiet := false) -> void:
-	if _shot_audio == null or not _shot_audio.is_inside_tree():
+	if _audio == null or not _audio.is_inside_tree():
 		return
-	if quiet:
-		_quiet_player().play()
-	elif _listener_distance() > DISTANT_RANGE:
-		_far_player().play()
-	else:
-		_shot_audio.play()
+	_audio.shot(quiet)
 	if _flash == null or not visible:
 		return
 	# 총구 화염과, 바라보는 방향으로 뻗는 예광탄. 어디서 쏘는지 눈으로 알 수 있게 한다.
@@ -219,51 +191,6 @@ func play_shot(quiet := false) -> void:
 	if not wall.is_empty():
 		to = wall["position"]
 	Effects.tracer(get_tree().current_scene, from, to)
-
-
-func _listener_distance() -> float:
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return 0.0
-	return camera.global_position.distance_to(global_position)
-
-
-func _far_player() -> AudioStreamPlayer3D:
-	if _far_audio == null:
-		_far_audio = AudioStreamPlayer3D.new()
-		_far_audio.stream = DISTANT_SOUND
-		_far_audio.unit_size = 40.0
-		_far_audio.max_distance = 180.0
-		_far_audio.max_polyphony = 3
-		_far_audio.position.y = 1.4
-		add_child(_far_audio)
-	return _far_audio
-
-
-func _quiet_player() -> AudioStreamPlayer3D:
-	if _quiet_audio == null:
-		_quiet_audio = AudioStreamPlayer3D.new()
-		_quiet_audio.stream = SUPPRESSED_SOUND
-		_quiet_audio.unit_size = 4.0
-		_quiet_audio.max_distance = 35.0
-		_quiet_audio.max_polyphony = 4
-		_quiet_audio.position.y = 1.4
-		add_child(_quiet_audio)
-	return _quiet_audio
-
-
-## 달리는 적의 발소리. 위치를 귀로 알 수 있게 한다(앉아 걷기와 공중은 조용하다).
-func _step(velocity: Vector3, delta: float) -> void:
-	var speed := Vector2(velocity.x, velocity.z).length()
-	if low or speed < STEP_MIN_SPEED or absf(velocity.y) > 2.0 or _step_audio == null:
-		return
-	_step_left -= speed * delta
-	if _step_left > 0.0 or not _step_audio.is_inside_tree():
-		return
-	_step_left = STEP_DISTANCE
-	_step_audio.stream = STEP_SOUNDS.pick_random()
-	_step_audio.pitch_scale = randf_range(0.93, 1.07)
-	_step_audio.play()
 
 
 func set_color(color: Color) -> void:

@@ -6,6 +6,7 @@ extends Node
 ##     --spectate --bots=10 --map=depot --mode=tdm --seed=1 --time=120 [--rules=코드] [--one-match]
 ##
 ## --human이면 봇 하나를 보통 실력의 사람 흉내(human_model.gd)로 바꿔 그 사람의 킬/데스를 찍는다.
+## --log-kills면 킬마다 한 줄(시각, 죽은 사람, Authority.death_info)을 찍는다.
 ## --one-match면 판 하나가 끝날 때까지(최대 --time초) 돌리고 길이와 점수를 찍는다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -103,6 +104,9 @@ func _on_death(id: int, entry: Dictionary) -> void:
 	_lives.append((_tick - int(_born.get(id, _tick))) / 60.0)
 	_gun(int(Armory.Attachments.primary_of(int(entry["primary"]))))["deaths"] += 1
 	var info: Array = entry.get("death", [])
+	if _args.has("log-kills"):
+		print("KILL %.1f s: %d (team %d) %s, lives %d" % [
+			_tick / 60.0, id, entry["team"], info, int(entry.get("lives", -1))])
 	if info.size() < 7:
 		return
 	_causes[info[1]] = int(_causes.get(info[1], 0)) + 1

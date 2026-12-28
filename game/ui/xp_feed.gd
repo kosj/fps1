@@ -3,6 +3,7 @@ extends Control
 ## 톡 튀어나왔다가 사라지고, 레벨이 오르면 화면 아래 가운데에 LEVEL UP 카드(새로 풀린 무기 포함)를
 ## 띄운다.
 
+const Mixer := preload("res://game/audio/mixer.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const AWARD_TIME := 1.7
 const BANNER_TIME := 3.5
@@ -29,8 +30,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# hud가 점수판·사망·결과 화면을 띄우는 동안 이 알림을 숨긴다.
 	add_to_group(&"hud_popups")
-	_medal_sound = _sound(MEDAL_SOUND, -9.0)
-	_level_sound = _sound(LEVEL_SOUND, -7.0)
+	_medal_sound = _sound(MEDAL_SOUND, -11.0)
+	_level_sound = _sound(LEVEL_SOUND, -6.0)
 	# 조준선 바로 아래 가운데. 오른쪽은 휴대폰의 터치 버튼이 차지한다.
 	_awards = UiStyle.column(0)
 	_awards.set_anchors_preset(Control.PRESET_CENTER_TOP)
@@ -64,7 +65,7 @@ func show_award(text: String, medal := false) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	if medal:
 		row.add_child(_medal_badge())
-		_medal_sound.play()
+		Mixer.play(_medal_sound)
 	var amount := UiStyle.label(parts[0], UiStyle.SIZE_L + 2, UiStyle.ACCENT, UiStyle.FONT_DISPLAY)
 	row.add_child(_outline(amount))
 	if parts.size() > 1:
@@ -89,7 +90,7 @@ func show_award(text: String, medal := false) -> void:
 ## names는 이 레벨에서 풀린 무기 이름들. 휴대폰처럼 낮은 화면에서는 한 줄짜리로 띄워
 ## 조준선 아래의 경험치·메달 알림(최대 MAX_AWARDS줄)과 겹치지 않게 한다.
 func show_level_up(level: int, names: Array) -> void:
-	_level_sound.play()
+	Mixer.play(_level_sound)
 	for child in _banner_column.get_children():
 		child.queue_free()
 	var short := _short()
@@ -109,7 +110,7 @@ func show_level_up(level: int, names: Array) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	holder.add_child(title)
 	for weapon_name: String in names:
-		var text := ("NEW  %s" if short else "NEW WEAPON  %s  ·  LOADOUT") % weapon_name
+		var text := ("NEW  %s" if short else "UNLOCKED  %s") % weapon_name
 		var unlocked := UiStyle.caption(text, UiStyle.TEXT, 13)
 		unlocked.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		unlocked.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -155,5 +156,6 @@ func _sound(stream: AudioStream, volume_db: float) -> AudioStreamPlayer:
 	player.stream = stream
 	player.volume_db = volume_db
 	player.max_polyphony = 2
+	player.bus = &"UI"
 	add_child(player)
 	return player
