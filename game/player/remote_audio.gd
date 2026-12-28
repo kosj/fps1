@@ -69,7 +69,8 @@ func _ready() -> void:
 
 ## 들고 있는 총이 바뀌었다(무기 데이터).
 func set_weapon(data: Resource) -> void:
-	var swapped := _data != null and _alive and Table.gun(data) != Table.gun(_data)
+	var swapped := is_inside_tree() and _data != null and _alive \
+		and Table.gun(data) != Table.gun(_data)
 	_data = data
 	_reloading = false
 	_cycle_left = 0.0
