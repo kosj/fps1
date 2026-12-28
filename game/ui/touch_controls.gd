@@ -293,16 +293,21 @@ func _layout() -> Dictionary:
 	return _places
 
 
+## 손가락이 닿은 단추. 누르는 범위는 보이는 것보다 조금 넓어서, 둘에 걸치면 가까운 쪽을 고른다.
 func _button_at(at: Vector2) -> String:
 	var layout := _layout()
+	var best := ""
+	var closest := 1.15
 	for button: String in layout:
 		if covered and not button in ALWAYS:
 			continue
 		var spec: Array = layout[button]
 		var center: Vector2 = spec[0]
-		if at.distance_to(center) <= float(spec[1]) * 1.15:
-			return button
-	return ""
+		var reach := at.distance_to(center) / float(spec[1])
+		if reach <= closest:
+			closest = reach
+			best = button
+	return best
 
 
 func _draw() -> void:
