@@ -223,7 +223,7 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
 `--phone`과 `--resolution 1688x780`을 주면 가로 휴대폰(터치 조작, UI 150%)처럼 찍습니다.
 
 맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 일곱 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
-맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.16, Refinery 0.17).
+맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율과, 벽에서 벽까지 또는 40 m 넘게 트인 세로줄의 수를 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.16, Refinery 0.17).
 맵 검사: `godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn -- --map=harbor`가 스폰 시야, 엄폐물, 트인 세로줄,
 오르는 길, 경기장 탈출, 봇이 다니는 모든 길을 실제 플레이어 몸으로 확인합니다. 맵의 지점이나 구조물을 옮기면 먼저
 `res://tests/smoke/nav_bake.tscn -- --map=harbor`로 이동 그래프(`maps/<맵>/<맵>_nav.gd`)를 다시 굽습니다.
