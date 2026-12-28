@@ -6,14 +6,16 @@ extends Node
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_custom(규칙 화면), menu_custom_weapons(다른 묶음), menu_online, menu_settings,
-## loadout, gunsmith
+## 메뉴: menu, menu_custom(규칙 화면), menu_custom_weapons(다른 묶음), menu_online, menu_career,
+## menu_settings, loadout
 ## 경기: hud, ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), jammed, airstrike,
 ## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
+## 화면 하나하나의 배치 검사는 tests/ui/ui_check.tscn이 한다. 여기서는 실제 경기 위에 얹힌 모습을 본다.
 ## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
 ## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).
-## 바꾼 설정은 끝날 때 되돌린다.
+## 설정은 따로 둔 파일(STORE)을 쓰므로 내 설정은 그대로다.
 
+const STORE := "user://ui_shots.cfg"
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -29,7 +31,6 @@ var _args := {}
 var _game: Node
 var _out := "/tmp/ui"
 var _prefix := ""
-var _saved := {}
 var _steps: Array = []
 var _wait := 0.0
 var _panel: Node
@@ -41,9 +42,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	var phone := _args.has("phone")
 	_prefix = "phone_" if phone else "desktop_"
-	for key: String in [Settings.TOUCH_MODE, Settings.UI_SCALE, Attachments.SETTING % 0,
-			Attachments.SETTING % 1]:
-		_saved[key] = Settings.read(key, "")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
+	Settings.path = STORE
 	Settings.write(Settings.TOUCH_MODE, "on" if phone else "off")
 	Settings.write(Settings.UI_SCALE, 1.5 if phone else 1.0)
 	Attachments.save_build(0, RIFLE_BUILD)
@@ -60,13 +60,13 @@ func _ready() -> void:
 			[0.6, _snap.bind("menu_custom_weapons")],
 			[0.1, _menu_section.bind("online")],
 			[0.6, _snap.bind("menu_online")],
+			[0.1, _menu_section.bind("career")],
+			[0.6, _snap.bind("menu_career")],
 			[0.1, _menu_section.bind("settings")],
 			[0.6, _snap.bind("menu_settings")],
 			[0.1, _menu_section.bind("play")],
 			[0.1, _open_loadout],
 			[0.8, _snap.bind("loadout")],
-			[0.1, func() -> void: _panel.call("open_gunsmith", 0)],
-			[0.6, _snap.bind("gunsmith")],
 			[0.1, _finish],
 		]
 	else:
@@ -272,29 +272,15 @@ func _pause(paused: bool) -> void:
 		player.set("require_mouse_capture", paused)
 
 
-## 판이 끝난 화면: 세션을 멈추고 결과와 점수판을 직접 그린다.
+## 판을 끝낸다. 결과 화면은 실제 상태로 뜬다.
 func _show_result() -> void:
 	var player: Node = _game.call("local_player")
 	if player == null:
 		return
-	_game.process_mode = Node.PROCESS_MODE_DISABLED
-	var view: Object = _game.get("_view")
-	var hud: Node = player.get("hud")
-	# 경기는 멈춰도 HUD는 실제처럼 돌아야 한다(결과가 뜨면 터치 버튼이 흐려진다).
-	hud.process_mode = Node.PROCESS_MODE_ALWAYS
-	# 점수판 줄을 먼저 받아야 결과 화면에 상위 3명이 나온다(실제로는 매 프레임 둘 다 부른다).
-	var rows: Array = [
-		[1, 0, 14, 6, false, "Soldier3777", 2150, 3], [1001, 0, 9, 7, true, "Viper", 1100, 1],
-		[1002, 1, 8, 9, true, "Rook", 1000, 2], [1003, 1, 11, 8, true, "Ghost", 1300, 0],
-	]
-	view.call("show_scores", hud, rows, 1, true)
-	view.call("show_match", hud, [0, 30, 24, 0.0, true, 14, 6, true])
+	player.set("require_mouse_capture", false)
+	_game.set("_team_scores", [99, 62])
+	(_game.get("_clock") as Object).set("time_left", 0.05)
 
 
 func _finish() -> void:
-	for key: String in _saved:
-		if str(_saved[key]) == "":
-			Settings.forget(key)
-		else:
-			Settings.write(key, _saved[key])
 	get_tree().quit()

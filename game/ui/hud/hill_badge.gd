@@ -4,11 +4,11 @@ extends Control
 ## 옮기기 10초 전부터는 다음 자리를 함께 보인다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
-const BOX := 30.0
+const BOX := 32.0
 
 var _letter := "B"
 var _status := "NEUTRAL"
-var _fill := Color(0.0, 0.0, 0.0, 0.55)
+var _fill := Color(0.04, 0.045, 0.055, 0.92)
 var _contested := false
 var _seconds := 0
 var _fraction := 1.0
@@ -17,7 +17,7 @@ var _pulse := 0.0
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(150.0, BOX + 4.0)
+	custom_minimum_size = Vector2(176.0, BOX + 5.0)
 	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -45,6 +45,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), UiStyle.HUD_PANEL)
 	var box := Rect2(Vector2.ZERO, Vector2(BOX, BOX))
 	var fill := _fill
 	if _contested:
@@ -63,12 +64,12 @@ func _draw() -> void:
 	draw_string(bold, at, shown, HORIZONTAL_ALIGNMENT_LEFT, -1, letter_size, Color.WHITE)
 	var left := BOX + 7.0
 	var status_color := UiStyle.ACCENT if _contested else UiStyle.TEXT
-	_text(Vector2(left, 12.0), _status, 11, status_color)
+	_text(Vector2(left, 14.0), _status, 14, status_color)
 	var clock := "%d:%02d" % [_seconds / 60, _seconds % 60]
-	_text(Vector2(left, 28.0), clock, 15, UiStyle.TEXT)
+	_text(Vector2(left, 31.0), clock, 15, UiStyle.TEXT)
 	if not _next.is_empty():
 		var clock_width := bold.get_string_size(clock, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		_text(Vector2(left + clock_width + 8.0, 28.0), "NEXT " + _next, 11, UiStyle.ACCENT)
+		_text(Vector2(left + clock_width + 9.0, 31.0), "NEXT " + _next, 14, UiStyle.ACCENT)
 
 
 func _text(at: Vector2, text: String, font_size: int, color: Color) -> void:

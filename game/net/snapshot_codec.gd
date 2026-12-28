@@ -10,8 +10,8 @@ const PITCH_STEP := 0.0125
 const ROW_BYTES := 16
 const HEAD_BYTES := 10
 ## capture_state의 앞쪽 고정 칸 수. 넘으면 나머지를 일반 형식으로 덧붙인다.
-const OWN_FIELDS := 12
-const OWN_BYTES := 42
+const OWN_FIELDS := 14
+const OWN_BYTES := 50
 const MANTLE_BYTES := 28
 const FLAG_CROUCH := 1
 const FLAG_SPRINT := 2
@@ -87,6 +87,8 @@ static func _put_own(buffer: StreamPeerBuffer, own: Array) -> void:
 	buffer.put_u32(int(own[8]))
 	buffer.put_float(float(own[9]))
 	buffer.put_float(float(own[10]))
+	buffer.put_float(float(own[12]))
+	buffer.put_float(float(own[13]))
 	if mantling:
 		_put_vector(buffer, own[5])
 		_put_vector(buffer, own[6])
@@ -102,6 +104,8 @@ static func _get_own(buffer: StreamPeerBuffer) -> Array:
 	var buttons := buffer.get_u32()
 	var height := buffer.get_float()
 	var head := buffer.get_float()
+	var aim := buffer.get_float()
+	var lunge := buffer.get_float()
 	var from := Vector3.ZERO
 	var to := Vector3.ZERO
 	var progress := 0.0
@@ -112,7 +116,7 @@ static func _get_own(buffer: StreamPeerBuffer) -> Array:
 		to = _get_vector(buffer)
 		progress = buffer.get_float()
 	return [position, velocity, state, (flags & FLAG_CROUCH) != 0, slide, from, to, progress,
-		buttons, height, head, (flags & FLAG_SPRINT) != 0]
+		buttons, height, head, (flags & FLAG_SPRINT) != 0, aim, lunge]
 
 
 static func _put_vector(buffer: StreamPeerBuffer, value: Vector3) -> void:

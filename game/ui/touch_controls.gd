@@ -3,9 +3,11 @@ extends Control
 ##
 ## - 화면 왼쪽을 누른 자리에 가상 스틱이 생긴다. 끝까지 앞으로 밀면 달린다.
 ## - 화면 오른쪽을 끌면 시선이 돈다. 발사 버튼을 누른 채 끌어도 시선이 돈다.
-## - 버튼: 발사, 정조준(누를 때마다 켜고 끔), 점프, 앉기(누르는 동안), 재장전, 무기 교체, 수류탄, 일시 정지,
-##   섬광탄, 근접 공격, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다),
-##   킬스트릭 세 칸(UAV, 카운터 UAV, 정밀 공습: 오른쪽 위. 모으는 중에는 진행 막대, 준비되면 호박색).
+## - 버튼: 발사, 정조준(설정에 따라 누를 때마다 켜고 끄거나 누르는 동안), 점프, 앉기(누르는 동안), 재장전,
+##   무기 교체, 수류탄, 섬광탄, 근접 공격, 일시 정지, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은
+##   "scoreboard" 동작을 누른다), 킬스트릭 세 칸(모으는 중에는 진행 막대, 준비되면 호박색).
+## - 자리와 크기는 touch_layout.gd가 정한다(왼손잡이, 크기, 플레이어가 옮긴 자리, 노치를 피한 안전 영역).
+## - 죽었거나 점수판·결과가 떠 있으면(covered) 전투 버튼을 아예 그리지 않고 새로 눌리지도 않는다.
 ##
 ## 입력 해석은 handle_touch와 handle_drag에 모아 화면 없이도 테스트할 수 있게 했다.
 
@@ -17,14 +19,23 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
+const TouchLayout := preload("res://game/ui/touch_layout.gd")
+const UiScreen := preload("res://game/ui/ui_screen.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
 	"reload": "rotate", "weapon": "right-left", "grenade": "bomb", "tactical": "bolt",
 	"melee": "hand-fist", "pause": "pause", "score": "table-list",
 }
+## 첫 경기에서 버튼 아래에 붙는 이름표.
+const NAMES := {
+	"fire": "FIRE", "aim": "AIM", "jump": "JUMP", "crouch": "SLIDE", "reload": "RELOAD",
+	"weapon": "SWAP", "grenade": "FRAG", "tactical": "FLASH", "melee": "MELEE", "score": "SCORES",
+}
 const STICK_RADIUS := 80.0
-const STICK_ZONE := 0.45
+## 가려진 동안에도 남는 버튼.
+const ALWAYS := ["pause", "score"]
 const SPRINT_THRESHOLD := 0.92
 const TAP_HOLD_TIME := 0.12
 
@@ -36,7 +47,23 @@ var layout_size := Vector2(1280.0, 720.0)
 var badges := {}
 ## 킬스트릭 칸의 상태("streak_1" -> StreakPanel.state_of 결과). HUD가 넣어 준다.
 var streaks := {}
+## 죽음, 점수판, 결과 화면. 전투 버튼을 숨긴다. HUD가 매 프레임 넣어 준다.
+var covered := false
+## 결과 화면이 떠 있는 동안: 그리지도 받지도 않는다.
+var asleep := false:
+	set(value):
+		if value and not asleep:
+			release_all()
+		asleep = value
+## 버튼 아래에 이름표를 붙인다(처음 하는 경기).
+var labels := false
+## 자리 바꾸기 화면의 견본. 입력을 받지 않는다.
+var preview := false
 
+var _places := {}
+var _places_for := Vector3.ZERO
+var _left_handed := false
+var _hold_aim := false
 var _stick_index := -1
 var _stick_origin := Vector2.ZERO
 ## 터치 번호 -> 역할("stick", "look", 또는 버튼 이름).
@@ -52,19 +79,28 @@ func _ready() -> void:
 	# 버튼 위치의 기준인 size가 (0, 0)이 되고 버튼이 모두 화면 밖에 그려졌다. 오프셋까지 함께 맞춘다.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# 버튼 불투명도(설정). HUD가 점수판을 띄울 때 흐리게 하는 modulate와 곱해진다.
-	self_modulate.a = Settings.touch_opacity()
+	get_viewport().size_changed.connect(_avoid_notch)
+	_avoid_notch()
+
+
+## 노치와 둥근 모서리를 피해 놓는다.
+func _avoid_notch() -> void:
+	var inset := UiScreen.insets(self)
+	offset_left = inset.x
+	offset_top = inset.y
+	offset_right = -inset.z
+	offset_bottom = -inset.w
 
 
 func _input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if preview or asleep or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
-		handle_touch(touch.index, touch.position, touch.pressed)
+		handle_touch(touch.index, touch.position - global_position, touch.pressed)
 	elif event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		handle_drag(drag.index, drag.position, drag.relative)
+		handle_drag(drag.index, drag.position - global_position, drag.relative)
 
 
 func _process(delta: float) -> void:
@@ -80,7 +116,7 @@ func buttons() -> int:
 	var bits := 0
 	if _held.has("fire"):
 		bits |= InputCmd.FIRE
-	if _aim_on:
+	if _is_aiming():
 		bits |= InputCmd.AIM
 	if _held.has("crouch") or _tap_left.has("crouch"):
 		bits |= InputCmd.CROUCH
@@ -118,6 +154,8 @@ func release_all() -> void:
 		Input.action_release("scoreboard")
 	_roles.clear()
 	_held.clear()
+	_tap_left.clear()
+	_aim_on = false
 	_stick_index = -1
 	move = Vector2.ZERO
 
@@ -137,7 +175,7 @@ func handle_touch(index: int, at: Vector2, pressed: bool) -> void:
 	if button != "":
 		_roles[index] = button
 		_press(button)
-	elif at.x < _area().x * STICK_ZONE and _stick_index < 0:
+	elif TouchLayout.is_stick_side(at, _area(), _left_handed) and _stick_index < 0:
 		_roles[index] = "stick"
 		_stick_index = index
 		_stick_origin = at
@@ -150,14 +188,15 @@ func handle_drag(index: int, at: Vector2, relative: Vector2) -> void:
 	var role: String = _roles.get(index, "")
 	if role == "stick":
 		move = ((at - _stick_origin) / STICK_RADIUS).limit_length(1.0)
-	elif role == "look" or role == "fire":
+	elif role == "look" or role == "fire" or (role == "aim" and _hold_aim):
 		look.emit(relative)
 
 
 func _press(button: String) -> void:
 	match button:
 		"aim":
-			_aim_on = not _aim_on
+			_aim_on = not _aim_on and not _hold_aim
+			_held[button] = true
 		"weapon":
 			_weapon_steps += 1
 		"pause":
@@ -179,31 +218,33 @@ func _area() -> Vector2:
 	return size if is_inside_tree() and size.x > 0.0 else layout_size
 
 
-## 버튼 배치. 이름 -> [중심, 반지름]. 오른쪽 아래에 엄지로 누르는 전투 버튼, 오른쪽 위 모서리에
-## 일시 정지와 점수판(Call of Duty Mobile 기본 배치를 참고했다).
+## 지금 배치(이름 -> [중심, 반지름]). 자리 바꾸기 화면과 배치 검사가 쓴다.
+func places() -> Dictionary:
+	return _layout()
+
+
+func _is_aiming() -> bool:
+	return _held.has("aim") if _hold_aim else _aim_on
+
+
+## 버튼 배치. 이름 -> [중심, 반지름]. 화면 크기나 설정이 바뀌었을 때만 다시 계산한다.
 func _layout() -> Dictionary:
 	var area := _area()
-	return {
-		"fire": [Vector2(area.x - 120.0, area.y - 130.0), 66.0],
-		"aim": [Vector2(area.x - 250.0, area.y - 75.0), 44.0],
-		"jump": [Vector2(area.x - 75.0, area.y - 265.0), 44.0],
-		"crouch": [Vector2(area.x - 225.0, area.y - 205.0), 42.0],
-		"reload": [Vector2(area.x - 355.0, area.y - 65.0), 38.0],
-		"weapon": [Vector2(area.x - 190.0, area.y - 300.0), 38.0],
-		"grenade": [Vector2(area.x - 315.0, area.y - 170.0), 38.0],
-		"tactical": [Vector2(area.x - 430.0, area.y - 160.0), 34.0],
-		"melee": [Vector2(area.x - 305.0, area.y - 285.0), 36.0],
-		"pause": [Vector2(area.x - 38.0, 36.0), 24.0],
-		"score": [Vector2(area.x - 98.0, 36.0), 24.0],
-		"streak_1": [Vector2(area.x - 286.0, 36.0), 24.0],
-		"streak_2": [Vector2(area.x - 226.0, 36.0), 24.0],
-		"streak_3": [Vector2(area.x - 166.0, 36.0), 24.0],
-	}
+	var wanted := Vector3(area.x, area.y, float(Settings.revision))
+	if _places.is_empty() or wanted != _places_for:
+		_places_for = wanted
+		_places = TouchLayout.current(area)
+		_left_handed = Options.on("touch_left")
+		_hold_aim = str(Options.value("touch_aim")) == "hold"
+		self_modulate.a = Settings.touch_opacity()
+	return _places
 
 
 func _button_at(at: Vector2) -> String:
 	var layout := _layout()
 	for button: String in layout:
+		if covered and not button in ALWAYS:
+			continue
 		var spec: Array = layout[button]
 		var center: Vector2 = spec[0]
 		if at.distance_to(center) <= float(spec[1]) * 1.15:
@@ -212,22 +253,30 @@ func _button_at(at: Vector2) -> String:
 
 
 func _draw() -> void:
+	if asleep:
+		return
 	var layout := _layout()
 	for button: String in layout:
+		if covered and not button in ALWAYS:
+			continue
 		var spec: Array = layout[button]
-		var active := _held.has(button) or (button == "aim" and _aim_on)
+		var active := _is_aiming() if button == "aim" else _held.has(button)
 		_draw_button(button, spec[0], spec[1], active)
+	if covered:
+		return
 	if _stick_index >= 0:
 		_draw_stick(_stick_origin, move, 1.0)
 	else:
 		# 처음 하는 사람도 왼쪽 아래를 밀면 움직인다는 것을 알 수 있게, 기본 자리에 흐린 스틱을 그린다.
-		var area := _area()
-		_draw_stick(Vector2(area.x * 0.15, area.y * 0.68), Vector2.ZERO, 0.4)
+		var home := TouchLayout.stick_home(_area(), _left_handed)
+		_draw_stick(home, Vector2.ZERO, 0.4)
+		if labels:
+			_draw_name("MOVE", home, TouchLayout.shrink_for(_area()) * STICK_RADIUS)
 
 
 func _draw_button(button: String, center: Vector2, radius: float, active: bool) -> void:
-	var fill := Color(UiStyle.ACCENT, 0.88) if active else Color(0.02, 0.025, 0.03, 0.4)
-	var ring := UiStyle.ACCENT if active else Color(1.0, 1.0, 1.0, 0.45)
+	var fill := Color(UiStyle.ACCENT, 0.88) if active else Color(0.02, 0.025, 0.03, 0.5)
+	var ring := UiStyle.ACCENT if active else Color(1.0, 1.0, 1.0, 0.6)
 	var ink := UiStyle.ACCENT_DARK if active else Color(1.0, 1.0, 1.0, 0.94)
 	if button.begins_with("streak_"):
 		var index := int(button.trim_prefix("streak_")) - 1
@@ -249,12 +298,28 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 	if badges.has(button):
 		var count := int(badges[button])
 		var at := center + Vector2(radius * 0.72, -radius * 0.72)
-		draw_circle(at, 10.0, UiStyle.ACCENT if count > 0 else Color(0.3, 0.32, 0.35))
-		var text := str(count)
-		var font := UiStyle.FONT_BOLD
-		var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-		var baseline := at + Vector2(-text_size.x * 0.5, 4.5)
-		draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, UiStyle.ACCENT_DARK)
+		draw_circle(at, 12.0, UiStyle.ACCENT if count > 0 else Color(0.3, 0.32, 0.35))
+		var ink_color := UiStyle.ACCENT_DARK if count > 0 else UiStyle.TEXT_DIM
+		_draw_text(str(count), at + Vector2(0.0, 5.5), 15, ink_color)
+	if labels and NAMES.has(button):
+		_draw_name(NAMES[button], center, radius)
+
+
+## 버튼 아래쪽에 걸치는 이름표(처음 하는 경기에서만).
+func _draw_name(text: String, center: Vector2, radius: float) -> void:
+	var wide := UiStyle.FONT_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var at := center + Vector2(0.0, radius * 0.86)
+	draw_rect(Rect2(at + Vector2(-wide * 0.5 - 5.0, -9.0), Vector2(wide + 10.0, 18.0)),
+		Color(0.02, 0.025, 0.03, 0.85))
+	_draw_text(text, at + Vector2(0.0, 5.0), 14, Color.WHITE)
+
+
+## at을 가운데로 하는 글자 한 줄(at.y는 밑줄 높이).
+func _draw_text(text: String, at: Vector2, font_size: int, color: Color) -> void:
+	var font := UiStyle.FONT_BOLD
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	draw_string(font, at - Vector2(wide * 0.5, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		color)
 
 
 func _draw_icon(icon_name: String, center: Vector2, font_size: int, color: Color) -> void:
