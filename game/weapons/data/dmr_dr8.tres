@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://game/weapons/models/dmr_dr8.glb" id="2_model"]
-[ext_resource type="AudioStream" path="res://game/audio/sfx/shot_sniper.ogg" id="3_shot"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/shot_dmr.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_in.ogg" id="s_mag_in"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
 
@@ -14,7 +14,6 @@ model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
 reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_mag_in")
-shot_pitch = 1.22
 sight_height = 0.0825
 support_point = Vector3(-0.022, -0.085, -0.3)
 support_elbow = Vector3(-0.22, -0.28, -0.03)

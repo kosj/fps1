@@ -18,6 +18,7 @@ const CUES := {
 	"tag": [preload("res://game/audio/sfx/tag.ogg"), -7.0],
 }
 const Killstreaks := preload("res://game/match/killstreaks.gd")
+const Mixer := preload("res://game/audio/mixer.gd")
 const TILE := 46.0
 const GAP := 8.0
 const CAPTION := 18.0
@@ -39,6 +40,8 @@ func _init() -> void:
 		var player := AudioStreamPlayer.new()
 		player.stream = CUES[cue][0]
 		player.volume_db = CUES[cue][1]
+		player.max_polyphony = 2
+		player.bus = &"UI"
 		add_child(player)
 		_cues[cue] = player
 
@@ -81,7 +84,7 @@ func ready_text(index: int) -> String:
 
 func cue(cue_name: String) -> void:
 	if _cues.has(cue_name):
-		(_cues[cue_name] as AudioStreamPlayer).play()
+		Mixer.play(_cues[cue_name])
 
 
 func _draw() -> void:

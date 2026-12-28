@@ -9,13 +9,7 @@ const StrikePreview := preload("res://game/combat/strike_preview.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
-## 탄착음(콘크리트) 변형. 맞은 자리에서 하나를 골라 낸다.
-const IMPACT_SOUNDS := [
-	preload("res://game/audio/sfx/impact_1.ogg"),
-	preload("res://game/audio/sfx/impact_2.ogg"),
-	preload("res://game/audio/sfx/impact_3.ogg"),
-]
-## 산탄 한 번에 줄과 소리를 내는 알 수. 여덟 알 모두 내면 뭉개진다.
+## 산탄 한 번에 줄을 그리는 알 수. 여덟 알 모두 내면 뭉개진다.
 const PELLET_TRACERS := 3
 ## 킬스트릭 공습의 칸 번호(killstreaks.gd의 KINDS 순서).
 const STRIKE_SLOT := 2
@@ -119,20 +113,8 @@ func _on_traced(to: Vector3) -> void:
 
 
 func _on_impact(point: Vector3, normal: Vector3) -> void:
-	var data: WeaponData = _player.weapon.data
-	var loud := data.pellets == 1 or _draws_tracer()
 	_on_traced(point)
-	var mark := Effects.impact(_player.get_parent(), point, normal)
-	if mark == null or not loud:
-		return
-	# 탄착음은 맞은 자리에서 난다. 탄흔이 사라질 때 함께 정리된다.
-	var sound := AudioStreamPlayer3D.new()
-	sound.stream = IMPACT_SOUNDS.pick_random()
-	sound.unit_size = 6.0
-	sound.max_distance = 60.0
-	sound.pitch_scale = randf_range(0.9, 1.15)
-	mark.add_child(sound)
-	sound.play()
+	Effects.impact(_player.get_parent(), point, normal)
 
 
 ## 이번 탄의 줄을 그릴지: 연사 총은 몇 발에 한 번, 산탄은 앞의 몇 알만.

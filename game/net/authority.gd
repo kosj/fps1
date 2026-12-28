@@ -98,6 +98,9 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 			flags |= Protocol.FLAG_AIMING
 		if float(peers[id]["since_damage"]) < Protocol.FLINCH_WINDOW:
 			flags |= Protocol.FLAG_HURT
+		var gun = player.weapon.get("state")
+		if gun != null and gun.reload_left > 0.0:
+			flags |= Protocol.FLAG_RELOADING
 		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"],
 			player.view_pitch])
 	return rows

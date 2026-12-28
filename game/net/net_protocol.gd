@@ -40,3 +40,5 @@ const SLOT_SHIFT := 6
 const SLOT_MASK := 15
 const BUILD_SHIFT := 10
 const BUILD_MASK := 31
+## 장전하고 있다. 가까이 있는 사람에게 장전 소리를 들려준다.
+const FLAG_RELOADING := 32768

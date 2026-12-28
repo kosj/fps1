@@ -17,6 +17,7 @@ const NavGraph := preload("res://game/bots/nav_graph.gd")
 const WORLD_MASK := 1
 ## 봇 하나가 둘러보는 간격(틱). 초당 12번이면 사람의 눈에 충분히 가깝다.
 const LOOK_TICKS := 5
+const THINK_TICKS := 2
 const SIGHT_RANGE := 66.0
 ## 이만큼 붙은 적은 등 뒤에 있어도 안다(m).
 const TOUCH_RANGE := 2.6
@@ -49,6 +50,8 @@ var _query := PhysicsRayQueryParameters3D.new()
 ## id -> BotView, 그리고 사람을 포함한 모두의 지난 틱 상태(살아 있었는지, 쏜 발 수).
 var _views := {}
 var _was_alive := {}
+## id -> 마지막으로 만든 입력.
+var _cmds := {}
 var _shots := {}
 ## 곧 터질 곳: [위치, 부른 팀].
 var _bombs: Array = []
@@ -96,6 +99,7 @@ func add_bot(id: int, entry: Dictionary, p_seed: int, level: String) -> CombatBo
 
 func remove_bot(id: int) -> void:
 	_views.erase(id)
+	_cmds.erase(id)
 	_was_alive.erase(id)
 	_shots.erase(id)
 
@@ -147,6 +151,7 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 			_fill(_views[id], entry, rules, delta)
 			entry["bot"].respawned(entry["player"].rotation.y)
 			orders.drop(id)
+			_cmds.erase(id)
 			entry["hurt_by"] = 0
 		_was_alive[id] = alive
 	for id: int in _views:
@@ -156,8 +161,16 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 		orders.update(peers, _views, rules, _now)
 
 
-## 살아 있는 봇의 이번 틱 입력.
+## 살아 있는 봇의 이번 틱 입력. 판단은 두 틱에 한 번(초당 30번)만 하고, 그 사이의 틱에는 앞의 입력을
+## 그대로 쓴다. 봇들이 번갈아 생각하므로 휴대폰에서도 한 틱에 하는 계산이 고르고 절반이다.
 func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+	if (_tick + id) % THINK_TICKS != 0 and _cmds.has(id):
+		return _cmds[id]
+	_cmds[id] = _think_for(peers, id, rules, delta * THINK_TICKS)
+	return _cmds[id]
+
+
+func _think_for(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	var entry: Dictionary = peers[id]
 	var view: BotView = _views[id]
 	var bot: CombatBot = entry["bot"]

@@ -164,6 +164,8 @@ func build() -> void:
 
 ## 머리 위 이름표. 아군에게만 보인다(적은 이름을 숨겨 위치를 들키지 않게 한다).
 func set_tag(text: String, shown: bool) -> void:
+	if _audio != null:
+		_audio.ally = shown
 	shown = shown and text != ""
 	if _tag == null:
 		if not shown:
@@ -219,6 +221,12 @@ func follow(player) -> void:
 ## 판정한 쪽(session_combat.gd)이 play_shot 전에 부른다. 부르지 않으면 겨눈 쪽으로 짐작한다.
 func add_shot_end(point: Vector3, normal := Vector3.ZERO) -> void:
 	_shot_ends.append([point, normal])
+
+
+## 서버가 알려 준 장전 상태. 가까이서 장전 소리가 들린다.
+func set_reloading(on: bool) -> void:
+	if _audio != null:
+		_audio.reloading(on)
 
 
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).

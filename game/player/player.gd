@@ -507,12 +507,12 @@ func show_hit(headshot: bool, killed: bool) -> void:
 	if not is_local:
 		return
 	hud.show_hit(headshot, killed)
+	if headshot:
+		_play("headshot")
+	elif not killed:
+		_play("hit")
 	if killed:
 		_play("kill")
-	elif headshot:
-		_play("headshot")
-	else:
-		_play("hit")
 
 
 func _input(event: InputEvent) -> void:

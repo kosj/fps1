@@ -19,8 +19,6 @@ extends Resource
 @export_group("Sound")
 ## 발사음. 비우면 합성음을 쓴다.
 @export var shot_sound: AudioStream
-## 발사음의 높낮이. 같은 녹음을 나눠 쓰는 총을 귀로 구별하게 한다.
-@export var shot_pitch := 1.0
 ## 장전 소리: 시작(탄창 빼기), 중간(reload_mid_count번 고르게, 산탄 한 발씩 넣기), 끝(끼우고 장전).
 @export var reload_start_sound: AudioStream
 @export var reload_mid_sound: AudioStream
