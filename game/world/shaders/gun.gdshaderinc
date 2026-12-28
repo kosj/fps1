@@ -20,7 +20,7 @@ uniform float grain_scale = 36.0;
 uniform float grain = 1.0;
 
 // 스스로 보이는 조준점이 내는 빛.
-const float DOT_GLOW = 0.34;
+const float DOT_GLOW = 0.6;
 
 varying vec3 model_position;
 varying vec3 model_normal;
