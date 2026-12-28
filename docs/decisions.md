@@ -17,7 +17,7 @@
 | 입력 액션 | 코드로 등록 (`game/core/input_setup.gd`) | project.godot의 직렬화 이벤트보다 변경 이력이 읽기 쉬움 |
 | 스크립트 참조 | `preload` 상수 | 헤드리스 테스트가 전역 클래스 캐시에 의존하지 않게 함 |
 | 3D 에셋 | Varco 3D 생성 → Blender 폴리싱 → GLB | Varco는 PRIVATE 라이선스로 생성 |
-| 사운드 | ElevenLabs (효과음, 음성, 음악) | 유료 플랜에서 상업적 이용 |
+| 사운드 | 총소리는 실제 녹음(CC0), 효과음·음성·음악은 VARCO Sound, 빈 총 소리만 ElevenLabs | 웹에는 버스 효과가 없어 음량과 여유는 파일과 표로 맞춘다. 헤드리스에서는 소리를 틀지 않는다(`game/audio/mixer.gd`) |
 
 ## 2026-11-26 (M2)
 

@@ -13,7 +13,9 @@ const WorldSound := preload("res://game/audio/world_sound.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
-const FIGHTS := 6
+## 뒤의 VOICED번은 아나운서가 말하는 동안이다(말하는 동안은 게임 소리가 줄어 더 조용하다).
+const FIGHTS := 8
+const VOICED := 2
 const EAR := Vector3(0.0, 1.6, 0.0)
 
 var _capture: AudioEffectCapture
@@ -48,7 +50,7 @@ func _run() -> void:
 		await _interface()
 		await _beds()
 	for index in FIGHTS:
-		await _fight("fight_%d" % (index + 1))
+		await _fight("fight_%d" % (index + 1), index >= FIGHTS - VOICED)
 	print("captured into %s at %d Hz" % [_folder, int(AudioServer.get_mix_rate())])
 	quit()
 
@@ -96,8 +98,10 @@ func _grab(name: String, action: Callable, seconds := 0.9) -> void:
 	file.store_buffer(frames.to_byte_array())
 
 
-## gap초마다 count번 되풀이한다(연사).
-func _repeat(count: int, gap: float, action: Callable) -> void:
+## wait초 뒤부터 gap초마다 count번 되풀이한다(연사).
+func _repeat(count: int, gap: float, action: Callable, wait := 0.0) -> void:
+	if wait > 0.0:
+		await _wait(wait)
 	for index in count:
 		action.call()
 		await _wait(gap)
@@ -200,8 +204,8 @@ func _interface() -> void:
 	for key: String in ["hit", "headshot", "kill", "hurt", "death", "heart", "dry", "equip", "land"]:
 		await _grab("player_" + key, func() -> void: _player.play(key), 1.3)
 	await _grab("own_reload", func() -> void: _player.reload_started(_guns["rifle"], 2.0), 2.2)
-	var sounds := UiSound.new()
-	_scene.add_child(sounds)
+	# 새로 만들면 Mixer.tick()을 둘이 불러, 말하는 동안 줄인 음량이 두 배로 빨리 돌아온다.
+	var sounds := root.get_node("UiSound")
 	for sound: String in UiSound.SOUNDS:
 		await _grab("ui_" + sound, func() -> void: sounds.play(sound), 0.4)
 	var voice := Announcer.new()
@@ -226,17 +230,21 @@ func _beds() -> void:
 
 
 ## 가장 시끄러운 순간: 나와 적 둘이 연사하고, 수류탄이 터지고, 산탄이 박히고, 아나운서가 말한다.
-func _fight(title: String) -> void:
+func _fight(title: String, voiced: bool) -> void:
 	var data: Resource = _guns["rifle"]
 	_player.set_weapon(data)
 	var voice := Announcer.new()
 	_scene.add_child(voice)
 	await _grab(title, func() -> void:
 		_repeat(30, 0.085, func() -> void: _player.shot(data))
-		_repeat(28, 0.085, func() -> void: WorldSound.shot(_scene, "rifle", Vector3(6.0, 1.3, -8.0)))
-		_repeat(35, 0.065, func() -> void: WorldSound.shot(_scene, "smg", Vector3(-4.0, 1.3, -4.0)))
+		# 같은 프레임에 시작하면 두 총이 끝까지 한 표본도 어긋나지 않고 겹친다. 실제로는 그렇지 않다.
+		_repeat(28, 0.085, func() -> void: WorldSound.shot(_scene, "rifle", Vector3(6.0, 1.3, -8.0)),
+			randf_range(0.01, 0.085))
+		_repeat(35, 0.065, func() -> void: WorldSound.shot(_scene, "smg", Vector3(-4.0, 1.3, -4.0)),
+			randf_range(0.01, 0.065))
 		_repeat(12, 0.2, func() -> void: WorldSound.impact(_scene, Vector3(0.5, 1.6, -2.0)))
-		voice.announce("airstrike_enemy")
+		if voiced:
+			voice.announce("airstrike_enemy")
 		await _wait(0.7)
 		WorldSound.at(_scene, "explosion", Vector3(2.0, 0.3, -6.0))
 		await _wait(0.5)

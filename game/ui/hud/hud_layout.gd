@@ -6,6 +6,7 @@ extends RefCounted
 ## 위 가운데 묶음(점수판, 알림)은 두 배치가 같다. 화면 크기나 조작이 바뀔 때마다 arrange를 다시 부른다.
 
 const UiScreen := preload("res://game/ui/ui_screen.gd")
+const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const EDGE := 22.0
 const TOUCH_EDGE := 14.0
@@ -24,6 +25,8 @@ const NOTICE_HEIGHT := 62.0
 const SCORE_HEIGHT := 84.0
 const TIP_HEIGHT := 54.0
 const FPS_WIDTH := 116.0
+## 거점 방향 표시가 단추에서 떨어져 있어야 하는 거리(칸 절반과 화살표).
+const MARKER_ROOM := 36.0
 
 
 ## parts는 hud.gd의 부품 이름 -> 노드. canvas는 화면 크기, inset은 안전 영역(왼쪽, 위, 오른쪽, 아래).
@@ -53,6 +56,7 @@ static func arrange(
 	# 작은 화면에서 죽으면 체력과 탄약을 감추므로 그 자리를 쓴다.
 	place(parts["death"], Control.PRESET_CENTER_BOTTOM,
 		Vector2(0.0, -bottom - (0.0 if small else 64.0)))
+	parts["markers"].reach = ObjectiveMarkers.REACH
 	if touch:
 		_arrange_touch(parts, canvas, Vector4(left, inset.y, right, bottom), buttons)
 	else:
@@ -107,6 +111,7 @@ static func _arrange_touch(
 	var under := edge.y + NOTICE_TOP
 	above = TouchLayout.free_span(buttons, under, under + NOTICE_HEIGHT, middle, limits)
 	parts["notices"].room = 2.0 * minf(center - above.x, above.y - center)
+	parts["markers"].reach = _marker_reach(buttons, canvas, limits)
 	if tall:
 		parts["tip"].room = parts["notices"].room
 		return
@@ -115,6 +120,17 @@ static func _arrange_touch(
 	span = TouchLayout.free_span(buttons, low - TIP_HEIGHT, low, strip, limits)
 	parts["tip"].room = 2.0 * minf(strip - span.x, span.y - strip)
 	place(parts["tip"], Control.PRESET_CENTER_BOTTOM, Vector2(strip - middle, -edge.w - STRIP - 6.0))
+
+
+## 거점 방향 표시가 붙는 타원(objective_markers.gd의 reach): 단추 안쪽으로 좁힌다.
+static func _marker_reach(buttons: Dictionary, canvas: Vector2, limits: Vector2) -> Vector3:
+	var middle := canvas * 0.5
+	var tall := 0.3 if canvas.y > canvas.x else 0.42
+	var half := middle.y * tall
+	var span := TouchLayout.free_span(buttons, middle.y - half, middle.y + half, middle.x, limits)
+	return Vector3(
+		clampf((middle.x - span.x - MARKER_ROOM) / middle.x, 0.2, 0.55),
+		clampf((span.y - middle.x - MARKER_ROOM) / middle.x, 0.2, 0.55), tall)
 
 
 ## 앵커 한 곳에 붙이고, 그 앵커를 기준으로 offset만큼 옮긴다. 크기는 내용을 따르고 화면 안쪽으로 자란다.

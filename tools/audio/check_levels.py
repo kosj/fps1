@@ -39,26 +39,31 @@ LOOPS = ["sfx/ambience_harbor", "sfx/ambience_refinery", "sfx/ambience_wind", "s
 AUTOMATIC = {"shot_rifle": 0.085, "shot_smg": 0.065, "shot_lmg": 0.100}
 PULSE_DEPTH = 10.0
 # 녹음 이름 → 듣는 자리에서의 (가장 작은, 가장 큰 음량 LUFS). 봉우리는 모두 PEAK_LIMIT 아래.
+# 싸움(fight)은 겹치는 때가 매번 달라 봉우리 하나로 볼 수 없다. 0 dBFS를 넘은 시간으로 본다(ms).
+# 넘친 것은 데스크톱의 리미터와 웹의 압축기가 받아 낸다.
+CLIPPED_MS = 0.5
+# 게임 세계의 소리는 Field 버스의 여유분(-3 dB)을 지난 뒤의 값이다.
 HEARD = {
-    "own_rifle": (-26, -21), "own_auto_rifle": (-20, -16), "own_auto_smg": (-20, -16),
-    "own_auto_lmg": (-20, -15), "own_dmr": (-24, -18), "own_pistol": (-27, -21),
-    "own_shotgun": (-23, -17), "own_sniper": (-21, -15), "own_quiet": (-36, -30),
-    "enemy_auto_rifle_10": (-29, -23), "enemy_rifle_5": (-34, -26), "enemy_rifle_10": (-36, -28),
-    "enemy_rifle_20": (-40, -31), "enemy_rifle_39": (-42, -33), "enemy_rifle_41": (-42, -33),
-    "enemy_rifle_60": (-45, -36), "enemy_quiet_10": (-46, -36),
-    "step_5": (-36, -29), "step_10": (-42, -35), "step_15": (-49, -40), "step_ally_5": (-44, -36),
-    "own_step": (-46, -38), "impact_concrete_3": (-30, -23), "impact_metal_3": (-30, -23),
-    "impact_shotgun_3": (-29, -21), "explosion_8": (-23, -15), "flashbang_8": (-27, -18),
-    "near_miss_1": (-31, -23), "enemy_reload_4": (-40, -30), "enemy_death_5": (-32, -24),
+    "own_rifle": (-29, -24), "own_auto_rifle": (-23, -19), "own_auto_smg": (-23, -19),
+    "own_auto_lmg": (-23, -18), "own_dmr": (-27, -21), "own_pistol": (-30, -24),
+    "own_shotgun": (-26, -20), "own_sniper": (-24, -18), "own_quiet": (-39, -33),
+    "enemy_auto_rifle_10": (-32, -26), "enemy_rifle_5": (-37, -29), "enemy_rifle_10": (-39, -31),
+    "enemy_rifle_20": (-43, -34), "enemy_rifle_39": (-45, -36), "enemy_rifle_41": (-45, -36),
+    "enemy_rifle_60": (-48, -39), "enemy_quiet_10": (-49, -39),
+    "step_5": (-39, -32), "step_10": (-45, -38), "step_15": (-52, -43), "step_ally_5": (-47, -39),
+    "own_step": (-49, -41), "impact_concrete_3": (-33, -26), "impact_metal_3": (-33, -26),
+    "impact_shotgun_3": (-32, -24), "explosion_8": (-26, -18), "flashbang_8": (-30, -21),
+    "near_miss_1": (-34, -26), "enemy_reload_4": (-43, -33), "enemy_death_5": (-35, -27),
     "player_hit": (-29, -22), "player_headshot": (-29, -21), "player_kill": (-28, -20),
     "player_hurt": (-27, -20), "ui_click": (-35, -28), "voice_uav_enemy": (-24, -18),
     "voice_ten_seconds": (-24, -18), "medal": (-32, -24), "level_up": (-26, -18),
-    "music_victory": (-24, -15), "ambience_harbor": (-49, -38), "ambience_refinery": (-49, -40),
-    "ambience_wind": (-49, -39), "ambience_yard": (-49, -40), "ambience_desert": (-49, -38),
-    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 7)},
+    "music_victory": (-24, -15), "ambience_harbor": (-52, -41), "ambience_refinery": (-52, -43),
+    "ambience_wind": (-52, -42), "ambience_yard": (-52, -43), "ambience_desert": (-52, -41),
+    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 9)},
 }
 # 거리를 귀로 알 수 있으려면 이 차례로 작아져야 한다.
-ORDER = [["enemy_rifle_10", "enemy_rifle_20", "enemy_rifle_39", "enemy_rifle_60", "enemy_rifle_90"],
+ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
+         ["own_auto_rifle", "enemy_auto_rifle_10"],
          ["step_5", "step_10", "step_15"], ["enemy_quiet_5", "enemy_quiet_10", "enemy_quiet_20"],
          ["step_5", "step_walk_5"], ["step_5", "step_ally_5"]]
 
@@ -144,13 +149,16 @@ def check_captures(folder):
         peak = float(decibels(np.abs(x).max()))
         sides = decibels(np.sqrt((x ** 2).mean(axis=0)))
         low, high = HEARD.get(path.stem, (-90, 0))
-        mark = "" if low <= level <= high and peak <= PEAK_LIMIT else "  <--"
+        clipped = float((np.abs(x).max(axis=1) > 1).sum()) * 1000 / RATE
+        fight = path.stem.startswith("fight")
+        loud = clipped > CLIPPED_MS if fight else peak > PEAK_LIMIT
+        mark = "" if low <= level <= high and not loud else "  <--"
         print("%-24s %6.1f LUFS  peak %6.1f dBFS  R-L %5.1f dB%s" % (
             path.stem, level, peak, sides[1] - sides[0], mark))
         if not low <= level <= high:
             problems.append("%s: %.1f LUFS, wanted %d to %d" % (path.stem, level, low, high))
-        if peak > PEAK_LIMIT:
-            problems.append("%s: peak %.1f dBFS" % (path.stem, peak))
+        if loud:
+            problems.append("%s: peak %.1f dBFS, %.2f ms clipped" % (path.stem, peak, clipped))
     problems += ["%s was not captured" % name for name in HEARD if name not in levels]
     for row in ORDER:
         row = [name for name in row if name in levels]
