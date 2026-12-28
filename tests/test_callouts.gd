@@ -109,7 +109,9 @@ func test_rounds_and_infection() -> String:
 		{"mode": "elim", "limit": 4, "extra": {"round": [1, 20, 0, true]}},
 		{"mode": "elim", "limit": 4, "extra": {"round": [2, 90, 0, false]}},
 		{"mode": "elim", "limit": 4, "extra": {"round": [2, 30, 1, true]}},
-	], ["round_won", "round_next", "round_lost"])
+		{"mode": "elim", "limit": 4, "extra": {"round": [3, 90, 1, false]}},
+		{"mode": "elim", "limit": 4, "extra": {"round": [3, 0, -1, true]}},
+	], ["round_won", "round_next", "round_lost", "round_next", "round_draw"])
 	if not rounds.is_empty():
 		return rounds
 	return _expect([
@@ -135,7 +137,9 @@ func test_every_line_has_a_voice_file() -> String:
 		"hill_contested", "hill_taken", "hill_lost", "tag_confirmed", "tag_denied", "lead_taken",
 		"lead_lost", "match_point", "enemy_match_point", "wave_start", "wave_rush", "wave_boss",
 		"wave_final", "wave_cleared", "round_won", "round_lost", "round_next", "outbreak", "infected",
-		"last_survivor"])
+		"last_survivor", "round_draw", "grenade"])
+	for line: String in Announcer.TAKES:
+		lines.append(line + "_2")
 	for line: String in lines:
 		if not ResourceLoader.exists(Announcer.VOICE + line + ".ogg"):
 			return "no voice file for %s" % line
@@ -153,6 +157,26 @@ func test_urgent_lines_go_first_and_minor_ones_are_dropped() -> String:
 	var pending := voice.pending()
 	voice.free()
 	return "" if pending == ["uav_ready", "tag_confirmed", "overtime"] else "queued %s" % [pending]
+
+
+## 수류탄 경고는 밀린 말을 모두 앞지르고, 늦으면 하지 않는다.
+func test_a_grenade_warning_cannot_wait() -> String:
+	var queue: Array = [["victory", "", 0.0], ["uav_ready", "", 0.0], ["grenade", "", 0.0]]
+	if Announcer.next_index(queue) != 2:
+		return "the grenade warning should be said first"
+	if Announcer.patience("grenade") > 1.0 or Announcer.patience("victory") < 60.0:
+		return "a late grenade warning is worse than none"
+	return ""
+
+
+func test_frequent_lines_alternate_between_two_takes() -> String:
+	var voice := Announcer.new()
+	var said := [voice.take("tag_denied"), voice.take("tag_denied"), voice.take("tag_denied"),
+		voice.take("victory"), voice.take("victory")]
+	voice.free()
+	if said != ["tag_denied", "tag_denied_2", "tag_denied", "victory", "victory"]:
+		return "said %s" % [said]
+	return ""
 
 
 func test_zone_lines_name_the_letter() -> String:

@@ -3,10 +3,12 @@ extends RefCounted
 ## 모든 소리는 play()로 튼다. 화면 없이 도는 서버와 봇 경기(headless)에서는 아무것도 틀지 않는다.
 ##
 ## 버스는 위에서 아래로만 이어진다:
-##   Master ← Effects ← Field ← Weapons, World, Ambience
-##                    ← UI
+##   Master ← Effects ← Field ← Own, Blast, Weapons, World, Ambience
+##                    ← Feel, UI
 ##          ← Voice, Music
-## Field는 게임 세계의 소리다. 섬광탄에 맞으면 이 버스만 먹먹해진다.
+## Field는 게임 세계의 소리다: Own은 내 총, Blast는 폭발, Weapons는 남의 총, World는 발소리와 탄착음 들.
+## 섬광탄에 맞으면 이 버스만 먹먹해진다. Feel은 내 몸의 소리다: 맞힘, 킬,
+## 다침, 심장, 장비(player_audio.gd).
 ##
 ## 웹에서는 소리를 브라우저가 직접 틀어(샘플 방식) 버스 효과가 듣지 않는다. 그래서 먹먹함과
 ## 넘침 막기를 브라우저의 필터로 따로 건다(_web_setup).
@@ -17,8 +19,10 @@ const Settings := preload("res://game/core/settings.gd")
 ## Field의 -3은 여유분이다: 총 셋과 폭발 둘이 겹쳐도 넘침 막기에 기대지 않는다(tools/audio/capture.gd의 fight).
 const BUSES := [
 	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", -3.0],
-	["Weapons", "Field", 0.0], ["World", "Field", 0.0], ["Ambience", "Field", 0.0],
-	["UI", "Effects", 0.0], ["Voice", "Master", 0.0], ["Music", "Master", 0.0],
+	["Own", "Field", 0.0], ["Blast", "Field", 0.0], ["Weapons", "Field", 0.0],
+	["World", "Field", 0.0], ["Ambience", "Field", 0.0],
+	["Feel", "Effects", 0.0], ["UI", "Effects", 0.0],
+	["Voice", "Master", 0.0], ["Music", "Master", 0.0],
 ]
 ## 설정 키(0~1) → 그 값이 정하는 버스.
 const SLIDERS := {
@@ -148,7 +152,8 @@ static func _build() -> void:
 
 
 ## 웹: 버스끼리 이을 때(set_bus_send) 그 사이에 브라우저의 필터를 끼운다. Field → Effects에는
-## 저역 통과, Master로 가는 길에는 넘침을 누르는 압축기. 잇는 일이 끝나면 done()이 되돌린다.
+## 저역 통과, Master로 가는 길에는 넘침을 누르는 압축기. 잇는 일이 끝나면 done()이 그만두게 한다.
+## 맵에서 나는 소리의 첫머리가 잘리지 않게도 한다.
 static func _web_setup() -> void:
 	JavaScriptBridge.eval("""(function () {
 	if (window.fps1Audio) { return; }
@@ -171,8 +176,38 @@ static func _web_setup() -> void:
 		}
 		return join.call(this, squash);
 	};
+	// 엔진은 맵의 소리(3D)를 음량 0으로 시작하고 다음 화면에서야 음량을 넣는다. 그대로 두면 첫 16~70 ms가,
+	// 곧 총소리의 첫머리가 잘린다. 음량이 들어올 때까지 시작을 미룬다.
+	var start = AudioBufferSourceNode.prototype.start, stop = AudioBufferSourceNode.prototype.stop;
+	var watch = function (to) {
+		var list = this instanceof ChannelSplitterNode && to instanceof GainNode ? 'gains'
+			: this instanceof AudioBufferSourceNode && to instanceof ChannelSplitterNode ? 'splits' : '';
+		if (list) { (this[list] = this[list] || []).push(to); }
+		return join.apply(this, arguments);
+	};
+	var mute = function (source) {
+		return !!source.splits && source.splits.every(function (split) {
+			return !!split.gains && split.gains.every(function (node) { return node.gain.value === 0; });
+		});
+	};
+	AudioBufferSourceNode.prototype.start = function () {
+		var self = this, args = arguments, tries = 6;
+		if (!mute(self)) { return start.apply(self, args); }
+		self.held = true;
+		var look = function () {
+			if (!self.held) { return; }
+			if (mute(self) && --tries > 0) { requestAnimationFrame(look); return; }
+			self.held = false;
+			start.apply(self, args);
+		};
+		requestAnimationFrame(look);
+	};
+	AudioBufferSourceNode.prototype.stop = function () {
+		if (this.held) { this.held = false; return; }
+		return stop.apply(this, arguments);
+	};
 	window.fps1Audio = {
-		done: function () { AudioNode.prototype.connect = join; },
+		done: function () { AudioNode.prototype.connect = watch; },
 		muffle: function (hz) {
 			if (low) { low.frequency.setTargetAtTime(Math.min(hz, 20000), low.context.currentTime, 0.02); }
 		}

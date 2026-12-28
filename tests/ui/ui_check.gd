@@ -92,7 +92,7 @@ func _check(screen: String, size: Array, tag: String) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var audit := Audit.new()
-	audit.min_target = 48.0 if size[1] else 0.0
+	audit.min_target = UiScreen.MIN_TAP if size[1] else 0.0
 	var problems := audit.check(port, canvas.round())
 	problems.append_array(screens.extra_problems(canvas.round()))
 	_checked += 1

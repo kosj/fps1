@@ -17,6 +17,7 @@ const OptionRows := preload("res://game/ui/menu/option_rows.gd")
 const KeyEditor := preload("res://game/ui/menu/key_editor.gd")
 const Preview := preload("res://game/ui/menu/settings_preview.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
+const KeyBindings := preload("res://game/core/key_bindings.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const CreditsPage := preload("res://game/ui/menu/credits_page.gd")
 const Hints := preload("res://game/ui/hud/hint_rules.gd")
@@ -55,7 +56,9 @@ func _init(canvas: Vector2, room: float) -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_theme_constant_override("separation", 8 if _short else 12)
-	_rows.control_width = clampf(room * (0.42 if _wide else 0.56), 200.0, 330.0)
+	# 네 칸짜리 선택 단추도 손가락으로 누를 만큼 넓어야 한다.
+	_rows.control_width = clampf(room * (0.42 if _wide else 0.6), UiScreen.tap(48.0) * 4.0 + 6.0,
+		330.0)
 	_rows.on_change = func(key: String) -> void: _notify(key)
 	_strip = UiStyle.row(2)
 	add_child(_strip)
@@ -232,7 +235,48 @@ func _page_controls() -> Control:
 		"Slows the view a little near an enemy, as on touch screens. Never used with a mouse."))
 	page.add_child(_rows.option("vibration", "Vibration",
 		"Shake the gamepad or phone when you are hit."))
+	if not Settings.touch_enabled():
+		page.add_child(_reset_row())
 	return page
+
+
+## 모든 설정을 처음 값으로. 한 번 더 눌러야 한다. 이름, 로드아웃, 전적은 그대로 둔다.
+func _reset_row() -> Control:
+	var button := MenuKit.button("RESET ALL")
+	button.pressed.connect(func() -> void:
+		if button.text == "RESET ALL":
+			button.text = "SURE? RESET"
+			return
+		_reset_all())
+	button.focus_exited.connect(func() -> void: button.text = "RESET ALL")
+	return _rows.line("All settings",
+		"Put every setting on every tab back to the start. Your name, loadout and career stay.",
+		button)
+
+
+func _reset_all() -> void:
+	var touch := Settings.touch_enabled()
+	Options.reset()
+	for key: String in Settings.TUNED:
+		Settings.forget(key)
+	for volume: Array in VOLUMES:
+		Settings.forget(volume[0])
+	Mixer.apply()
+	TouchLayout.reset()
+	KeyBindings.reset()
+	# 열어 둔 판의 값들을 다시 읽게 새로 만든다.
+	var open := str(_pages.keys().filter(func(tab: String) -> bool:
+		return (_pages[tab] as Control).visible)[0])
+	_pages.clear()
+	_editor = null
+	for child in _scroll.get_children(true):
+		if child is MarginContainer:
+			_scroll.remove_child(child)
+			child.queue_free()
+	show_tab(open)
+	for key: String in Settings.TUNED + Options.ALL.keys() + ["keys", "touch_layout"]:
+		if key != Settings.TOUCH_MODE or Settings.touch_enabled() != touch:
+			_notify(key)
 
 
 func _page_keys() -> Control:
@@ -249,12 +293,17 @@ func _page_touch() -> Control:
 		func(on: bool) -> void: _save("on" if on else "off", Settings.TOUCH_MODE)))
 	page.add_child(_rows.option("touch_aim", "Aim button",
 		"Tap to aim and tap to stop, or aim only while you hold it.", ["Tap", "Hold"]))
+	page.add_child(_rows.option("touch_crouch", "Crouch button",
+		"Tap to crouch and tap to stand, or crouch only while you hold it.", ["Tap", "Hold"]))
+	page.add_child(_rows.option("touch_autofire", "Automatic fire",
+		"Fires for you while the crosshair is on an enemy you can see."))
 	page.add_child(_rows.option("touch_left", "Left-handed", "Swap the stick and the buttons."))
 	page.add_child(_rows.option("touch_size", "Button size", "Bigger buttons are easier to hit."))
 	page.add_child(_rows.slider("Button opacity", "Lower it to see more of the map.",
 		Vector3(Settings.MIN_TOUCH_OPACITY, 1.0, 0.05), Settings.touch_opacity(),
 		OptionRows.percent, _save.bind(Settings.TOUCH_OPACITY)))
 	page.add_child(_rows.option("vibration", "Vibration", "A short buzz when you are hit."))
+	page.add_child(_rows.heading("Buttons"))
 	var move := MenuKit.button("MOVE BUTTONS")
 	move.pressed.connect(func() -> void: touch_editor_requested.emit())
 	page.add_child(_rows.line("Button layout", "Drag every button where your thumbs want it.", move))
@@ -264,6 +313,7 @@ func _page_touch() -> Control:
 		Options.reset(["touch_left", "touch_size"])
 		_notify("touch_layout"))
 	page.add_child(_rows.line("Default layout", "Put every button back, at normal size.", reset))
+	page.add_child(_reset_row())
 	return page
 
 
@@ -295,6 +345,12 @@ func _page_video() -> Control:
 		page.add_child(_rows.option("auto_full", "Full screen in matches",
 			"Hides the browser bars and keeps the phone sideways when a match starts. "
 			+ "iPhones do not allow it."))
+	page.add_child(_rows.option("fps_cap", "Frame rate limit",
+		"Fewer frames keep a phone cool and save battery. Off gives the smoothest aim.",
+		["Off", "30", "60", "120"]))
+	if not OS.has_feature("web"):
+		page.add_child(_rows.option("vsync", "V-Sync",
+			"Stops the picture from tearing. Turn it off for the fastest response."))
 	page.add_child(_rows.toggle("Show frame rate", "Frames per second in the top left corner.",
 		Settings.show_fps(), _save.bind(Settings.SHOW_FPS)))
 	return page
@@ -356,7 +412,7 @@ func _page_hud() -> Control:
 ## 조준선 색 고르기: 색 단추 여섯 개.
 func _color_row() -> Control:
 	var row := GridContainer.new()
-	row.columns = 6 if _rows.control_width > 320.0 or not Settings.touch_enabled() else 3
+	row.columns = 6 if _rows.control_width > 370.0 or not Settings.touch_enabled() else 3
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_theme_constant_override("h_separation", 6)
 	row.add_theme_constant_override("v_separation", 6)
@@ -369,7 +425,7 @@ func _color_row() -> Control:
 		button.tooltip_text = color_name.capitalize()
 		button.button_pressed = color_name == str(Options.value("crosshair_color"))
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size = Vector2(28.0, UiScreen.row_height() - 6.0)
+		button.custom_minimum_size = Vector2(UiScreen.tap(28.0), UiScreen.cell_height())
 		var swatch := ColorRect.new()
 		swatch.color = Preview.CrosshairStyle.COLORS[color_name]
 		swatch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 7)

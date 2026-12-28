@@ -35,7 +35,6 @@ const Settings := preload("res://game/core/settings.gd")
 const FPS_REFRESH := 0.5
 ## 팁이 필요한지 살피는 간격(초).
 const TIP_EVERY := 0.1
-const LOW_HEALTH := 0.35
 
 ## 왼쪽 위 미니맵. 경기 진행(match_view)이 위치와 거점을 넣어 준다.
 var minimap: Minimap
@@ -91,6 +90,10 @@ var _last_ammo := -1
 var _fired := false
 var _reloading := false
 var _hurt := 0.0
+## 체력이 낮은 동안 사라지지 않고 남는 붉은 기운(HealthBar.alarm).
+var _alarm := 0.0
+## 경기 점수 [내 팀, 적]. 점수판 머리글이 위의 점수 막대와 같은 수를 보인다.
+var _totals: Array = []
 var _fps: Label
 var _fps_left := 0.0
 var _tip_left := 0.0
@@ -208,6 +211,7 @@ func set_ammo(ammo: int, magazine_size: int) -> void:
 
 func set_health(health: float, max_health: float) -> void:
 	_health.set_health(health, max_health)
+	_alarm = HealthBar.alarm(health / maxf(max_health, 1.0), Options.on("calm_flashes"))
 
 
 ## 커스텀 규칙이 바꾸는 표시.
@@ -233,6 +237,7 @@ func set_rule(rule: String, on: bool) -> void:
 func set_match_score(
 	mine: int, theirs: int, seconds: int, limit: int, mode_title: String
 ) -> void:
+	_totals = [mine, theirs]
 	_score.set_score(mine, theirs, seconds, limit, mode_title)
 
 
@@ -297,6 +302,7 @@ func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -
 		return
 	var canvas := UiScreen.view(self)
 	_scoreboard.solo = _solo_board
+	_scoreboard.totals = _totals
 	_scoreboard.compact = UiScreen.is_short(canvas)
 	_scoreboard.room = canvas.x - 24.0
 	_scoreboard.set_lines(lines, own_team, objective)
@@ -371,7 +377,7 @@ func show_hit(headshot: bool, killed: bool) -> void:
 
 func _process(delta: float) -> void:
 	_hurt = maxf(_hurt - delta * 1.6, 0.0)
-	_damage.modulate.a = _hurt
+	_damage.modulate.a = maxf(_hurt, 0.0 if _dead else _alarm)
 	_fps_left -= delta
 	if show_fps and _fps_left <= 0.0:
 		_fps_left = FPS_REFRESH
@@ -398,7 +404,8 @@ func _uncover() -> void:
 	_top.modulate.a = 0.0 if low else 1.0
 	minimap.modulate.a = 0.0 if board or counting or _hardcore else 1.0
 	_feed.modulate.a = 0.0 if board or counting else 1.0
-	_notices.muted = board
+	# 죽어 있는 동안 알림을 미룬다. 데스캠은 나를 쓰러뜨린 적을 가운데 위에 비추므로 그 이름표를 덮는다.
+	_notices.muted = board or _dead
 	banner.modulate.a = 0.0 if board else 1.0
 	streaks.modulate.a = 0.0 if board or counting or _dead else 1.0
 	_health.modulate.a = 0.0 if low or small and _dead else 1.0
@@ -450,12 +457,12 @@ func _tip_state() -> Dictionary:
 	}
 
 
-## 화면 가장자리부터 붉게 번지는 피격 표시.
+## 화면 가장자리부터 붉게 번지는 피격 표시. 가운데 3분의 2는 물들이지 않는다: 맞으면서도 겨눠야 한다.
 func _damage_vignette() -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	gradient.colors = PackedColorArray([Color(0.7, 0, 0, 0), Color(0.7, 0, 0, 0.05),
-		Color(0.75, 0.02, 0.0, 0.7)])
+	gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.84, 1.0])
+	gradient.colors = PackedColorArray([Color(0.7, 0, 0, 0), Color(0.7, 0, 0, 0.0),
+		Color(0.72, 0.0, 0.0, 0.24), Color(0.75, 0.02, 0.0, 0.72)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL

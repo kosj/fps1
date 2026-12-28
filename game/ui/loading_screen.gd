@@ -119,9 +119,10 @@ static func _pick_tip() -> String:
 ## 글자가 놓이는 아래쪽을 어둡게 하는 그늘.
 static func _shadow() -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	gradient.offsets = PackedFloat32Array([0.0, 0.3, 0.58, 1.0])
 	gradient.colors = PackedColorArray([Color(0.02, 0.025, 0.03, 0.35),
-		Color(0.02, 0.025, 0.03, 0.3), Color(0.02, 0.025, 0.03, 0.96)])
+		Color(0.02, 0.025, 0.03, 0.3), Color(0.02, 0.025, 0.03, 0.8),
+		Color(0.02, 0.025, 0.03, 0.96)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_to = Vector2(0.0, 1.0)

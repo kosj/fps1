@@ -9,8 +9,8 @@ extends Node3D
 const Settings := preload("res://game/core/settings.gd")
 const ATLAS := "res://game/fx/fx_atlas.png"
 const SHADERS := "res://game/fx/shaders/"
-const PARTICLES := 640
-const LOW_PARTICLES := 320
+const PARTICLES := 1024
+const LOW_PARTICLES := 448
 const TRACERS := 48
 const MARKS := 128
 const LOW_MARKS := 64

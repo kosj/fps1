@@ -115,6 +115,23 @@ const SHADER_VALUES := [
 	"mute", "grime", "grime_amount", "wear", "wear_amount", "wetness", "bump", "gloss",
 	"roughness", "metallic", "shuffle",
 ]
+## 색 텍스처마다의 평균 색(tests/test_look.gd가 그림과 견준다). tint는 여기에 곱하는 값이라, 눈에 보이는
+## 벽의 색은 둘을 곱해야 나온다. 탄흔과 먼지의 색이 이것을 쓴다.
+const MEANS := {
+	"asphalt_02": Color(0.36, 0.36, 0.34),
+	"castle_wall_slates": Color(0.56, 0.51, 0.42),
+	"concrete_floor": Color(0.60, 0.58, 0.55),
+	"concrete_slab_wall_02": Color(0.49, 0.47, 0.44),
+	"container_grey": Color(0.71, 0.71, 0.71),
+	"corrugated_iron_02": Color(0.35, 0.35, 0.32),
+	"cracked_concrete_wall": Color(0.74, 0.69, 0.62),
+	"dark_planks": Color(0.40, 0.39, 0.35),
+	"dry_ground_01": Color(0.52, 0.48, 0.42),
+	"plywood": Color(0.50, 0.38, 0.26),
+	"red_brick_03": Color(0.43, 0.34, 0.31),
+	"snow_02": Color(0.65, 0.65, 0.66),
+	"yellow_plaster": Color(0.55, 0.47, 0.30),
+}
 const PROP_DIR := "res://maps/props/"
 const DEFAULT_BEVEL := 0.02
 
@@ -136,6 +153,18 @@ static func boxes(kind: String) -> ShaderMaterial:
 ## 컨테이너 기둥처럼 몸통보다 어두운 테두리.
 static func frame(kind: String) -> ShaderMaterial:
 	return _made(kind, "frame")
+
+
+## 그 표면이 고른 빛 아래에서 눈에 보이는 평균 색.
+static func average(kind: String) -> Color:
+	var spec: Dictionary = KINDS.get(kind, {})
+	var tint := (spec.get("tint", Color(0.6, 0.6, 0.6)) as Color).srgb_to_linear()
+	if not spec.has("map"):
+		return tint.linear_to_srgb()
+	var base := (MEANS[spec.get("color_map", spec["map"])] as Color).srgb_to_linear()
+	var grey := base.r * 0.3 + base.g * 0.55 + base.b * 0.15
+	base = base.lerp(Color(grey, grey, grey), float(spec.get("mute", 0.0)))
+	return (base * tint).linear_to_srgb()
 
 
 static func bevel(kind: String) -> float:

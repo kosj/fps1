@@ -17,6 +17,10 @@ const ALL := {
 	"pad_assist": ["pad/aim_assist", true, [false, true]],
 	"vibration": ["input/vibration", true, [false, true]],
 	"touch_aim": ["touch/aim_mode", "toggle", ["toggle", "hold"]],
+	## 앉기 단추: 누를 때마다 앉고 일어선다(toggle) / 누르는 동안만(hold).
+	"touch_crouch": ["touch/crouch_mode", "toggle", ["toggle", "hold"]],
+	## 조준선이 보이는 적의 몸 위에 있으면 알아서 쏜다.
+	"touch_autofire": ["touch/auto_fire", false, [false, true]],
 	"touch_left": ["touch/left_handed", false, [false, true]],
 	"touch_size": ["touch/button_size", 1.0, Vector3(0.8, 1.3, 0.05)],
 	"crosshair_shape": ["crosshair/shape", "cross", ["cross", "tee", "circle", "dot"]],
@@ -30,6 +34,9 @@ const ALL := {
 	"camera_shake": ["video/camera_shake", true, [false, true]],
 	## 기기가 벅차면 3D 해상도를 저절로 낮춘다(game/core/frame_governor.gd).
 	"adaptive": ["video/adaptive", true, [false, true]],
+	## 1초에 그리는 가장 많은 장면 수(0이면 끝이 없다)와 화면 주사율에 맞추기.
+	"fps_cap": ["video/fps_cap", 0, [0, 30, 60, 120]],
+	"vsync": ["video/vsync", true, [false, true]],
 	"hints": ["hud/hints", true, [false, true]],
 	## 휴대폰 브라우저에서 경기를 시작할 때 전체 화면으로 바꾸고 가로로 고정한다.
 	"auto_full": ["video/auto_full", true, [false, true]],
@@ -69,6 +76,16 @@ static func reset(names: Array = []) -> void:
 	for option: String in ALL:
 		if names.is_empty() or names.has(option):
 			Settings.forget(ALL[option][0])
+
+
+## 프레임 상한과 수직 동기화를 엔진에 옮긴다. 브라우저의 수직 동기화는 브라우저가 정한다.
+static func apply_frame_rate() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Engine.max_fps = int(value("fps_cap"))
+	if not OS.has_feature("web"):
+		DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if on("vsync") else DisplayServer.VSYNC_DISABLED)
 
 
 ## 카메라 흔들림 배율(0이면 흔들지 않는다).
