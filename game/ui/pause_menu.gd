@@ -340,6 +340,11 @@ func _actions(side: float, tall: bool) -> Control:
 	resume_button.pressed.connect(resume)
 	MenuKit.first_focus(resume_button)
 	list.add_child(resume_button)
+	if _drill() != null:
+		var begin := MenuKit.icon_button("START MATCH", "forward")
+		begin.custom_minimum_size.y = UiScreen.tap(44.0)
+		begin.pressed.connect(_begin_match)
+		list.add_child(begin)
 	var tabs: BoxContainer = UiStyle.row(2) if tall else UiStyle.column(2)
 	list.add_child(tabs)
 	var group := ButtonGroup.new()
@@ -371,6 +376,19 @@ func _actions(side: float, tall: bool) -> Control:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 		scroll.size_flags_vertical = Control.SIZE_FILL
 	return scroll
+
+
+## 사격장의 단계 카드(사격장이 아니면 null).
+func _drill() -> Node:
+	var player = _player()
+	return player.hud.drill if player != null and player.hud != null else null
+
+
+## 사격장에서 바로 경기로. 누른 그 순간에 마우스를 잡아야 브라우저가 허락한다.
+func _begin_match() -> void:
+	if not _touch() and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_drill().start()
 
 
 func _leave_button() -> Button:

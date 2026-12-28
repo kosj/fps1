@@ -3,10 +3,9 @@ extends RefCounted
 ## - 데스크톱: 왼쪽 위 미니맵과 킬 로그, 왼쪽 아래 체력, 오른쪽 아래 킬스트릭과 탄약, 가운데 아래 사망 카드·팁.
 ## - 터치: 왼쪽 위 미니맵(작게)과 킬 로그, 아래에 체력과 탄약 한 줄과 팁(단추를 피한 자리).
 ##   오른쪽과 왼쪽 아래는 단추와 스틱이 쓴다. 세로 화면은 미니맵을 알림 밑으로 내린다.
-## 위 가운데 묶음(점수판, 알림)은 두 배치가 같다. 화면 크기나 조작이 바뀔 때마다 arrange를 다시 부른다.
+## 위 가운데 묶음(점수판이나 사격장의 단계 카드, 알림)은 두 배치가 같다. 화면 크기나 조작이 바뀔 때마다 arrange를 다시 부른다.
 
 const UiScreen := preload("res://game/ui/ui_screen.gd")
-const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const AreaLabel := preload("res://game/ui/hud/area_label.gd")
 const EDGE := 22.0
@@ -26,8 +25,6 @@ const NOTICE_HEIGHT := 62.0
 const SCORE_HEIGHT := 84.0
 const TIP_HEIGHT := 54.0
 const FPS_WIDTH := 116.0
-## 거점 방향 표시가 단추에서 떨어져 있어야 하는 거리(칸 절반과 화살표).
-const MARKER_ROOM := 36.0
 
 
 ## parts는 hud.gd의 부품 이름 -> 노드. canvas는 화면 크기, inset은 안전 영역(왼쪽, 위, 오른쪽, 아래).
@@ -69,6 +66,8 @@ static func arrange(
 		place(parts["tip"], Control.PRESET_CENTER_BOTTOM,
 			Vector2(0.0, -bottom - (0.0 if small else 64.0)))
 		parts["notices"].room = canvas.x - 2.0 * (left + side + 12.0)
+		if parts.has("drill"):
+			parts["drill"].room = parts["notices"].room
 		parts["tip"].room = canvas.x - 2.0 * (right + 6.0
 			+ parts["streaks"].get_combined_minimum_size().x)
 	# 세로 화면은 위가 좁고 아래로 길어 미니맵을 점수판과 알림 밑에, 킬 기록을 그 옆에 둔다.
@@ -108,6 +107,9 @@ static func _arrange_touch(
 	if tall:
 		center = (above.x + above.y) * 0.5
 	place(parts["top"], Control.PRESET_CENTER_TOP, Vector2(center - middle, maxf(edge.y, 6.0)))
+	if parts.has("drill"):
+		var clear := above.x if tall else maxf(above.x, edge.x + TOUCH_MINIMAP_SIDE)
+		parts["drill"].room = 2.0 * minf(center - clear, above.y - center) - 16.0
 	var under := edge.y + NOTICE_TOP
 	above = TouchLayout.free_span(buttons, under, under + NOTICE_HEIGHT, middle, limits)
 	parts["notices"].room = 2.0 * minf(center - above.x, above.y - center)
@@ -119,20 +121,6 @@ static func _arrange_touch(
 	span = TouchLayout.free_span(buttons, low - TIP_HEIGHT, low, strip, limits)
 	parts["tip"].room = 2.0 * minf(strip - span.x, span.y - strip)
 	place(parts["tip"], Control.PRESET_CENTER_BOTTOM, Vector2(strip - middle, -edge.w - STRIP - 6.0))
-
-
-## 거점 방향 표시가 붙는 타원(objective_markers.gd의 reach). 터치 단추가 있으면 그 안쪽으로 좁힌다.
-static func marker_reach(buttons: Dictionary, canvas: Vector2) -> Vector3:
-	if buttons.is_empty():
-		return ObjectiveMarkers.REACH
-	var middle := canvas * 0.5
-	var limits := Vector2(0.0, canvas.x)
-	var tall := 0.3 if canvas.y > canvas.x else 0.42
-	var half := middle.y * tall
-	var span := TouchLayout.free_span(buttons, middle.y - half, middle.y + half, middle.x, limits)
-	return Vector3(
-		clampf((middle.x - span.x - MARKER_ROOM) / middle.x, 0.2, 0.55),
-		clampf((span.y - middle.x - MARKER_ROOM) / middle.x, 0.2, 0.55), tall)
 
 
 ## 앵커 한 곳에 붙이고, 그 앵커를 기준으로 offset만큼 옮긴다. 크기는 내용을 따르고 화면 안쪽으로 자란다.

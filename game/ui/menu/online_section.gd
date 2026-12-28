@@ -33,6 +33,7 @@ var _state := ""
 var _waited := 0.0
 var _dot: ColorRect
 var _status: Label
+var _retry: Button
 var _advanced: Control
 var _request: HTTPRequest
 
@@ -125,8 +126,18 @@ func _on_shown() -> void:
 	_request.request(address)
 
 
+## 답이 없던 서버에 다시 물어본다.
+func _ask_again() -> void:
+	if _request != null:
+		_request.queue_free()
+		_request = null
+	_set_state("idle")
+	_on_shown()
+
+
 func _set_state(state: String) -> void:
 	_state = state
+	_retry.visible = state == "down"
 	var texts := {
 		"idle": ["Public server", UiStyle.TEXT_FAINT],
 		"asking": ["Looking for the public server...", UiStyle.ACCENT],
@@ -150,6 +161,11 @@ func _status_line() -> Control:
 	row.add_child(_dot)
 	_status = MenuKit.note("", UiStyle.TEXT, UiStyle.SIZE_M)
 	row.add_child(_status)
+	_retry = MenuKit.icon_button("RETRY", "rotate")
+	_retry.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_retry.custom_minimum_size.y = UiScreen.tap(36.0)
+	_retry.pressed.connect(_ask_again)
+	row.add_child(_retry)
 	return panel
 
 

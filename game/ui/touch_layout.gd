@@ -4,10 +4,12 @@ extends RefCounted
 ## - 단추 크기 설정은 반지름을 그대로, 간격은 조금만 키워 서로 겹치지 않게 한다.
 ## - 왼손잡이면 전투 단추를 좌우로 뒤집고 스틱을 오른쪽에 둔다. 위쪽 단추(일시 정지 등)는 그대로다.
 ## - 플레이어가 옮긴 자리는 같은 좌표로 저장하고, 기기가 바뀌어도 화면 밖으로 나가지 않게 당긴다.
+##   가로로 들 때와 세로로 들 때의 자리를 따로 저장한다(기본 배치부터 다르다).
 
 const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
 const SAVED := "touch/moved"
+const SAVED_TALL := "touch/moved_tall"
 const FULL_HEIGHT := 480.0
 ## 이보다 좁으면 킬스트릭 칸을 둘째 줄로 내린다(가운데 점수판과 겹치지 않게). 세로 화면에서는
 ## 오른쪽 끝에 위아래로 놓는다.
@@ -39,18 +41,22 @@ const TOP_EDGE := Vector2(38.0, 36.0)
 
 ## 지금 설정대로의 배치. 이름 -> [중심, 반지름].
 static func current(area: Vector2) -> Dictionary:
-	return compute(area, float(Options.value("touch_size")), Options.on("touch_left"), moved())
+	return compute(area, float(Options.value("touch_size")), Options.on("touch_left"),
+		moved(is_tall(area)))
 
 
-## area는 단추를 놓을 수 있는 크기(안전 영역 안), places는 플레이어가 옮긴 자리.
+static func is_tall(area: Vector2) -> bool:
+	return area.y > area.x
+
+
+## area는 단추를 놓을 수 있는 크기(안전 영역 안), places는 플레이어가 이 방향으로 들고 옮긴 자리.
 static func compute(
 	area: Vector2, button_size := 1.0, left_handed := false, places := {}
 ) -> Dictionary:
-	var tall := area.y > area.x
 	var shrink := shrink_for(area)
 	var layout := {}
 	var rows := _add_top(layout, area, shrink)
-	var table := ACTIONS_TALL if tall else ACTIONS
+	var table := ACTIONS_TALL if is_tall(area) else ACTIONS
 	var spread := 1.0 + (button_size - 1.0) * 0.42
 	# 가장 높은 단추가 위쪽 줄에 닿으면 전체를 그만큼 줄인다.
 	var highest := 0.0
@@ -60,7 +66,7 @@ static func compute(
 	for button: String in table:
 		var radius := float(table[button][1]) * button_size * shrink * fit
 		var reach: Vector2 = table[button][0] * spread * shrink * fit
-		if places.has(button) and not tall:
+		if places.has(button):
 			reach = places[button] * shrink
 		var center := area - reach
 		if left_handed:
@@ -140,9 +146,9 @@ static func overlapping(layout: Dictionary, button: String, center: Vector2) -> 
 	return ""
 
 
-## 플레이어가 옮긴 자리(이름 -> 모서리에서의 거리).
-static func moved() -> Dictionary:
-	var saved: Variant = Settings.read(SAVED, {})
+## 플레이어가 옮긴 자리(이름 -> 모서리에서의 거리). tall이면 세로로 들고 옮긴 것.
+static func moved(tall := false) -> Dictionary:
+	var saved: Variant = Settings.read(SAVED_TALL if tall else SAVED, {})
 	var places := {}
 	if saved is Dictionary:
 		for button: Variant in saved:
@@ -151,12 +157,14 @@ static func moved() -> Dictionary:
 	return places
 
 
-static func store(places: Dictionary) -> void:
-	Settings.write(SAVED, places)
+static func store(places: Dictionary, tall := false) -> void:
+	Settings.write(SAVED_TALL if tall else SAVED, places)
 
 
+## 두 방향 모두 기본 자리로.
 static func reset() -> void:
 	Settings.forget(SAVED)
+	Settings.forget(SAVED_TALL)
 
 
 ## 화면의 자리를 저장할 거리로 바꾼다.

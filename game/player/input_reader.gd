@@ -4,11 +4,13 @@ extends RefCounted
 ##   패드에서는 앉기와 달리기가 늘 toggle이다(왼쪽 스틱을 누른 채 밀기는 힘들다).
 ## - 달리면 켜 둔 정조준과 앉기가 풀리고, 뛰어오르면 앉기가 풀린다.
 ## - 오른쪽 스틱은 시선이다. 가장자리로 갈수록 빨라지고, 조준 보조는 터치 조작과 같은 것을 쓴다.
+## - 시선 감도 설정 가운데 터치와 조준경의 것도 여기서 읽어 둔다(마우스 감도는 player.gd에 있다).
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
+const AimAssist := preload("res://game/player/aim_assist.gd")
 const BITS := {
 	"jump": InputCmd.JUMP, "sprint": InputCmd.SPRINT, "crouch": InputCmd.CROUCH,
 	"fire": InputCmd.FIRE, "aim": InputCmd.AIM, "reload": InputCmd.RELOAD,
@@ -31,6 +33,9 @@ var _was_down := {}
 var _pad_speed := 1.0
 var _pad_deadzone := 0.12
 var _pad_assist := true
+var _touch_assist := 1.0
+var _touch_speed := 1.0
+var _scope_speed := 1.0
 var _revision := -1
 
 
@@ -49,6 +54,9 @@ func refresh() -> void:
 	_pad_speed = float(Options.value("pad_speed"))
 	_pad_deadzone = float(Options.value("pad_deadzone"))
 	_pad_assist = Options.on("pad_assist")
+	_touch_assist = float(AimAssist.STRENGTH[str(Options.value("touch_assist"))])
+	_touch_speed = float(Options.value("touch_speed"))
+	_scope_speed = float(Options.value("scope_speed"))
 
 
 static func on_pad() -> bool:
@@ -58,6 +66,26 @@ static func on_pad() -> bool:
 ## 터치 조작처럼 조준 보조를 받는지.
 func assisted() -> bool:
 	return on_pad() and _pad_assist
+
+
+## 조준 보조의 세기(0~1). 터치는 따로 정한다.
+func assist_strength(touching: bool) -> float:
+	refresh()
+	if touching:
+		return _touch_assist
+	return 1.0 if assisted() else 0.0
+
+
+## 화면을 끌 때의 감도 배율.
+func touch_speed() -> float:
+	refresh()
+	return _touch_speed
+
+
+## 정조준한 동안의 감도 배율. 조준경을 보는 총은 정조준 감도에 조준경 감도를 더 곱한다.
+func aim_speed(ads: float, scoped: bool) -> float:
+	refresh()
+	return ads * _scope_speed if scoped else ads
 
 
 ## 이 입력으로 터치 조작을 켜거나(1) 끌지(-1), 그대로 둘지(0). 화면을 만지면 켜지고, 자판·마우스·패드를 쓰면

@@ -518,8 +518,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_touch_look(relative: Vector2) -> void:
-	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, weapon.aim_blend)
-	var sensitivity := TOUCH_LOOK_SENSITIVITY * sensitivity_scale * zoom * _assist_slow
+	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * _aim_speed(), weapon.aim_blend)
+	var sensitivity := TOUCH_LOOK_SENSITIVITY * input.touch_speed() * zoom * _assist_slow
 	_look(-relative.x * sensitivity, -relative.y * sensitivity * input.pitch_sign)
 	view_model.add_look_delta(relative)
 
@@ -554,7 +554,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var motion := event as InputEventMouseMotion
 		var zoom := weapon.data.ads_fov / BASE_FOV
 		var ads_scale := lerpf(
-			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * ads_sensitivity, weapon.aim_blend
+			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * _aim_speed(), weapon.aim_blend
 		)
 		var sensitivity := BASE_SENSITIVITY * sensitivity_scale * ads_scale
 		var pitch := motion.relative.y * sensitivity * input.pitch_sign
@@ -587,12 +587,13 @@ func _process(delta: float) -> void:
 	_camera.position = _head.global_transform.basis.inverse() * _visual_offset
 
 	if touch == null and alive and input_active():
-		var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, aim)
+		var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * _aim_speed(), aim)
 		var turn := input.look(delta, zoom, _assist_slow)
 		_look(-turn.x, -turn.y * input.pitch_sign)
 	_assist_slow = 1.0
 	if (touch != null or input.assisted()) and alive and not _touch_paused:
-		var assist := AimAssist.evaluate(eye_position(), rotation.y, _head.rotation.x, assist_targets)
+		var assist := AimAssist.evaluate(eye_position(), rotation.y, _head.rotation.x,
+			assist_targets, input.assist_strength(touch != null))
 		_assist_slow = assist[0]
 		add_view_rotation(float(assist[1]) * delta, float(assist[2]) * delta)
 
@@ -828,6 +829,10 @@ func _on_weapon_changed(data: Resource) -> void:
 	view_model.play_equip(data.swap_time)
 	_audio.set_weapon(data)
 	_audio.play("equip")
+
+
+func _aim_speed() -> float:
+	return input.aim_speed(ads_sensitivity, weapon.data.hide_when_aimed)
 
 
 func _nudge_sensitivity(factor: float) -> void:

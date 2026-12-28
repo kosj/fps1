@@ -16,7 +16,7 @@ const OBJECTIVES := {
 	"tdm": "Kill enemies. The first team to reach the limit wins.",
 	"dom": "Stand inside A, B or C to capture it. Held zones earn points.",
 	"kc": "Pick up the dog tags enemies drop. Only tags score.",
-	"hp": "Stand in the marked zone to score. It moves every minute.",
+	"hp": "Stand in the marked zone to score. It moves on a timer.",
 	"ffa": "Everyone is an enemy. The first to reach the limit wins.",
 	"gun": "Every kill gives you the next gun. Finish the list to win.",
 	"surv": "Hold out together. Each wave is bigger than the last.",
@@ -135,6 +135,8 @@ static func forget_all() -> void:
 	Settings.forget(SEEN)
 
 
-## 안내를 하나라도 덜 봤으면 처음 하는 사람으로 본다(터치 버튼 이름표를 붙인다).
+## 안내를 덜 봤으면 처음 하는 사람으로 본다(터치 버튼 이름표를 붙인다). 사격장에서 조작을 익히면
+## 조작 안내는 본 것이 되므로, 경기에서만 나오는 목표 안내까지 봤는지도 확인한다.
 static func is_new_player() -> bool:
-	return seen().size() < 4
+	var known := seen()
+	return known.size() < 4 or not known.has("objective")

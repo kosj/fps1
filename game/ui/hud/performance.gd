@@ -2,6 +2,7 @@ extends PanelContainer
 ## 결과 화면의 내 성적: 순위, 점수·킬·데스·목표·메달, 이번 판 경험치와 어디서 얻었는지, 레벨 진행,
 ## 이번 판에 풀린 것과 끝낸 과제, 다음에 풀리는 것.
 ## 자리가 넉넉하면 세로 카드, 낮거나 좁은 화면에서는 가로 띠다. 띠도 같은 것을 모두 보여 준다.
+## 카드에서는 얻은 것(경험치, 레벨, 풀린 것)이 성적보다 위에 있다. 잘리면 안 되는 것이 먼저다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
@@ -92,6 +93,11 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 	column.add_child(_rank(info, career, 52))
 	if not str(career.get("title", "")).is_empty():
 		column.add_child(UiStyle.caption(career["title"], UiStyle.ACCENT, UiStyle.SIZE_XS))
+	var gains := _gains(career)
+	if not career.is_empty():
+		column.add_child(_progress(career))
+	for gain in gains:
+		column.add_child(gain)
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("v_separation", 8)
@@ -116,10 +122,6 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			line.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			list.add_child(line)
-	column.add_child(_progress(career))
-	var gains := _gains(career)
-	for gain in gains:
-		column.add_child(gain)
 	# 얻은 것이 많으면 카드가 화면을 넘지 않게 다음 것은 뺀다(CAREER에 늘 있다).
 	var next: Dictionary = career.get("next", {})
 	if not next.is_empty() and gains.size() < 2:
@@ -195,6 +197,8 @@ static func _gains(career: Dictionary) -> Array[Control]:
 
 static func _gain(text: String, amount: String) -> Control:
 	var line := UiStyle.row(8)
+	# 배치 검사(tests/ui/ui_screens.gd)가 스크롤하지 않아도 보이는지 확인한다.
+	line.set_meta("reward", text)
 	line.add_child(UiStyle.icon("check", UiStyle.SIZE_S, UiStyle.GOOD))
 	line.add_child(MenuKit.trimmed(UiStyle.label(text, UiStyle.SIZE_S, Color.WHITE,
 		UiStyle.FONT_BOLD), true))

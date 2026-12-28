@@ -58,7 +58,7 @@ func test_score_rows_sort_by_score_not_kills() -> String:
 	holder["kills"] = 2
 	holder["captures"] = 2
 	var rows := Authority.score_rows({1: fragger, 2: holder})
-	if int(rows[0][0]) != 2 or rows[0].size() != 10:
+	if int(rows[0][0]) != 2 or rows[0].size() != MatchScore.ROW_PING + 1:
 		return "the objective player (600) should lead the kill player (400): %s" % [rows]
 	if MatchScore.row_score(rows[0]) != 600 or MatchScore.row_objective(rows[0]) != 2:
 		return "row score or objective is wrong: %s" % [rows[0]]

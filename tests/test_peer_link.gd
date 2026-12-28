@@ -188,6 +188,31 @@ func test_rewind_follows_the_measured_delay() -> String:
 	return "" if absf(claimed - 16.0) < 0.5 else "a real delay of 16 is taken as %.1f" % claimed
 
 
+func test_ping_is_the_time_a_snapshot_takes_to_come_back() -> String:
+	var link := PeerLink.new(100)
+	if link.ping() != -1:
+		return "nothing was measured yet, but the ping is %d" % link.ping()
+	var seq := 0
+	# 왕복 7틱(약 100 ms)인 사람: 두 틱마다 온 스냅샷을 7틱 뒤에 확인해 준다.
+	for tick in range(110, 400):
+		seq += 1
+		var cmd := _input(seq)
+		cmd.seen = floori((tick - 7) / 2.0) * 2
+		link.receive(cmd, tick)
+		link.take()
+	if absi(link.ping() - 100) > 12:
+		return "a round trip of 7 ticks shows as %d ms" % link.ping()
+	# 스냅샷을 새로 받지 못해 같은 번호만 되풀이하는 동안에는 늘어나지 않는다(그것은 접속 경고가 알린다).
+	var before := link.ping()
+	for tick in range(400, 430):
+		seq += 1
+		var cmd := _input(seq)
+		cmd.seen = 392
+		link.receive(cmd, tick)
+		link.take()
+	return "" if link.ping() == before else "repeated answers moved it to %d ms" % link.ping()
+
+
 func test_snapshots_slow_down_for_a_blocked_player() -> String:
 	var link := PeerLink.new(100)
 	var sent := 0

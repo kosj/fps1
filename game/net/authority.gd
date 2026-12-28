@@ -59,17 +59,19 @@ static func find_target(
 	return [best_id, best_distance, best_headshot, best_chest]
 
 
-## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수]이고 점수가 높은
+## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수, 핑]이고 점수가 높은
 ## 순이다(칸 번호와 점수는 game/match/match_score.gd).
 static func score_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
+		var link = entry.get("link")
 		rows.append([
 			id, int(entry["team"]), int(entry["kills"]), int(entry["deaths"]),
 			str(entry["kind"]) == "bot", str(entry["name"]),
 			MatchScore.score_of(entry), MatchScore.objective_of(entry),
 			int(entry.get("assists", 0)), int(entry.get("assist_xp", 0)),
+			link.ping() if link != null else -1,
 		])
 	MatchScore.sort_rows(rows)
 	return rows

@@ -3,12 +3,13 @@ extends CanvasLayer
 ## - 위 가운데 묶음: 점수판(시간, 점수, 방식, 거점), 짧은 알림, 시작 카운트다운(터치에서는 팁도)
 ## - 왼쪽 위: 미니맵과 킬 로그 / 가운데: 조준선과 히트마커, 거점 방향 표시
 ## - 체력, 무기와 탄약, 킬스트릭, 사망 카드(다시 나올 때까지 남은 초), 처음 하는 사람의 팁
-## - 판이 끝나면 결과 화면(hud/result_screen.gd)이 덮는다.
+## - 판이 끝나면 결과 화면(hud/result_screen.gd)이 덮는다. 사격장에서는 점수판 자리에 단계 카드가 온다(drill).
 ## 경기 진행(match_view.gd)이 상태마다 마지막에 follow를 부른다. 웹 글꼴에 한글이 없어 문구는 영문이다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const Crosshair := preload("res://game/ui/crosshair.gd")
+const DangerRing := preload("res://game/ui/hud/danger_ring.gd")
 const ScoreBar := preload("res://game/ui/hud/score_bar.gd")
 const KillFeed := preload("res://game/ui/hud/kill_feed.gd")
 const AmmoPanel := preload("res://game/ui/hud/ammo_panel.gd")
@@ -17,14 +18,17 @@ const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
+const LinkWarning := preload("res://game/ui/hud/link_warning.gd")
 const AreaLabel := preload("res://game/ui/hud/area_label.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const MatchBanner := preload("res://game/ui/hud/match_banner.gd")
 const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
 const NoticeStack := preload("res://game/ui/hud/notice_stack.gd")
 const TipCard := preload("res://game/ui/hud/tip_card.gd")
+const DrillCard := preload("res://game/ui/hud/drill_card.gd")
 const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
+const MarkerRing := preload("res://game/ui/hud/marker_ring.gd")
 const MatchEvents := preload("res://game/ui/hud/match_events.gd")
 const HintRules := preload("res://game/ui/hud/hint_rules.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
@@ -39,6 +43,8 @@ const TIP_EVERY := 0.1
 
 ## 왼쪽 위 미니맵. 경기 진행(match_view)이 위치와 거점을 넣어 준다.
 var minimap: Minimap
+## 접속 상태 경고(온라인에서만 세션이 매 틱 알린다).
+var link: LinkWarning
 ## 킬스트릭 상태. 경기 진행이 Killstreaks.status_for 결과를 넣어 준다.
 var streaks: StreakPanel
 ## 시작 카운트다운과 연장전 글씨.
@@ -51,6 +57,15 @@ var result: ResultScreen
 var wants_next := false
 ## 지금 판의 정보(follow가 받은 것: mode, limit, map, own, other ...). 일시 정지 화면이 읽는다.
 var match_info := {}
+## 사격장의 단계 카드(game/match/range_course.gd가 넣는다). 점수판 대신 그 자리에 놓는다.
+var drill: DrillCard:
+	set(value):
+		drill = value
+		_score.visible = false
+		_parts["drill"] = drill
+		_top.add_child(drill)
+		_top.move_child(drill, 0)
+		_arrange()
 ## 왼쪽 위 모서리의 FPS 표시(설정). 일시 정지 화면에서 바로 켜고 끈다.
 var show_fps := false:
 	set(value):
@@ -65,6 +80,7 @@ var crosshair: Crosshair:
 var behind_menu := false
 var _root: Control
 var _crosshair: Crosshair
+var _ring: DangerRing
 var _damage: TextureRect
 var _top: VBoxContainer
 var _score: ScoreBar
@@ -145,6 +161,10 @@ func _ready() -> void:
 	for part: Control in _parts.values():
 		_root.add_child(part)
 	_root.add_child(AreaLabel.new(minimap))
+	link = LinkWarning.new(minimap)
+	_root.add_child(link)
+	_ring = DangerRing.new(_crosshair)
+	_root.add_child(_ring)
 	_parts["notices"] = _notices
 	streaks.changed.connect(func(states: Dictionary) -> void:
 		if _touch != null:
@@ -191,8 +211,10 @@ func _arrange() -> void:
 	for popup in get_tree().get_nodes_in_group(&"hud_popups"):
 		if is_ancestor_of(popup):
 			popup.set("spot", _award_spot(canvas))
+	if drill != null:
+		drill.touch = touch
 	HudLayout.arrange(_parts, canvas, UiScreen.insets(self), buttons)
-	_markers.reach = HudLayout.marker_reach(buttons, canvas)
+	_markers.ring = PackedFloat32Array() if buttons.is_empty() else MarkerRing.around(buttons, canvas)
 
 
 ## 경험치 알림이 뜨는 곳: 조준선 아래. 휴대폰은 단추를 피해, 가로로 들면 단추 반대쪽 옆, 세로로 들면 위.
@@ -391,7 +413,9 @@ func _process(delta: float) -> void:
 		_tip_left = TIP_EVERY
 		_tip.yields = _touch != null and (_dead or _awards_shown()
 			or _tip.get_parent() == _top and not _notices.current().is_empty())
-		_tip.tick(TIP_EVERY, _tip_state(), str(match_info.get("mode", "tdm")))
+		# 경기 정보가 없으면(사격장, 접속하는 중) 알려 줄 것이 없다.
+		if not match_info.is_empty():
+			_tip.tick(TIP_EVERY, _tip_state(), str(match_info["mode"]))
 
 
 ## 결과 화면은 모두 덮고, 점수판이 열려 있거나 죽어 있으면 겹치는 것을 숨긴다.
@@ -406,6 +430,7 @@ func _uncover() -> void:
 	_top.modulate.a = 0.0 if low else 1.0
 	minimap.modulate.a = 0.0 if board or counting or _hardcore else 1.0
 	_feed.modulate.a = 0.0 if board or counting else 1.0
+	link.modulate.a = 0.0 if board and small else 1.0
 	# 죽어 있는 동안 알림을 미룬다. 데스캠은 나를 쓰러뜨린 적을 가운데 위에 비추므로 그 이름표를 덮는다.
 	_notices.muted = board or _dead
 	banner.modulate.a = 0.0 if board else 1.0
@@ -415,6 +440,7 @@ func _uncover() -> void:
 	_fps.modulate.a = _health.modulate.a
 	_crosshair.hide_lines = _hardcore or counting
 	_labels.visible = not (board or over)
+	_ring.fit(canvas.y * 0.5, _top.position.y + (_score.size.y if drill == null else drill.size.y))
 	_markers.spots = [] if board or _dead else minimap.zones()
 	if _touch != null:
 		_touch.set("covered", board or over or _dead or counting)
@@ -439,7 +465,7 @@ func _awards_shown() -> bool:
 ## 팁을 고르는 데 쓰는 내 상태(hint_rules.gd).
 func _tip_state() -> Dictionary:
 	var player := get_parent()
-	if player == null or not player.has_method("horizontal_speed") or match_info.is_empty():
+	if player == null or not player.has_method("horizontal_speed"):
 		return {"dead": true, "deaths": 0}
 	var row: Array = match_info.get("row", [])
 	var ready := -1

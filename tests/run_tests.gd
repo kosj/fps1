@@ -19,6 +19,8 @@ const SUITES := {
 	"touch": preload("res://tests/test_touch.gd"),
 	"controls": preload("res://tests/test_controls.gd"),
 	"ui": preload("res://tests/test_ui.gd"),
+	"screens": preload("res://tests/test_screens.gd"),
+	"practice": preload("res://tests/test_practice.gd"),
 	"readability": preload("res://tests/test_readability.gd"),
 	"nav": preload("res://tests/test_nav.gd"),
 	"rules": preload("res://tests/test_rules.gd"),
