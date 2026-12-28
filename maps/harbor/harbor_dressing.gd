@@ -1,5 +1,5 @@
 extends RefCounted
-## Harbor 맵의 꾸밈(보이기만 하고 충돌은 없다): 안벽의 노란 안전선과 물웅덩이, 경기장 밖의 부두 땅과
+## Harbor 맵의 꾸밈(경기장 안의 계선주 말고는 충돌이 없다): 안벽의 노란 안전선과 물웅덩이, 경기장 밖의 부두 땅과
 ## 바다, 컨테이너 크레인, 정박한 화물선, 먼 곶의 방파제와 등대. 새 텍스처 없이 칠한 재질만 쓴다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
@@ -10,6 +10,7 @@ const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
 const CRANE_RED := Color(0.62, 0.2, 0.11)
 const CRANE_GREY := Color(0.72, 0.73, 0.74)
+const IRON := Color(0.12, 0.13, 0.14)
 ## 화물선 갑판 위 컨테이너 색(녹, 파랑, 초록, 회색, 흰색, 주황).
 const CARGO_COLORS := [
 	Color(0.48, 0.2, 0.12), Color(0.15, 0.27, 0.48), Color(0.2, 0.36, 0.26),
@@ -39,25 +40,25 @@ static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
 		[Vector3(23.2, 0.0, 24.4), Vector2(1.8, 1.0)],
 		[Vector3(-8.5, 0.0, 30.5), Vector2(1.8, 1.0)],
 	]
+	var disc := CylinderMesh.new()
+	disc.top_radius = 1.0
+	disc.bottom_radius = 1.0
+	disc.height = 0.004
+	disc.radial_segments = 20
+	var parts: Array = []
 	for spot: Array in spots:
 		var at: Vector3 = spot[0]
 		var radii: Vector2 = spot[1]
+		var spread := Basis.from_scale(Vector3(radii.x, 1.0, radii.y))
 		for mirror: float in [1.0, -1.0]:
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.004
-			disc.radial_segments = 20
 			var spot_at := Vector3(at.x * mirror, 0.008, at.z * mirror)
-			var puddle := _add(parent, disc, spot_at, wet, false)
-			puddle.scale = Vector3(radii.x, 1.0, radii.y)
+			parts.append([disc, Transform3D(spread, spot_at), Color.WHITE])
+	_add(parent, merged(parts), Vector3.ZERO, wet, false)
 
 
 ## 경기장 안 안벽 쪽의 계선주: 버섯 모양 쇠기둥(충돌은 원기둥). 반쪽 자리와 180도 돌린 자리에 둔다.
 static func add_bollards(parent: Node3D, half_spots: Array) -> void:
-	var iron := flat(Color(0.12, 0.13, 0.14), 0.45, 0.5)
-	var stem := _bollard_mesh(0.22, 0.26, 0.72)
-	var cap := _bollard_mesh(0.34, 0.3, 0.16)
+	var parts: Array = []
 	for spot: Vector3 in half_spots:
 		for at: Vector3 in [spot, Vector3(-spot.x, spot.y, -spot.z)]:
 			var body := StaticBody3D.new()
@@ -70,10 +71,10 @@ static func add_bollards(parent: Node3D, half_spots: Array) -> void:
 			collision.shape = shape
 			collision.position.y = 0.45
 			body.add_child(collision)
-			_add(body, stem, Vector3(0.0, 0.36, 0.0), iron, true)
-			_add(body, cap, Vector3(0.0, 0.8, 0.0), iron, true)
+			_bollard_parts(parts, at)
 			var foot := Vector3(0.6, 0.9, 0.6)
 			Dressing.add_contact_shadow(parent, at + Vector3(0.0, 0.45, 0.0), foot)
+	_add(parent, merged(parts), Vector3.ZERO, flat(IRON, 0.45, 0.5), true)
 
 
 ## 경기장 밖의 부두 땅(남북으로 길게)과 그 양옆의 바다, 바다로 떨어지는 안벽 면.
@@ -95,18 +96,15 @@ static func add_sea_and_land(parent: Node3D) -> void:
 		_add(parent, wall, Vector3(sign_x * QUAY_EDGE, WATER_Y * 0.5 - 0.25, 0.0), face, false)
 	# 경기장 벽 바깥의 노란 안전선과 계선주(안벽 끝).
 	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
-	var post := flat(Color(0.12, 0.13, 0.14), 0.5, 0.4)
-	var stem := _bollard_mesh(0.22, 0.26, 0.72)
-	var cap := _bollard_mesh(0.34, 0.3, 0.16)
+	var posts: Array = []
 	for sign_x: float in [-1.0, 1.0]:
 		var line := BoxMesh.new()
 		line.size = Vector3(0.25, 0.01, LAND_LENGTH)
 		_add(parent, line, Vector3(sign_x * (QUAY_EDGE - 1.0), 0.0, 0.0), paint, false)
 		# 경기장 앞뒤로 보이는 만큼만(그 너머는 안개에 묻힌다).
 		for step in range(-5, 6):
-			var at := Vector3(sign_x * (QUAY_EDGE - 1.6), 0.0, step * 14.0)
-			_add(parent, stem, at + Vector3(0.0, 0.36, 0.0), post, false)
-			_add(parent, cap, at + Vector3(0.0, 0.8, 0.0), post, false)
+			_bollard_parts(posts, Vector3(sign_x * (QUAY_EDGE - 1.6), 0.0, step * 14.0))
+	_add(parent, merged(posts), Vector3.ZERO, flat(IRON, 0.5, 0.4), false)
 
 
 ## 컨테이너 크레인: 동쪽(배 쪽)은 붐을 바다 위로 뻗은 셋, 서쪽은 붐을 들어 올린 둘.
@@ -259,6 +257,13 @@ static func _box(parts: Array, at: Vector3, size: Vector3, color: Color) -> void
 	var box := BoxMesh.new()
 	box.size = size
 	parts.append([box, Transform3D(Basis.IDENTITY, at), color])
+
+
+static func _bollard_parts(parts: Array, at: Vector3) -> void:
+	var stem := _bollard_mesh(0.22, 0.26, 0.72)
+	var cap := _bollard_mesh(0.34, 0.3, 0.16)
+	parts.append([stem, Transform3D(Basis.IDENTITY, at + Vector3(0.0, 0.36, 0.0)), IRON])
+	parts.append([cap, Transform3D(Basis.IDENTITY, at + Vector3(0.0, 0.8, 0.0)), IRON])
 
 
 static func _bollard_mesh(top: float, bottom: float, height: float) -> CylinderMesh:
