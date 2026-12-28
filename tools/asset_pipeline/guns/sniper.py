@@ -27,6 +27,7 @@ def build():
     _magazine(g, extra=0.03, group="mag_ext")
     _stock(g)
     _bipod(g)
+    _markings(g)
     g.muzzle = Vector((0, 0.912, BORE_Z))
     return g.build()
 
@@ -73,7 +74,7 @@ def _chassis(g):
 def _barrel(g):
     """두꺼운 총열과 여섯 줄 홈, 옆 구멍 소염 제동기."""
     barrel = g.lathe([(0.2, 0.0), (0.2, 0.0155), (0.3, 0.0128), (0.84, 0.0108), (0.84, 0.0)],
-                     "steel", seg=36, center=(0.0, 0.0, BORE_Z))
+                     "barrel", seg=36, center=(0.0, 0.0, BORE_Z))
     flutes = []
     for k in range(6):
         cutter = g.cutter_box(0.34, 0.74, -0.0018, 0.0018, 0.0098, 0.016)
@@ -102,7 +103,7 @@ def _scope(g):
             g.screw(y + 0.011, SCOPE_Z + 0.006, side * 0.0215, radius=0.0022)
     g.lathe([(-0.135, 0.0), (-0.135, 0.0205), (-0.1, 0.0215), (-0.086, 0.0195), (-0.07, 0.017),
              (-0.06, 0.0165), (0.2, 0.0165), (0.25, 0.0275), (0.33, 0.0285), (0.333, 0.027),
-             (0.333, 0.0)], "metal", seg=36, center=(0.0, 0.0, SCOPE_Z))
+             (0.333, 0.0)], "optic", seg=36, center=(0.0, 0.0, SCOPE_Z))
     g.lathe([(-0.1, 0.0), (-0.1, 0.0222), (-0.084, 0.0222), (-0.084, 0.0)], "knurl", seg=36,
             center=(0.0, 0.0, SCOPE_Z))
     g.lathe([(-0.137, 0.0), (-0.137, 0.022), (-0.124, 0.022), (-0.124, 0.0)], "rubber", seg=36,
@@ -118,7 +119,7 @@ def _scope(g):
             "knurl", seg=28, axis="z", center=(0.0, 0.07, SCOPE_Z + 0.02))
     g.lathe([(0.016, 0.0), (0.016, 0.0115), (0.028, 0.0115), (0.03, 0.0095), (0.03, 0.0)],
             "knurl", seg=28, axis="x", center=(0.0, 0.07, SCOPE_Z))
-    g.box(0.055, 0.085, SCOPE_Z - 0.012, SCOPE_Z + 0.016, 0.034, "metal", bevel=0.004)
+    g.box(0.055, 0.085, SCOPE_Z - 0.012, SCOPE_Z + 0.016, 0.034, "optic", bevel=0.004)
 
 
 def _magazine(g, extra=0.0, group="mag"):
@@ -169,3 +170,13 @@ def _bipod(g):
                 center=(sx * 0.013, 0.0, -0.06))
         g.lathe([(0.175, 0.0), (0.175, 0.0055), (0.178, 0.0068), (0.192, 0.0068),
                  (0.192, 0.0)], "rubber", seg=14, center=(sx * 0.013, 0.0, -0.06))
+
+
+def _markings(g):
+    """각인: 섀시의 이름과 구경, 탄창 삽입구 위의 제조 번호, 방아쇠 뒤의 안전 표시."""
+    for side in (-1, 1):
+        g.label("LR-12", 0.168, -0.024, side * 0.023, 0.05, 0.0185, "white", "olive", bold=True)
+        g.label(".338 MAG", 0.036, -0.0125, side * 0.023, 0.034, 0.0072, "dark", "olive")
+    g.label("IRONYARD DEFENSE\nSERIAL LR 120446", -0.045, -0.022, -0.023, 0.048, 0.011, "dark",
+            "olive")
+    g.label("[bullet]", -0.108, -0.031, -0.023, 0.009, 0.005, "red", "olive")

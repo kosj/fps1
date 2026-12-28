@@ -221,11 +221,11 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 
 | 에셋 | 만든 방법 | 다시 만들기 |
 |---|---|---|
-| 총기 8종(주무기 6, 권총, 리볼버)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 2K 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀: 모서리 둥글림과 점각·너링 잔결) 베이크(게임은 1K로 읽는다). 공구는 `gunkit.py`, 총마다의 모양은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `blender -b --python tools/asset_pipeline/build_weapons.py -- game/weapons/models` (모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p`) |
+| 총기 8종(주무기 6, 권총, 리볼버)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀). 블렌더는 자리·모서리·가림 지도만 굽고 재질·닳은 모서리·각인은 `gun_paint.py`가 칠한다. 공구는 `gunkit.py`, 총마다의 모양과 각인은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `python tools/asset_pipeline/build_weapons.py -- game/weapons/models --work <폴더>` (파이썬 모듈 bpy, numpy, scipy, Pillow). 색만 고쳤을 때는 `--repaint`, 모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p` |
 | 무기 아이콘 | 같은 스크립트의 직교 옆모습 렌더(배경 투명) | `... build_weapons.py -- <임시 폴더> --icons <png 폴더>` 뒤 `python3 tools/asset_pipeline/fit_icons.py <png 폴더> game/ui/icons` (투명 여백을 잘라 384x168 안에 맞춘다) |
 | 엄폐물 | Blender 스크립트 모델링(맵에서 쓰는 크기별) | `blender -b --python tools/asset_pipeline/build_props.py -- maps/props` |
 | 병사 | Varco 3D: 이미지 → 3D → 리깅 → 소총 동작 8종 | `merge_character.py`로 동작별 GLB를 하나로 합친 뒤 `python tools/asset_pipeline/dress_soldier.py -- <합친 GLB> game/player/models/soldier.glb`(파이썬 모듈 bpy, scipy): 총을 쥔 장갑 손, 어깨 갑옷, 장비를 더하고 UV를 새로 펴서 부위마다 칠한다(`soldier_paint.py`) |
-| 1인칭 팔 | Blender 스크립트: 메타볼로 빚은 장갑 손(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손)과 주름진 소매 | `blender -b --python tools/asset_pipeline/build_arms.py -- game/weapons/models/arms.glb` |
+| 1인칭 팔 | 코드로 만든 장갑(`arm_glove.py`: 편 손의 거리장, 가죽·재봉선·관절 보호대)을 자세마다 굽히고(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손) 주름진 소매(`sleeve_folds.py`)를 잇는다. 텍스처는 1K 두 장 | `python tools/asset_pipeline/build_arms.py -- game/weapons/models` (bpy, numpy, scipy, scikit-image, Pillow) |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
 | 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리, 등 뒤의 소리, 바깥과 실내의 울림을 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx`, 리볼버는 `make_revolver.py`(같은 인수) |
