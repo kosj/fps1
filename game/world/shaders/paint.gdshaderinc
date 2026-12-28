@@ -67,6 +67,10 @@ void fragment() {
 		METALLIC = metallic * (1.0 - rust) * open;
 		SPECULAR = 0.4 * open;
 		AO = open * (0.55 + 0.45 * light.z);
+#ifdef FAR
+		// 구운 빛이 없는 먼 구조물: 아래를 보는 면과 해를 등진 면을 어둡게 해 입체가 보이게 한다.
+		AO *= 0.62 + 0.20 * n.y + 0.18 * dot(n, sun_back);
+#endif
 		EMISSION = color * bounced(light.y, at, n);
 #ifdef FAR
 		sun_visible = 1.0;

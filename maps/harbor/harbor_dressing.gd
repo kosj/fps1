@@ -4,11 +4,20 @@ extends RefCounted
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const Sculpt := preload("res://game/world/sculpt.gd")
 ## 경기장 벽 바깥의 부두 땅 끝(바다와 만나는 안벽)과 수면 높이.
 const QUAY_EDGE := 48.0
 const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
-const CRANE_BLUE := Color(0.26, 0.34, 0.41)
+## 비바람에 삭은 짙은 붉은 칠: 바탕, 빛 받는 판, 그늘진 복판. 안개가 붉은색을 분홍으로 띄우므로 어둡게 둔다.
+const CRANE_RED := Color(0.40, 0.17, 0.12)
+const CRANE_LIT := Color(0.52, 0.23, 0.15)
+const CRANE_SHADE := Color(0.20, 0.12, 0.10)
+const CRANE_YELLOW := Color(0.66, 0.50, 0.16)
+## 크레인 다리 사이의 폭, 다리 위 끝의 높이, 들어 올린 붐의 각도.
+const CRANE_SPAN := 14.0
+const CRANE_TOP := 34.0
+const BOOM_LIFT := deg_to_rad(70.0)
 const CRANE_GREY := Color(0.72, 0.73, 0.74)
 ## 화물선 갑판 위 컨테이너 색(녹, 파랑, 초록, 회색, 흰색, 주황).
 const CARGO_COLORS := [
@@ -86,45 +95,106 @@ static func add_sea_and_land(parent: Node3D) -> void:
 ## 다리는 모두 경기장 벽(|x| = 30) 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
 ## 크레인 다섯 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
 static func add_cranes(parent: Node3D) -> void:
-	var parts: Array = []
+	var work := Sculpt.new()
 	for z: float in [-34.0, 2.0, 38.0]:
-		_crane_parts(parts, Vector3(QUAY_EDGE - 8.0, 0.0, z), 1.0, false)
+		work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 8.0, 0.0, z)))
+		_crane(work, false)
 	for z: float in [-22.0, 26.0]:
-		_crane_parts(parts, Vector3(-(QUAY_EDGE - 8.0), 0.0, z), -1.0, true)
-	_add(parent, merged(parts), Vector3.ZERO, painted(0.6, 0.3, true), true)
+		work.at(Transform3D(Basis(Vector3.UP, PI), Vector3(8.0 - QUAY_EDGE, 0.0, z)))
+		_crane(work, true)
+	work.finish(parent, "Cranes", 0.7, true)
 
 
-## 크레인 하나. base는 다리 네 개의 가운데 바닥, sea는 바다 쪽(+1 동쪽, -1 서쪽), raised면 붐을 세운다.
-static func _crane_parts(parts: Array, base: Vector3, sea: float, raised: bool) -> void:
-	var gauge := 14.0
-	var depth := 14.0
-	var height := 34.0
-	for leg_x: float in [-0.5, 0.5]:
-		for leg_z: float in [-0.5, 0.5]:
-			var at := base + Vector3(leg_x * gauge, height * 0.5, leg_z * depth)
-			_box(parts, at, Vector3(1.4, height, 1.4), CRANE_BLUE)
-		# 다리 사이의 가로대(아래와 중간).
-		for y: float in [6.0, 20.0]:
-			_box(parts, base + Vector3(leg_x * gauge, y, 0.0), Vector3(1.0, 1.0, depth), CRANE_BLUE)
-	var portal := Vector3(gauge + 3.0, 3.0, depth + 1.4)
-	_box(parts, base + Vector3(0.0, height + 1.5, 0.0), portal, CRANE_BLUE)
-	var house := base + Vector3(-sea * 2.0, height + 5.2, 0.0)
-	_box(parts, house, Vector3(9.0, 4.5, 7.0), CRANE_GREY)
-	var top := base + Vector3(0.0, height + 3.6, 0.0)
+## 크레인 하나(가운데 바닥이 원점, +x가 바다 쪽). raised면 붐을 세운다. 하늘을 등지고 서므로 부재마다
+## 밝은 날개판과 어두운 복판을 나눠, 흐린 날에도 모서리와 두께가 보이게 한다.
+static func _crane(work: Sculpt, raised: bool) -> void:
+	var reach := CRANE_SPAN * 0.5
+	for x: float in [-reach, reach]:
+		for z: float in [-reach, reach]:
+			_girder(work, Vector3(x, 1.4, z), Vector3(x, CRANE_TOP, z), 1.5)
+			# 바퀴 틀과 다리의 이음판.
+			work.box(Vector3(x, 0.7, z), Vector3(1.7, 1.4, 3.6), CRANE_SHADE)
+			for y: float in [6.0, 13.0, 20.0, 27.0]:
+				work.box(Vector3(x, y, z), Vector3(1.8, 0.9, 1.8), CRANE_LIT)
+		_girder(work, Vector3(x, 6.0, -reach), Vector3(x, 6.0, reach), 1.1)
+		_girder(work, Vector3(x, 20.0, -reach), Vector3(x, 20.0, reach), 1.1)
+		# 두 다리 사이의 X자 가새.
+		for z: float in [-reach, reach]:
+			work.beam(Vector3(x, 7.0, z), Vector3(x, 19.4, -z), 0.45, CRANE_RED)
+	for z: float in [-reach, reach]:
+		_girder(work, Vector3(-reach, 20.0, z), Vector3(reach, 20.0, z), 1.1)
+		work.beam(Vector3(-reach, 20.6, z), Vector3(reach, CRANE_TOP - 0.6, z), 0.45, CRANE_RED)
+		work.beam(Vector3(reach, 20.6, z), Vector3(-reach, CRANE_TOP - 0.6, z), 0.45, CRANE_RED)
+		_girder(work, Vector3(-reach - 1.0, CRANE_TOP, z), Vector3(reach + 1.0, CRANE_TOP, z), 1.7)
+	for x: float in [-reach, 0.0, reach]:
+		_girder(work, Vector3(x, CRANE_TOP, -reach), Vector3(x, CRANE_TOP, reach), 1.3)
+	# 기계실: 창 띠, 지붕, 둘레의 점검 통로.
+	var house := Vector3(-3.0, CRANE_TOP + 4.4, 0.0)
+	work.box(house, Vector3(9.0, 4.2, 6.4), CRANE_GREY)
+	work.box(house + Vector3.UP * 0.7, Vector3(9.1, 1.0, 6.5), Color(0.10, 0.13, 0.16))
+	work.box(house + Vector3.UP * 2.25, Vector3(9.6, 0.3, 7.0), CRANE_SHADE)
+	work.box(house + Vector3.DOWN * 2.2, Vector3(11.4, 0.25, 8.8), CRANE_SHADE)
+	for z: float in [-4.3, 4.3]:
+		work.beam(house + Vector3(-5.6, -1.0, z), house + Vector3(5.6, -1.0, z), 0.12, CRANE_YELLOW)
+		for step in 5:
+			var foot := house + Vector3(-5.6 + step * 2.8, -2.1, z)
+			work.beam(foot, foot + Vector3.UP * 1.1, 0.12, CRANE_YELLOW)
+	# 바다 쪽 다리를 오르는 사다리탑.
+	work.lattice(
+		Vector3(-reach - 1.7, 0.0, reach), Vector3(-reach - 1.7, CRANE_TOP, reach),
+		Vector2(1.5, 1.5), 0.16, CRANE_GREY, 9
+	)
+	_boom(work, raised)
+
+
+## 붐: 격자로 짠 두 줄기, 붐을 잡는 꼭대기 틀과 쇠줄. 내린 붐에는 트롤리와 매달린 틀이 있다.
+static func _boom(work: Sculpt, raised: bool) -> void:
+	var pivot := Vector3(CRANE_SPAN * 0.5, CRANE_TOP + 2.6, 0.0)
+	var peak := Vector3(CRANE_SPAN * 0.5 - 2.0, CRANE_TOP + 17.0, 0.0)
+	var way := Vector3(cos(BOOM_LIFT), sin(BOOM_LIFT), 0.0) if raised else Vector3.RIGHT
+	var tip := pivot + way * 44.0
+	var tail := Vector3(-CRANE_SPAN * 0.5 - 13.0, pivot.y, 0.0)
+	for z: float in [-1.7, 1.7]:
+		var side := Vector3(0.0, 0.0, z)
+		work.lattice(pivot + side, tip + side, Vector2(1.7, 1.3), 0.4, CRANE_RED, 14)
+		work.lattice(pivot + side, tail + side, Vector2(1.7, 1.5), 0.4, CRANE_RED, 9)
+		work.beam(Vector3(pivot.x, pivot.y, z * 2.2), peak, 0.75, CRANE_RED)
+		work.beam(Vector3(pivot.x - 11.0, pivot.y, z * 2.2), peak, 0.6, CRANE_RED)
+		work.beam(peak + side * 0.3, pivot + way * (24.0 if raised else 22.0) + side, 0.16, CRANE_SHADE)
+		work.beam(peak + side * 0.3, tip + side, 0.16, CRANE_SHADE)
+		work.beam(peak + side * 0.3, tail + side, 0.16, CRANE_SHADE)
+	# 붐 끝의 흰색과 붉은색 띠.
+	for band in 3:
+		work.box(
+			tip - way * (0.9 + band * 1.8), Vector3(1.8, 2.0, 5.4),
+			CRANE_GREY if band % 2 == 0 else CRANE_LIT, Basis(Vector3.BACK, way.angle_to(Vector3.RIGHT))
+		)
+	work.box(peak, Vector3(2.2, 1.0, 2.4), CRANE_SHADE)
 	if raised:
-		# 들어 올린 붐: 바다 쪽 다리 위에서 70도로 선다.
-		var pivot := top + Vector3(sea * gauge * 0.5, 0.0, 0.0)
-		var angle := deg_to_rad(70.0)
-		var tilt := Vector3(sea * cos(angle), sin(angle), 0.0)
-		var boom := BoxMesh.new()
-		boom.size = Vector3(48.0, 2.2, 2.6)
-		var place := Transform3D(Basis(Vector3.BACK, sea * angle), pivot + tilt * 24.0)
-		parts.append([boom, place, CRANE_BLUE])
-	else:
-		# 바다 위로 뻗은 붐과 육지 쪽 뒷붐, 붐 위를 달리는 트롤리, 붐을 잡아 주는 꼭대기 틀.
-		_box(parts, top + Vector3(sea * 24.0, 0.0, 0.0), Vector3(78.0, 2.2, 2.6), CRANE_BLUE)
-		_box(parts, top + Vector3(sea * 34.0, -2.2, 0.0), Vector3(4.0, 2.4, 4.0), CRANE_GREY)
-		_box(parts, top + Vector3(sea * 4.0, 6.0, 0.0), Vector3(1.2, 12.0, 1.2), CRANE_BLUE)
+		return
+	var trolley := pivot + Vector3(20.0, -1.6, 0.0)
+	work.box(trolley, Vector3(4.6, 1.4, 5.0), CRANE_SHADE)
+	work.box(trolley + Vector3(3.6, -1.6, 0.0), Vector3(2.0, 2.2, 2.2), CRANE_GREY)
+	for x: float in [-1.6, 1.6]:
+		for z: float in [-1.8, 1.8]:
+			var top := trolley + Vector3(x, 0.0, z)
+			work.beam(top, top + Vector3.DOWN * 9.0, 0.1, CRANE_SHADE)
+	work.box(trolley + Vector3.DOWN * 9.2, Vector3(2.4, 0.5, 12.0), CRANE_YELLOW)
+
+
+## I자 형강: 어두운 복판 양옆에 밝은 날개판. 텍스처 없이도 두께와 모서리가 보인다.
+static func _girder(work: Sculpt, from: Vector3, to: Vector3, wide: float) -> void:
+	var along := (to - from).normalized()
+	var side := Vector3.RIGHT if absf(along.x) < 0.5 else Vector3.BACK
+	work.beam(from, to, wide * 0.72, CRANE_SHADE)
+	for way: float in [-0.44, 0.44]:
+		var shift := side * wide * way
+		var size := (along * from.distance_to(to)).abs()
+		var across := along.cross(side).abs()
+		work.box(
+			(from + to) * 0.5 + shift, size + side.abs() * wide * 0.16 + across * wide,
+			CRANE_RED if way < 0.0 else CRANE_LIT
+		)
 
 
 ## 정박한 화물선: 검푸른 선체와 붉은 흘수선, 선미의 흰 선교, 갑판 위에 줄줄이 쌓인 컨테이너.
@@ -149,7 +219,7 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 	_box(parts, stern, Vector3(beam - 2.0, 16.0, 12.0), Color(0.86, 0.87, 0.86))
 	var windows := Vector3(beam - 1.6, 1.4, 12.4)
 	_box(parts, stern + Vector3(0.0, 5.5, 0.0), windows, Color(0.06, 0.08, 0.1))
-	_box(parts, stern + Vector3(0.0, 12.5, -2.0), Vector3(5.0, 9.0, 6.0), CRANE_BLUE)
+	_box(parts, stern + Vector3(0.0, 12.5, -2.0), Vector3(5.0, 9.0, 6.0), CRANE_RED)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	for bay in 9:

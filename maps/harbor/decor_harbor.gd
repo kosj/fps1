@@ -81,7 +81,7 @@ const HALF := [
 	["pipe_stack", Vector3(20.0, 5.0, 20.4), 90.0],
 	["cartons", Vector3(14.4, 5.0, 7.4), 80.0],
 	["tarp_pile", Vector3(28.6, 2.5, 13.4), 90.0],
-	["cable_reel", Vector3(0.6, 2.5, 20.8), 10.0],
+	["cable_reel", Vector3(2.8, 2.5, 20.4), 10.0],
 	# 창고 지붕
 	["air_unit", Vector3(-5.6, 7.3, 4.6), 0.0],
 	["air_unit", Vector3(-4.4, 7.3, 4.6), 0.0],
@@ -118,8 +118,8 @@ const HALF_MARKS := [
 	# 컨테이너와 벽의 번호, 녹물
 	["number", Vector3(-11.98, 3.8, 10.0), 90.0, Vector2(1.5, 1.5), OLD_WHITE, true],
 	["number", Vector3(-14.02, 3.8, 17.5), -90.0, Vector2(1.5, 1.5), OLD_WHITE, true],
-	["number", Vector3(0.6, 1.5, 22.02), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
-	["letter", Vector3(-1.6, 1.4, 12.97), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
+	["number", Vector3(2.8, 1.5, 21.62), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
+	["letter", Vector3(-6.0, 1.4, 12.17), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
 	["number", Vector3(18.98, 3.8, 20.4), -90.0, Vector2(1.5, 1.5), OLD_WHITE, true],
 	["streak", Vector3(-29.94, 2.6, 14.2), 90.0, Vector2(2.8, 2.6), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(-29.94, 2.4, 5.6), 90.0, Vector2(2.6, 3.4), Color(1, 1, 1, 0.8), true],
