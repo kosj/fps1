@@ -108,6 +108,10 @@ DRIFT_SHOT = 1.8
 DRIFT_WEB = 1.5
 SHAKY = ("own_", "indoor_", "outdoor_", "enemy_", "ally_", "rifle_", "smg_", "dmr_", "fight_", "crowd_", "under_",
          "impact_shotgun", "reload_pistol", "reload_revolver", "reload_shotgun")
+# 한 표면의 발소리는 모두 같은 바닥에서 나야 한다: 저희끼리의 차이(mel마다, 시간마다의 dB)가 다른 어느 표면과의
+# 차이보다 작고, 세기를 정하는 대역의 크기가 저희 가운데 값에서 이만큼(dB)을 넘지 않는다.
+SURFACES = ("step", "step_metal", "step_dirt", "step_snow", "step_wood")
+STEP_BAND = 6.0
 # 총소리가 이 거리(m)를 지날 때마다 적어도 이만큼(dB)은 작아져야 한다.
 STEPS = (5, 10, 14, 18, 24, 30, 38, 50, 60, 90)
 STEP_DOWN = 0.4
@@ -198,7 +202,7 @@ def check_files(table):
         print("%s: %d variants, pulse depth %.1f dB" % (gun, len(shots), depth))
         if depth < PULSE_DEPTH:
             problems.append("%s: pulse depth %.1f dB, wanted %.1f" % (gun, depth, PULSE_DEPTH))
-    problems += check_gear()
+    problems += check_gear() + check_steps()
     print("shots of others at %s m" % ", ".join(map(str, STEPS)))
     for gun, curve in shot_curves().items():
         print("%-8s %s LUFS" % (gun, " ".join("%6.1f" % level for level in curve)))
@@ -217,6 +221,43 @@ def check_gear():
         found = strike(read(ROOT / "sfx" / (name + ".ogg")), float(at), 0.06)[0]
         if abs(found - float(at)) > 0.03:
             problems.append("%s: the hit is at %.3f s, the table says %s" % (name, found, at))
+    return problems
+
+
+def picture(x):
+    """소리의 시간과 높낮이의 그림(32단계 × 0.24초, 가장 큰 곳에서 50 dB 아래까지). 두 소리를 견주는 데 쓴다."""
+    axis, _, parts = signal.stft(x, RATE, nperseg=1024, noverlap=768)
+    power = np.abs(parts) ** 2
+    edges = np.geomspace(60, 14000, 33)
+    rows = np.array([power[(axis >= a) & (axis < max(b, a + 47))].sum(axis=0) for a, b in zip(edges, edges[1:])])
+    begin = max(int(rows.sum(axis=0).argmax()) - 2, 0)
+    rows = rows[:, begin:begin + 45]
+    level = 10 * np.log10(np.pad(rows, ((0, 0), (0, 45 - rows.shape[1]))) + 1e-12)
+    return np.maximum(level - level.max(), -50)
+
+
+def check_steps():
+    problems, pictures = [], {}
+    apart = lambda one, two: float(np.sqrt(((one - two) ** 2).mean()))
+    for name in SURFACES:
+        paths = sorted(p for p in (ROOT / "sfx").glob(name + "_?.ogg"))
+        sounds = [read(p).mean(axis=1) for p in paths]
+        pictures[name] = [picture(x) for x in sounds]
+        tones = 10 ** (np.array([octaves(x[:, None])[:16] for x in sounds]) / 10)
+        tones = 10 * np.log10(tones[:, ::2] + tones[:, 1::2])
+        middle = np.median(tones, axis=0)
+        off = np.abs(tones - middle)[:, middle > -18]
+        worst = int(off.max(axis=1).argmax())
+        print("%-10s the odd one out is %s, %.1f dB in one octave" % (name, paths[worst].stem, off.max()))
+        if off.max() > STEP_BAND:
+            problems.append("%s: another floor than the rest of %s (%.1f dB)" % (paths[worst].stem, name, off.max()))
+    for name, own in pictures.items():
+        within = np.mean([apart(a, b) for i, a in enumerate(own) for b in own[i + 1:]])
+        others = {key: np.mean([apart(a, b) for a in own for b in rows]) for key, rows in pictures.items() if key != name}
+        near = min(others, key=others.get)
+        print("%-10s %.1f dB within, %.1f dB to %s" % (name, within, others[near], near))
+        if within >= others[near]:
+            problems.append("%s: its steps differ more from each other than from %s" % (name, near))
     return problems
 
 

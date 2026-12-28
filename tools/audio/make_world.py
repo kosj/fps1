@@ -23,8 +23,15 @@ CEILING = -1.8
 
 # 이름 → (원본, 시작 초, 길이 초, 목표 음량, 옵션). 옵션: low/high(저역/고역 통과 Hz), pitch(재생 빠르기),
 # fade(끝 페이드 초), lead(시작 앞에 남길 초), snap(맨 앞에 붙이는 초음속 파열음의 크기),
-# lift(400~2500 Hz를 키울 dB).
+# lift(400~2500 Hz를 키울 dB), tone(45 Hz부터 한 옥타브씩의 크기. make_shots.py의 voice와 같다),
+# heel(뒤꿈치 뒤에 오는 발끝 소리를 줄일 dB. 발이 닿는 순간이 가장 커야 걸음과 맞는다).
 CUTS = {}
+# 발소리의 음색. 한 표면의 걸음은 모두 같은 바닥으로, 다른 표면과는 다르게 들려야 한다(check_levels.py가 잰다).
+# 콘크리트는 단단한 뒤꿈치와 모래 섞인 딱딱함, 흙은 고르게 바스락거림, 눈은 눌리며 뽀드득거리는 1~3 kHz.
+CONCRETE = [-20, -8, -4, -6, -12, -11, -12, -18]
+DIRT = [-17, -8, -6, -10, -10, -9, -10, -12]
+SNOW = [-24, -14, -11, -9, -6, -5, -9, -17]
+WOOD = [-16, -9, -5, -4, -8, -16, -26, -38]
 
 
 def _cuts(name, rows, seconds, level, **options):
@@ -32,11 +39,13 @@ def _cuts(name, rows, seconds, level, **options):
         CUTS["%s_%d" % (name, index + 1)] = (source, at, seconds, level, options)
 
 
+_cuts("step", [("concrete_steps_4", t) for t in (0.07, 0.68, 1.18, 1.82, 4.67, 7.95)], 0.28, -24,
+      tone=CONCRETE, heel=12)
 _cuts("step_metal", [("steel_steps_2", t) for t in (0.05, 0.94, 1.74, 3.96, 5.92)], 0.32, -24)
 _cuts("step_dirt", [("boot_steps_1", 1.94), ("boot_steps_1", 4.05), ("boot_steps_1", 5.84),
-                    ("boot_steps_1", 7.71), ("boot_steps_3", 2.08)], 0.30, -24, high=90)
-_cuts("step_snow", [("snow_steps_1", t) for t in (3.62, 4.31, 5.95, 7.20, 8.16)], 0.36, -24, high=90)
-_cuts("step_wood", [("boot_thud_4", t) for t in (0.76, 1.65, 3.02, 3.44, 3.90)], 0.28, -24)
+                    ("boot_steps_1", 7.71), ("boot_steps_3", 2.08)], 0.30, -24, high=90, tone=DIRT)
+_cuts("step_snow", [("snow_steps_1", t) for t in (3.62, 4.31, 5.95, 7.20, 8.16)], 0.36, -24, high=90, tone=SNOW)
+_cuts("step_wood", [("boot_thud_4", t) for t in (0.76, 1.65, 3.02, 3.44, 3.90)], 0.28, -24, tone=WOOD)
 _cuts("impact_metal", [("metal_ping_1", 0.0), ("metal_ping_3", 0.03), ("metal_ping_4", 0.04)],
       0.55, -19, high=120)
 _cuts("impact_dirt", [("dirt_thud_5", 0.06), ("dirt_thud_5", 1.76), ("dirt_thud_5", 3.48)],
@@ -99,11 +108,9 @@ LEVELS = {
     "far_sniper_1": -17, "far_sniper_2": -17, "far_sniper_3": -17,
     "far_shotgun_1": -17.5, "far_shotgun_2": -17.5, "far_pistol_1": -20, "far_pistol_2": -20,
     "explosion_1": -18, "explosion_2": -18, "explosion_3": -18,
-    "step_1": -24, "step_2": -24, "step_3": -24, "step_4": -24, "step_5": -24, "step_6": -24,
 }
 # 이미 있던 파일에서 쓸 구간: (시작 초, 길이 초, 끝 페이드 초).
-SHORTEN = {"level_up": (0.30, 1.9, 0.8), "impact_1": (0.028, 0.48, 0.15), "step_2": (0.030, 0.22, 0.08),
-           "step_6": (0.014, 0.24, 0.08)}
+SHORTEN = {"level_up": (0.30, 1.9, 0.8), "impact_1": (0.028, 0.48, 0.15)}
 
 
 def db(value):
@@ -205,6 +212,12 @@ def cut(folder, row):
     if "lift" in options:
         # 저음이 안 나는 작은 스피커에서도 들리게 400~2500 Hz를 키운다.
         x = x + (db(options["lift"]) - 1) * band(x, 400, 2500, 1)
+    if "tone" in options:
+        from make_shots import voice
+        x = voice(x, options["tone"])
+    if "heel" in options:
+        late = np.clip((np.arange(len(x)) / RATE - 0.040) / 0.015, 0, 1)
+        x = x * db(-options["heel"] * late)
     x = x / np.abs(x).max()
     if "snap" in options:
         x = np.concatenate([np.zeros(int(0.002 * RATE)), x])
