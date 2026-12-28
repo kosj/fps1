@@ -9,7 +9,12 @@ const HudLayout := preload("res://game/ui/hud/hud_layout.gd")
 const Settings := preload("res://game/core/settings.gd")
 ## 화면 가운데에서 아래로 내려오는 거리(화면 높이에 대한 비율).
 const DROP := 0.17
-const WIDTH := 190.0
+## 조준점을 가리지 않게 적어도 이만큼은 떨어진다.
+const CLEAR := 62.0
+const WIDTH := 170.0
+## 눕힌 터치 화면에서는 오른쪽 단추들을 피해 왼쪽으로 비킨다(화면 너비에 대한 비율). 세운 화면에서는
+## 단추가 없는 조준점 위에 놓는다.
+const TOUCH_SIDE := 0.145
 
 var _key: Control
 var _text: Label
@@ -63,8 +68,15 @@ func show_job(attacking: bool, able: bool, who: int, done: float) -> void:
 		1:
 			_text.text = "PLANTING" if attacking else "DEFUSING"
 		_:
-			_text.text = "A TEAMMATE IS %s" % ("PLANTING" if attacking else "DEFUSING")
+			_text.text = "TEAMMATE %s" % ("PLANTING" if attacking else "DEFUSING")
 
 
 func _settle() -> void:
-	HudLayout.place(self, Control.PRESET_CENTER, Vector2(0.0, UiScreen.view(self).y * DROP))
+	var view := UiScreen.view(self)
+	var down := maxf(view.y * DROP, CLEAR)
+	if not Settings.touch_enabled():
+		HudLayout.place(self, Control.PRESET_CENTER, Vector2(0.0, down))
+	elif view.x > view.y:
+		HudLayout.place(self, Control.PRESET_CENTER, Vector2(-view.x * TOUCH_SIDE, down))
+	else:
+		HudLayout.place(self, Control.PRESET_CENTER, Vector2(0.0, -down))

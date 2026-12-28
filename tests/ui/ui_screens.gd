@@ -269,7 +269,6 @@ func _show_hud(state: String) -> void:
 			var prompt := BombPrompt.new()
 			_hud.add_child(prompt)
 			prompt.show_job(false, true, 2, 0.6)
-			_hud.show_notice("BOMB PLANTED AT B  ·  N WAREHOUSE")
 		"watch":
 			var bar := SpectateBar.new()
 			_hud.add_child(bar)

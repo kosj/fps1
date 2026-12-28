@@ -48,7 +48,7 @@ func show(view, parent: Node, hud, map: Node, extra: Dictionary) -> void:
 		_show_hud(view, hud, map, sites, data, round_now)
 		_show_prompt(view, hud, sites, data, extra)
 	if not _last.is_empty():
-		_announce(view, hud, map, sites, data, round_now)
+		_announce(view, hud, data, round_now)
 	elif planted == NOWHERE:
 		_brief(hud, int(data[0]) == view.own_team, false, int(round_now[0]))
 	_last = data.duplicate()
@@ -163,17 +163,14 @@ func _show_prompt(view, hud, sites: Array, data: Array, extra: Dictionary) -> vo
 
 
 ## 지난 상태와 비교해 바뀐 것을 알린다.
-func _announce(
-	view, hud, map: Node, sites: Array, data: Array, round_now: Array
-) -> void:
+func _announce(view, hud, data: Array, round_now: Array) -> void:
 	var attacking: bool = int(data[0]) == view.own_team
 	var planted := int(data[1])
 	if int(round_now[0]) != int(_last_round[0]):
 		_brief(hud, attacking, int(data[0]) != int(_last[0]), int(round_now[0]))
 	if planted != NOWHERE and int(_last[1]) == NOWHERE:
-		var place := HillView.place_name(map, sites[planted])
-		_notice(hud, "BOMB PLANTED AT %s" % sites[planted][0] if place == str(sites[planted][0])
-			else "BOMB PLANTED AT %s  ·  %s" % [sites[planted][0], place], "alarm")
+		# 어느 자리인지는 바로 위의 배지에 있다.
+		_notice(hud, "BOMB PLANTED", "alarm")
 		if view.announcer != null:
 			view.announcer.announce("zone_taken" if attacking else "zone_lost", planted)
 	if planted != NOWHERE and int(round_now[1]) <= 10 and int(_last_round[1]) > 10 \

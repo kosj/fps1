@@ -233,7 +233,7 @@ func test_the_words_fit_the_moment() -> String:
 	prompt.show_job(false, false, 0, 0.0)
 	var hidden := not prompt.visible
 	prompt.show_job(false, false, 2, 0.5)
-	var told: bool = prompt.visible and prompt._text.text == "A TEAMMATE IS DEFUSING"
+	var told: bool = prompt.visible and prompt._text.text == "TEAMMATE DEFUSING"
 	prompt.free()
 	return "" if hidden and told else "the prompt should follow the work"
 
