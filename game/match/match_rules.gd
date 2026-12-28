@@ -9,6 +9,8 @@ extends RefCounted
 ##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
 ## - 커스텀 게임에서만: 개인전(ffa, 모두가 적이고 킬마다 1점), 건 게임(gun, game/match/gun_game.gd),
 ##   생존(surv, game/match/survival.gd). 개인전과 건 게임은 한 사람이 한 팀이다.
+## - 감염(inf, game/match/infection.gd): 쓰러진 생존자가 감염자 팀으로 넘어간다.
+## - 섬멸전(elim, game/match/elimination.gd): 라운드마다 목숨 하나, 먼저 네 라운드.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Catalog := preload("res://maps/catalog.gd")
@@ -18,6 +20,8 @@ const Hardpoint := preload("res://game/match/hardpoint.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
 const Survival := preload("res://game/match/survival.gd")
+const Infection := preload("res://game/match/infection.gd")
+const Elimination := preload("res://game/match/elimination.gd")
 const MODES := ["tdm", "dom", "kc", "hp"]
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
 ## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
@@ -30,6 +34,8 @@ const MAX_KILL_LIMIT := 75
 ## 세부 규칙. 기본값이면 원래 경기와 같다.
 var custom := CustomRules.new()
 var survival: Survival
+var infection: Infection
+var elimination: Elimination
 var mode := "tdm"
 var domination: Domination
 var tags: DogTags
@@ -39,6 +45,9 @@ var rotating := false
 ## 목표 점수를 정할 때의 참가자 수. 판을 시작할 때 센다(판 도중에 목표가 바뀌지 않게).
 var players := 6
 var match_index := 0
+## 세션이 읽고 끈다: 팀이 바뀐 사람이 있는지(몸의 색을 다시 칠한다)와, 모두를 세워 둘 시간(초).
+var teams_changed := false
+var hold_time := 0.0
 ## 앞 판들의 하드포인트 점수 시간. 돌아가며 하다 새 하드포인트 판이 열려도 통계가 줄지 않게 한다.
 var _hill_before := 0.0
 
@@ -56,19 +65,23 @@ func setup(game_mode: String, map: Node) -> void:
 		_hill_before += hardpoint.held_time
 	hardpoint = null
 	survival = null
+	infection = null
+	elimination = null
 	var zones: bool = map != null and map.has_method("capture_zones")
 	if game_mode == "dom" and zones:
 		mode = "dom"
 		domination = Domination.new(map.call("capture_zones"))
 	elif game_mode == "hp" and zones:
 		mode = "hp"
-		hardpoint = Hardpoint.new(map.call("capture_zones"))
+		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
-	elif game_mode in ["ffa", "gun", "surv"]:
+	elif game_mode in ["ffa", "gun", "surv", "inf", "elim"]:
 		mode = game_mode
 		survival = Survival.new() if game_mode == "surv" else null
+		infection = Infection.new() if game_mode == "inf" else null
+		elimination = Elimination.new() if game_mode == "elim" else null
 
 
 ## index번째 판의 방식(맵 목록 Catalog와 방식 목록 MODES 기준).
@@ -117,7 +130,7 @@ func change_map(map: Node) -> void:
 	if hardpoint != null:
 		var held := hardpoint.held_time
 		var activations := hardpoint.activations
-		hardpoint = Hardpoint.new(map.call("capture_zones"))
+		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
 		hardpoint.held_time = held
 		hardpoint.activations = activations
 
@@ -130,7 +143,8 @@ static func score_limit_for(game_mode: String, count := 6) -> int:
 			return _kill_limit(KC_PER_PLAYER, count)
 		"hp":
 			return Hardpoint.SCORE_LIMIT
-	return int({"ffa": FFA_SCORE_LIMIT, "gun": GunGame.size(), "surv": Survival.DEFAULT_WAVES}.get(
+	return int({"ffa": FFA_SCORE_LIMIT, "gun": GunGame.size(), "surv": Survival.DEFAULT_WAVES,
+		"elim": Elimination.WIN_ROUNDS, "inf": 0}.get(
 		game_mode, _kill_limit(TDM_PER_PLAYER, count)))
 
 
@@ -170,7 +184,9 @@ func on_kill(
 
 ## 한 틱(판이 진행 중일 때만): 거점 점령과 군번줄 줍기. team_scores와 stats를 그 자리에서 고친다.
 func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictionary) -> void:
+	_refill(peers, delta)
 	if domination != null:
+		domination.pace = float(custom.value("capture"))
 		var positions := [[], []]
 		for id: int in peers:
 			var player = peers[id]["player"]
@@ -187,15 +203,42 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		stats["tags_confirmed"] = tags.confirmed
 		stats["tags_denied"] = tags.denied
 	if hardpoint != null:
+		hardpoint.pace = float(custom.value("capture"))
 		hardpoint.tick(peers, delta, team_scores)
 		stats["hill_time"] = int(_hill_before + hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
+	if infection != null:
+		teams_changed = infection.tick(peers, delta, team_scores) or teams_changed
+		stats["infected"] = infection.turned
+	if elimination != null and elimination.tick(peers, delta, team_scores):
+		hold_time = Elimination.READY
 	if survival != null:
 		if survival.tick(peers, delta):
 			stats["waves_cleared"] = int(stats.get("waves_cleared", 0)) + 1
 			_revive(peers)
 		team_scores[0] = survival.cleared
 		team_scores[1] = survival.remaining(peers)
+
+
+## 수류탄이 다시 채워지는 규칙: 다 쓴 사람은 정한 시간마다 하나씩 돌려받는다.
+func _refill(peers: Dictionary, delta: float) -> void:
+	var wait := float(custom.value("refill"))
+	if wait <= 0.0:
+		return
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		var player = entry["player"]
+		var short: bool = player.grenades < int(custom.value("frags")) \
+			or player.flashes < int(custom.value("flashes"))
+		if not player.alive or not short:
+			entry["refill"] = 0.0
+			continue
+		entry["refill"] = float(entry.get("refill", 0.0)) + delta
+		if float(entry["refill"]) >= wait:
+			entry["refill"] = 0.0
+			player.grenades = mini(player.grenades + 1, maxi(int(custom.value("frags")), player.grenades))
+			player.flashes = mini(
+				player.flashes + 1, maxi(int(custom.value("flashes")), player.flashes))
 
 
 ## 물결을 막으면 쓰러진 우리 편은 목숨을 다 썼어도 돌아오고, 서 있던 사람은 체력과 수류탄을 채운다.
@@ -236,19 +279,18 @@ func reset() -> void:
 		tags.reset()
 	if hardpoint != null:
 		hardpoint.reset()
+	if infection != null:
+		infection.reset()
+	if elimination != null:
+		elimination.reset()
 
 
 ## 참가자가 모두 자리를 잡은 뒤(판의 시작).
 func begin(peers: Dictionary) -> void:
 	if survival != null:
 		survival.begin(peers)
-
-
-## 봇이 노릴 목표(거점, 군번줄, 하드포인트). 없으면 null.
-func objective():
-	if domination != null:
-		return domination
-	return hardpoint if hardpoint != null else tags
+	if elimination != null:
+		elimination.begin(peers)
 
 
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).

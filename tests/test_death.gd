@@ -93,6 +93,12 @@ func test_suicides_and_unknown_shooters_have_no_death_info() -> String:
 	return ""
 
 
+func test_falling_out_of_the_map_counts_but_jumping_does_not() -> String:
+	if Authority.fell_out(Vector3(0.0, -0.4, 0.0)) or Authority.fell_out(Vector3(5.0, 3.2, 0.0)):
+		return "a player on the map should stay alive"
+	return "" if Authority.fell_out(Vector3(40.0, -3.5, 0.0)) else "falling below the map should kill"
+
+
 func test_respawn_clears_the_death_info() -> String:
 	var entry: Dictionary = _peers()[1]
 	entry["death"] = [1001, "gun", 3, 64, 5, true, 1]

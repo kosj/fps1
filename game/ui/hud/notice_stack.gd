@@ -86,7 +86,8 @@ func _next() -> void:
 	_heading.text = str(item[1]).to_upper()
 	_heading.visible = big and not low
 	_text.add_theme_font_override("font", UiStyle.display_font() if big else UiStyle.caps_font())
-	_text.add_theme_font_size_override("font_size", UiStyle.SIZE_S if low or not big else UiStyle.SIZE_L)
+	_text.add_theme_font_size_override("font_size",
+		UiStyle.SIZE_S if low or not big else UiStyle.SIZE_L)
 	MenuKit.wrap(_text, room - 34.0)
 	var style := UiStyle.box(UiStyle.HUD_PANEL)
 	if big:

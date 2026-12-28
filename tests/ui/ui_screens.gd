@@ -17,6 +17,8 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
+const Career := preload("res://game/match/career.gd")
+const Challenges := preload("res://game/match/challenges.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const ConnectScreen := preload("res://game/ui/connect_screen.gd")
@@ -25,10 +27,12 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 ## 검사가 바꾸는 설정(끝나면 되돌린다).
 const TOUCHED := [
 	"input/touch", "ui/scale", "video/low", "progress/xp", "custom/last", "hud/hints_seen",
+	"career/title",
 ]
 const MENU := [
 	"menu_play", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
-	"menu_loadout_locked", "menu_career", "menu_notice",
+	"menu_loadout_locked", "menu_career", "menu_career_goals", "menu_career_record",
+	"menu_career_weapons", "menu_notice",
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
@@ -70,7 +74,12 @@ static func names(touch: bool) -> Array:
 
 
 func show(screen: String) -> void:
-	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") else 2700)
+	var xp := 2700
+	if screen.begins_with("menu_career"):
+		xp = 23600
+		CareerData.sample = career_sample()
+		Settings.write(CareerData.TITLE_KEY, "SHARPSHOOTER")
+	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") else xp)
 	if screen.begins_with("menu_") or screen.begins_with("settings_"):
 		_show_menu(screen)
 	elif screen == "loadout_panel":
@@ -288,6 +297,22 @@ static func lines(count: int) -> Array:
 	return found
 
 
+## 한참 한 사람의 전적(가장 긴 글과 끝낸 과제가 섞이게).
+static func career_sample() -> Dictionary:
+	var career := Career.new()
+	Challenges.refresh(career.challenges, 20450, 13)
+	for item: Array in [["kills", 1240], ["deaths", 980], ["headshots", 260], ["matches", 118],
+			["wins", 61], ["seconds", 31800], ["medals", 402], ["captures", 58], ["TRIPLE KILL", 4]]:
+		career.count(item[0], item[1])
+	for item: Array in [["best_streak", 14], ["best_kills", 31], ["longest_kill", 74]]:
+		career.record(item[0], item[1])
+	for index in 118:
+		career.finish_match(["tdm", "dom", "kc", "ffa"][index % 4], index % 2 == 0)
+	for index in 90:
+		career.weapon_kill([0, 0, 2, 3][index % 4], index % 5 == 0, 12 + index)
+	return career.summary()
+
+
 ## match_view.gd의 _hud_info와 같은 꼴.
 static func info(changes: Dictionary) -> Dictionary:
 	var data := {
@@ -316,6 +341,10 @@ func _show_menu(screen: String) -> void:
 	match screen:
 		"menu_online", "menu_career", "menu_loadout":
 			menu.show_section(screen.trim_prefix("menu_"))
+		"menu_career_goals", "menu_career_record", "menu_career_weapons":
+			menu.show_section("career")
+			menu.section("career").show_tab(
+				["goals", "record", "weapons"].find(screen.trim_prefix("menu_career_")) + 1)
 		"menu_custom":
 			menu.custom.load_rules(CustomPresets.rules(3))
 			menu.show_section("custom")

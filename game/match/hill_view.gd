@@ -25,7 +25,7 @@ func show(view, parent: Node, hud, map: Node, data: Array) -> void:
 		if active:
 			leave(view, hud)
 		return
-	var zones: Array = map.call("capture_zones") if map != null else []
+	var zones: Array = Hardpoint.zones_of(map) if map != null else []
 	if zones.is_empty():
 		return
 	active = true

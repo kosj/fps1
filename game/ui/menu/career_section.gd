@@ -1,34 +1,71 @@
 extends VBoxContainer
-## 시작 화면의 CAREER 판: 이름, 레벨과 경험치, 다음에 풀리는 것, 경험치를 얻는 방법.
-## 전적과 도전 과제는 game/match/career.gd가 있으면 그 내용을 아래에 함께 보인다(_add_career).
+## 시작 화면의 CAREER 판. 위에는 내 카드(레벨, 이름, 칭호, 경험치), 아래는 탭 넷:
+## 레벨마다의 보상, 도전 과제, 전적, 무기 레벨. 탭의 내용은 career_pages.gd가 만든다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Progression := preload("res://game/core/progression.gd")
-const Armory := preload("res://game/weapons/armory.gd")
 const Names := preload("res://game/core/names.gd")
+const CareerData := preload("res://game/ui/menu/career_data.gd")
+const CareerPages := preload("res://game/ui/menu/career_pages.gd")
+const TABS := ["REWARDS", "CHALLENGES", "RECORD", "WEAPONS"]
 
 var name_edit: LineEdit
 
 var _short := false
 var _room := 0.0
+var _tabs: Array = []
+var _page: VBoxContainer
+var _scroll: ScrollContainer
 
 
-func _init(canvas: Vector2, room: float) -> void:
+func _init(canvas: Vector2, room: float, tab := 0) -> void:
 	_short = UiScreen.is_short(canvas)
 	_room = room
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	var parts := MenuKit.scroll_column(10 if _short else 18)
-	add_child(parts[0])
-	var page: VBoxContainer = parts[1]
-	page.add_child(_level_card())
-	var body: BoxContainer = UiStyle.row(18) if room >= 640.0 else UiStyle.column(12)
-	page.add_child(body)
-	body.add_child(_unlock_card())
-	body.add_child(_sources_card())
+	add_theme_constant_override("separation", 8 if _short else 14)
+	add_child(_level_card())
+	var row := UiStyle.row(2)
+	add_child(row)
+	var group := ButtonGroup.new()
+	for index in TABS.size():
+		var button := Button.new()
+		button.theme_type_variation = "TabButton"
+		button.text = TABS[index]
+		button.toggle_mode = true
+		button.button_group = group
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = UiScreen.tap(36.0)
+		if room < 520.0:
+			MenuKit.tighten(button)
+		button.pressed.connect(show_tab.bind(index))
+		row.add_child(button)
+		_tabs.append(button)
+	var parts := MenuKit.scroll_column(10 if _short else 16)
+	_scroll = parts[0]
+	_page = parts[1]
+	add_child(_scroll)
+	show_tab(tab)
+
+
+func show_tab(index: int) -> void:
+	(_tabs[index] as Button).button_pressed = true
+	MenuKit.clear(_page)
+	_scroll.scroll_vertical = 0
+	var inner := _room - 14.0
+	match index:
+		0:
+			_page.add_child(CareerPages.reward_track(inner, _short))
+			_page.add_child(CareerPages.xp_sources(inner))
+		1:
+			CareerPages.challenges(_page, inner, CareerData.summary())
+		2:
+			CareerPages.record(_page, inner, CareerData.summary())
+		3:
+			CareerPages.weapons(_page, inner, CareerData.summary())
 
 
 static func name_field() -> LineEdit:
@@ -59,13 +96,8 @@ static func level_badge(side: float) -> Control:
 
 static func xp_bar(height := 6.0) -> ProgressBar:
 	var progress := Progression.progress_in_level(Progression.saved_xp())
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size.y = height
-	bar.show_percentage = false
-	bar.max_value = maxf(float(progress[1]), 1.0)
-	bar.value = float(progress[0]) if int(progress[1]) > 0 else bar.max_value
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return bar
+	var need := int(progress[1])
+	return CareerPages.bar(float(progress[0]) if need > 0 else 1.0, float(maxi(need, 1)), height)
 
 
 ## 다음 레벨까지 남은 양을 글로.
@@ -76,75 +108,62 @@ static func xp_text() -> String:
 	return "%d / %d XP" % [progress[0], progress[1]]
 
 
-## 다음에 풀리는 총: [무기 번호, 레벨]. 다 풀렸으면 빈 배열.
-static func next_unlock(level: int) -> Array:
-	for ahead in range(level + 1, Progression.MAX_LEVEL + 1):
-		var found := Progression.unlocked_at(ahead)
-		if not found.is_empty():
-			return [int(found[0]), ahead]
-	return []
-
-
-func _card() -> Array:
-	var panel := UiStyle.panel(UiStyle.margins(UiStyle.box(Color(1, 1, 1, 0.045)), 16, 12))
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.mouse_filter = Control.MOUSE_FILTER_PASS
-	var column := UiStyle.column(8)
-	column.mouse_filter = Control.MOUSE_FILTER_PASS
-	panel.add_child(column)
-	return [panel, column]
-
-
+## 레벨, 이름과 칭호, 경험치 막대와 다음에 풀리는 것.
 func _level_card() -> Control:
-	var parts := _card()
-	var row := UiStyle.row(18)
+	var panel := CareerPages.card()
+	var row := UiStyle.row(14 if _short else 18)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
-	parts[1].add_child(row)
-	row.add_child(level_badge(64.0 if _short else 84.0))
-	var info := UiStyle.column(6)
+	panel.add_child(row)
+	var badge := level_badge(60.0 if _short else 84.0)
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(badge)
+	var info: BoxContainer = UiStyle.row(18) if _room >= 640.0 else UiStyle.column(6)
 	info.mouse_filter = Control.MOUSE_FILTER_PASS
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
+	var stacked := _room >= 640.0 and not _short
+	var who: BoxContainer = UiStyle.column(6) if stacked else UiStyle.row(6)
+	who.mouse_filter = Control.MOUSE_FILTER_PASS
+	who.alignment = BoxContainer.ALIGNMENT_CENTER
+	who.custom_minimum_size.x = (250.0 if stacked else 390.0) if _room >= 640.0 else 0.0
+	info.add_child(who)
 	name_edit = name_field()
-	name_edit.custom_minimum_size = Vector2(0.0, UiScreen.tap(40.0))
 	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_child(name_edit)
-	info.add_child(xp_bar(8.0))
-	info.add_child(MenuKit.trimmed(UiStyle.label("Level %d  ·  %s"
-		% [Progression.saved_level(), xp_text()], UiStyle.SIZE_S, UiStyle.TEXT_DIM)))
-	return parts[0]
+	who.add_child(name_edit)
+	var titles := Progression.earned_rewards("title", Progression.saved_level())
+	if not titles.is_empty():
+		who.add_child(_title_picker(titles))
+	var progress := UiStyle.column(6)
+	progress.alignment = BoxContainer.ALIGNMENT_CENTER
+	progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_child(progress)
+	var line := UiStyle.row(8)
+	progress.add_child(line)
+	line.add_child(MenuKit.trimmed(UiStyle.label("Level %d" % Progression.saved_level(),
+		UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD)))
+	line.add_child(UiStyle.label(xp_text(), UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
+	progress.add_child(xp_bar(8.0))
+	var next := CareerData.next_unlock(Progression.saved_xp())
+	if not next.is_empty() and (_room >= 640.0 or not _short):
+		progress.add_child(MenuKit.trimmed(UiStyle.label("%s at level %d, %d XP to go"
+			% [next["title"], next["level"], next["xp_left"]],
+			UiStyle.SIZE_XS, UiStyle.TEXT_DIM), true))
+	return panel
 
 
-func _unlock_card() -> Control:
-	var parts := _card()
-	parts[1].add_child(UiStyle.caption("Next unlock", UiStyle.ACCENT))
-	var next := next_unlock(Progression.saved_level())
-	if next.is_empty():
-		parts[1].add_child(MenuKit.note("Every weapon is yours. Well played.", UiStyle.TEXT))
-		return parts[0]
-	parts[1].add_child(MenuKit.picture(Armory.ICONS[next[0]],
-		Vector2(140.0, 58.0 if _short else 100.0)))
-	parts[1].add_child(UiStyle.label(Armory.title(next[0]).to_upper(), UiStyle.SIZE_L, Color.WHITE,
-		UiStyle.display_font()))
-	var missing := Progression.level_start(next[1]) - Progression.saved_xp()
-	parts[1].add_child(MenuKit.note("%s at level %d, %d XP to go"
-		% [Armory.ROLES[next[0]], next[1], maxi(missing, 0)]))
-	return parts[0]
-
-
-func _sources_card() -> Control:
-	var parts := _card()
-	parts[1].add_child(UiStyle.caption("Earning XP", UiStyle.ACCENT))
-	var rows := [
-		["Win a match", Progression.WIN_XP], ["Finish a match", Progression.LOSS_XP],
-		["Capture a zone", Progression.CAPTURE_XP], ["Kill", Progression.KILL_XP],
-		["Pick up a dog tag", Progression.CONFIRM_XP], ["Headshot bonus", Progression.HEADSHOT_XP],
-	]
-	for item: Array in rows:
-		var row := UiStyle.row(8)
-		row.add_child(MenuKit.trimmed(UiStyle.label(item[0], UiStyle.SIZE_S)))
-		row.add_child(UiStyle.label("+%d" % item[1], UiStyle.SIZE_S, UiStyle.TEXT_DIM,
-			UiStyle.FONT_BOLD))
-		parts[1].add_child(row)
-	return parts[0]
+## 얻은 칭호 가운데 하나를 고르는 단추(누를 때마다 다음 것). 메뉴의 내 카드와 결과 화면에 보인다.
+func _title_picker(titles: Array) -> Button:
+	var button := Button.new()
+	button.theme_type_variation = "SegmentButton"
+	button.custom_minimum_size = Vector2(150.0, UiScreen.tap(32.0))
+	button.tooltip_text = "Press to change your title"
+	var choices := [""] + titles
+	var show_title := func() -> void:
+		var now := CareerData.title()
+		button.text = now if not now.is_empty() else "NO TITLE"
+	button.pressed.connect(func() -> void:
+		var at := choices.find(CareerData.title())
+		Settings.write(CareerData.TITLE_KEY, choices[(at + 1) % choices.size()])
+		show_title.call())
+	show_title.call()
+	return button

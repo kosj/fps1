@@ -129,6 +129,10 @@ const ICONS := {
 	"shuffle": 0xf074,
 	"headset": 0xf590,
 	"satellite-dish": 0xf7c0,
+	"anchor": 0xf13d,
+	"compass": 0xf14e,
+	"crown": 0xf521,
+	"gem": 0xf3a5,
 }
 
 static var _palette: Array = []

@@ -1,0 +1,199 @@
+extends Node
+## 봇 실험실: 실제 경기 장면을 화면 없이 돌리며 봇이 어떻게 싸우는지 재어 글로 찍는다(봇을 조율할 때).
+## 무기마다 거리별 명중률과 킬·데스, 하는 일의 비율, 막혀 있던 시간, 뭉친 정도, 판 길이를 본다.
+##
+##   godot --headless --fixed-fps 60 res://tests/telemetry/bot_lab.tscn -- \
+##     --spectate --bots=10 --map=depot --mode=tdm --seed=1 --time=120 [--rules=코드] [--one-match]
+##
+## --human이면 봇 하나를 보통 실력의 사람 흉내(human_model.gd)로 바꿔 그 사람의 킬/데스를 찍는다.
+## --one-match면 판 하나가 끝날 때까지(최대 --time초) 돌리고 길이와 점수를 찍는다.
+
+const MAIN_SCENE := preload("res://game/main.tscn")
+const LaunchArgs := preload("res://game/core/launch_args.gd")
+const HumanModel := preload("res://tests/telemetry/human_model.gd")
+const HUMAN_ID := 1000
+const Armory := preload("res://game/weapons/armory.gd")
+const BANDS := [6.0, 12.0, 20.0, 30.0, 200.0]
+const MODES := ["order", "fight", "hunt", "cover", "evade"]
+
+var _args := {}
+var _game: Node
+var _tick := 0
+var _limit := 7200
+var _hits_seen := 0
+## 무기 번호 -> {shots, hits(구간별 목록), kills, deaths, ttk, time}.
+var _guns := {}
+var _was_alive := {}
+var _hurt_at := {}
+var _mode_ticks := [0, 0, 0, 0, 0]
+var _alive_ticks := 0
+var _still_ticks := 0
+var _alone := 0.0
+var _causes := {}
+var _heads := 0
+var _lives: Array = []
+var _born := {}
+var _ttks: Array = []
+var _visited := {}
+var _human_shots := 0
+var _human_hits := 0
+
+
+func _ready() -> void:
+	_args = LaunchArgs.parse()
+	_limit = int(float(_args.get("time", "120")) * 60.0)
+	_game = MAIN_SCENE.instantiate()
+	add_child(_game)
+	if _args.has("human"):
+		_swap_in_human()
+
+
+func _physics_process(_delta: float) -> void:
+	_tick += 1
+	var clock: Object = _game.get("_clock")
+	if not _args.has("one-match"):
+		clock.set("time_left", 200.0)
+		if _game.get("_rules").mode == "tdm":
+			_game.set("_team_scores", [0, 0])
+	var peers: Dictionary = _game.get("_peers")
+	for id: int in peers:
+		_watch(peers, id)
+	var finished := int(_game.get("stats")["matches_finished"]) > 0
+	if _tick >= _limit or finished and _args.has("one-match"):
+		_report(finished)
+
+
+func _swap_in_human() -> void:
+	var entry: Dictionary = _game.get("_peers")[HUMAN_ID]
+	entry["player"].weapon.fired.disconnect(entry["bot"].on_fired)
+	var human := HumanModel.new(int(_args.get("seed", "1")) * 31 + 7)
+	entry["bot"] = human
+	entry["player"].weapon.fired.connect(human.on_fired)
+
+
+func _watch(peers: Dictionary, id: int) -> void:
+	var entry: Dictionary = peers[id]
+	var player = entry["player"]
+	if not _was_alive.has(id):
+		player.weapon.fired.connect(_on_fired.bind(id))
+	var alive: bool = player.alive
+	if alive:
+		_alive_ticks += 1
+		_gun(player.weapon.weapon_id())["time"] += 1
+		if player.horizontal_speed() < 0.4:
+			_still_ticks += 1
+		if entry["bot"] != null:
+			_mode_ticks[entry["bot"].mode] += 1
+		_alone += _mate_gap(peers, id)
+		var cell := Vector2i(roundi(player.global_position.x / 4.0),
+			roundi(player.global_position.z / 4.0))
+		_visited[cell] = int(_visited.get(cell, 0)) + 1
+		if player.health >= 99.0:
+			_hurt_at.erase(id)
+		elif not _hurt_at.has(id):
+			_hurt_at[id] = _tick
+	if alive and not bool(_was_alive.get(id, false)):
+		_born[id] = _tick
+	elif not alive and bool(_was_alive.get(id, false)):
+		_on_death(id, entry)
+	_was_alive[id] = alive
+
+
+func _on_death(id: int, entry: Dictionary) -> void:
+	_lives.append((_tick - int(_born.get(id, _tick))) / 60.0)
+	_gun(int(Armory.Attachments.primary_of(int(entry["primary"]))))["deaths"] += 1
+	var info: Array = entry.get("death", [])
+	if info.size() < 7:
+		return
+	_causes[info[1]] = int(_causes.get(info[1], 0)) + 1
+	if str(info[1]) == "gun":
+		var gun := _gun(int(info[2]))
+		gun["kills"] += 1
+		gun["reach"] += int(info[4])
+	_heads += int(bool(info[5]))
+	_ttks.append((_tick - int(_hurt_at.get(id, _tick))) / 60.0)
+	_hurt_at.erase(id)
+
+
+func _on_fired(_kick: Vector2, id: int) -> void:
+	var hits := int(_game.get("stats")["server_hits"])
+	var landed := hits > _hits_seen
+	_hits_seen = hits
+	var peers: Dictionary = _game.get("_peers")
+	var entry: Dictionary = peers[id]
+	if entry["bot"] == null:
+		return
+	if _args.has("human") and id == HUMAN_ID:
+		_human_shots += 1
+		_human_hits += int(landed)
+	var distance := 100.0
+	var target: int = entry["bot"].target
+	if peers.has(target):
+		distance = entry["player"].global_position.distance_to(
+			peers[target]["player"].global_position)
+	var gun := _gun(entry["player"].weapon.weapon_id())
+	for band in BANDS.size():
+		if distance < BANDS[band]:
+			gun["shots"][band] += 1
+			gun["hits"][band] += int(landed)
+			return
+
+
+func _gun(id: int) -> Dictionary:
+	if not _guns.has(id):
+		_guns[id] = {"shots": [0, 0, 0, 0, 0], "hits": [0, 0, 0, 0, 0], "kills": 0, "deaths": 0,
+			"time": 0, "reach": 0}
+	return _guns[id]
+
+
+func _mate_gap(peers: Dictionary, id: int) -> float:
+	var best := 60.0
+	for other: int in peers:
+		if other != id and int(peers[other]["team"]) == int(peers[id]["team"]) \
+				and peers[other]["player"].alive:
+			best = minf(best, peers[id]["player"].global_position.distance_to(
+				peers[other]["player"].global_position))
+	return best
+
+
+func _report(finished: bool) -> void:
+	set_physics_process(false)
+	var minutes := _tick / 3600.0
+	var stats: Dictionary = _game.get("stats")
+	var kills := int(stats["total_kills"])
+	print("LAB %s %s bots=%s %s: %.1f min, kills/min %.1f, scores %s%s" % [
+		_args.get("mode", "tdm"), _args.get("map", "?"), _args.get("bots", "5"),
+		_args.get("difficulty", "normal"), minutes, kills / minutes, _game.get("_team_scores"),
+		" FINISHED" if finished else ""])
+	if _args.has("human"):
+		var human: Dictionary = _game.get("_peers")[HUMAN_ID]
+		print("  HUMAN kills %d deaths %d accuracy %d%%" % [
+			human["kills"], human["deaths"], 100 * _human_hits / maxi(_human_shots, 1)])
+	_ttks.sort()
+	_lives.sort()
+	print("  head %d%%, ttk p50 %.2f, life p50 %.1f p90 %.1f, causes %s, grenades %d, flashed %d" % [
+		100 * _heads / maxi(kills, 1), _pick(_ttks, 0.5), _pick(_lives, 0.5), _pick(_lives, 0.9),
+		_causes, stats["grenades"], stats["flashed"]])
+	var share := PackedStringArray()
+	for index in MODES.size():
+		share.append("%s %d%%" % [MODES[index], 100 * _mode_ticks[index] / maxi(_alive_ticks, 1)])
+	print("  %s; still %d%%, nearest mate %.1f m, cells %d; captures %d, tags %d, hill %d" % [
+		", ".join(share), 100 * _still_ticks / maxi(_alive_ticks, 1),
+		_alone / maxi(_alive_ticks, 1), _visited.size(), stats["zone_captures"],
+		stats["tags_confirmed"], stats["hill_time"]])
+	var ids := _guns.keys()
+	ids.sort()
+	for id: int in ids:
+		var gun: Dictionary = _guns[id]
+		var cells := PackedStringArray()
+		for band in BANDS.size():
+			var shots: int = gun["shots"][band]
+			cells.append("%4d/%2d%%" % [shots, 100 * gun["hits"][band] / maxi(shots, 1)])
+		print("  gun %d: kills %3d deaths %3d reach %4.1f m | shots/acc <6 %s <12 %s <20 %s <30 %s far %s"
+			% ([id, gun["kills"], gun["deaths"], gun["reach"] / maxf(gun["kills"], 1.0)]
+			+ Array(cells)))
+	get_tree().quit()
+
+
+static func _pick(sorted: Array, at: float) -> float:
+	return sorted[int((sorted.size() - 1) * at)] if not sorted.is_empty() else 0.0

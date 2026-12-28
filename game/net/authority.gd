@@ -15,34 +15,13 @@ const SWAP_TIME := 6.0
 const MELEE_RANGE := 2.3
 const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
-const BOT_SIGHT_RANGE := 60.0
-const BOT_NEAR_RANGE := 10.0
+## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
+const KILL_HEIGHT := -3.0
 
 
-## 봇 id가 볼 수 있는 적의 위치 목록. 시야각(가까우면 무시), 거리, 벽 가림을 따진다.
-static func visible_enemies(peers: Dictionary, id: int, sight: float, near: float) -> Array:
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
-	var eye: Vector3 = player.eye_position()
-	var forward := Vector3(-sin(player.rotation.y), 0.0, -cos(player.rotation.y))
-	var visible: Array = []
-	for other: int in peers:
-		var target_entry: Dictionary = peers[other]
-		var target = target_entry["player"]
-		if other == id or int(target_entry["team"]) == int(entry["team"]) or not target.alive:
-			continue
-		var chest: Vector3 = target.global_position + Vector3.UP * 1.0
-		var offset := chest - eye
-		var distance := offset.length()
-		if distance > sight or distance < 0.01:
-			continue
-		if distance > near and forward.dot(offset / distance) < 0.5:
-			continue
-		var wall: Dictionary = player.weapon.world_ray(eye, offset / distance, 1)
-		if not wall.is_empty() and eye.distance_to(wall["position"]) < distance:
-			continue
-		visible.append(target.global_position)
-	return visible
+## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
+static func fell_out(position: Vector3) -> bool:
+	return position.y < KILL_HEIGHT
 
 
 ## 총알이 reach 안에서 가장 먼저 맞는 상대를 찾는다. 상대 위치는 rewind_tick 시점으로 되감는다.
@@ -170,35 +149,6 @@ static func blast_hits(
 	return hits
 
 
-## 봇의 이번 틱 입력. 보이는 적을 고르고(가까운 적은 방향과 무관하게, 먼 적은 시야각 안에서만),
-## 경기 목표가 있으면 노릴 곳(점령전 거점, 킬 컨펌드 군번줄)과 지킬 자리를 정해 준다.
-## objective는 objectives_for와 hold_zone_for가 있는 것(Domination, DogTags) 또는 null.
-static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, delta: float):
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
-	# 섬광탄에 눈이 먼 봇은 아무도 보지 못한다.
-	var visible := visible_enemies(peers, id, BOT_SIGHT_RANGE, BOT_NEAR_RANGE)
-	if float(entry["blind"]) > 0.0:
-		visible = []
-	var bot = entry["bot"]
-	var goals := nav_points
-	bot.has_hold = false
-	bot.throwables = Vector2i(int(player.grenades), int(player.flashes))
-	if objective != null:
-		var team := int(entry["team"])
-		goals = objective.objectives_for(team, player.global_position)
-		if goals.is_empty():
-			goals = nav_points
-		var hold: int = objective.hold_zone_for(team, player.global_position)
-		if hold >= 0:
-			bot.has_hold = true
-			bot.hold_point = objective.centers[hold]
-	return bot.make_cmd(
-		delta, player.eye_position(), player.global_position, player.horizontal_speed(),
-		visible, goals
-	)
-
-
 ## 주무기와 부착물을 고른다. code는 로드아웃 코드(game/weapons/attachments.gd, 주무기 번호만 줘도 된다).
 ## 막 태어나 아직 쏘지 않았으면 바로 바꾸고 true, 아니면 다음 리스폰 때 바꾸고 false.
 ## rules(match_rules.gd)가 있으면 커스텀 게임의 무기 제한을 따른다.
@@ -214,11 +164,6 @@ static func choose_primary(entry: Dictionary, code: int, rules = null) -> bool:
 		player.set_primary(int(entry["primary"]))
 		return true
 	return false
-
-
-## 봇의 로드아웃 코드: 번호에 따라 소총, 기관단총, 산탄총과 서로 다른 부착물.
-static func bot_loadout(index: int) -> int:
-	return Armory.Attachments.pack((index >> 1) % 3, Armory.Attachments.bot_build(index))
 
 
 ## 섬광탄에 눈이 머는 참가자와 정도(0~1). 각 항목은 [id, 정도].
@@ -294,6 +239,7 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"player": player,
 		"team": team,
 		"bot": null,
+		"hurt_by": 0,
 		"avatar": null,
 		"queue": [],
 		"last_seq": 0,

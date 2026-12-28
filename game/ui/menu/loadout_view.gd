@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## 로드아웃: 왼쪽(좁으면 위)에 주무기 목록, 오른쪽에 고른 총의 모습, 능력치와 부착물.
-## 총을 누르면 바로 그 총을 들고(저장), 부착물도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있다.
+## 총을 누르면 바로 그 총을 들고(저장), 부착물도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
+## 잠긴 부착물은 풀리는 레벨이 적혀 있다.
 ## 시작 화면의 LOADOUT 판과 경기 중의 로드아웃 화면(loadout_panel.gd)이 함께 쓴다.
 
 ## 주무기를 골랐을 때(game/weapons/armory.gd의 번호).
@@ -62,6 +63,8 @@ func pick(id: int) -> void:
 ## 살펴보는 총의 부착물 하나를 고른다. 바로 저장한다.
 func fit(slot: int, choice: int) -> void:
 	var data: Resource = Armory.WEAPONS[_shown]
+	if _level < Progression.part_level(slot, choice):
+		return
 	var build := Attachments.with_part(Attachments.saved_build(_shown), slot, choice)
 	Attachments.save_build(_shown, Attachments.allowed(data, build))
 	fitted.emit(_shown)
@@ -136,7 +139,8 @@ func _refresh() -> void:
 			state.text = Armory.ROLES[id]
 			state.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
 	MenuKit.clear(_detail)
-	var build := Attachments.allowed(Armory.WEAPONS[_shown], Attachments.saved_build(_shown))
+	var build := Progression.allowed_build(
+		Attachments.allowed(Armory.WEAPONS[_shown], Attachments.saved_build(_shown)), _level)
 	_detail.add_child(_weapon_head(build))
 	if Progression.is_unlocked(_shown, _level):
 		var chosen_parts := Attachments.parts(build)
@@ -207,7 +211,13 @@ func _slot_row(slot: int, current: int) -> Control:
 		var chip := Button.new()
 		chip.theme_type_variation = "SegmentButton"
 		chip.toggle_mode = true
-		chip.text = Attachments.choice_name(slot, choice)
+		var part := Attachments.choice_name(slot, choice)
+		var needed := Progression.part_level(slot, choice)
+		chip.text = part
+		if _level < needed:
+			chip.text = "%s  LV %d" % [part if _wide else Attachments.SHORT.get(part, part), needed]
+			chip.tooltip_text = "Unlocks at level %d" % needed
+			chip.disabled = true
 		chip.button_pressed = choice == current
 		chip.clip_text = true
 		if not _wide:

@@ -44,6 +44,7 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
 	if not refusal.is_empty():
 		_turn_away(id, refusal)
 		return
+	_session.fill_with_bots(1)
 	var peers: Dictionary = _session.peers()
 	var entry: Dictionary = _session.add_participant(id, "peer")
 	Names.rename(peers, id, wanted_name)
@@ -66,6 +67,7 @@ func _turn_away(id: int, reason: String) -> void:
 func _on_left(id: int) -> void:
 	_door.leave(id)
 	if _session.remove_participant(id):
+		_session.fill_with_bots()
 		send_scores()
 		print("peer %d left (%d players)" % [id, _session.peers().size()])
 

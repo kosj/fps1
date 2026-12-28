@@ -10,7 +10,7 @@ const POP_TIME := 0.16
 const MAX_AWARDS := 3
 const MAX_AWARDS_SHORT := 2
 const SHORT_HEIGHT := 600.0
-## 조준선에서 떨어진 거리: 아래(데스크톱), 위(터치).
+## 조준선에서 떨어진 거리: 아래(낮은 화면은 가까이), 옆.
 const BELOW := 84.0
 const BELOW_LOW := 56.0
 const ASIDE := 64.0

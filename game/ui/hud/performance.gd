@@ -61,6 +61,8 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 	var column := UiStyle.column(12)
 	add_child(column)
 	column.add_child(_rank(info, career, 52))
+	if not str(career.get("title", "")).is_empty():
+		column.add_child(UiStyle.caption(career["title"], UiStyle.ACCENT, UiStyle.SIZE_XS))
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("v_separation", 8)
@@ -165,7 +167,7 @@ func _next(next: Dictionary) -> Control:
 		line.add_child(picture)
 	var text := UiStyle.column(-2)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.add_child(MenuKit.trimmed(UiStyle.label("Next: %s" % str(next["title"]).capitalize(),
+	text.add_child(MenuKit.trimmed(UiStyle.label("Next: %s" % next["title"],
 		UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD), true))
 	text.add_child(UiStyle.label("Level %d, %d XP to go" % [next["level"], next["xp_left"]],
 		UiStyle.SIZE_XS, UiStyle.TEXT_DIM))

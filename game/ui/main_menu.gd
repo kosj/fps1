@@ -13,6 +13,7 @@ const UiScreen := preload("res://game/ui/ui_screen.gd")
 const PlaySection := preload("res://game/ui/menu/play_section.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const OnlineSection := preload("res://game/ui/menu/online_section.gd")
+const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerSection := preload("res://game/ui/menu/career_section.gd")
 const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
 const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
@@ -36,7 +37,7 @@ const SECTIONS := [
 	["online", "ONLINE", "wifi", "PLAY ONLINE", "Other people on the public server"],
 	["custom", "CUSTOM", "dice", "CUSTOM GAME", "Your rules, your bots"],
 	["loadout", "LOADOUT", "gun", "LOADOUT", "Pick a gun and its attachments. Saved at once"],
-	["career", "CAREER", "ranking-star", "CAREER", "Your level and what comes next"],
+	["career", "CAREER", "ranking-star", "CAREER", "Rewards, challenges and your record"],
 	["settings", "SETTINGS", "gear", "SETTINGS", "Saved as you change them"],
 ]
 
@@ -232,14 +233,21 @@ func _player_card() -> Control:
 		UiStyle.margins(UiStyle.box(Color(0, 0, 0, 0.3)), 8, 3))
 	info.add_child(field)
 	info.add_child(CareerSection.xp_bar(5.0))
-	info.add_child(UiStyle.label("%s%s" % [CareerSection.xp_text(), _next_unlock()], UiStyle.SIZE_XS,
-		UiStyle.TEXT_DIM))
+	var foot := UiStyle.row(8)
+	info.add_child(foot)
+	var title := CareerData.title()
+	if not title.is_empty():
+		foot.add_child(UiStyle.caption(title, UiStyle.ACCENT, UiStyle.SIZE_XS))
+	var text := CareerSection.xp_text()
+	if title.is_empty():
+		text += _next_unlock()
+	foot.add_child(UiStyle.label(text, UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
 	return card
 
 
 func _next_unlock() -> String:
-	var next := CareerSection.next_unlock(Progression.saved_level())
-	return "" if next.is_empty() else "  ·  next %s" % Armory.title(next[0])
+	var next := CareerData.next_unlock(Progression.saved_xp())
+	return "" if next.is_empty() else "  ·  next: %s" % next["title"]
 
 
 func _side_menu(width: float) -> Control:

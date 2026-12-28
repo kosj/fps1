@@ -1,54 +1,58 @@
 extends RefCounted
 ## 성장과 전적을 화면에 보이기 좋은 모양으로 모은다(CAREER 판, 메뉴의 이름표, 결과 화면이 쓴다).
-## 전적(game/match/career.gd)과 판 내역(XpTracker.report)이 있으면 그것을, 없으면 경험치만으로 채운다.
+## 전적은 game/match/career.gd, 판 내역은 XpTracker.report에서 온다.
 
 const Progression := preload("res://game/core/progression.gd")
-const Armory := preload("res://game/weapons/armory.gd")
-const CAREER := "res://game/match/career.gd"
+const Attachments := preload("res://game/weapons/attachments.gd")
+const Settings := preload("res://game/core/settings.gd")
+const Career := preload("res://game/match/career.gd")
+
+## 고른 칭호(없으면 빈 글자).
+const TITLE_KEY := "career/title"
 
 ## 화면 검사(tests/ui)가 넣는 견본. 비어 있으면 저장된 전적을 읽는다.
 static var sample := {}
 
 
-## career.gd의 summary(). 전적이 없는 빌드에서는 빈 사전.
+## career.gd의 summary().
 static func summary() -> Dictionary:
-	if not sample.is_empty():
-		return sample
-	if not ResourceLoader.exists(CAREER):
-		return {}
-	var script: GDScript = load(CAREER)
-	return script.call("saved").call("summary")
+	return sample if not sample.is_empty() else (Career.saved() as Career).summary()
 
 
-## 다음에 풀리는 것: {title, level, xp_left, weapon(총이면 번호, 아니면 -1)}. 다 풀었으면 빈 사전.
+## 고른 칭호. 아직 얻지 못한 것이면 빈 글자.
+static func title() -> String:
+	var chosen := str(Settings.read(TITLE_KEY, ""))
+	var earned := Progression.earned_rewards("title", Progression.saved_level())
+	return chosen if earned.has(chosen) else ""
+
+
+## 보상(Progression.REWARDS의 줄)의 이름을 보통 글로: "Red Dot", "Skull", "Sharpshooter".
+static func reward_name(reward: Array) -> String:
+	match str(reward[1]):
+		"part":
+			return Attachments.choice_name(reward[2][0], reward[2][1]).capitalize()
+		"charm":
+			return str(Progression.CHARMS[reward[2]][0]).capitalize()
+		"title":
+			return str(reward[2]).capitalize()
+	return Progression.reward_title(reward)
+
+
+## 다음에 풀리는 것: {title, level, xp_left, kind, weapon(총이면 번호, 아니면 -1)}. 다 풀었으면 빈 사전.
 static func next_unlock(xp: int) -> Dictionary:
-	var level := Progression.level_for(xp)
-	for ahead in range(level + 1, Progression.MAX_LEVEL + 1):
-		var left := maxi(Progression.level_start(ahead) - xp, 0)
-		if (Progression as GDScript).has_method("rewards_at"):
-			var rewards: Array = (Progression as GDScript).call("rewards_at", ahead)
-			if not rewards.is_empty():
-				return {"title": (Progression as GDScript).call("reward_title", rewards[0]),
-					"level": ahead, "xp_left": left,
-					"weapon": int(rewards[0][2]) if rewards[0][1] == "weapon" else -1}
-			continue
-		var weapons := Progression.unlocked_at(ahead)
-		if not weapons.is_empty():
-			return {"title": Armory.title(weapons[0]).to_upper(), "level": ahead, "xp_left": left,
-				"weapon": int(weapons[0])}
-	return {}
+	var next := Progression.next_unlock(Progression.level_for(xp), xp)
+	if not next.is_empty():
+		next["title"] = reward_name([next["level"], next["kind"], next["what"]])
+		next["weapon"] = int(next["what"]) if next["kind"] == "weapon" else -1
+	return next
 
 
-## 이번 판의 내역. tracker는 XpTracker(없으면 빈 사전):
-## {xp, earned, level, progress([쌓은 양, 필요한 양]), next, challenges([[문구, 경험치]])}.
+## 이번 판의 내역. tracker는 XpTracker(없으면 빈 사전). XpTracker.report에 xp와 next의 weapon을 더한다.
 static func report(tracker) -> Dictionary:
 	if tracker == null:
 		return {}
-	var xp := int(tracker.xp)
-	var found := {
-		"xp": xp, "earned": int(tracker.earned_this_match), "level": Progression.level_for(xp),
-		"progress": Progression.progress_in_level(xp), "next": next_unlock(xp), "challenges": [],
-	}
-	if tracker.has_method("report"):
-		found["challenges"] = tracker.call("report").get("challenges", [])
+	var found: Dictionary = tracker.report()
+	found["xp"] = int(tracker.xp)
+	found["title"] = title()
+	found["next"] = next_unlock(int(tracker.xp))
 	return found

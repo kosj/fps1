@@ -94,6 +94,11 @@ func shift_ammo(by: int) -> void:
 	ammo_changed.emit(state.ammo, data.magazine_size)
 
 
+## 무기 칸 하나에 남은 탄. 없는 칸이면 0.
+func ammo_in(index: int) -> int:
+	return _states[index].ammo if index < _states.size() else 0
+
+
 func is_switching() -> bool:
 	return _switch_left > 0.0
 

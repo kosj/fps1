@@ -67,7 +67,7 @@ func _physics_process(_delta: float) -> void:
 				_expect(int(local.get("build")) == SNIPER_BUILD and magazine == 7,
 					"the gunsmith build was not used (build %s, magazine %d)" % [local.get("build"),
 					magazine])
-			var count: int = _game.call("participant_count")
+			var count: int = _game.call("peers").size()
 			_expect(count == 4, "expected the player and 3 bots, found %d participants" % count)
 			var pause: Node = _game.call("pause_menu")
 			_expect(pause != null, "no pause menu was created")
