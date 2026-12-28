@@ -1,157 +1,187 @@
 extends RefCounted
-## Harbor 맵의 꾸밈(보이기만 하고 충돌은 없다): 안벽의 노란 안전선과 물웅덩이, 경기장 밖의 부두 땅과
-## 바다, 컨테이너 크레인, 정박한 화물선, 먼 곶의 방파제와 등대. 새 텍스처 없이 칠한 재질만 쓴다.
+## Harbor 맵의 꾸밈(충돌이 없다): 부두의 노란 안전선, 경기장 밖의 부두 땅과 바다, 컨테이너 크레인, 앞바다의
+## 화물선, 먼 곶의 방파제와 등대. 새 텍스처 없이 칠한 재질만 쓴다. 바다는 동쪽(카페리 너머)에만 있다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
-## 경기장 벽 바깥의 부두 땅 끝(바다와 만나는 안벽)과 수면 높이.
-const QUAY_EDGE := 48.0
+const Sculpt := preload("res://game/world/sculpt.gd")
+## 부두 땅의 동쪽 끝(바다와 만나는 안벽), 땅의 너비, 수면 높이.
+const QUAY_EDGE := 31.0
+const LAND_WIDTH := 900.0
 const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
-const CRANE_RED := Color(0.62, 0.2, 0.11)
+## 비바람에 삭은 짙은 붉은 칠: 바탕, 빛 받는 판, 그늘진 복판. 안개가 붉은색을 분홍으로 띄우므로 어둡게 둔다.
+const CRANE_RED := Color(0.32, 0.125, 0.085)
+const CRANE_LIT := Color(0.44, 0.18, 0.11)
+const CRANE_SHADE := Color(0.15, 0.09, 0.075)
+const CRANE_YELLOW := Color(0.66, 0.50, 0.16)
+## 크레인 다리 사이의 폭, 다리 위 끝의 높이, 들어 올린 붐의 각도.
+const CRANE_SPAN := 14.0
+const CRANE_TOP := 34.0
+const BOOM_LIFT := deg_to_rad(70.0)
 const CRANE_GREY := Color(0.72, 0.73, 0.74)
+const IRON := Color(0.12, 0.13, 0.14)
 ## 화물선 갑판 위 컨테이너 색(녹, 파랑, 초록, 회색, 흰색, 주황).
 const CARGO_COLORS := [
 	Color(0.48, 0.2, 0.12), Color(0.15, 0.27, 0.48), Color(0.2, 0.36, 0.26),
 	Color(0.45, 0.47, 0.49), Color(0.78, 0.78, 0.76), Color(0.72, 0.38, 0.12),
 ]
 
-static var _materials := {}
+
+## 경기장 안: 배 옆을 따라 난 노란 안전선과 차량 문으로 이끄는 흰 차선.
+static func add_ground_lines(map: Node3D) -> void:
+	var yellow := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
+	var white := flat(Color(0.66, 0.66, 0.63), 0.85, 0.0)
+	var edge := BoxMesh.new()
+	edge.size = Vector3(0.16, 0.01, 54.0)
+	_add(map, edge, Vector3(15.9, 0.006, 0.0), yellow, false)
+	var dash := BoxMesh.new()
+	dash.size = Vector3(0.14, 0.01, 1.6)
+	for x: float in [20.2, 22.5, 24.8]:
+		for z: float in [28.2, 14.0, 18.0, 22.0]:
+			for at: Vector3 in [Vector3(x, 0.006, z), map.call("mirror", Vector3(x, 0.006, z))]:
+				_add(map, dash, at, white, false)
 
 
-## 경기장 안: 안벽 쪽 벽을 따라 노란 안전선, 바닥 곳곳의 물웅덩이(흐린 하늘을 비춘다).
-static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
-	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
-	for sign_x: float in [-1.0, 1.0]:
-		var line := BoxMesh.new()
-		line.size = Vector3(0.18, 0.01, arena.y - 1.0)
-		_add(parent, line, Vector3(sign_x * (arena.x * 0.5 - 0.7), 0.006, 0.0), paint, false)
-	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.06, 0.07, 0.08, 0.55)
-	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wet.roughness = 0.04
-	wet.metallic = 0.0
-	# 반쪽에 깔고 180도 돌린 자리에도 깐다(맵이 대칭이라).
-	var spots := [
-		[Vector3(-3.0, 0.0, 21.5), Vector2(2.6, 1.4)],
-		[Vector3(9.0, 0.0, 15.0), Vector2(1.6, 2.4)],
-		[Vector3(-21.0, 0.0, 15.0), Vector2(2.2, 1.2)],
-		[Vector3(19.5, 0.0, 23.0), Vector2(1.4, 1.0)],
-		[Vector3(-8.5, 0.0, 30.5), Vector2(1.8, 1.0)],
-	]
-	for spot: Array in spots:
-		var at: Vector3 = spot[0]
-		var radii: Vector2 = spot[1]
-		for mirror: float in [1.0, -1.0]:
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.004
-			disc.radial_segments = 20
-			var spot_at := Vector3(at.x * mirror, 0.008, at.z * mirror)
-			var puddle := _add(parent, disc, spot_at, wet, false)
-			puddle.scale = Vector3(radii.x, 1.0, radii.y)
+## 배를 묶는 버섯 모양 쇠기둥(충돌은 맵의 원기둥이 맡는다).
+static func add_bollard(parent: Node3D, at: Vector3) -> void:
+	var parts: Array = []
+	_bollard_parts(parts, at)
+	_add(parent, merged(parts), Vector3.ZERO, painted(0.5, 0.4), true)
 
 
-## 경기장 안 안벽 쪽의 계선주: 버섯 모양 쇠기둥(충돌은 원기둥). 반쪽 자리와 180도 돌린 자리에 둔다.
-static func add_bollards(parent: Node3D, half_spots: Array) -> void:
-	var iron := flat(Color(0.12, 0.13, 0.14), 0.45, 0.5)
-	var stem := _bollard_mesh(0.22, 0.26, 0.72)
-	var cap := _bollard_mesh(0.34, 0.3, 0.16)
-	for spot: Vector3 in half_spots:
-		for at: Vector3 in [spot, Vector3(-spot.x, spot.y, -spot.z)]:
-			var body := StaticBody3D.new()
-			body.position = at
-			parent.add_child(body)
-			var shape := CylinderShape3D.new()
-			shape.radius = 0.3
-			shape.height = 0.9
-			var collision := CollisionShape3D.new()
-			collision.shape = shape
-			collision.position.y = 0.45
-			body.add_child(collision)
-			_add(body, stem, Vector3(0.0, 0.36, 0.0), iron, true)
-			_add(body, cap, Vector3(0.0, 0.8, 0.0), iron, true)
-			var foot := Vector3(0.6, 0.9, 0.6)
-			Dressing.add_contact_shadow(parent, at + Vector3(0.0, 0.45, 0.0), foot)
-
-
-## 경기장 밖의 부두 땅(남북으로 길게)과 그 양옆의 바다, 바다로 떨어지는 안벽 면.
+## 경기장 밖의 부두 땅(서쪽으로 넓게)과 동쪽 바다, 바다로 떨어지는 안벽 면, 안벽 끝의 계선주.
 static func add_sea_and_land(parent: Node3D) -> void:
 	var land := PlaneMesh.new()
-	land.size = Vector2(QUAY_EDGE * 2.0, LAND_LENGTH)
-	_add(parent, land, Vector3(0.0, -0.02, 0.0), Surfaces.material("dock"), false)
+	land.size = Vector2(LAND_WIDTH, LAND_LENGTH)
+	var middle := QUAY_EDGE - LAND_WIDTH * 0.5
+	_add(parent, land, Vector3(middle, -0.02, 0.0), Surfaces.material("dock"), false)
 	var sea := PlaneMesh.new()
 	sea.size = Vector2(LAND_LENGTH, LAND_LENGTH)
 	var water := StandardMaterial3D.new()
 	water.albedo_color = Color(0.11, 0.16, 0.19)
 	water.roughness = 0.1
 	water.metallic = 0.15
-	_add(parent, sea, Vector3(0.0, WATER_Y, 0.0), water, false)
+	_add(parent, sea, Vector3(QUAY_EDGE + LAND_LENGTH * 0.5, WATER_Y, 0.0), water, false)
 	var face := flat(Color(0.34, 0.35, 0.36), 0.9, 0.0)
-	for sign_x: float in [-1.0, 1.0]:
-		var wall := BoxMesh.new()
-		wall.size = Vector3(0.6, -WATER_Y + 0.5, LAND_LENGTH)
-		_add(parent, wall, Vector3(sign_x * QUAY_EDGE, WATER_Y * 0.5 - 0.25, 0.0), face, false)
-	# 경기장 벽 바깥의 노란 안전선과 계선주(안벽 끝).
+	var wall := BoxMesh.new()
+	wall.size = Vector3(0.6, -WATER_Y + 0.5, LAND_LENGTH)
+	_add(parent, wall, Vector3(QUAY_EDGE, WATER_Y * 0.5 - 0.25, 0.0), face, false)
+	var line := BoxMesh.new()
+	line.size = Vector3(0.25, 0.01, LAND_LENGTH)
 	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
-	var post := flat(Color(0.12, 0.13, 0.14), 0.5, 0.4)
-	var stem := _bollard_mesh(0.22, 0.26, 0.72)
-	var cap := _bollard_mesh(0.34, 0.3, 0.16)
-	for sign_x: float in [-1.0, 1.0]:
-		var line := BoxMesh.new()
-		line.size = Vector3(0.25, 0.01, LAND_LENGTH)
-		_add(parent, line, Vector3(sign_x * (QUAY_EDGE - 1.0), 0.0, 0.0), paint, false)
+	_add(parent, line, Vector3(QUAY_EDGE - 2.4, 0.0, 0.0), paint, false)
+	var posts: Array = []
+	for side: float in [-1.0, 1.0]:
 		# 경기장 앞뒤로 보이는 만큼만(그 너머는 안개에 묻힌다).
-		for step in range(-5, 6):
-			var at := Vector3(sign_x * (QUAY_EDGE - 1.6), 0.0, step * 14.0)
-			_add(parent, stem, at + Vector3(0.0, 0.36, 0.0), post, false)
-			_add(parent, cap, at + Vector3(0.0, 0.8, 0.0), post, false)
+		for step in 5:
+			_bollard_parts(posts, Vector3(QUAY_EDGE - 1.2, 0.0, side * (44.0 + step * 14.0)))
+	_add(parent, merged(posts), Vector3.ZERO, flat(IRON, 0.5, 0.4), false)
 
 
-## 컨테이너 크레인: 동쪽(배 쪽)은 붐을 바다 위로 뻗은 셋, 서쪽은 붐을 들어 올린 둘.
-## 다리는 모두 경기장 벽(|x| = 30) 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
-## 크레인 다섯 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
+## 컨테이너 크레인: 경기장 남북의 안벽에 둘씩. 가까운 것은 붐을 바다 위로 뻗고, 먼 것은 붐을 들었다.
+## 다리는 모두 경기장 벽 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
+## 크레인 네 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
 static func add_cranes(parent: Node3D) -> void:
-	var parts: Array = []
-	for z: float in [-34.0, 2.0, 38.0]:
-		_crane_parts(parts, Vector3(QUAY_EDGE - 8.0, 0.0, z), 1.0, false)
-	for z: float in [-22.0, 26.0]:
-		_crane_parts(parts, Vector3(-(QUAY_EDGE - 8.0), 0.0, z), -1.0, true)
-	_add(parent, merged(parts), Vector3.ZERO, painted(0.6, 0.3), true)
+	var work := Sculpt.new()
+	for side: float in [-1.0, 1.0]:
+		for far: bool in [false, true]:
+			var z := side * (96.0 if far else 58.0)
+			work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 9.0, 0.0, z)))
+			_crane(work, far)
+	work.finish(parent, "Cranes", 0.7, true)
 
 
-## 크레인 하나. base는 다리 네 개의 가운데 바닥, sea는 바다 쪽(+1 동쪽, -1 서쪽), raised면 붐을 세운다.
-static func _crane_parts(parts: Array, base: Vector3, sea: float, raised: bool) -> void:
-	var gauge := 14.0
-	var depth := 14.0
-	var height := 34.0
-	for leg_x: float in [-0.5, 0.5]:
-		for leg_z: float in [-0.5, 0.5]:
-			var at := base + Vector3(leg_x * gauge, height * 0.5, leg_z * depth)
-			_box(parts, at, Vector3(1.4, height, 1.4), CRANE_RED)
-		# 다리 사이의 가로대(아래와 중간).
-		for y: float in [6.0, 20.0]:
-			_box(parts, base + Vector3(leg_x * gauge, y, 0.0), Vector3(1.0, 1.0, depth), CRANE_RED)
-	var portal := Vector3(gauge + 3.0, 3.0, depth + 1.4)
-	_box(parts, base + Vector3(0.0, height + 1.5, 0.0), portal, CRANE_RED)
-	var house := base + Vector3(-sea * 2.0, height + 5.2, 0.0)
-	_box(parts, house, Vector3(9.0, 4.5, 7.0), CRANE_GREY)
-	var top := base + Vector3(0.0, height + 3.6, 0.0)
+## 크레인 하나(가운데 바닥이 원점, +x가 바다 쪽). raised면 붐을 세운다. 하늘을 등지고 서므로 부재마다
+## 밝은 날개판과 어두운 복판을 나눠, 흐린 날에도 모서리와 두께가 보이게 한다.
+static func _crane(work: Sculpt, raised: bool) -> void:
+	var reach := CRANE_SPAN * 0.5
+	for x: float in [-reach, reach]:
+		for z: float in [-reach, reach]:
+			_girder(work, Vector3(x, 1.4, z), Vector3(x, CRANE_TOP, z), 1.5)
+			# 바퀴 틀과 다리의 이음판.
+			work.box(Vector3(x, 0.7, z), Vector3(1.7, 1.4, 3.6), CRANE_SHADE)
+			for y: float in [6.0, 13.0, 20.0, 27.0]:
+				work.box(Vector3(x, y, z), Vector3(1.8, 0.9, 1.8), CRANE_LIT)
+		_girder(work, Vector3(x, 6.0, -reach), Vector3(x, 6.0, reach), 1.1)
+		_girder(work, Vector3(x, 20.0, -reach), Vector3(x, 20.0, reach), 1.1)
+		# 두 다리 사이의 X자 가새.
+		for z: float in [-reach, reach]:
+			work.beam(Vector3(x, 7.0, z), Vector3(x, 19.4, -z), 0.45, CRANE_RED)
+	for z: float in [-reach, reach]:
+		_girder(work, Vector3(-reach, 20.0, z), Vector3(reach, 20.0, z), 1.1)
+		work.beam(Vector3(-reach, 20.6, z), Vector3(reach, CRANE_TOP - 0.6, z), 0.45, CRANE_RED)
+		work.beam(Vector3(reach, 20.6, z), Vector3(-reach, CRANE_TOP - 0.6, z), 0.45, CRANE_RED)
+		_girder(work, Vector3(-reach - 1.0, CRANE_TOP, z), Vector3(reach + 1.0, CRANE_TOP, z), 1.7)
+	for x: float in [-reach, 0.0, reach]:
+		_girder(work, Vector3(x, CRANE_TOP, -reach), Vector3(x, CRANE_TOP, reach), 1.3)
+	# 기계실: 창 띠, 지붕, 둘레의 점검 통로.
+	var house := Vector3(-3.0, CRANE_TOP + 4.4, 0.0)
+	work.box(house, Vector3(9.0, 4.2, 6.4), CRANE_GREY)
+	work.box(house + Vector3.UP * 0.7, Vector3(9.1, 1.0, 6.5), Color(0.10, 0.13, 0.16))
+	work.box(house + Vector3.UP * 2.25, Vector3(9.6, 0.3, 7.0), CRANE_SHADE)
+	work.box(house + Vector3.DOWN * 2.2, Vector3(11.4, 0.25, 8.8), CRANE_SHADE)
+	for z: float in [-4.3, 4.3]:
+		work.beam(house + Vector3(-5.6, -1.0, z), house + Vector3(5.6, -1.0, z), 0.12, CRANE_YELLOW)
+		for step in 5:
+			var foot := house + Vector3(-5.6 + step * 2.8, -2.1, z)
+			work.beam(foot, foot + Vector3.UP * 1.1, 0.12, CRANE_YELLOW)
+	# 바다 쪽 다리를 오르는 사다리탑.
+	work.lattice(
+		Vector3(-reach - 1.7, 0.0, reach), Vector3(-reach - 1.7, CRANE_TOP, reach),
+		Vector2(1.5, 1.5), 0.16, CRANE_GREY, 9
+	)
+	_boom(work, raised)
+
+
+## 붐: 격자로 짠 두 줄기, 붐을 잡는 꼭대기 틀과 쇠줄. 내린 붐에는 트롤리와 매달린 틀이 있다.
+static func _boom(work: Sculpt, raised: bool) -> void:
+	var pivot := Vector3(CRANE_SPAN * 0.5, CRANE_TOP + 2.6, 0.0)
+	var peak := Vector3(CRANE_SPAN * 0.5 - 2.0, CRANE_TOP + 17.0, 0.0)
+	var way := Vector3(cos(BOOM_LIFT), sin(BOOM_LIFT), 0.0) if raised else Vector3.RIGHT
+	var tip := pivot + way * 44.0
+	var tail := Vector3(-CRANE_SPAN * 0.5 - 13.0, pivot.y, 0.0)
+	for z: float in [-1.7, 1.7]:
+		var side := Vector3(0.0, 0.0, z)
+		work.lattice(pivot + side, tip + side, Vector2(1.7, 1.3), 0.4, CRANE_RED, 14)
+		work.lattice(pivot + side, tail + side, Vector2(1.7, 1.5), 0.4, CRANE_RED, 9)
+		work.beam(Vector3(pivot.x, pivot.y, z * 2.2), peak, 0.75, CRANE_RED)
+		work.beam(Vector3(pivot.x - 11.0, pivot.y, z * 2.2), peak, 0.6, CRANE_RED)
+		work.beam(peak + side * 0.3, pivot + way * (24.0 if raised else 22.0) + side, 0.16, CRANE_SHADE)
+		work.beam(peak + side * 0.3, tip + side, 0.16, CRANE_SHADE)
+		work.beam(peak + side * 0.3, tail + side, 0.16, CRANE_SHADE)
+	# 붐 끝의 흰색과 붉은색 띠.
+	for band in 3:
+		work.box(
+			tip - way * (0.9 + band * 1.8), Vector3(1.8, 2.0, 5.4),
+			CRANE_GREY if band % 2 == 0 else CRANE_LIT, Basis(Vector3.BACK, way.angle_to(Vector3.RIGHT))
+		)
+	work.box(peak, Vector3(2.2, 1.0, 2.4), CRANE_SHADE)
 	if raised:
-		# 들어 올린 붐: 바다 쪽 다리 위에서 70도로 선다.
-		var pivot := top + Vector3(sea * gauge * 0.5, 0.0, 0.0)
-		var angle := deg_to_rad(70.0)
-		var tilt := Vector3(sea * cos(angle), sin(angle), 0.0)
-		var boom := BoxMesh.new()
-		boom.size = Vector3(48.0, 2.2, 2.6)
-		var place := Transform3D(Basis(Vector3.BACK, sea * angle), pivot + tilt * 24.0)
-		parts.append([boom, place, CRANE_RED])
-	else:
-		# 바다 위로 뻗은 붐과 육지 쪽 뒷붐, 붐 위를 달리는 트롤리, 붐을 잡아 주는 꼭대기 틀.
-		_box(parts, top + Vector3(sea * 24.0, 0.0, 0.0), Vector3(78.0, 2.2, 2.6), CRANE_RED)
-		_box(parts, top + Vector3(sea * 34.0, -2.2, 0.0), Vector3(4.0, 2.4, 4.0), CRANE_GREY)
-		_box(parts, top + Vector3(sea * 4.0, 6.0, 0.0), Vector3(1.2, 12.0, 1.2), CRANE_RED)
+		return
+	var trolley := pivot + Vector3(20.0, -1.6, 0.0)
+	work.box(trolley, Vector3(4.6, 1.4, 5.0), CRANE_SHADE)
+	work.box(trolley + Vector3(3.6, -1.6, 0.0), Vector3(2.0, 2.2, 2.2), CRANE_GREY)
+	for x: float in [-1.6, 1.6]:
+		for z: float in [-1.8, 1.8]:
+			var top := trolley + Vector3(x, 0.0, z)
+			work.beam(top, top + Vector3.DOWN * 9.0, 0.1, CRANE_SHADE)
+	work.box(trolley + Vector3.DOWN * 9.2, Vector3(2.4, 0.5, 12.0), CRANE_YELLOW)
+
+
+## I자 형강: 어두운 복판 양옆에 밝은 날개판. 텍스처 없이도 두께와 모서리가 보인다.
+static func _girder(work: Sculpt, from: Vector3, to: Vector3, wide: float) -> void:
+	var along := (to - from).normalized()
+	var side := Vector3.RIGHT if absf(along.x) < 0.5 else Vector3.BACK
+	work.beam(from, to, wide * 0.72, CRANE_SHADE)
+	for way: float in [-0.44, 0.44]:
+		var shift := side * wide * way
+		var size := (along * from.distance_to(to)).abs()
+		var across := along.cross(side).abs()
+		work.box(
+			(from + to) * 0.5 + shift, size + side.abs() * wide * 0.16 + across * wide,
+			CRANE_RED if way < 0.0 else CRANE_LIT
+		)
 
 
 ## 정박한 화물선: 검푸른 선체와 붉은 흘수선, 선미의 흰 선교, 갑판 위에 줄줄이 쌓인 컨테이너.
@@ -187,26 +217,26 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 				(column - 1.5) * beam / 4.0, deck + tiers * 1.3, -length * 0.5 + 30.0 + bay * 14.0
 			)
 			_box(parts, at, Vector3(beam / 4.0 - 0.4, tiers * 2.6, 12.0), color)
-	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2), true)
+	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2, true), true)
 
 
-## 서쪽 먼 곶: 낮은 방파제와 끝의 흰 등대, 그리고 만을 둘러싼 흐린 언덕.
+## 동쪽 먼 곶: 낮은 방파제와 끝의 흰 등대, 그리고 만을 둘러싼 흐린 언덕.
 static func add_far_shore(parent: Node3D) -> void:
 	var stone := flat(Color(0.4, 0.41, 0.42), 0.9, 0.0)
 	var mole := BoxMesh.new()
 	mole.size = Vector3(10.0, 3.0, 160.0)
-	_add(parent, mole, Vector3(-170.0, -0.4, 40.0), stone, false)
+	_add(parent, mole, Vector3(230.0, -0.4, -60.0), stone, false)
 	var tower := CylinderMesh.new()
 	tower.top_radius = 2.2
 	tower.bottom_radius = 3.0
 	tower.height = 20.0
 	var white := flat(Color(0.88, 0.88, 0.86), 0.6, 0.0)
-	_add(parent, tower, Vector3(-170.0, 11.0, 120.0), white, false)
+	_add(parent, tower, Vector3(230.0, 11.0, -140.0), white, false)
 	var lamp := CylinderMesh.new()
 	lamp.top_radius = 2.6
 	lamp.bottom_radius = 2.6
 	lamp.height = 4.0
-	_add(parent, lamp, Vector3(-170.0, 23.0, 120.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
+	_add(parent, lamp, Vector3(230.0, 23.0, -140.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
 	var haze := Color(0.6, 0.63, 0.67)
 	Dressing.add_mountains(
 		parent, 760.0, 120.0, Color(0.24, 0.28, 0.27).lerp(haze, 0.55),
@@ -233,32 +263,27 @@ static func merged(parts: Array) -> ArrayMesh:
 	return tool.commit()
 
 
-## merged로 합친 메시의 재질: 정점 색을 바탕색으로 쓴다(색은 flat처럼 sRGB 값).
-static func painted(roughness: float, metallic: float) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.roughness = roughness
-	material.metallic = metallic
-	return material
+## merged로 합친 메시의 재질: 정점 색을 바탕색으로 쓴다(색은 flat처럼 sRGB 값). far면 경기장 밖 배경.
+static func painted(roughness: float, _metallic: float, far := false) -> Material:
+	return Surfaces.painted(roughness, 0.0, far)
 
 
 ## 텍스처 없는 칠한 재질(같은 값이면 하나를 함께 쓴다).
-static func flat(color: Color, roughness: float, metallic: float) -> StandardMaterial3D:
-	var key := "%s/%.2f/%.2f" % [color.to_html(), roughness, metallic]
-	if not _materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = roughness
-		material.metallic = metallic
-		_materials[key] = material
-	return _materials[key]
+static func flat(color: Color, roughness: float, _metallic: float) -> Material:
+	return Surfaces.flat(color, roughness, 0.0)
 
 
 static func _box(parts: Array, at: Vector3, size: Vector3, color: Color) -> void:
 	var box := BoxMesh.new()
 	box.size = size
 	parts.append([box, Transform3D(Basis.IDENTITY, at), color])
+
+
+static func _bollard_parts(parts: Array, at: Vector3) -> void:
+	var stem := _bollard_mesh(0.22, 0.26, 0.72)
+	var cap := _bollard_mesh(0.34, 0.3, 0.16)
+	parts.append([stem, Transform3D(Basis.IDENTITY, at + Vector3(0.0, 0.36, 0.0)), IRON])
+	parts.append([cap, Transform3D(Basis.IDENTITY, at + Vector3(0.0, 0.8, 0.0)), IRON])
 
 
 static func _bollard_mesh(top: float, bottom: float, height: float) -> CylinderMesh:

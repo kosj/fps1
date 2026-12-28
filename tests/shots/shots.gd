@@ -4,17 +4,22 @@ extends Node3D
 ## 실행: godot res://tests/shots/shots.tscn -- --out=build/shots
 ## --throw(또는 --throw=flash)를 주면 수류탄(섬광탄)을 던지는 동작을 여러 장으로 찍는다
 ## (프레임 간격이 일정하도록 --fixed-fps 60과 함께 쓴다).
+## --charm=skull을 주면 그 장식을 총에 단다(설정은 따로 둔 파일에 쓴다).
 
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
 const MAP_SCENE := preload("res://maps/depot/depot.tscn")
 const Armory := preload("res://game/weapons/armory.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const Charm := preload("res://game/weapons/charm.gd")
+const Progression := preload("res://game/core/progression.gd")
+const Settings := preload("res://game/core/settings.gd")
+const STORE := "user://shots.cfg"
 const SETTLE_FRAMES := 50
 ## 던지기 버튼을 누른 뒤 찍을 프레임(60 fps 기준: 0.07초 ~ 0.8초).
 const THROW_FRAMES := [4, 9, 14, 18, 21, 25, 30, 38, 48]
 
-## 찍을 무기: 주무기 네 가지와 권총(game/weapons/armory.gd 번호).
-var _weapons := [0, 1, 2, 3, 4]
+## 찍을 무기: 주무기 여섯 가지와 보조 무기 둘(game/weapons/armory.gd 번호).
+var _weapons := [0, 1, 2, 3, 6, 7, 4, 8]
 var _player: CharacterBody3D
 var _out := "build/shots"
 var _frame := 0
@@ -28,11 +33,15 @@ func _ready() -> void:
 		if arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--weapons="):
-			# 일부 무기만 찍는다: --weapons=4 또는 --weapons=0,4
+			# 일부 무기만 찍는다: --weapons=4 또는 --weapons=0,4 (칼은 5)
 			var listed := arg.trim_prefix("--weapons=").split(",")
 			_weapons = Array(listed).map(func(x: String) -> int: return int(x))
 		elif arg.begins_with("--throw"):
 			_throw_action = "tactical" if arg.ends_with("=flash") else "grenade"
+		elif arg.begins_with("--charm="):
+			Settings.path = STORE
+			Settings.write(Progression.XP_KEY, 10_000_000)
+			Charm.choose(arg.trim_prefix("--charm="))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
 	var map := MAP_SCENE.instantiate()
 	add_child(map)
@@ -72,6 +81,8 @@ func _process(_delta: float) -> void:
 	if not _throw_action.is_empty():
 		_throw_shots()
 		return
+	# 자세가 잡히는 동안은 그리지 않는다(--fixed-fps 60과 함께, GPU 파티클을 쓰면 없애야 한다).
+	RenderingServer.render_loop_enabled = _frame >= SETTLE_FRAMES - 4
 	if _frame < SETTLE_FRAMES:
 		return
 	_frame = 0
@@ -116,7 +127,7 @@ func _throw_shots() -> void:
 func _equip(id: int) -> void:
 	Input.action_release("weapon_1")
 	Input.action_release("weapon_2")
-	if Armory.is_primary(id):
+	if id != Armory.SIDEARM:
 		_player.call("set_primary", id)
 		Input.action_press("weapon_1")
 	else:

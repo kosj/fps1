@@ -1,6 +1,7 @@
 extends RefCounted
 ## 킬스트릭. Modern Warfare 2(2009)의 구성을 따른다.
-## - 죽지 않고 3킬이면 UAV, 4킬이면 카운터 UAV, 6킬이면 정밀 공습을 얻는다. 죽으면 연속 킬 수만
+## - 죽지 않고 3킬이면 UAV, 4킬이면 카운터 UAV, 6킬이면 정밀 공습을 얻는다. 계속 살아 있으면
+##   6킬마다 처음부터 다시 얻는다(9킬 UAV, 10킬 카운터 UAV, 12킬 공습 ...). 죽으면 연속 킬 수만
 ##   0이 되고, 얻어 둔 킬스트릭은 쓸 때까지 남는다(판이 끝나면 사라진다).
 ## - UAV: 30초 동안 우리 팀 미니맵에 적 전원이 3초마다 드러난다.
 ## - 카운터 UAV: 30초 동안 상대 팀 미니맵을 방해해 아무것도 보이지 않게 한다.
@@ -22,10 +23,18 @@ const BOMB_INTERVAL := 0.18
 const STRIKE_REACH := 70.0
 const WORLD_MASK := 1
 
-## 팀별 UAV 남은 시간(초).
+## 끄면 연속 킬은 세지만 킬스트릭을 주지 않는다(커스텀 규칙).
+var enabled := true
+## 모두에게 더하는 킬 수(커스텀 규칙. 음수면 빨리 얻는다)와, 미니맵의 적: "uav"(UAV가 있을 때만),
+## "always"(늘), "never"(UAV를 써도 안 보임).
+var extra_cost := 0
+var radar := "uav"
+## 팀별 UAV 남은 시간(초). 개인전은 한 사람이 한 팀이라 참가자 수만큼 늘어난다.
 var uav_left := [0.0, 0.0]
 ## 팀별 미니맵 방해 남은 시간(초). 상대가 카운터 UAV를 쓰면 켜진다.
 var jam_left := [0.0, 0.0]
+## 팀별로 자기가 쓴 카운터 UAV의 남은 시간(초).
+var counter_left := [0.0, 0.0]
 ## 지금까지 쓴 킬스트릭 수(자동 테스트 통계).
 var used := 0
 ## 진행 중인 공습. 각 항목은 [번호, 부른 사람 id, 팀, 폭탄 지점들, 첫 폭탄까지 남은 시간, 떨어진 수].
@@ -40,30 +49,48 @@ func on_kill(killer: Dictionary, victim: Dictionary) -> void:
 		return
 	var streak := int(killer.get("streak", 0)) + 1
 	killer["streak"] = streak
+	if not enabled:
+		return
 	for kind: String in KINDS:
-		if streak != int(COST[kind]):
+		if lap_kills(streak, extra_cost) != int(COST[kind]) + extra_cost:
 			continue
 		var ready := ready_list(killer)
 		if not ready.has(kind):
 			ready.append(kind)
 
 
+## 커스텀 규칙에서 켜고 끄기, 필요한 킬 수, 미니맵을 읽는다.
+func use_rules(custom) -> void:
+	enabled = bool(custom.value("streaks"))
+	extra_cost = int(custom.value("streak_cost"))
+	radar = str(custom.value("radar"))
+
+
+## 킬스트릭 한 바퀴(보통 6킬) 안에서 몇 번째 킬인지. 바퀴가 끝나면 다시 1부터.
+static func lap_kills(streak: int, extra := 0) -> int:
+	return (streak - 1) % (int(COST["airstrike"]) + extra) + 1 if streak > 0 else 0
+
+
 ## 한 틱: 효과 시간을 줄이고, 플레이어가 누른 킬스트릭 버튼(player.streak_request)과 봇의 킬스트릭을
 ## 처리한다. 이번 틱에 떨어진 공습 폭탄을 [부른 사람 id, 위치]로 돌려준다.
 func tick(peers: Dictionary, delta: float) -> Array:
-	for team in 2:
-		uav_left[team] = maxf(float(uav_left[team]) - delta, 0.0)
-		jam_left[team] = maxf(float(jam_left[team]) - delta, 0.0)
+	for left: Array in [uav_left, jam_left, counter_left]:
+		for team in left.size():
+			left[team] = maxf(float(left[team]) - delta, 0.0)
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
+		_make_room(int(entry["team"]))
 		var player = entry["player"]
 		if not player.get("alive"):
 			player.set("streak_request", 0)
 			continue
 		if str(entry.get("kind", "")) == "bot":
+			var ready := ready_list(entry)
+			if ready.is_empty():
+				continue
 			# 봇은 카운터 UAV를 상대 UAV가 떠 있을 때만 쓴다(사람의 미니맵이 너무 자주 막히지 않게).
-			var enemy_uav := float(uav_left[1 - int(entry["team"])]) > 0.0
-			for kind: String in ready_list(entry).duplicate():
+			var enemy_uav := _others(uav_left, int(entry["team"])) > 0.0
+			for kind: String in ready.duplicate():
 				if kind != "counter_uav" or enemy_uav:
 					use(entry, kind, id, peers)
 			continue
@@ -80,6 +107,7 @@ func use(entry: Dictionary, kind: String, id := 0, peers := {}) -> bool:
 	if not ready.has(kind):
 		return false
 	var team := int(entry["team"])
+	_make_room(team)
 	if kind == "airstrike":
 		var points := _strike_points_for(entry, id, peers)
 		if points.is_empty():
@@ -89,7 +117,10 @@ func use(entry: Dictionary, kind: String, id := 0, peers := {}) -> bool:
 		"uav":
 			uav_left[team] = DURATION
 		"counter_uav":
-			jam_left[1 - team] = DURATION
+			counter_left[team] = DURATION
+			for other in jam_left.size():
+				if other != team:
+					jam_left[other] = DURATION
 	ready.erase(kind)
 	used += 1
 	return true
@@ -125,7 +156,7 @@ static func strike_points(
 ##  공습 목록([번호, 팀, 폭탄 지점들, 첫 폭탄까지 남은 시간])]. 시간은 남은 초.
 func status_for(entry: Dictionary) -> Array:
 	var team := int(entry["team"])
-	var other := 1 - team
+	_make_room(team)
 	var mask := 0
 	var ready := ready_list(entry)
 	for index in KINDS.size():
@@ -134,17 +165,43 @@ func status_for(entry: Dictionary) -> Array:
 	var strike_rows: Array = []
 	for strike: Array in strikes:
 		strike_rows.append([strike[0], strike[2], strike[3], snappedf(float(strike[4]), 0.02)])
+	var own_uav := DURATION if radar == "always" else float(uav_left[team])
 	return [
 		int(entry.get("streak", 0)), mask,
-		snappedf(uav_left[team], 0.1), snappedf(uav_left[other], 0.1),
-		snappedf(jam_left[team], 0.1), snappedf(jam_left[other], 0.1), strike_rows,
+		0.0 if radar == "never" else snappedf(own_uav, 0.1),
+		snappedf(_others(uav_left, team), 0.1),
+		snappedf(jam_left[team], 0.1), snappedf(counter_left[team], 0.1), strike_rows,
 	]
+
+
+## 이 팀의 미니맵에 적이 모두 보이는 때인지(UAV가 떠 있고 방해받지 않는다). 봇이 읽는다.
+func sees_all(team: int) -> bool:
+	if radar != "uav":
+		return radar == "always"
+	return team < uav_left.size() and float(uav_left[team]) > 0.0 and float(jam_left[team]) <= 0.0
+
+
+## 나 말고 다른 팀들의 값 중 가장 큰 것.
+static func _others(left: Array, team: int) -> float:
+	var most := 0.0
+	for other in left.size():
+		if other != team:
+			most = maxf(most, float(left[other]))
+	return most
+
+
+func _make_room(team: int) -> void:
+	while uav_left.size() <= team:
+		uav_left.append(0.0)
+		jam_left.append(0.0)
+		counter_left.append(0.0)
 
 
 ## 새 판: 효과와 공습, 모두의 연속 킬, 얻어 둔 킬스트릭을 지운다.
 func reset(peers: Dictionary) -> void:
 	uav_left = [0.0, 0.0]
 	jam_left = [0.0, 0.0]
+	counter_left = [0.0, 0.0]
 	strikes.clear()
 	for id: int in peers:
 		var entry: Dictionary = peers[id]

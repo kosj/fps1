@@ -9,9 +9,17 @@ const SUITES := {
 	"core": preload("res://tests/test_core.gd"),
 	"net": preload("res://tests/test_net.gd"),
 	"bot": preload("res://tests/test_bot.gd"),
+	"bot_weapons": preload("res://tests/test_bot_weapons.gd"),
+	"bot_loadout": preload("res://tests/test_bot_loadout.gd"),
+	"rounds": preload("res://tests/test_rounds.gd"),
+	"progress": preload("res://tests/test_progress.gd"),
 	"weapons": preload("res://tests/test_weapons.gd"),
+	"trigger": preload("res://tests/test_trigger.gd"),
 	"domination": preload("res://tests/test_domination.gd"),
 	"touch": preload("res://tests/test_touch.gd"),
+	"controls": preload("res://tests/test_controls.gd"),
+	"ui": preload("res://tests/test_ui.gd"),
+	"readability": preload("res://tests/test_readability.gd"),
 	"nav": preload("res://tests/test_nav.gd"),
 	"rules": preload("res://tests/test_rules.gd"),
 	"minimap": preload("res://tests/test_minimap.gd"),
@@ -23,10 +31,45 @@ const SUITES := {
 	"attachments": preload("res://tests/test_attachments.gd"),
 	"grenades": preload("res://tests/test_grenades.gd"),
 	"sounds": preload("res://tests/test_sounds.gd"),
+	"reload_sounds": preload("res://tests/test_reload_sounds.gd"),
+	"voice_pool": preload("res://tests/test_voice_pool.gd"),
+	"audio_gate": preload("res://tests/test_audio_gate.gd"),
+	"callouts": preload("res://tests/test_callouts.gd"),
+	"audio": preload("res://tests/test_audio.gd"),
+	"custom": preload("res://tests/test_custom.gd"),
+	"match_flow": preload("res://tests/test_match_flow.gd"),
+	"next_match": preload("res://tests/test_next_match.gd"),
+	"wire": preload("res://tests/test_wire.gd"),
+	"server_door": preload("res://tests/test_server_door.gd"),
+	"peer_link": preload("res://tests/test_peer_link.gd"),
+	"governor": preload("res://tests/test_governor.gd"),
+	"server_load": preload("res://tests/test_server_load.gd"),
+	"hits": preload("res://tests/test_hits.gd"),
+	"prediction": preload("res://tests/test_prediction.gd"),
+	"look": preload("res://tests/test_look.gd"),
+	"layout": preload("res://tests/test_layout.gd"),
+	"gun_motion": preload("res://tests/test_gun_motion.gd"),
+	"soldier": preload("res://tests/test_soldier.gd"),
 }
 
 
+
+## 스크립트 오류를 센다. 반환 형식이 String인 함수는 오류가 나도 빈 문자열을 돌려주어 통과처럼 보인다.
+class ErrorCounter:
+	extends Logger
+	var script_errors := 0
+
+	func _log_error(
+		_function: String, _file: String, _line: int, _code: String, _rationale: String,
+		_notify: bool, error_type: int, _traces: Array[ScriptBacktrace]
+	) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			script_errors += 1
+
+
 func _init() -> void:
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
 	var passed := 0
 	var failed := 0
 	for suite_name: String in SUITES:
@@ -35,9 +78,11 @@ func _init() -> void:
 			var method_name: String = method["name"]
 			if not method_name.begins_with("test_"):
 				continue
-			# 실행 중 스크립트 오류가 나면 문자열 대신 null이 온다. 통과로 세지 않는다.
+			var errors_before := errors.script_errors
 			var result: Variant = suite.call(method_name)
-			var message := str(result) if result is String else "script error (no result)"
+			var message := str(result) if result is String else "no result"
+			if errors.script_errors > errors_before:
+				message = "script error (see above)"
 			if message.is_empty():
 				passed += 1
 			else:

@@ -5,6 +5,7 @@ extends RefCounted
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const Outskirts := preload("res://maps/outskirts.gd")
 const HarborDressing := preload("res://maps/harbor/harbor_dressing.gd")
 const STEEL_YELLOW := Color(0.78, 0.6, 0.14)
 const STEEL_GREY := Color(0.42, 0.43, 0.44)
@@ -16,6 +17,8 @@ const PIPE_COLORS := [
 const PIPE_RADII := [0.2, 0.14, 0.26, 0.12, 0.17]
 const TANK_ROOF := Color(0.52, 0.53, 0.54)
 const TANK_BAND := Color(0.6, 0.61, 0.62)
+const TANK_SEAM := Color(0.40, 0.38, 0.35)
+const TANK_STRIPE := Color(0.27, 0.38, 0.45)
 const FLAME := Color(1.0, 0.55, 0.15)
 ## 경기장 밖 큰 물체는 그림자를 드리우지 않는다(낮은 해에 긴 그림자가 경기장을 덮지 않게).
 const FAR_HAZE := Color(0.74, 0.7, 0.64)
@@ -88,6 +91,23 @@ static func add_tank(parent: Node3D, base: Vector3, radius: float, height: float
 		band.rings = 1
 		var band_at := base + Vector3.UP * height * level
 		parts.append([band, Transform3D(Basis.IDENTITY, band_at), TANK_BAND])
+	# 철판을 이어 붙인 세로 이음매(단마다 어긋난다)와 위쪽의 바랜 청회색 띠.
+	for course in 3:
+		for seam in 7:
+			var turn := Basis(Vector3.UP, TAU * (seam + course * 0.4) / 7.0)
+			var weld := BoxMesh.new()
+			weld.size = Vector3(0.07, height * 0.32, 0.05)
+			var spot := base + Vector3.UP * height * (0.17 + 0.34 * course)
+			parts.append([weld, Transform3D(turn, spot + turn.z * (radius - 0.01)), TANK_SEAM])
+	var stripe := CylinderMesh.new()
+	stripe.top_radius = radius + 0.02
+	stripe.bottom_radius = radius + 0.02
+	stripe.height = height * 0.13
+	stripe.radial_segments = 28
+	stripe.rings = 1
+	parts.append([
+		stripe, Transform3D(Basis.IDENTITY, base + Vector3.UP * height * 0.88), TANK_STRIPE
+	])
 	var plinth := CylinderMesh.new()
 	plinth.top_radius = radius + 0.25
 	plinth.bottom_radius = radius + 0.3
@@ -112,16 +132,15 @@ static func add_tank(parent: Node3D, base: Vector3, radius: float, height: float
 	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.6, 0.3), true)
 
 
-## 경기장 바닥: 양쪽 가장자리 길과 하역장 둘레의 노란 보행선, 곳곳의 기름 얼룩.
+## 경기장 바닥: 양쪽 가장자리 길과 하역장 둘레의 노란 보행선. 기름과 자국은 decor_refinery.gd에 있다.
 static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 	var paint := HarborDressing.flat(Color(0.8, 0.66, 0.16), 0.8, 0.0)
 	var lines: Array = [
 		# [중심, 크기(x, z)] 절반. 180도 돌린 자리에도 깐다.
-		[Vector3(-arena.x * 0.5 + 5.0, 0.0, 14.0), Vector2(0.15, 24.0)],
-		[Vector3(arena.x * 0.5 - 4.8, 0.0, 14.0), Vector2(0.15, 24.0)],
-		[Vector3(23.0, 0.0, 8.6), Vector2(8.6, 0.15)],
-		[Vector3(23.0, 0.0, 19.4), Vector2(8.6, 0.15)],
-		[Vector3(0.0, 0.0, 33.0), Vector2(30.0, 0.15)],
+		[Vector3(arena.x * 0.5 - 1.0, 0.0, 15.0), Vector2(0.15, 14.0)],
+		[Vector3(19.0, 0.0, 7.2), Vector2(16.4, 0.15)],
+		[Vector3(19.0, 0.0, 22.8), Vector2(16.4, 0.15)],
+		[Vector3(-4.0, 0.0, 32.4), Vector2(12.0, 0.15)],
 	]
 	for line: Array in lines:
 		var at: Vector3 = line[0]
@@ -130,28 +149,6 @@ static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 			var strip := BoxMesh.new()
 			strip.size = Vector3(extent.x, 0.01, extent.y)
 			_add_at(parent, strip, spot + Vector3.UP * 0.006, paint, false)
-	var oil := StandardMaterial3D.new()
-	oil.albedo_color = Color(0.05, 0.045, 0.04, 0.3)
-	oil.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	oil.roughness = 0.15
-	var stains := [
-		[Vector3(4.0, 0.0, 4.5), Vector2(0.9, 0.6)],
-		[Vector3(-12.5, 0.0, 9.5), Vector2(0.6, 1.0)],
-		[Vector3(-20.0, 0.0, 16.0), Vector2(1.1, 0.6)],
-		[Vector3(14.0, 0.0, 20.0), Vector2(0.8, 0.5)],
-		[Vector3(-6.0, 0.0, 30.5), Vector2(1.0, 0.6)],
-	]
-	for stain: Array in stains:
-		var at: Vector3 = stain[0]
-		var radii: Vector2 = stain[1]
-		for spot: Vector3 in [at, Vector3(-at.x, 0.0, -at.z)]:
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.004
-			disc.radial_segments = 18
-			var mark := _add_at(parent, disc, spot + Vector3.UP * 0.008, oil, false)
-			mark.scale = Vector3(radii.x, 1.0, radii.y)
 
 
 ## 경기장 밖: 지평선까지의 아스팔트 땅, 남북의 증류탑 무리, 동서의 큰 저장 탱크, 북서쪽의 플레어 스택,
@@ -181,7 +178,15 @@ static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
 		var at: Vector3 = tank[0]
 		for spot: Vector3 in [at, Vector3(-at.x, 0.0, -at.z)]:
 			_far_tank_parts(parts, spot, tank[1], tank[2])
-	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2), false)
+	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
+	var avoid := [
+		[Vector3(0.0, 0.0, edge + 28.0), Vector3(60.0, 9.0, 34.0)],
+		[Vector3(0.0, 0.0, -edge - 28.0), Vector3(60.0, 9.0, 34.0)],
+		[Vector3(arena.x * 0.5 + 28.0, 0.0, 0.0), Vector3(60.0, 9.0, 60.0)],
+		[Vector3(-arena.x * 0.5 - 28.0, 0.0, 0.0), Vector3(60.0, 9.0, 60.0)],
+	]
+	var works := {"tank": 12, "shed": 14, "mast": 8, "stack": 8, "scrub": 50}
+	Outskirts.add(parent, works, arena * 0.5, 190.0, avoid)
 	_add_flare(parent, Vector3(-arena.x * 0.5 - 30.0, 0.0, edge + 40.0))
 	Dressing.add_mountains(
 		parent, 760.0, 70.0, Color(0.44, 0.4, 0.36).lerp(FAR_HAZE, 0.5),
@@ -211,7 +216,7 @@ static func _add_flare(parent: Node3D, base: Vector3) -> void:
 	var parts: Array = []
 	_cylinder(parts, base + Vector3.UP * 30.0, 0.9, 60.0, Color(0.6, 0.58, 0.55))
 	_cylinder(parts, base + Vector3.UP * 60.5, 1.2, 1.0, Color(0.7, 0.18, 0.12))
-	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2), false)
+	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
 	var fire := StandardMaterial3D.new()
 	fire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	fire.albedo_color = FLAME

@@ -3,6 +3,10 @@ extends RefCounted
 
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
+const Assists := preload("res://game/match/assists.gd")
+const GoalXp := preload("res://game/match/goal_xp.gd")
+const XpTracker := preload("res://game/match/xp_tracker.gd")
+const CustomPresets := preload("res://game/match/custom_presets.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const Authority := preload("res://game/net/authority.gd")
 const Progression := preload("res://game/core/progression.gd")
@@ -54,7 +58,7 @@ func test_score_rows_sort_by_score_not_kills() -> String:
 	holder["kills"] = 2
 	holder["captures"] = 2
 	var rows := Authority.score_rows({1: fragger, 2: holder})
-	if int(rows[0][0]) != 2 or rows[0].size() != 8:
+	if int(rows[0][0]) != 2 or rows[0].size() != 10:
 		return "the objective player (600) should lead the kill player (400): %s" % [rows]
 	if MatchScore.row_score(rows[0]) != 600 or MatchScore.row_objective(rows[0]) != 2:
 		return "row score or objective is wrong: %s" % [rows[0]]
@@ -159,7 +163,7 @@ func test_scoreboard_shows_score_and_objective_columns() -> String:
 	var first_row: Control = mine.get_child(2)
 	var texts := _texts(first_row)
 	board.free()
-	if texts != ["MATE", "BOT", "700", "3", "0", "2"]:
+	if texts != ["MATE", "700", "3", "0", "0", "2"]:
 		return "the higher score should be first with score and objective: %s" % [texts]
 	return ""
 
@@ -175,7 +179,7 @@ func test_result_banner_shows_the_podium() -> String:
 	if str(podium[1][0]) != "SECOND":
 		return "second place is by score: %s" % [podium]
 	var banner := ResultBanner.new()
-	banner.show_result("victory", 30, 20, "", podium)
+	banner.show_result("victory", 30, 20, podium)
 	var cards: HBoxContainer = banner._podium
 	var count := cards.get_child_count()
 	var first := _texts(cards.get_child(0))
@@ -194,3 +198,55 @@ static func _texts(node: Node) -> Array:
 				found.append(text)
 		found.append_array(_texts(child))
 	return found
+
+
+func test_assists_go_to_those_who_hurt_the_enemy_first() -> String:
+	var victim := _entry(1, Vector3.ZERO, "VICTIM")
+	var peers := {1: _entry(0, Vector3.ZERO, "KILLER"), 2: _entry(0, Vector3.ZERO, "HELPER"),
+		3: _entry(0, Vector3.ZERO, "SCRATCH"), 4: _entry(0, Vector3.ZERO, "LATE"),
+		5: _entry(1, Vector3.ZERO, "MATE"), 6: victim}
+	Assists.note(victim, 4, 60.0, 0.0)
+	Assists.note(victim, 2, 40.0, 14.0)
+	Assists.note(victim, 2, 35.0, 15.0)
+	Assists.note(victim, 3, 5.0, 15.0)
+	Assists.note(victim, 5, 50.0, 15.0)
+	Assists.note(victim, 1, 25.0, 16.0)
+	Assists.settle(peers, 1, victim, 100.0, 16.0)
+	for id: int in [1, 3, 4, 5]:
+		if int(peers[id].get("assists", 0)) != 0:
+			return "%s should not get an assist" % peers[id]["name"]
+	if int(peers[2].get("assists", 0)) != 1 or int(peers[2]["assist_xp"]) != 65:
+		return "75 damage should be worth 65 points: %s" % [peers[2]]
+	if MatchScore.score_of(peers[2]) != 65 or Assists.xp_for(0.0) != 25 or Assists.xp_for(2.0) != 75:
+		return "assist points should count and stay between 25 and 75"
+	# 같은 피해가 다음 목숨에 또 세지면 안 된다.
+	Assists.settle(peers, 1, victim, 100.0, 17.0)
+	return "" if int(peers[2]["assists"]) == 1 else "an old wound gave a second assist"
+
+
+func test_goals_of_the_other_modes_pay() -> String:
+	var resting := {"round": [2, 30, 0, true]}
+	var fighting := {"round": [2, 31, 1, false]}
+	if GoalXp.earned(fighting, resting, 0) != [[GoalXp.ROUND, "ROUND WON"]]:
+		return "winning a round should pay"
+	if not GoalXp.earned(fighting, resting, 1).is_empty() \
+			or not GoalXp.earned(resting, resting, 0).is_empty():
+		return "a round pays its winners once"
+	if GoalXp.earned({"tier": 3}, {"tier": 4}, 0).size() != 1 \
+			or not GoalXp.earned({"tier": 4}, {"tier": 3}, 0).is_empty() \
+			or not GoalXp.earned({}, {"tier": 9}, 0).is_empty():
+		return "only climbing a tier pays, and joining late does not"
+	return "" if GoalXp.held_steps(9, 31) == 3 else "surviving pays every ten seconds"
+
+
+func test_waves_and_assists_reach_the_tracker() -> String:
+	var tracker := XpTracker.new(null, false)
+	var rules := CustomPresets.rules(2)
+	for number: int in [1, 2, 3]:
+		tracker.follow(false, "defeat", 0, "surv", {"wave": [number, 0.0, 3, false, "X"]}, rules)
+	var waves := tracker.earned_this_match
+	tracker.on_assist(2, 100)
+	var sources: Array = tracker.report()["sources"].map(func(row: Array) -> String: return row[0])
+	if waves <= 0 or not sources.has("WAVE CLEARED") or not sources.has("ASSIST"):
+		return "waves paid %d, sources %s" % [waves, sources]
+	return ""

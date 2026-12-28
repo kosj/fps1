@@ -15,10 +15,10 @@ sky_material = SubResource("sky_material")
 background_mode = 2
 sky = SubResource("sky")
 ambient_light_source = 3
-ambient_light_sky_contribution = 0.9
-ambient_light_energy = 1.35
+ambient_light_sky_contribution = 1.0
+ambient_light_energy = 1.2
 tonemap_mode = 3
-tonemap_exposure = 0.92
+tonemap_exposure = 1.45
 tonemap_white = 6.0
 ssao_enabled = true
 ssao_radius = 1.2
@@ -28,11 +28,8 @@ glow_intensity = 0.35
 glow_bloom = 0.05
 fog_enabled = true
 fog_light_color = Color(0.6, 0.64, 0.68, 1)
-fog_density = 0.0055
+fog_density = 0.004
 fog_sky_affect = 0.2
-adjustment_enabled = true
-adjustment_contrast = 1.1
-adjustment_saturation = 0.95
 
 [sub_resource type="StandardMaterial3D" id="floor_material"]
 albedo_color = Color(0.5, 0.52, 0.55, 1)
@@ -52,11 +49,7 @@ environment = SubResource("environment")
 
 [node name="Sun" type="DirectionalLight3D" parent="."]
 light_color = Color(1, 0.94, 0.86, 1)
-light_energy = 0.85
-shadow_enabled = true
-shadow_bias = 0.04
-shadow_blur = 3.0
-directional_shadow_max_distance = 90.0
+light_energy = 1.5
 
 [node name="Floor" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)

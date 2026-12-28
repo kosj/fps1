@@ -1,0 +1,148 @@
+extends "res://tests/shots/fight_shots.gd"
+## 효과가 가장 볼만한 순간의 캡처: 수류탄과 공습 폭탄이 터진 뒤 여러 때, 섬광탄, 총구 화염(허리·조준),
+## 표면마다의 탄흔, 거점 고리(비었을 때, 점령 중, 우리 것). 정지 그림 한 장으로는 놓치는 것을 본다.
+##
+##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
+##     res://tests/shots/fx_shots.tscn -- --out=/tmp/fx
+##   ... -- --map=refinery --zones --out=/tmp/fx     그 맵의 점령전 거점들에 놓인 고리만
+
+const Effects := preload("res://game/fx/effects.gd")
+const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
+const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
+const ZoneMarker := preload("res://game/match/zone_marker.gd")
+## 터지고 나서 찍는 때(틱).
+const BLAST_AT := [2, 5, 11, 24, 50, 100]
+const FLASH_VIEW := 3
+const KINDS := ["wall", "container", "crate", "ground", "brick", "snow", "shed_glass"]
+
+var _zone: Node3D
+
+
+func _make_plan() -> Array:
+	var plan := [[5, _start], [40, _begin], [60, _place.bind(0, 0, 9.0)], [70, _clear]]
+	var at := 100
+	if OS.get_cmdline_user_args().has("--zones"):
+		for index in 3:
+			plan.append([at, _look_at_zone.bind(index)])
+			plan.append([at + 30, "zone_%s" % "abc"[index]])
+			at += 40
+		plan.append([at, _quit])
+		return plan
+	for name: String in ["grenade", "bomb"]:
+		plan.append([at, _blast.bind(name)])
+		for after: int in BLAST_AT:
+			plan.append([at + after, "%s_%03d" % [name, after]])
+		at += 300
+	plan.append([at, _flashbang])
+	plan.append([at + FLASH_VIEW, "flashbang"])
+	at += 200
+	for step: Array in [["hip", 0], ["ads", 0], ["shotgun", 2], ["sniper", 6]]:
+		plan.append([at, _arm.bind(step[1], step[0] != "hip")])
+		plan.append([at + 50, _press.bind("fire")])
+		plan.append([at + 51, "muzzle_%s" % step[0]])
+		plan.append([at + 54, _release.bind("fire")])
+		plan.append([at + 56, _release.bind("aim")])
+		at += 90
+	plan.append([at, _marks])
+	plan.append([at + 40, "marks"])
+	at += 60
+	for step: Array in [["neutral", -1, 0.0], ["taking", 0, 0.4], ["ours", 0, 1.0], ["enemy", 1, 0.0]]:
+		plan.append([at, _show_zone.bind(step[1], step[2])])
+		plan.append([at + 12, "zone_%s" % step[0]])
+		at += 20
+	plan.append([at + 20, _quit])
+	return plan
+
+
+func _clear() -> void:
+	_spots.clear()
+	for id: int in (_game.call("peers") as Dictionary):
+		if id >= FIRST_BOT:
+			(_game.call("peers")[id]["player"] as Node3D).global_position = Vector3(0.0, -40.0, 0.0)
+
+
+func _hold_everyone() -> void:
+	super()
+	if _player != null and _tick > 70:
+		_clear()
+
+
+func _ahead(away: float) -> Vector3:
+	return _player.global_position - _player.global_basis.z * away
+
+
+func _blast(name: String) -> void:
+	if name == "grenade":
+		Effects.explosion(_player, _ahead(9.0) + Vector3.UP * 0.1)
+	else:
+		Effects.bomb(_player, _ahead(16.0) + Vector3.UP * 0.1)
+
+
+func _flashbang() -> void:
+	Effects.flash_burst(_player, _ahead(7.0) + Vector3.UP * 0.3)
+
+
+func _arm(weapon: int, aimed: bool) -> void:
+	_player.call("set_primary", weapon)
+	if aimed:
+		_press("aim")
+
+
+## 벽을 보고 서서 표면마다의 탄흔을 두 줄로 박는다(벽은 콘크리트지만 색은 저마다의 것).
+func _marks() -> void:
+	_face_sunny_wall()
+	var side := _player.global_basis.x
+	var out := _player.global_basis.z
+	var middle: Vector3 = _player.call("eye_position") - out * 1.45
+	for index in KINDS.size():
+		for row in 2:
+			Effects.impact(_player, middle + side * (index - 3) * 0.24
+				+ Vector3.UP * (0.32 - row * 0.3), out, KINDS[index])
+
+
+## 해가 드는 가까운 벽을 1.5 m 앞에서 마주 본다(그늘에서는 탄흔의 밝기를 가늠할 수 없다).
+func _face_sunny_wall() -> void:
+	var sun := get_tree().root.find_children("*", "DirectionalLight3D", true, false)[0] as Node3D
+	var to_sun := sun.global_basis.z
+	var weapon: Node = _player.get("weapon")
+	var eye: Vector3 = _player.call("eye_position")
+	for step in 72:
+		var toward := Vector3.FORWARD.rotated(Vector3.UP, TAU * step / 72.0)
+		var wall: Dictionary = weapon.call("world_ray", eye, toward, 1)
+		if wall.is_empty() or (wall["normal"] as Vector3).dot(to_sun) < 0.25:
+			continue
+		var out: Vector3 = wall["normal"]
+		var at: Vector3 = wall["position"] + out * 0.1
+		if not (weapon.call("world_ray", at, to_sun, 1) as Dictionary).is_empty():
+			continue
+		_player.global_position = Vector3(at.x, _player.global_position.y, at.z) + out * 1.35
+		_player.rotation.y = atan2(out.x, out.z)
+		return
+	_face_wall()
+	_player.global_position += _player.global_basis.z * 0.9
+
+
+## 맵의 거점 하나를 9 m 밖, 6 m 위에서 내려다본다. 고리가 그 자리의 바닥(턱, 수로)을 따라가는지 본다.
+func _look_at_zone(index: int) -> void:
+	if _zone != null:
+		_zone.queue_free()
+	var spot: Array = (_game.get("_map") as Node).call("capture_zones")[index]
+	_zone = ZoneMarker.new(str(spot[0]))
+	_zone.position = spot[1]
+	_game.add_child(_zone)
+	_zone.call("set_state", (_game.get("_view") as Object).call("relative_color", 0) as Color, 0.6)
+	var camera := Camera3D.new()
+	_game.add_child(camera)
+	camera.look_at_from_position(spot[1] + Vector3(6.0, 6.0, 6.5), spot[1])
+	camera.current = true
+
+
+func _show_zone(team: int, progress: float) -> void:
+	if _zone == null:
+		_face(true)
+		_zone = ZoneMarker.new("B")
+		_game.add_child(_zone)
+		_zone.global_position = _ahead(5.0)
+	var view: Object = _game.get("_view")
+	var color := Color(0.85, 0.87, 0.9) if team < 0 else (view.call("relative_color", team) as Color)
+	_zone.call("set_state", color, progress)

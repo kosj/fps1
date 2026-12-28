@@ -22,7 +22,6 @@ RATE = 44100
 
 MANIFEST = {
     # 무기
-    "suppressed": ([("gunshot_muffle_5.wav", 0.05, 0.45, 0.0)], {"fade": 60}),
     "mag_out": ([("mag_release_2.wav", 0.04, 0.26, 0.0)], {"peak": -4}),
     "mag_in": ([("rifle_reload_2.wav", 2.33, 2.75, 0.0),
                 ("rifle_reload_3.wav", 4.55, 4.9, 0.3)], {"peak": -3}),
@@ -44,14 +43,13 @@ MANIFEST = {
     "impact_3": ([("bullet_impact_1 (1).wav", 1.03, 1.6, 0.0)], {"peak": -3, "fade": 120}),
     # 움직임
     "land": ([("soldier_jump_1.wav", 0.0, 0.42, 0.0)], {"peak": -3, "fade": 80}),
-    "slide": ([("soldier_slide_3.wav", 0.3, 1.5, 0.0)], {"peak": -4, "fade": 250}),
+    "slide_1": ([("soldier_slide_3.wav", 0.3, 1.5, 0.0)], {"peak": -4, "fade": 250}),
     "vault": ([("soldier_vault_3.wav", 0.12, 0.62, 0.0),
                ("soldier_vault_3.wav", 1.05, 1.25, 0.36)], {"peak": -4}),
     # 수류탄·근접
     "pin": ([("grenade_pull_1.wav", 1.22, 1.45, 0.0)], {"peak": -4}),
     "throw": ([("cloth_whoosh_3.wav", 0.02, 0.3, 0.0)], {"peak": -4, "fade": 60}),
-    "bounce": ([("grenade_bounce_2.wav", 0.05, 0.24, 0.0)], {"peak": -3}),
-    "flashbang": ([("flashbang_bang_1.wav", 0.02, 1.6, 0.0)], {"peak": -1, "fade": 400}),
+    "bounce_1": ([("grenade_bounce_2.wav", 0.05, 0.24, 0.0)], {"peak": -3}),
     # 킬스트릭·메달·메뉴
     "streak_ready": ([("radio_alert_2.wav", 0.07, 0.5, 0.0)], {"peak": -4, "fade": 60}),
     "uav": ([("sonar_ping_3.wav", 0.02, 2.0, 0.0)], {"peak": -4, "fade": 600}),
@@ -64,11 +62,6 @@ MANIFEST = {
     "medal": ([("medal_chime_4.wav", 0.1, 0.9, 0.0)], {"peak": -4, "fade": 200}),
     "level_up": ([("level_up_3.wav", 0.2, 4.3, 0.0)], {"peak": -3, "fade": 700}),
     "ui_click": ([("button_click_4.wav", 0.02, 0.14, 0.0)], {"peak": -4, "fade": 20}),
-    "shot_distant": ([("distant_gunshot_4.wav", 0.04, 1.3, 0.0)], {"peak": -3, "fade": 300}),
-    # 맵 배경음: VARCO 반복(looping) 결과를 자르지 않고 그대로 반복용으로 쓴다.
-    "ambience_refinery": ([("refinery_ambience_2_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
-    "ambience_harbor": ([("harbor_ambience_3_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
-    "ambience_yard": ([("depot_ambience_2_loop_1.wav", 0.0, 0.0, 0.0)], {"loop": True}),
 }
 # 발소리: 한 파일에 든 여러 걸음을 하나씩 잘라 변형으로 쓴다(자동으로 찾는다).
 STEP_SOURCES = ["boot_step_2.wav", "boot_step_1.wav"]

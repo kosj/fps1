@@ -1,5 +1,5 @@
 extends RefCounted
-## 킬 컨펌드: 군번줄 떨어뜨리기, 줍기(확인·거부), 사라지기, 봇 목표, 경기 규칙.
+## 킬 컨펌드: 군번줄 떨어뜨리기, 줍기(확인·거부), 사라지기, 경기 규칙.
 
 const DogTags := preload("res://game/match/dog_tags.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
@@ -57,7 +57,7 @@ func test_the_dead_cannot_pick_up_and_tags_expire() -> String:
 	return ""
 
 
-func test_tags_out_of_reach_stay_and_bots_chase_near_ones() -> String:
+func test_tags_out_of_reach_stay() -> String:
 	var tags := DogTags.new()
 	tags.drop(Vector3(0.0, 0.0, 12.0), 0)
 	tags.drop(Vector3(0.0, 0.0, 30.0), 0)
@@ -65,11 +65,6 @@ func test_tags_out_of_reach_stay_and_bots_chase_near_ones() -> String:
 	tags.tick({1: far}, 0.1, [0, 0])
 	if tags.tags.size() != 2:
 		return "tags 10 m away were picked up"
-	var goals := tags.objectives_for(1, Vector3.ZERO)
-	if goals != [Vector3(0.0, 0.0, 12.0)]:
-		return "a bot should head for the nearest tag in reach, got %s" % [goals]
-	if not tags.objectives_for(1, Vector3(0.0, 0.0, -40.0)).is_empty():
-		return "tags beyond reach should not pull bots"
 	return ""
 
 
@@ -93,7 +88,7 @@ func test_rules_score_kills_by_mode() -> String:
 		return "tag status is wrong: %s" % [status]
 	var dom := MatchRules.new()
 	dom.setup("dom", null)
-	if dom.mode != "tdm" or dom.objective() != null or not dom.zone_state().is_empty():
+	if dom.mode != "tdm" or not dom.zone_state().is_empty():
 		return "domination without zones should fall back to team deathmatch"
 	return ""
 
@@ -132,13 +127,13 @@ func test_rotation_advances_only_when_asked() -> String:
 	rules.setup("rotate", null)
 	if not rules.rotating or rules.mode != "tdm":
 		return "rotation should start with team deathmatch"
-	rules.next_match(null)
-	rules.next_match(null)
+	rules.next_match(null, rules.upcoming_mode())
+	rules.next_match(null, rules.upcoming_mode())
 	if rules.mode != "kc" or rules.tags == null or rules.match_index != 2:
 		return "the third match should be kill confirmed, got %s" % rules.mode
 	var fixed := MatchRules.new()
 	fixed.setup("kc", null)
-	fixed.next_match(null)
+	fixed.next_match(null, fixed.upcoming_mode())
 	if fixed.mode != "kc":
 		return "a chosen mode must not rotate"
 	return ""

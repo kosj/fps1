@@ -18,6 +18,9 @@ const SLIDE_MAX_TIME := 0.9
 const MANTLE_MIN_HEIGHT := 0.4
 const MANTLE_MAX_HEIGHT := 1.5
 const MANTLE_TIME := 0.3
+## 발아래 바닥에서 이보다 높은 턱은 점프를 보태도 못 넘는다. 2.5 m 컨테이너나 경기장 벽을
+## 맨바닥에서 바로 오르지 못하고, 디딤 상자(1.2 m)를 놓은 곳으로만 올라가게 한다.
+const CLIMB_LIMIT := 1.6
 
 
 ## 입력 방향(x: 좌우, y: 전후, 전진이 -1)과 시선 yaw로 목표 수평 속도를 구한다.
@@ -36,6 +39,11 @@ static func wish_velocity(
 	return dir.rotated(Vector3.UP, yaw) * speed
 
 
+## 들고 있는 무기에 따른 이동 속도 배율. aim은 정조준 정도(0~1).
+static func weapon_pace(move_scale: float, ads_move_scale: float, aim: float) -> float:
+	return lerpf(move_scale, ads_move_scale, clampf(aim, 0.0, 1.0))
+
+
 ## 현재 속도의 수평 성분을 목표 속도 쪽으로 가속한다. 수직 성분은 건드리지 않는다.
 static func accelerate(current: Vector3, target: Vector3, on_floor: bool, delta: float) -> Vector3:
 	var accel := AIR_ACCEL
@@ -51,9 +59,10 @@ static func can_start_slide(horizontal_speed: float) -> bool:
 
 
 ## 슬라이딩 시작 속도. 진행 방향은 유지하고 속력만 끌어올린다.
-static func slide_start_velocity(current: Vector3) -> Vector3:
+## scale은 이동 속도 배율(커스텀 규칙).
+static func slide_start_velocity(current: Vector3, scale := 1.0) -> Vector3:
 	var horizontal := Vector3(current.x, 0.0, current.z)
-	var speed := maxf(horizontal.length(), SLIDE_START_SPEED)
+	var speed := maxf(horizontal.length(), SLIDE_START_SPEED * scale)
 	horizontal = horizontal.normalized() * speed
 	return Vector3(horizontal.x, current.y, horizontal.z)
 
@@ -72,6 +81,11 @@ static func slide_finished(horizontal_speed: float, elapsed: float) -> bool:
 ## 발 기준 난간 높이가 넘을 수 있는 범위인지.
 static func can_mantle(ledge_height: float) -> bool:
 	return ledge_height >= MANTLE_MIN_HEIGHT and ledge_height <= MANTLE_MAX_HEIGHT
+
+
+## 발아래 바닥(support)에서 본 턱(ledge)의 높이가 오를 수 있는 범위인지.
+static func can_climb(ledge: float, support: float) -> bool:
+	return ledge - support <= CLIMB_LIMIT
 
 
 ## 난간 넘기 경로. 먼저 위로 오르고 뒤이어 앞으로 넘어간다. progress는 0~1.

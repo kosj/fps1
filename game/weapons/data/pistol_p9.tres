@@ -1,14 +1,13 @@
-[gd_resource type="Resource" load_steps=6 format=3]
+[gd_resource type="Resource" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
-[ext_resource type="PackedScene" path="res://game/weapons/models/pistol_p9.glb" id="2_model"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_pistol.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/pistol_in.ogg" id="s_pistol_in"]
 
 [resource]
 script = ExtResource("1_data")
-model = ExtResource("2_model")
+model_path = "res://game/weapons/models/pistol_p9.glb"
 shot_sound = ExtResource("3_shot")
 reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_pistol_in")
@@ -23,6 +22,7 @@ sight_height = 0.0235
 aim_distance = 0.5
 hide_when_aimed = false
 display_name = "P-9"
+takes_attachments = false
 automatic = false
 damage = 30.0
 min_damage = 18.0
@@ -41,4 +41,10 @@ move_spread_deg = 0.5
 recoil_pattern = PackedVector2Array(0, 1.2, 0.15, 1.1, -0.2, 1.1, 0.25, 1.0, -0.1, 1.0, 0.2, 1.0, -0.25, 0.95, 0.1, 0.95)
 recoil_recovery = 12.0
 recoil_reset_time = 0.3
-ads_recoil_scale = 0.8
+ads_recoil_scale = 0.6
+hip_recoil_scale = 0.6
+sprint_out = 0.1
+move_scale = 1.06
+ads_move_scale = 0.9
+swap_time = 0.25
+reload_style = "pistol"

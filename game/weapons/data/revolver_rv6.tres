@@ -1,0 +1,56 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/shot_revolver.ogg" id="3_shot"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_open.ogg" id="s_open"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_load.ogg" id="s_load"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_close.ogg" id="s_close"]
+
+[resource]
+script = ExtResource("1_data")
+model_path = "res://game/weapons/models/revolver_rv6.glb"
+shot_sound = ExtResource("3_shot")
+reload_start_sound = ExtResource("s_open")
+reload_mid_sound = ExtResource("s_load")
+reload_mid_count = 1
+reload_end_sound = ExtResource("s_close")
+support_grips = true
+grip_elbow = Vector3(0.1, -0.2, 0.5)
+grip_point = Vector3(0.03, -0.105, 0.125)
+support_point = Vector3(-0.048, -0.11, 0.11)
+support_elbow = Vector3(-0.14, -0.22, 0.48)
+support_roll = 270.0
+hip_offset = Vector3(-0.04, 0.03, -0.06)
+sight_height = 0.0295
+aim_distance = 0.5
+hide_when_aimed = false
+display_name = "RV-6"
+takes_attachments = false
+automatic = false
+damage = 55.0
+min_damage = 35.0
+headshot_multiplier = 1.9
+falloff_start = 12.0
+falloff_end = 35.0
+max_range = 150.0
+fire_interval = 0.3
+fire_buffer = 0.16
+magazine_size = 6
+reload_time = 2.3
+empty_reload_scale = 1.0
+ads_time = 0.18
+ads_fov = 60.0
+hip_spread_deg = 2.2
+ads_spread_deg = 0.2
+move_spread_deg = 1.0
+recoil_pattern = PackedVector2Array(0.25, 3.4, -0.45, 3.4, 0.5, 3.4, -0.3, 3.4)
+recoil_loop = 4
+recoil_recovery = 9.0
+recoil_reset_time = 0.6
+ads_recoil_scale = 0.7
+hip_recoil_scale = 0.7
+sprint_out = 0.16
+move_scale = 1.02
+ads_move_scale = 0.85
+swap_time = 0.36
+reload_style = "revolver"

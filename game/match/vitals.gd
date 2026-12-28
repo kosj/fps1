@@ -9,9 +9,11 @@ const REGEN_RATE := 25.0
 const SPAWN_PROTECTION := 1.5
 
 
+## pace는 [기다리는 시간, 초당 회복량](커스텀 규칙이 바꾼다).
 static func regenerate(
-	health: float, max_health: float, since_damage: float, delta: float
+	health: float, max_health: float, since_damage: float, delta: float,
+	pace: Array = [REGEN_DELAY, REGEN_RATE]
 ) -> float:
-	if health <= 0.0 or since_damage < REGEN_DELAY:
+	if health <= 0.0 or since_damage < float(pace[0]):
 		return health
-	return minf(health + REGEN_RATE * delta, max_health)
+	return minf(health + float(pace[1]) * delta, max_health)

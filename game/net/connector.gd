@@ -1,11 +1,13 @@
-extends CanvasLayer
-## 서버 접속을 맡는다: 접속 중 안내, 실패했을 때 다시 시도, 끊겼을 때 알림.
+extends Node
+## 서버 접속을 맡는다: 접속 중 안내(game/ui/connect_screen.gd), 실패했을 때 다시 시도, 끊겼을 때 알림.
 ## 무료 호스팅의 서버는 쉬고 있다가 첫 접속 때 깨어나는 데 1분쯤 걸리므로, 바로 포기하지 않고 기다린다.
 
 signal connected
 ## 끝내 접속하지 못했거나(gave_up) 경기 중 끊겼을 때. reason은 사용자에게 보여 줄 영어 문구.
 signal failed(reason: String)
 
+const ConnectScreen := preload("res://game/ui/connect_screen.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const RETRY_DELAY := 3.0
 const MAX_WAIT := 150.0
 ## 접속은 됐는데 이 시간 동안 스냅샷이 하나도 오지 않으면 서버와 게임의 버전이 다른 것으로 본다.
@@ -17,30 +19,14 @@ var _waiting := 0.0
 var _retry_in := -1.0
 var _online := false
 var _silent := 0.0
-var _label: Label
+var _screen: ConnectScreen
 
 
 func _ready() -> void:
-	layer = 30
-	var shade := ColorRect.new()
-	shade.color = Color(0.04, 0.05, 0.07, 0.85)
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(shade)
-	_label = Label.new()
-	_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_label.add_theme_font_size_override("font_size", 30)
-	shade.add_child(_label)
 	# 서버가 깨어나길 기다리는 동안에도 시작 화면으로 돌아갈 수 있어야 한다.
-	var back := Button.new()
-	back.text = "BACK"
-	back.custom_minimum_size = Vector2(220.0, 46.0)
-	back.add_theme_font_size_override("font_size", 20)
-	back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	back.position += Vector2(-110.0, -90.0)
-	back.pressed.connect(func() -> void: failed.emit(""))
-	shade.add_child(back)
+	_screen = ConnectScreen.new()
+	_screen.cancelled.connect(func() -> void: failed.emit(""))
+	add_child(_screen)
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_attempt_failed)
 	multiplayer.server_disconnected.connect(_on_disconnected)
@@ -59,10 +45,7 @@ func _process(delta: float) -> void:
 		_watch_for_silence(delta)
 		return
 	_waiting += delta
-	var text := "Connecting to the server..."
-	if _waiting > 6.0:
-		text = "Waking the server up... %d s\n(a resting server takes about a minute)" % int(_waiting)
-	_label.text = text
+	_screen.show_wait(_waiting)
 	if _retry_in >= 0.0:
 		_retry_in -= delta
 		if _retry_in < 0.0:
@@ -89,6 +72,7 @@ func _attempt() -> void:
 	# 킬 알림 같은 신뢰 전송까지 버려지므로 넉넉히 잡는다.
 	peer.inbound_buffer_size = 1 << 20
 	peer.max_queued_packets = 8192
+	peer.handshake_timeout = Protocol.HANDSHAKE_TIME
 	var error := peer.create_client(_url)
 	if error != OK:
 		failed.emit("Could not connect: bad address")
@@ -98,7 +82,7 @@ func _attempt() -> void:
 
 func _on_connected() -> void:
 	_online = true
-	visible = false
+	_screen.done()
 	connected.emit()
 
 

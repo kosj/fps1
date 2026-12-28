@@ -1,10 +1,20 @@
 name: build
 
+# 차례: build(검사, 내보내기, 휴대폰 크기의 브라우저로 해 보기) → windows-run(실제 Windows에서 실행)
+#   → main에 병합된 것이면 publish(웹 빌드를 GitHub Pages로)
+#   → v로 시작하는 태그면 release(Windows와 서버 파일을 GitHub Releases로)
+# 앞의 검사가 하나라도 실패하면 아무것도 내보내지 않는다.
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+# 같은 브랜치에 새로 올리면 앞의 검사는 그만둔다. main의 배포는 끝까지 간다.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   GODOT_VERSION: "4.7"
@@ -16,12 +26,13 @@ defaults:
   run:
     shell: bash
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +44,7 @@ jobs:
 
       - name: Lint GDScript
         run: |
-          pip install "gdtoolkit>=4,<5"
+          pip install "gdtoolkit==4.8.0"
           gdlint game maps tests
 
       - name: Cache Godot editor and export templates
@@ -51,18 +62,24 @@ jobs:
           set -euo pipefail
           TAG="${GODOT_VERSION}-${GODOT_RELEASE}"
           BASE="https://github.com/godotengine/godot/releases/download/${TAG}"
-          mkdir -p ~/godot ~/.local/share/godot/export_templates
-          curl -fsSL -o /tmp/godot.zip "${BASE}/Godot_v${TAG}_linux.x86_64.zip"
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          mv "/tmp/godot/Godot_v${TAG}_linux.x86_64" ~/godot/godot
-          curl -fsSL -o /tmp/templates.tpz "${BASE}/Godot_v${TAG}_export_templates.tpz"
-          unzip -q /tmp/templates.tpz -d /tmp/templates
-          mv /tmp/templates/templates \
+          mkdir -p ~/godot ~/.local/share/godot/export_templates /tmp/godot
+          cp tools/godot.sha512 /tmp/godot/
+          cd /tmp/godot
+          curl -fsSLO "${BASE}/Godot_v${TAG}_linux.x86_64.zip"
+          curl -fsSLO "${BASE}/Godot_v${TAG}_export_templates.tpz"
+          sha512sum --check godot.sha512
+          unzip -q "Godot_v${TAG}_linux.x86_64.zip"
+          mv "Godot_v${TAG}_linux.x86_64" ~/godot/godot
+          unzip -q "Godot_v${TAG}_export_templates.tpz"
+          mv templates \
             ~/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}
 
+      # 태그를 올렸으면 그 이름(v1.2), 아니면 커밋.
       - name: Stamp the build version
         run: |
-          sed -i "s|^config/name=\"FPS1\"|config/name=\"FPS1\"\nconfig/version=\"${GITHUB_SHA::7}\"|" project.godot
+          version="${GITHUB_SHA::7}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; fi
+          sed -i "s|^config/name=\"IRONYARD\"|config/name=\"IRONYARD\"\nconfig/version=\"${version}\"|" project.godot
           grep -n "config/version" project.godot
 
       - name: Import project
@@ -71,135 +88,24 @@ jobs:
           ~/godot/godot --headless --import 2>&1 | tee import.log
           ! grep -q "SCRIPT ERROR" import.log
 
-      - name: Run unit tests
-        run: |
-          timeout 300 ~/godot/godot --headless --script res://tests/run_tests.gd 2>&1 | tee unit.log
-          ! grep -q "SCRIPT ERROR" unit.log
+      # 검사 목록과 통과 조건은 tests/checks.sh에 있다. 내 컴퓨터에서도 같은 명령으로 돌린다.
+      - name: Rules, maps, menus and bot matches
+        run: GODOT=~/godot/godot tests/checks.sh unit maps play ui bots
 
-      - name: Run gameplay smoke test
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/smoke.tscn 2>&1 | tee smoke.log
-          ! grep -q "SCRIPT ERROR" smoke.log
+      - name: Server and clients over a real connection
+        run: GODOT=~/godot/godot tests/checks.sh net
 
-      - name: Check the Depot map (spawns, navigation links, sightlines)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn 2>&1 | tee map.log
-          ! grep -q "SCRIPT ERROR" map.log
+      # 자리가 찬 서버: 열두 명이 저마다 다른 나쁜 회선으로 2분을 겨룬다.
+      - name: Twelve players over rough connections for two minutes
+        run: GODOT=~/godot/godot tests/checks.sh soak
 
-      - name: Check the Compound map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=compound 2>&1 | tee map2.log
-          ! grep -q "SCRIPT ERROR" map2.log
-
-      - name: Check the Outpost map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=outpost 2>&1 | tee map3.log
-          ! grep -q "SCRIPT ERROR" map3.log
-
-      - name: Check the Harbor map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=harbor 2>&1 | tee map4.log
-          ! grep -q "SCRIPT ERROR" map4.log
-
-      - name: Check the Refinery map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=refinery 2>&1 | tee map5.log
-          ! grep -q "SCRIPT ERROR" map5.log
-
-      - name: Run menu smoke test
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/menu_smoke.tscn 2>&1 | tee menu.log
-          ! grep -q "SCRIPT ERROR" menu.log
-
-      - name: Run bot match (6 bots play team deathmatch for 60 simulated seconds)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --exit-after=60 \
-            --expect-kills=3 --expect-grenades=1 2>&1 | tee botmatch.log
-          ! grep -q "SCRIPT ERROR" botmatch.log
-
-      - name: Run domination bot match (bots must capture zones and use killstreaks)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --exit-after=60 --expect-zone-captures=2 --expect-streaks=1 2>&1 | tee dom.log
-          ! grep -q "SCRIPT ERROR" dom.log
-
-      - name: Run domination bot match on Compound
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=compound --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom2.log
-          ! grep -q "SCRIPT ERROR" dom2.log
-
-      - name: Run kill confirmed bot match (bots must pick up dog tags)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=kc \
-            --exit-after=60 --expect-kills=3 --expect-tags=3 2>&1 | tee kc.log
-          ! grep -q "SCRIPT ERROR" kc.log
-
-      - name: Run hardpoint bot match (bots must hold the moving hill)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=hp \
-            --exit-after=90 --expect-kills=3 --expect-hill-time=8 2>&1 | tee hp.log
-          ! grep -q "SCRIPT ERROR" hp.log
-
-      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다(팀 데스매치 → 점령전 → 킬 컨펌드 → 하드포인트).
-      # 다섯 번째 판이 Refinery다.
-      - name: Run rotating bot matches (public server playlist)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=rotate \
-            --exit-after=1250 --expect-matches=5 --expect-zone-captures=1 --expect-tags=1 \
-            --expect-hill-time=10 \
-            2>&1 | tee rotate.log
-          ! grep -q "SCRIPT ERROR" rotate.log
-
-      # 거점 A와 C가 막사 안에 있다: 봇이 문으로 드나들며 점령해야 한다.
-      - name: Run domination bot match on Outpost
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=outpost --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom3.log
-          ! grep -q "SCRIPT ERROR" dom3.log
-
-      # 거점 B가 창고 안에 있다: 봇이 셔터 문과 옆문으로 드나들며 점령해야 한다.
-      - name: Run domination bot match on Harbor
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=harbor --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom4.log
-          ! grep -q "SCRIPT ERROR" dom4.log
-
-      # 거점 A는 하역장 앞, C는 저장 탱크 마당 앞이다: 봇이 탱크 사이 틈과 가장자리 길로 돌아 점령해야 한다.
-      - name: Run domination bot match on Refinery
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=refinery --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom5.log
-          ! grep -q "SCRIPT ERROR" dom5.log
-
-      # 서버가 다른 맵을 돌리면 클라이언트가 따라 바꾸고, 클라이언트가 고른 로드아웃(저격총)을 서버가 받아 준다.
-      # 부착물: 레드 닷 + 소음기 + 확장 탄창(빌드 13)을 보내면, 저격총은 붙박이 조준경이라 서버가 레드 닷을
-      # 빼고(빌드 12) 돌려준다.
-      - name: Client follows the server's map and gets its loadout
-        run: |
-          timeout 60 ~/godot/godot --headless -- --server --port=7790 --map=compound --bots=3 \
-            --exit-after=24 > mapserver.log 2>&1 &
-          sleep 4
-          timeout 60 ~/godot/godot --headless -- --connect=127.0.0.1:7790 --bot=shooter \
-            --primary=3 --expect-primary=3 --build=13 --expect-build=12 --exit-after=14 \
-            2>&1 | tee mapclient.log
-          grep -q "map: compound" mapclient.log
-          grep -q "NETTEST client:shooter ok" mapclient.log
-          ! grep -q "SCRIPT ERROR" mapclient.log
-          wait
-
-      - name: Run network test (server + 2 bot clients, 50 ms delay each way)
-        run: GODOT=~/godot/godot tests/net/run_net_test.sh lagcomp
-
-      - name: Run network test with lag compensation off (must mostly miss)
-        run: GODOT=~/godot/godot PORT=7789 tests/net/run_net_test.sh nolagcomp
-
-      - name: Run prediction test (sprint, slide, jump under 80 ms delay)
-        run: GODOT=~/godot/godot PORT=7790 tests/net/run_net_test.sh prediction
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: check-logs
+          path: build/checks
 
       # 서버 컨테이너 이미지(Dockerfile)가 실제로 떠서 접속을 받는지 확인한다. Render 배포와 같은 이미지다.
       - name: Build and test the server container
@@ -235,15 +141,12 @@ jobs:
         continue-on-error: true
         run: |
           base="https://${GITHUB_REPOSITORY%/*}.github.io/${GITHUB_REPOSITORY#*/}"
-          version=$(curl -s "$base/index.html" | grep -oE 'v/[0-9a-f]+' | head -1 || true)
-          page=$(curl -s "$base/$version/index.html")
+          page=$(curl -s "$base/index.html")
+          version=$(echo "$page" | grep -oE 'v/[0-9a-f]+' | head -1 || true)
           engine=$(echo "$page" | grep -oE 'engine/[0-9a-f]+' | head -1 || true)
-          assets=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | head -1 || true)
-          light=$(echo "$page" | grep -oE 'assets/light/[0-9a-f]+\.pck' | head -1 || true)
-          echo "live build: $version engine: ${engine:-none} assets: ${assets:-none} light: ${light:-none}"
-          files="$version/index.pck"
-          if [ -n "$engine" ]; then files="$files $engine/index.wasm $engine/index.js $assets $light"
-          else files="$files $version/index.wasm $version/index.js"; fi
+          packs=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | sort -u | tr '\n' ' ' || true)
+          echo "live build: $version engine: ${engine:-none} packs: ${packs:-none}"
+          files="$version/index.pck $engine/index.wasm $engine/index.js $packs"
           for f in $files; do
             curl -s -o /dev/null -D /tmp/headers -H 'Accept-Encoding: gzip, deflate, br' \
               -w "WEBSIZE $f http=%{http_code} sent=%{size_download} type=%{content_type}\n" "$base/$f"
@@ -279,8 +182,8 @@ jobs:
       - name: Export Windows
         run: |
           mkdir -p build/windows
-          ~/godot/godot --headless --export-release "Windows Desktop" build/windows/fps1.exe
-          test -s build/windows/fps1.exe
+          ~/godot/godot --headless --export-release "Windows Desktop" build/windows/ironyard.exe
+          test -s build/windows/ironyard.exe
 
       # 웹 빌드는 엔진, 에셋 팩, 본 팩으로 나눠 배치한다(README의 "웹 배포").
       # 지금 배포된 사이트에서 해시가 같은 엔진·에셋 파일을 그대로 가져와 휴대폰의 브라우저 캐시를 살린다.
@@ -291,25 +194,32 @@ jobs:
             git archive FETCH_HEAD | tar -x -C /tmp/previous
           fi
           GODOT="$HOME/godot/godot" tools/web/build_site.sh build/site "${GITHUB_SHA::7}" /tmp/previous
-          test -s "build/site/v/${GITHUB_SHA::7}/index.html"
+          test -s "build/site/v/${GITHUB_SHA::7}/index.pck"
+          python3 tests/web/test_stage_site.py
 
-      # main에 병합될 때마다 웹 빌드를 gh-pages 브랜치에 올린다. GitHub Pages가 이 브랜치를 서비스한다.
-      # 빌드 파일로 저장소가 커지지 않도록 매번 커밋 하나로 덮어쓴다.
-      - name: Publish web build to the gh-pages branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # 올리기 전에 휴대폰 크기의 크롬으로 열어 메뉴에서 경기까지 들어가 보고, 그 위에 한 번 더 배포했을 때
+      # 열려 있던 탭과 새로 고침, 옛 링크가 되는지 본다. 실패하면 배포하지 않는다.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Play the web build in a phone browser before publishing
+        run: tests/web/check_build.sh build/site build/web-check
+
+      # 봇 아홉과 하는 경기의 틱 계산과 그리는 양이 예산 안인지. 러너의 빠르기와 상관없는 값만 본다
+      # (고른 까닭은 tests/web/perf_check.sh와 docs/decisions.md).
+      - name: Performance budget of the web build
         run: |
-          set -euo pipefail
-          # 빌드마다 바뀌는 본 팩은 v/<커밋>/에, 엔진과 에셋 팩은 내용 해시 이름으로 들어 있다.
-          rm -rf /tmp/site && cp -r build/site /tmp/site
-          cd /tmp/site
-          git init -q -b gh-pages
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -q -m "Web build ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          tests/web/perf_check.sh build/site depot
+          cp build/live/perf_* build/web-check/
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: web-check
+          path: build/web-check
 
       - name: Export Linux dedicated server
         run: |
@@ -317,29 +227,42 @@ jobs:
           ~/godot/godot --headless --export-release "Linux Server" build/server/fps1_server.x86_64
           test -s build/server/fps1_server.x86_64
 
-      # 계정의 아티팩트 저장 용량이 차면 업로드만 실패하므로 빌드 결과와 분리한다.
+      # 뒤의 일(windows-run, publish, release)은 이것을 받아 쓴다. 아티팩트는 계정의 저장 용량이 차면 올라가지
+      # 않으므로 캐시로 넘긴다. 이 실행에서만 쓰는 이름이라 다른 빌드와 섞이지 않는다.
+      - name: Hand the builds to the next jobs
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: builds-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+
+      # 사람이 내려받아 보는 용도. 저장 용량이 차서 실패해도 빌드는 막지 않는다.
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           retention-days: 3
-          name: fps1-windows
+          name: ironyard-windows
           path: build/windows
 
-      # 계정의 아티팩트 저장 용량이 차면 업로드만 실패하므로 빌드 결과와 분리한다.
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           retention-days: 3
-          name: fps1-web
+          name: ironyard-web
           path: build/site
 
-      # 계정의 아티팩트 저장 용량이 차면 업로드만 실패하므로 빌드 결과와 분리한다.
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           retention-days: 3
-          name: fps1-linux-server
+          name: ironyard-linux-server
           path: build/server
+
+    outputs:
+      builds: builds-${{ github.run_id }}-${{ github.run_attempt }}
 
   # 내보낸 Windows 실행 파일이 실제 Windows에서 뜨고 봇 경기를 끝까지 도는지 확인한다.
   # 화면 없이(--headless) 돌리므로 렌더링은 확인하지 못한다.
@@ -348,18 +271,90 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v4
         with:
-          name: fps1-windows
-          path: win
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: ${{ needs.build.outputs.builds }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
       - name: Run a bot match on Windows
         run: |
-          cd win
+          cd build/windows
           ls -la
-          EXE=./fps1.exe
-          [ -f ./fps1.console.exe ] && EXE=./fps1.console.exe
+          EXE=./ironyard.exe
+          [ -f ./ironyard.console.exe ] && EXE=./ironyard.console.exe
           timeout 300 "$EXE" --headless --fixed-fps 60 --log-file "$PWD/match.log" -- \
-            --spectate --bots=6 --exit-after=40 --expect-kills=1 || true
+            --spectate --bots=6 --seed=1 --exit-after=40 --expect-kills=1 || true
           cat match.log
           grep -q "NETTEST local ok" match.log
           ! grep -q "SCRIPT ERROR" match.log
+
+  # main에 병합될 때마다 웹 빌드를 gh-pages 브랜치에 올린다. GitHub Pages가 이 브랜치를 서비스한다.
+  # 빌드 파일로 저장소가 커지지 않도록 매번 커밋 하나로 덮어쓴다. 지난 빌드 둘의 파일은 사이트 안에 남아 있다
+  # (tools/web/stage_site.py). 되돌리려면 되돌릴 커밋을 main에 올리거나, 예전 실행을 다시 돌린다.
+  publish:
+    needs: [build, windows-run]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: ${{ needs.build.outputs.builds }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - name: Publish web build to the gh-pages branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -s build/site/index.html
+          test -s build/site/404.html
+          cd build/site
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Web build ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+
+  # v로 시작하는 태그를 올렸을 때만: 검사를 모두 지난 Windows 빌드와 전용 서버를 GitHub Releases에 올린다.
+  # 설명은 CHANGELOG.md에서 그 버전의 절을 옮긴다(없으면 실패한다: 태그 앞에 바뀐 점부터 적는다).
+  release:
+    needs: [build, windows-run]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: ${{ needs.build.outputs.builds }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - name: Publish the tagged release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 tools/release_notes.py CHANGELOG.md "$GITHUB_REF_NAME" > notes.md
+          mkdir -p dist
+          (cd build/windows && zip -q -r "../../dist/ironyard-$GITHUB_REF_NAME-windows.zip" .)
+          (cd build/server && zip -q -r "../../dist/ironyard-$GITHUB_REF_NAME-linux-server.zip" .)
+          (cd dist && sha256sum -- *.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "IRONYARD $GITHUB_REF_NAME" \
+            --notes-file notes.md dist/*

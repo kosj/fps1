@@ -7,59 +7,44 @@ const HitMath := preload("res://game/combat/hit_math.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const Assists := preload("res://game/match/assists.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
+const WeaponPool := preload("res://game/match/weapon_pool.gd")
 ## 리스폰 뒤 이 시간(초) 안에, 아직 쏘지 않았으면 로드아웃을 바로 바꿀 수 있다.
 const SWAP_TIME := 6.0
 ## 근접 공격: 닿는 거리(m), 시선에서 벗어나도 되는 각도(라디안), 피해(체력 100이라 한 번에 쓰러진다).
 const MELEE_RANGE := 2.3
 const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
-const BOT_SIGHT_RANGE := 60.0
-const BOT_NEAR_RANGE := 10.0
+## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
+const KILL_HEIGHT := -3.0
+## 틱마다 0까지 줄어드는 시간(초).
+const TIMERS := ["protected", "swap_left", "blind"]
 
 
-## 봇 id가 볼 수 있는 적의 위치 목록. 시야각(가까우면 무시), 거리, 벽 가림을 따진다.
-static func visible_enemies(peers: Dictionary, id: int, sight: float, near: float) -> Array:
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
-	var eye: Vector3 = player.eye_position()
-	var forward := Vector3(-sin(player.rotation.y), 0.0, -cos(player.rotation.y))
-	var visible: Array = []
-	for other: int in peers:
-		var target_entry: Dictionary = peers[other]
-		var target = target_entry["player"]
-		if other == id or int(target_entry["team"]) == int(entry["team"]) or not target.alive:
-			continue
-		var chest: Vector3 = target.global_position + Vector3.UP * 1.0
-		var offset := chest - eye
-		var distance := offset.length()
-		if distance > sight or distance < 0.01:
-			continue
-		if distance > near and forward.dot(offset / distance) < 0.5:
-			continue
-		var wall: Dictionary = player.weapon.world_ray(eye, offset / distance, 1)
-		if not wall.is_empty() and eye.distance_to(wall["position"]) < distance:
-			continue
-		visible.append(target.global_position)
-	return visible
+## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
+static func fell_out(position: Vector3) -> bool:
+	return position.y < KILL_HEIGHT
 
 
 ## 총알이 reach 안에서 가장 먼저 맞는 상대를 찾는다. 상대 위치는 rewind_tick 시점으로 되감는다.
-## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부].
+## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부, 가슴 위쪽인지].
 static func find_target(
 	peers: Dictionary, shooter_id: int, origin: Vector3, direction: Vector3, reach: float,
-	rewind_tick: float
+	rewind_tick: float, friendly_fire := false
 ) -> Array:
 	var best_id := 0
 	var best_distance := reach
 	var best_headshot := false
+	var best_chest := false
 	var shooter_team := int(peers[shooter_id]["team"])
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
 		if id == shooter_id or not entry["player"].alive:
 			continue
-		# 같은 팀과 방금 리스폰한 상대는 맞지 않는다.
-		if int(entry["team"]) == shooter_team or float(entry["protected"]) > 0.0:
+		# 같은 팀(아군 사격을 켜지 않았으면)과 방금 리스폰한 상대는 맞지 않는다.
+		var ally := int(entry["team"]) == shooter_team and not friendly_fire
+		if ally or float(entry["protected"]) > 0.0:
 			continue
 		var past: Array = HitMath.history_at(entry["history"], rewind_tick)
 		if past.is_empty():
@@ -70,11 +55,12 @@ static func find_target(
 			best_id = id
 			best_distance = distance
 			best_headshot = hit[1]
-	return [best_id, best_distance, best_headshot]
+			best_chest = hit[2]
+	return [best_id, best_distance, best_headshot, best_chest]
 
 
-## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]이고 점수가 높은 순이다
-## (점수와 목표는 game/match/match_score.gd).
+## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수]이고 점수가 높은
+## 순이다(칸 번호와 점수는 game/match/match_score.gd).
 static func score_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -83,9 +69,18 @@ static func score_rows(peers: Dictionary) -> Array:
 			id, int(entry["team"]), int(entry["kills"]), int(entry["deaths"]),
 			str(entry["kind"]) == "bot", str(entry["name"]),
 			MatchScore.score_of(entry), MatchScore.objective_of(entry),
+			int(entry.get("assists", 0)), int(entry.get("assist_xp", 0)),
 		])
 	MatchScore.sort_rows(rows)
 	return rows
+
+
+## 세부 규칙을 몸에 적용한다. 앞 규칙에서 바꿔 둔 속도와 수류탄 수(생존, 감염)는 잊는다.
+static func use_rules(entry: Dictionary, custom) -> void:
+	entry.erase("base_speed")
+	entry.erase("base_frags")
+	entry["max_health"] = 0.0
+	entry["player"].apply_rules(custom)
 
 
 ## 새 판: 킬, 데스, 점령, 군번줄, 하드포인트 시간을 0으로.
@@ -93,7 +88,8 @@ static func reset_match_stats(entry: Dictionary) -> void:
 	MatchScore.reset(entry)
 
 
-## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀]. 발사 표시는 읽으면서 지운다.
+## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀, 고개 각도]. 발사 표시는 읽으면서 지운다.
+## 고개 각도는 총구와 예광탄이 위아래로도 맞는 쪽을 향하게 하는 데 쓴다.
 static func snapshot_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -109,7 +105,16 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 		flags |= (int(player.weapon.weapon_id()) & Protocol.SLOT_MASK) << Protocol.SLOT_SHIFT
 		if player.weapon.data.suppressed:
 			flags |= Protocol.FLAG_SUPPRESSED
-		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"]])
+		flags |= int(player.weapon.data.build) << Protocol.BUILD_SHIFT
+		if player.weapon.aim_blend > 0.5:
+			flags |= Protocol.FLAG_AIMING
+		if float(peers[id]["since_damage"]) < Protocol.FLINCH_WINDOW:
+			flags |= Protocol.FLAG_HURT
+		var gun = player.weapon.get("state")
+		if gun != null and gun.reload_left > 0.0:
+			flags |= Protocol.FLAG_RELOADING
+		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"],
+			player.view_pitch])
 	return rows
 
 
@@ -141,7 +146,7 @@ static func assist_targets(local, others: Dictionary, avatars: bool, own_team: i
 ## 던진 사람 자신과 적만 맞고, 같은 팀은 맞지 않는다. 벽 뒤와 리스폰 보호 중인 사람은 제외한다.
 ## spare_owner면 던진(부른) 사람도 다치지 않는다(공습).
 static func blast_hits(
-	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false
+	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false, friendly_fire := false
 ) -> Array:
 	var hits: Array = []
 	var owner_entry: Dictionary = peers[owner_id]
@@ -150,7 +155,8 @@ static func blast_hits(
 		var player = entry["player"]
 		if not player.alive or float(entry["protected"]) > 0.0:
 			continue
-		if id != owner_id and int(entry["team"]) == int(owner_entry["team"]):
+		var ally := id != owner_id and int(entry["team"]) == int(owner_entry["team"])
+		if ally and not friendly_fire:
 			continue
 		if id == owner_id and spare_owner:
 			continue
@@ -166,51 +172,21 @@ static func blast_hits(
 	return hits
 
 
-## 봇의 이번 틱 입력. 보이는 적을 고르고(가까운 적은 방향과 무관하게, 먼 적은 시야각 안에서만),
-## 경기 목표가 있으면 노릴 곳(점령전 거점, 킬 컨펌드 군번줄)과 지킬 자리를 정해 준다.
-## objective는 objectives_for와 hold_zone_for가 있는 것(Domination, DogTags) 또는 null.
-static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, delta: float):
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
-	# 섬광탄에 눈이 먼 봇은 아무도 보지 못한다.
-	var visible := visible_enemies(peers, id, BOT_SIGHT_RANGE, BOT_NEAR_RANGE)
-	if float(entry["blind"]) > 0.0:
-		visible = []
-	var bot = entry["bot"]
-	var goals := nav_points
-	bot.has_hold = false
-	bot.throwables = Vector2i(int(player.grenades), int(player.flashes))
-	if objective != null:
-		var team := int(entry["team"])
-		goals = objective.objectives_for(team, player.global_position)
-		if goals.is_empty():
-			goals = nav_points
-		var hold: int = objective.hold_zone_for(team, player.global_position)
-		if hold >= 0:
-			bot.has_hold = true
-			bot.hold_point = objective.centers[hold]
-	return bot.make_cmd(
-		delta, player.eye_position(), player.global_position, player.horizontal_speed(),
-		visible, goals
-	)
-
-
 ## 주무기와 부착물을 고른다. code는 로드아웃 코드(game/weapons/attachments.gd, 주무기 번호만 줘도 된다).
 ## 막 태어나 아직 쏘지 않았으면 바로 바꾸고 true, 아니면 다음 리스폰 때 바꾸고 false.
-static func choose_primary(entry: Dictionary, code: int) -> bool:
+## rules(match_rules.gd)가 있으면 커스텀 게임의 무기 제한을 따른다.
+static func choose_primary(entry: Dictionary, code: int, rules = null) -> bool:
 	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
 	var build := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
-	entry["primary"] = Armory.Attachments.pack(id, build)
+	entry["wanted"] = Armory.Attachments.pack(id, build)
+	entry["primary"] = entry["wanted"]
+	if rules != null:
+		entry["primary"] = WeaponPool.code_for(rules, entry, int(entry["wanted"]))
 	var player = entry["player"]
 	if player.alive and float(entry["swap_left"]) > 0.0:
 		player.set_primary(int(entry["primary"]))
 		return true
 	return false
-
-
-## 봇의 로드아웃 코드: 번호에 따라 소총, 기관단총, 산탄총과 서로 다른 부착물.
-static func bot_loadout(index: int) -> int:
-	return Armory.Attachments.pack((index >> 1) % 3, Armory.Attachments.bot_build(index))
 
 
 ## 섬광탄에 눈이 머는 참가자와 정도(0~1). 각 항목은 [id, 정도].
@@ -245,19 +221,26 @@ static func flash_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
 
 
 ## 근접 공격에 맞는 적: 눈앞 MELEE_RANGE 안, 시선에서 MELEE_CONE 안, 벽에 막히지 않은 가장 가까운 적.
-## 없으면 빈 배열, 있으면 [id, 맞은 자리].
-static func melee_target(peers: Dictionary, id: int, origin: Vector3, direction: Vector3) -> Array:
+## 상대 위치는 총처럼 rewind_tick 시점으로 되감는다. 없으면 빈 배열, 있으면 [id, 맞은 자리].
+static func melee_target(
+	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false,
+	rewind_tick := INF
+) -> Array:
 	var team := int(peers[id]["team"])
 	var best: Array = []
 	var best_distance := MELEE_RANGE
 	for other: int in peers:
 		var entry: Dictionary = peers[other]
 		var player = entry["player"]
-		if other == id or int(entry["team"]) == team or not player.alive:
+		var ally := int(entry["team"]) == team and not friendly_fire
+		if other == id or ally or not player.alive:
 			continue
 		if float(entry["protected"]) > 0.0:
 			continue
-		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
+		var past: Array = HitMath.history_at(entry["history"], rewind_tick)
+		if past.is_empty():
+			past = [player.global_position, player.is_low()]
+		var chest: Vector3 = past[0] + Vector3.UP * (0.7 if past[1] else 1.1)
 		var offset := chest - origin
 		var distance := offset.length()
 		if distance > best_distance or direction.dot(offset.normalized()) < cos(MELEE_CONE):
@@ -283,10 +266,10 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"player": player,
 		"team": team,
 		"bot": null,
+		"hurt_by": 0,
 		"avatar": null,
-		"queue": [],
-		"last_seq": 0,
-		"queued_seq": 0,
+		# 접속한 사람의 통신 상태(game/net/peer_link.gd). 접속한 사람에게만 있다.
+		"link": null,
 		"history": [],
 		"respawn": 0.0,
 		"kills": 0,
@@ -312,23 +295,31 @@ static func death_info(
 	]
 
 
+## 참가자의 최대 체력. 생존의 저거넛처럼 따로 정한 값("max_health")이 있으면 그것.
+static func max_health(entry: Dictionary) -> float:
+	var own := float(entry.get("max_health", 0.0))
+	return own if own > 0.0 else float(entry["player"].max_health)
+
+
 ## 리스폰: 체력, 자세, 로드아웃, 탄약, 수류탄을 되돌리고 보호 시간을 준다(자리는 세션이 정한다).
 static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	var player = entry["player"]
-	player.health = Protocol.MAX_HEALTH
+	player.health = max_health(entry)
 	player.alive = true
 	player.move_state = 0
 	player.crouching = false
 	player.set_primary(int(entry["primary"]))
+	player.weapon.spread_seed = randi() & 0xFFFFFF
 	player.weapon.reset()
-	player.grenades = Grenades.PER_LIFE
-	player.flashes = Grenades.FLASH_PER_LIFE
+	player.grenades = player.frags_per_life
+	player.flashes = player.flashes_per_life
 	player.melee_cooldown = 0.0
 	entry["protected"] = spawn_protection
 	entry["swap_left"] = SWAP_TIME
 	entry["since_damage"] = 999.0
 	entry["blind"] = 0.0
 	entry["death"] = []
+	Assists.forget(entry)
 	(entry["history"] as Array).clear()
 
 
@@ -336,10 +327,14 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 static func tick_entry(entry: Dictionary, tick: int, delta: float, history_size: int) -> void:
 	var player = entry["player"]
 	entry["since_damage"] = float(entry["since_damage"]) + delta
-	entry["protected"] = maxf(float(entry["protected"]) - delta, 0.0)
-	entry["swap_left"] = maxf(float(entry["swap_left"]) - delta, 0.0)
-	entry["blind"] = maxf(float(entry["blind"]) - delta, 0.0)
+	for timer: String in TIMERS:
+		var left: float = entry[timer]
+		if left > 0.0:
+			entry[timer] = maxf(left - delta, 0.0)
+	# 가득 차면 가장 오래된 줄을 고쳐 다시 쓴다(틱마다 사람마다 새 목록을 만들지 않는다).
 	var history: Array = entry["history"]
-	history.append([tick, player.global_position, player.is_low()])
-	if history.size() > history_size:
-		history.pop_front()
+	var row: Array = [0, Vector3.ZERO, false] if history.size() < history_size else history.pop_front()
+	row[0] = tick
+	row[1] = player.global_position
+	row[2] = player.is_low()
+	history.append(row)

@@ -5,6 +5,7 @@ extends RefCounted
 
 const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const MapLook := preload("res://game/world/map_look.gd")
 ## 접지 그림자가 물체 둘레로 번지는 폭(m)과 진하기. 해 그림자를 끄는 저사양 설정에서는
 ## 이것이 유일한 그림자라 더 넓고 진하게 깐다.
 const CONTACT_MARGIN := 0.7
@@ -13,7 +14,7 @@ const LOW_CONTACT_MARGIN := 1.0
 const LOW_CONTACT_STRENGTH := 0.72
 const CONTACT_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 // 사각형 안쪽(물체 발자국)이 차지하는 비율. 0~1, 가로와 세로.
 uniform vec2 inner = vec2(0.5);
 uniform float strength = 0.5;
@@ -30,17 +31,16 @@ const FAR_GROUND_SIZE := 2400.0
 
 static var _contact_shader: Shader
 static var _contact_materials := {}
-static var _flat_materials := {}
 
 
-## 하늘 사진을 쓰고, 사진 속 해(sun_uv, 0~1)의 방위로 태양 조명을 돌린다.
+## 하늘 사진(파일 경로. 맵을 지을 때 읽는다)을 쓰고, 사진 속 해(sun_uv, 0~1)의 방위로 태양 조명을 돌린다.
 ## elevation_deg가 0보다 크면 조명의 고도는 그 값으로 둔다(해가 너무 낮은 사진에서 그림자가 지나치게 길지 않게).
 static func use_sky(
-	environment: Environment, panorama: Texture2D, sun_uv: Vector2, energy: float,
+	environment: Environment, panorama: String, sun_uv: Vector2, energy: float,
 	sun: DirectionalLight3D, elevation_deg := 0.0
 ) -> void:
 	var material := PanoramaSkyMaterial.new()
-	material.panorama = panorama
+	material.panorama = load(panorama)
 	material.energy_multiplier = energy
 	var sky := Sky.new()
 	sky.sky_material = material
@@ -74,7 +74,8 @@ static func add_far_ground(parent: Node3D, kind: String) -> void:
 
 ## 바닥에 닿은 상자(중심 center, 크기 size) 둘레에 번지는 어두운 접지 그림자.
 static func add_contact_shadow(parent: Node3D, center: Vector3, size: Vector3) -> void:
-	if center.y - size.y * 0.5 > 0.05:
+	# 땅에 닿지 않거나 땅 밑(판 바닥)에 있는 상자는 땅 위에 그림자를 남기지 않는다.
+	if center.y - size.y * 0.5 > 0.05 or center.y + size.y * 0.5 < 0.05:
 		return
 	var low := Settings.low_graphics()
 	var margin := LOW_CONTACT_MARGIN if low else CONTACT_MARGIN
@@ -88,6 +89,7 @@ static func add_contact_shadow(parent: Node3D, center: Vector3, size: Vector3) -
 	shadow.mesh = quad
 	shadow.position = Vector3(center.x, 0.012, center.z)
 	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shadow.add_to_group(MapLook.CONTACT_GROUP)
 	parent.add_child(shadow)
 
 
@@ -224,15 +226,8 @@ static func _add_mesh(
 
 
 ## 텍스처 없는 칠한 재질. 금속(창고 지붕, 문)은 metallic을 그대로 두고, 나무와 잎은 0으로 준다.
-static func _flat(color: Color, roughness: float, metallic := 0.3) -> StandardMaterial3D:
-	var key := "%s/%.2f/%.2f" % [color.to_html(), roughness, metallic]
-	if not _flat_materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = roughness
-		material.metallic = metallic
-		_flat_materials[key] = material
-	return _flat_materials[key]
+static func _flat(color: Color, roughness: float, metallic := 0.0) -> Material:
+	return Surfaces.flat(color, roughness, metallic)
 
 
 ## 경기장 둘레의 전나무 숲. inner(경기장 가로·세로 절반)보다 margin만큼 밖에서 radius까지
@@ -254,44 +249,70 @@ static func add_pines(
 		var scale := rng.randf_range(0.75, 1.5)
 		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
 		spots.append(Transform3D(basis, at))
-	var bark := _flat(Color(0.12, 0.09, 0.07), 0.9, 0.0)
-	var needles := _flat(Color(0.035, 0.08, 0.055), 0.95, 0.0)
-	var snowy := _flat(Color(0.7, 0.74, 0.78), 0.8, 0.0)
-	_add_pine_part(parent, spots, _cone(0.28, 0.2, 2.4), Vector3(0, 1.2, 0), bark)
-	# 아래에서 위로 좁아지는 가지 층 셋. 맨 위는 눈이 쌓여 희다.
-	_add_pine_part(parent, spots, _cone(2.4, 0.0, 4.2), Vector3(0, 3.6, 0), needles)
-	_add_pine_part(parent, spots, _cone(1.8, 0.0, 3.6), Vector3(0, 5.6, 0), needles)
-	_add_pine_part(parent, spots, _cone(1.1, 0.0, 2.6), Vector3(0, 7.5, 0), snowy)
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = _pine()
+	multimesh.instance_count = spots.size()
+	for index in spots.size():
+		multimesh.set_instance_transform(index, spots[index])
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multimesh
+	instance.material_override = Surfaces.painted(0.95, 0.0, true)
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(instance)
 
 
-## 멀리 둘러선 눈 덮인 산줄기. 반지름 radius의 원을 따라 세운 한 겹짜리 실루엣으로,
-## 아래(바위색 low)에서 위(눈색 high)로 색이 바뀐다. 안개 대신 색을 미리 하늘빛에 섞어 둔다.
+## 전나무 하나(높이 약 9 m): 가지 끝이 들쭉날쭉한 층 여섯. 바깥 끝에는 눈이 얹혀 희고 안쪽은 어둡다.
+static func _pine() -> ArrayMesh:
+	const TIERS := 6
+	const SPOKES := 9
+	var dark := Color(0.10, 0.16, 0.13)
+	var frost := Color(0.72, 0.77, 0.82)
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in 5:
+		var a := Vector3.BACK.rotated(Vector3.UP, TAU * side / 5.0) * 0.2
+		var b := Vector3.BACK.rotated(Vector3.UP, TAU * (side + 1) / 5.0) * 0.2
+		for point: Vector3 in [a, a + Vector3.UP * 1.8, b, b, a + Vector3.UP * 1.8, b + Vector3.UP * 1.8]:
+			tool.set_color(Color(0.16, 0.12, 0.10))
+			tool.set_normal(Vector3(point.x, 0.0, point.z).normalized())
+			tool.add_vertex(point)
+	for tier in TIERS:
+		var share := float(tier) / TIERS
+		var wide := lerpf(2.5, 0.75, share)
+		var low := lerpf(1.1, 7.0, share)
+		var peak := Vector3(0.0, low + lerpf(2.6, 2.0, share), 0.0)
+		var rim: Array[Vector3] = []
+		for spoke in SPOKES * 2 + 1:
+			# 짝수는 가지 끝, 홀수는 가지 사이의 골. 층마다 돌리고 길이를 흔든다.
+			var tip := spoke % 2 == 0
+			var sway := 0.86 + 0.14 * sin(float(spoke % (SPOKES * 2)) * 2.4 + tier * 1.7)
+			var reach := wide * sway * (1.0 if tip else 0.62)
+			var turn := TAU * spoke / (SPOKES * 2.0) + tier * 0.7
+			rim.append(Vector3(sin(turn) * reach, low - (0.32 if tip else -0.1), cos(turn) * reach))
+		for spoke in SPOKES * 2:
+			for corner: Array in [
+				[peak, dark], [rim[spoke + 1], frost if spoke % 2 == 1 else dark],
+				[rim[spoke], frost if spoke % 2 == 0 else dark],
+			]:
+				var point: Vector3 = corner[0]
+				tool.set_color((corner[1] as Color).lerp(frost, share * 0.35))
+				tool.set_normal((Vector3(point.x, 0.9, point.z)).normalized())
+				tool.add_vertex(point)
+	return tool.commit()
+
+
+## 멀리 둘러선 산줄기. 반지름 radius의 원을 따라 세운 두 겹의 능선으로, 바위색 low와 꼭대기색 high를
+## 섞는다. 빛을 받지 않는 재질이라 해를 받는 비탈과 그늘진 비탈을 정점 색에 미리 칠한다.
+## 안개 대신 색을 미리 하늘빛에 섞어 둔다.
 static func add_mountains(
 	parent: Node3D, radius: float, height: float, low: Color, high: Color
 ) -> void:
-	const SEGMENTS := 180
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var phases: Array[float] = []
-	for i in 4:
-		phases.append(rng.randf() * TAU)
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ring: Array[Vector3] = []
-	for i in SEGMENTS + 1:
-		var angle := TAU * i / SEGMENTS
-		# 여러 주기의 사인파를 겹치고 날카롭게 만들어 봉우리를 만든다.
-		var ridge := 0.5 + 0.25 * sin(angle * 3.0 + phases[0]) + 0.2 * sin(angle * 7.0 + phases[1])
-		ridge += 0.12 * absf(sin(angle * 17.0 + phases[2])) + 0.06 * sin(angle * 31.0 + phases[3])
-		ring.append(Vector3(sin(angle) * radius, maxf(ridge, 0.15) * height, cos(angle) * radius))
-	for i in SEGMENTS:
-		var a := ring[i]
-		var b := ring[i + 1]
-		var a_low := Vector3(a.x, -40.0, a.z)
-		var b_low := Vector3(b.x, -40.0, b.z)
-		for vertex: Array in [[a_low, low], [a, high], [b, high], [a_low, low], [b, high], [b_low, low]]:
-			tool.set_color(vertex[1])
-			tool.add_vertex(vertex[0])
+	_add_range(tool, radius, height, low, high, 7)
+	# 앞에 선 낮은 능선은 조금 더 짙어 겹겹의 깊이가 보인다.
+	_add_range(tool, radius * 0.78, height * 0.42, low.darkened(0.12), high.lerp(low, 0.55), 23)
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.vertex_color_use_as_albedo = true
@@ -305,31 +326,61 @@ static func add_mountains(
 	parent.add_child(instance)
 
 
-static func _add_pine_part(
-	parent: Node3D, spots: Array[Transform3D], mesh: Mesh, offset: Vector3, material: Material
+static func _add_range(
+	tool: SurfaceTool, radius: float, height: float, low: Color, high: Color, seed_value: int
 ) -> void:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = mesh
-	multimesh.instance_count = spots.size()
-	for i in spots.size():
-		var spot := spots[i]
-		multimesh.set_instance_transform(i, Transform3D(spot.basis, spot.origin + spot.basis * offset))
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = multimesh
-	instance.material_override = material
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
+	const SEGMENTS := 300
+	const ROWS := 9
+	const SUNWARD := Vector3(0.62, 0.62, 0.48)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	noise.fractal_octaves = 4
+	noise.frequency = 0.9 / height
+	var points: Array[Vector3] = []
+	for row in ROWS:
+		for index in SEGMENTS + 1:
+			points.append(_slope_point(
+				TAU * index / SEGMENTS, float(row) / (ROWS - 1), Vector2(radius, height), noise
+			))
+	# 이웃한 점과의 기울기로 점마다 색을 정한다: 가파른 데는 바위, 완만한 데와 높은 데는 눈.
+	var colors: Array[Color] = []
+	var wide := SEGMENTS + 1
+	for row in ROWS:
+		for index in wide:
+			var along := points[row * wide + mini(index + 1, SEGMENTS)]
+			along -= points[row * wide + maxi(index - 1, 0)]
+			var down := points[mini(row + 1, ROWS - 1) * wide + index]
+			down -= points[maxi(row - 1, 0) * wide + index]
+			var normal := along.cross(down).normalized()
+			var at := points[row * wide + index]
+			if normal.y < 0.0:
+				normal = -normal
+			var lit := clampf(normal.dot(SUNWARD) * 0.75 + 0.35, 0.0, 1.0)
+			var snow := smoothstep(0.42, 0.78, normal.y + at.y / height * 0.32)
+			colors.append(low.lerp(high, snow).darkened(0.42 * (1.0 - lit)))
+	for row in ROWS - 1:
+		for index in SEGMENTS:
+			var corner := row * wide + index
+			for spot: int in [
+				corner, corner + 1, corner + wide, corner + 1, corner + wide + 1, corner + wide
+			]:
+				tool.set_color(colors[spot])
+				tool.add_vertex(points[spot])
 
 
-static func _cone(bottom: float, top: float, height: float) -> CylinderMesh:
-	var mesh := CylinderMesh.new()
-	mesh.bottom_radius = bottom
-	mesh.top_radius = top
-	mesh.height = height
-	mesh.radial_segments = 12
-	mesh.rings = 1
-	return mesh
+## 비탈의 한 점. share는 능선(0)에서 바닥(1)까지, size는 [능선까지의 반지름, 높이]. 능선 모양과 갈비처럼
+## 갈라져 내려오는 산줄기는 모두 그 자리의 잡음(능선 꼴)에서 나온다.
+static func _slope_point(
+	angle: float, share: float, size: Vector2, noise: FastNoiseLite
+) -> Vector3:
+	var out := size.x - size.y * 1.9 * share
+	var at := Vector2(sin(angle), cos(angle)) * out
+	var crest := noise.get_noise_2d(at.x, at.y) * 0.5 + 0.5
+	var bulk := 0.62 + 0.30 * sin(angle * 3.0 + noise.seed)
+	bulk += 0.16 * sin(angle * 7.0 + 1.3 * noise.seed)
+	var tall := maxf(bulk, 0.2) * pow(1.0 - share, 1.25) * (0.42 + 0.78 * crest)
+	return Vector3(at.x, tall * size.y - 0.06 * size.y * share, at.y)
 
 
 static func _inside_any(at: Vector3, boxes: Array, margin: float) -> bool:

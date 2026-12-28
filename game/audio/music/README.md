@@ -1,8 +1,10 @@
 # 음악
 
-| 파일 | 출처 |
-|---|---|
-| menu_loop | VARCO Sound 음악 생성(연주곡, 어둡고 긴장감 있는 현대 군사 액션, 100 BPM, A 단조). 약 3분짜리 결과에서 앞뒤 4초의 스펙트럼이 가장 닮은 36.05~128.15초(92초)를 골라, 끝 다음 1.5초를 처음에 겹쳐 이음매 없이 반복되게 했다(`tools/audio/loop_music.py`) |
-| victory / defeat | ElevenLabs 효과음(eleven_text_to_sound_v2)으로 만든 짧은 승리/패배 금관 소리(1~2초) |
+모두 VARCO Sound 음악 생성으로 만든 연주곡이다. 원본 ID와 넣은 글은 `tools/audio/SOURCES.md`에 있다.
 
-예전에는 메뉴 음악을 코드로 합성했으나(32초) VARCO 음악으로 바꾸면서 합성 도구는 지웠다.
+| 파일 | 내용 | 만드는 법 |
+|---|---|---|
+| menu_loop | 시작 화면. 어둡고 긴장감 있는 현대 군사 액션, 100 BPM, A 단조, 92초 반복. 약 3분짜리 결과에서 앞뒤 4초의 스펙트럼이 가장 닮은 36.05~128.15초를 골라 끝 다음 1.5초를 처음에 겹쳤다 | `tools/audio/loop_music.py` |
+| tension | 마지막 1분. 120 BPM, D 단조, 마디에 맞춘 32초 반복. 끝이 가까울수록 커진다(`announcer.gd`) | `tools/audio/make_world.py` |
+| victory / defeat | 판 결과(6초). 승리는 원본의 마지막 마침 화음, 패배는 원본의 첫 악구다 | `tools/audio/make_world.py` |
+| round_won / round_lost / draw | 라운드 결과와 무승부(1.6~2.2초). 같은 원본의 다른 자리: 마지막 화음, 첫 화음, 북소리. 작은 스피커에서도 들리게 300 Hz 위를 키웠다 | `tools/audio/make_world.py` |

@@ -13,6 +13,7 @@ class FakeWeapon:
 	extends RefCounted
 	var id := 0
 	var resets := 0
+	var spread_seed := 0
 
 	func weapon_id() -> int:
 		return id
@@ -25,6 +26,9 @@ class FakeBody:
 	extends RefCounted
 	var global_position := Vector3.ZERO
 	var health := 100.0
+	var max_health := 100.0
+	var frags_per_life := 2
+	var flashes_per_life := 1
 	var alive := true
 	var move_state := 0
 	var crouching := false
@@ -49,9 +53,10 @@ class FakeHud:
 	) -> void:
 		pass
 
-	func set_result(
-		_outcome: String, _mine: int, _theirs: int, _xp_line: String, _podium: Array = []
-	) -> void:
+	func set_result(_outcome: String, _mine: int, _theirs: int, _podium: Array = []) -> void:
+		pass
+
+	func set_rule(_rule: String, _on: bool) -> void:
 		pass
 
 	func set_death(dead: bool, killer: String, info: Array = [], color := Color.WHITE) -> void:
@@ -89,6 +94,12 @@ func test_suicides_and_unknown_shooters_have_no_death_info() -> String:
 	if not Authority.death_info(_peers(), 77, 1, "", false).is_empty():
 		return "a shooter who already left should have no info"
 	return ""
+
+
+func test_falling_out_of_the_map_counts_but_jumping_does_not() -> String:
+	if Authority.fell_out(Vector3(0.0, -0.4, 0.0)) or Authority.fell_out(Vector3(5.0, 3.2, 0.0)):
+		return "a player on the map should stay alive"
+	return "" if Authority.fell_out(Vector3(40.0, -3.5, 0.0)) else "falling below the map should kill"
 
 
 func test_respawn_clears_the_death_info() -> String:

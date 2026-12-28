@@ -10,6 +10,7 @@
 모서리가 빛을 받아 반짝이고 면이 밋밋하지 않게 하는 것이 목적이다.
 """
 import math
+import os
 
 import bmesh
 import bpy
@@ -24,6 +25,8 @@ MATERIALS = {
     "tan": ((0.42, 0.34, 0.22), 0.0, 0.7),
     "glass": ((0.02, 0.05, 0.08), 0.6, 0.08),
     "brass": ((0.75, 0.55, 0.2), 1.0, 0.3),
+    # 탄두의 구리(경기관총 탄띠).
+    "copper": ((0.62, 0.3, 0.17), 1.0, 0.35),
     # 손잡이·앞손잡이의 점각(스티플링) 폴리머와 노브·장전 손잡이의 너링 강철.
     "grip": ((0.06, 0.062, 0.065), 0.0, 0.7),
     "knurl": ((0.3, 0.31, 0.33), 0.7, 0.4),
@@ -33,6 +36,10 @@ MATERIALS = {
     "can": ((0.075, 0.077, 0.08), 0.3, 0.72),
     # 조준경 몸통의 아노다이징 알루미늄(덮개 테가 얇아 모서리 마모를 약하게 한다).
     "optic": ((0.1, 0.104, 0.11), 0.5, 0.5),
+    # 리볼버 손잡이의 호두나무.
+    "wood": ((0.2, 0.085, 0.036), 0.0, 0.42),
+    # 가늠쇠 끝에 찍은 흰 점(어두운 벽 앞에서도 끝이 보인다).
+    "mark": ((0.86, 0.85, 0.76), 0.0, 0.6),
 }
 
 
@@ -52,13 +59,15 @@ def material(name):
 
 class Gun:
     """부품을 그룹(body/mag/action)별로 모았다가 마지막에 합친다.
-    mag_ext는 확장 탄창(게임이 부착물로 고르면 mag 메시와 바꿔 낀다). 다른 이름도 그룹이 된다."""
+    mag_ext는 확장 탄창(게임이 부착물로 고르면 mag 메시와 바꿔 낀다). 다른 이름도 그룹이 된다.
+    hinges에 이름을 넣은 그룹은 그 점이 노드의 원점이 된다(접이식 조준기처럼 게임이 돌리는 부품)."""
 
     def __init__(self, name):
         self.name = name
         self.parts = {"body": [], "mag": [], "action": []}
         self.muzzle = Vector((0, 0.7, 0))
         self.cutters = []
+        self.hinges = {}
 
     def _finish(self, bm, mat, group, bevel, smooth=False, segments=0):
         mesh = bpy.data.meshes.new("part")
@@ -295,8 +304,15 @@ class Gun:
                 bpy.ops.object.select_all(action="DESELECT")
                 obj.select_set(True)
                 bpy.context.view_layer.objects.active = obj
+                own = next((m for m in obj.data.materials if m is not None), None)
+                if own is None:
+                    raise ValueError(f"{self.name}: {obj.name} ({group}) has no material")
                 for mod in list(obj.modifiers):
                     bpy.ops.object.modifier_apply(modifier=mod.name)
+                # 재질이 없는 자르개가 빈 재질 칸을 남길 수 있다. 부품 하나의 재질은 늘 하나다.
+                obj.data.materials.clear()
+                obj.data.materials.append(own)
+                obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
                 angle = math.radians(60 if obj["smooth"] else 32)
                 bpy.ops.object.shade_smooth_by_angle(angle=angle)
             bpy.ops.object.select_all(action="DESELECT")
@@ -311,6 +327,10 @@ class Gun:
             mod = joined.modifiers.new("weighted", "WEIGHTED_NORMAL")
             mod.keep_sharp = True
             bpy.ops.object.modifier_apply(modifier=mod.name)
+            if group in self.hinges:
+                hinge = Vector(self.hinges[group])
+                joined.data.transform(Matrix.Translation(-hinge))
+                joined.location = hinge
             result[group] = joined
         for cutter in self.cutters:
             bpy.data.objects.remove(cutter)
@@ -326,17 +346,22 @@ class Gun:
         return root
 
 
-## 1인칭에서 가까이 보이므로 2K. 웹 묶음 크기는 build_site가 재는 WEBSIZE로 확인한다.
-TEXTURE_SIZE = 2048
+## 1인칭에서 가까이 보이므로 2K. 게임은 1K나 512로 줄여 읽으므로(.import의 size_limit) SIZE=1024로 구워도
+## 화면은 같고 네 배 빠르다. 웹 묶음 크기는 build_site가 재는 WEBSIZE로 확인한다.
+TEXTURE_SIZE = int(os.environ.get("SIZE", "2048"))
+## 작게 구우면 줄이면서 고르게 섞일 화소가 없으므로 표본을 늘린다.
+SAMPLES = 8 if TEXTURE_SIZE >= 2048 else 14
 ## 재질별 마모 색: 금속은 밝은 쇠가 드러나고, 폴리머·고무는 허옇게 닳는다.
 WEAR = {
     "metal": ((0.55, 0.55, 0.56), 1.0), "steel": ((0.7, 0.7, 0.72), 0.6),
     "polymer": ((0.2, 0.2, 0.2), 0.7), "rubber": ((0.12, 0.12, 0.12), 0.4),
     "olive": ((0.35, 0.36, 0.3), 0.8), "tan": ((0.6, 0.55, 0.45), 0.8),
     "glass": ((0.02, 0.05, 0.08), 0.0), "brass": ((0.9, 0.75, 0.4), 0.5),
+    "copper": ((0.8, 0.5, 0.35), 0.4),
     "grip": ((0.17, 0.17, 0.17), 0.6), "knurl": ((0.75, 0.75, 0.77), 0.7),
     "shell": ((0.5, 0.2, 0.18), 0.5), "can": ((0.42, 0.42, 0.43), 0.8),
-    "optic": ((0.5, 0.5, 0.52), 0.3),
+    "optic": ((0.5, 0.5, 0.52), 0.3), "mark": ((0.86, 0.85, 0.76), 0.0),
+    "wood": ((0.36, 0.2, 0.1), 0.5),
 }
 ## 노멀 맵 잔결: [무늬, 크기(1 m당 반복), 세기]. 무늬는 noise(오돌토돌), stipple(점각),
 ## brushed(한 방향 결), knurl(마름모 너링), none.
@@ -345,10 +370,14 @@ MICRO = {
     "polymer": ("noise", 900.0, 0.09), "rubber": ("noise", 350.0, 0.12),
     "olive": ("noise", 900.0, 0.09), "tan": ("noise", 900.0, 0.09),
     "glass": ("none", 1.0, 0.0), "brass": ("none", 1.0, 0.0),
+    "copper": ("none", 1.0, 0.0),
     "grip": ("stipple", 650.0, 0.45), "knurl": ("knurl", 900.0, 0.5),
     "shell": ("noise", 500.0, 0.05), "can": ("noise", 1100.0, 0.06),
-    "optic": ("noise", 1600.0, 0.012),
+    "optic": ("noise", 1600.0, 0.012), "mark": ("none", 1.0, 0.0),
+    "wood": ("brushed", 260.0, 0.1),
 }
+## 확장 탄창처럼 늘 보이지는 않는 그룹. 다른 부품에 그늘을 드리우지 않고 미리보기와 아이콘에서 빠진다.
+SPARE = ("mag_ext", "loader")
 ## 노멀 맵에서 모서리를 둥글리는 반지름(m).
 EDGE_ROUND = 0.0013
 
@@ -438,7 +467,7 @@ def bake_material(name, mode, image):
         nt.links.new(rough_var.outputs[0], rough_worn.inputs[1])
         metal_worn = nt.nodes.new("ShaderNodeMixRGB")
         metal_worn.inputs[1].default_value = (metallic,) * 3 + (1.0,)
-        target = 1.0 if name in ("metal", "steel", "brass") else metallic
+        target = 1.0 if name in ("metal", "steel", "brass", "copper") else metallic
         metal_worn.inputs[2].default_value = (target,) * 3 + (1.0,)
         nt.links.new(wear_scaled.outputs[0], metal_worn.inputs[0])
         combine = nt.nodes.new("ShaderNodeCombineColor")
@@ -534,14 +563,14 @@ def _bake_hidden(baking, other):
     확장 탄창을 구울 때는 같은 자리에 겹친 기본 탄창을 숨긴다."""
     if baking.name == "mag_ext":
         return other.name == "mag"
-    return other.name == "mag_ext"
+    return other.name in SPARE and other != baking
 
 
 def shown(root):
     """미리보기·아이콘에 보일 메시(확장 탄창은 빼고 기본 탄창으로 그린다)."""
     meshes = [o for o in root.children if o.type == "MESH"]
     for obj in meshes:
-        obj.hide_render = obj.name == "mag_ext"
+        obj.hide_render = obj.name in SPARE
     return [o for o in meshes if not o.hide_render]
 
 
@@ -561,8 +590,8 @@ def texture(root, name):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 8
-    scene.render.bake.margin = 8
+    scene.cycles.samples = SAMPLES
+    scene.render.bake.margin = max(TEXTURE_SIZE // 256, 4)
     scene.render.bake.use_selected_to_active = False
     scene.render.bake.use_clear = False
     images = {}
@@ -593,9 +622,9 @@ def texture(root, name):
                 other.hide_render = _bake_hidden(obj, other)
             if mode == "normal":
                 # 둥근 모서리 노멀은 표본마다 흔들리므로 표본을 늘려 고르게 한다.
-                scene.cycles.samples = 16
+                scene.cycles.samples = SAMPLES * 2
                 bpy.ops.object.bake(type="NORMAL", normal_space="TANGENT")
-                scene.cycles.samples = 8
+                scene.cycles.samples = SAMPLES
             else:
                 bpy.ops.object.bake(type="EMIT")
         for obj in meshes:

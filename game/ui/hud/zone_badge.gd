@@ -35,12 +35,14 @@ func set_state(new_letter: String, color: Color, is_owned: bool, by: Color, amou
 
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
-	var back := Color(owner_color, 0.5) if owned else Color(0.0, 0.0, 0.0, 0.55)
-	draw_rect(rect, back)
+	# 하늘과 눈밭 위에서도 글자가 읽히도록 어두운 바탕을 먼저 깐다.
+	draw_rect(rect, Color(0.04, 0.045, 0.055, 0.92))
+	if owned:
+		draw_rect(rect, Color(owner_color, 0.62))
 	if progress > 0.0:
 		var height := size.y * progress
 		draw_rect(Rect2(0.0, size.y - height, size.x, height), Color(capture_color, 0.75))
-	var edge := owner_color if owned else Color(1.0, 1.0, 1.0, 0.45)
+	var edge := owner_color if owned else Color(1.0, 1.0, 1.0, 0.7)
 	if progress > 0.0:
 		edge = Color(capture_color, 0.6 + 0.4 * sin(_pulse))
 	draw_rect(rect, edge, false, 2.0)
@@ -48,4 +50,6 @@ func _draw() -> void:
 	var font_size := int(size.y * 0.6)
 	var text_size := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
 	var at := Vector2((size.x - text_size.x) * 0.5, (size.y + font_size * 0.72) * 0.5)
+	draw_string_outline(font, at, letter, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 5,
+		Color(0.0, 0.0, 0.0, 0.75))
 	draw_string(font, at, letter, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)

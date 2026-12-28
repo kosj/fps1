@@ -3,13 +3,15 @@
 FROM debian:bookworm-slim
 
 ARG GODOT_VERSION=4.7-stable
+COPY tools/godot.sha512 /tmp/
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl unzip libfontconfig1 \
-    && curl -fsSL -o /tmp/godot.zip \
-       "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" \
-    && unzip -q /tmp/godot.zip -d /opt \
+    && cd /tmp \
+    && curl -fsSLO "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" \
+    && sha512sum --check --ignore-missing godot.sha512 \
+    && unzip -q "Godot_v${GODOT_VERSION}_linux.x86_64.zip" -d /opt \
     && mv "/opt/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot \
-    && rm /tmp/godot.zip \
+    && rm /tmp/Godot_* \
     && apt-get purge -y curl unzip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
@@ -18,8 +20,13 @@ COPY . .
 RUN godot --headless --import > /tmp/import.log 2>&1 || true; \
     test -d .godot/imported || (cat /tmp/import.log && exit 1)
 
+# 서버는 관리자 권한 없이 돌린다.
+RUN useradd --create-home game && chown -R game /app/.godot
+USER game
+
 # 호스팅 서비스가 정해 주는 포트($PORT)에서 듣는다. 봇 수는 BOTS, 경기 방식은 GAME_MODE로 바꾼다
-# (tdm|dom|kc, 기본 rotate는 판마다 돌아가며). 예전 이름 MODE는 쓰지 않는다(호스팅에 남은 MODE=tdm 무시).
-ENV PORT=10000 BOTS=4 GAME_MODE=rotate
+# (tdm|dom|kc|hp, 기본 rotate는 판마다 돌아가며). 예전 이름 MODE는 쓰지 않는다(호스팅에 남은 MODE=tdm 무시).
+# 받을 사람 수는 MAX_PEOPLE(최대 12). 요금제마다 알맞은 수는 docs/server.md에 있다.
+ENV PORT=10000 BOTS=5 GAME_MODE=rotate MAX_PEOPLE=12
 EXPOSE 10000
-CMD ["sh", "-c", "exec godot --headless --path /app -- --server --port=${PORT} --bots=${BOTS} --mode=${GAME_MODE}"]
+CMD ["sh", "-c", "exec godot --headless --path /app -- --server --port=${PORT} --bots=${BOTS} --mode=${GAME_MODE} --max-people=${MAX_PEOPLE}"]

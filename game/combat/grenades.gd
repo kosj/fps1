@@ -6,10 +6,9 @@ extends Node3D
 signal exploded(owner_id: int, at: Vector3, kind: String)
 
 const Effects := preload("res://game/fx/effects.gd")
-const SOUND := preload("res://game/audio/sfx/explosion.ogg")
-const FLASH_SOUND := preload("res://game/audio/sfx/flashbang.ogg")
+const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const WorldSound := preload("res://game/audio/world_sound.gd")
 ## 땅이나 벽에 튈 때 나는 쇳소리. 이 속도(m/s)보다 느리게 부딪히면 내지 않는다.
-const BOUNCE_SOUND := preload("res://game/audio/sfx/bounce.ogg")
 const BOUNCE_SOUND_SPEED := 1.5
 ## 던지는 힘. 눈높이에서 정면으로 던지면 17 m쯤, 20도 위로 32 m쯤, 가장 멀리(40도쯤) 39 m쯤
 ## 날아가 처음 땅에 닿는다(Warzone 수류탄이 약 30 m, 튀어서 50 m까지 가는 것을 맵 크기에 맞춰 줄였다).
@@ -18,7 +17,8 @@ const THROW_SPEED := 20.0
 const THROW_LIFT := 4.0
 const GRAVITY := 14.0
 ## 손을 놓은 뒤 터질 때까지. 가장 멀리 던져도(약 2.5초) 땅에 닿은 뒤 터진다.
-const FUSE := 3.2
+## 버튼을 누르고 있던 만큼(GrenadeThrow.cooked) 짧아진다.
+const FUSE := GrenadeThrow.FUSE
 ## 던진 자리: 눈에서 시선 방향으로 이만큼 앞.
 const HAND_REACH := 0.4
 ## 가장 멀리 날아가는 던지기 각도(라디안, 약 40도). 이보다 위로 던지면 오히려 덜 간다.
@@ -36,10 +36,20 @@ const FLASH_PER_LIFE := 1
 const FLASH_FUSE := 1.8
 const FLASH_RADIUS := 22.0
 const FLASH_TIME := 4.0
+## 이 거리(m) 안의 위험한 수류탄은 화면에 방향을 알려 준다.
+const WARN_RANGE := 7.0
 
-## 날아가는 수류탄. 각 항목은 [던진 사람, 노드, 속도, 남은 시간, 종류].
+## 화면 주인의 팀과 번호. 같은 팀이 던진 수류탄은 다치지 않으므로 알리지 않는다.
+static var viewer_team := -1
+static var viewer_id := 0
+
+## 날아가는 수류탄. 각 항목은 [던진 사람, 노드, 속도, 남은 시간, 종류, 던진 팀].
 var _live: Array = []
 var _meshes := {}
+
+
+func _init() -> void:
+	add_to_group(&"grenades")
 
 
 ## 거리(m)에 따른 폭발 피해. 가까우면 최대, 반경 끝에서 0.
@@ -62,6 +72,13 @@ static func carry(pitch: float, height: float) -> float:
 	return HAND_REACH * cos(pitch) + forward * (rise + sqrt(root)) / GRAVITY
 
 
+## 같은 던지기가 처음 땅에 닿을 때까지의 시간(초). 닿지 못하면 0.
+static func flight_time(pitch: float, height: float) -> float:
+	var rise := THROW_SPEED * sin(pitch) + THROW_LIFT
+	var root := rise * rise - 2.0 * GRAVITY * (height - HAND_REACH * sin(pitch))
+	return (rise + sqrt(root)) / GRAVITY if root >= 0.0 else 0.0
+
+
 ## 수평 distance(m), 높이 차 height(m, 눈 기준) 떨어진 곳에 떨어뜨리려면 조준할 각도(낮은 쪽 해).
 ## 너무 멀면 가장 멀리 가는 각도. 봇이 수류탄을 겨눌 때 쓴다.
 static func launch_pitch(distance: float, height: float) -> float:
@@ -78,13 +95,29 @@ static func launch_pitch(distance: float, height: float) -> float:
 	return (low + high) * 0.5
 
 
-func throw(owner_id: int, origin: Vector3, direction: Vector3, kind := "frag") -> void:
+## cooked는 손에서 탄 신관(초). team은 던진 사람의 팀(모르면 -1, 누구에게나 위험하다고 본다).
+func throw(
+	owner_id: int, origin: Vector3, direction: Vector3, kind := "frag", cooked := 0.0, team := -1
+) -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = _mesh_for(kind)
+	# 이 노드는 늘 원점에 있다.
+	body.position = origin + direction * HAND_REACH
 	add_child(body)
-	body.global_position = origin + direction * HAND_REACH
-	var fuse := FLASH_FUSE if kind == "flash" else FUSE
-	_live.append([owner_id, body, direction * THROW_SPEED + Vector3.UP * THROW_LIFT, fuse, kind])
+	var fuse := FLASH_FUSE if kind == "flash" else FUSE - cooked
+	var velocity := direction * THROW_SPEED + Vector3.UP * THROW_LIFT
+	_live.append([owner_id, body, velocity, fuse, kind, team])
+
+
+## at에 있는 화면 주인을 다치게 할 수 있는 가까운 세열 수류탄: [[위치, 터지기까지 남은 시간], ...].
+func threats(at: Vector3) -> Array:
+	var found: Array = []
+	for item: Array in _live:
+		var where: Vector3 = (item[1] as Node3D).position
+		var ally := int(item[5]) == viewer_team and viewer_team >= 0 and int(item[0]) != viewer_id
+		if str(item[4]) == "frag" and not ally and where.distance_to(at) < WARN_RANGE:
+			found.append([where, float(item[3])])
+	return found
 
 
 ## 수류탄은 짙은 녹색 공, 섬광탄은 밝은 회색 원통.
@@ -117,8 +150,23 @@ func count() -> int:
 	return _live.size()
 
 
+## 날아가던 것을 터뜨리지 않고 치운다(판이나 맵이 바뀔 때).
+func clear() -> void:
+	for item: Array in _live:
+		(item[1] as Node).queue_free()
+	_live.clear()
+
+
+## 날아가거나 구르는 세열 수류탄의 위치와 던진 사람: [[위치, id], ...]. 봇이 피하는 데 쓴다.
+func live() -> Array:
+	var frags := _live.filter(func(item: Array) -> bool: return str(item[4]) == "frag")
+	return frags.map(func(item: Array) -> Array: return [item[1].global_position, item[0]])
+
+
 ## 한 틱 진행한다. 세션이 물리 틱마다 부른다(일시 정지 중에는 부르지 않는다).
 func tick(delta: float) -> void:
+	if _live.is_empty():
+		return
 	var space := get_world_3d().direct_space_state
 	for item: Array in _live:
 		var body: MeshInstance3D = item[1]
@@ -153,34 +201,16 @@ func tick(delta: float) -> void:
 func _explode(at: Vector3, kind: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = SOUND
 	if kind == "flash":
 		# 섬광탄: 하얀 섬광과 날카로운 파열음.
 		Effects.flash_burst(self, at)
-		audio.stream = FLASH_SOUND
 	else:
 		Effects.explosion(self, at)
-	audio.unit_size = 22.0
-	audio.max_distance = 120.0
-	audio.volume_db = 2.0
-	add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+		get_tree().call_group(&"blast_feel", &"feel_blast", at)
+	WorldSound.at(self, "flashbang" if kind == "flash" else "explosion", at)
 
 
 ## 튈 때의 쇳소리. 세게 부딪힐수록 크다(speed는 면에 수직인 속도, m/s).
 func _clink(at: Vector3, speed: float) -> void:
-	if speed < BOUNCE_SOUND_SPEED or DisplayServer.get_name() == "headless":
-		return
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = BOUNCE_SOUND
-	audio.unit_size = 5.0
-	audio.max_distance = 40.0
-	audio.volume_db = clampf(linear_to_db(speed / 10.0), -18.0, 0.0)
-	audio.pitch_scale = randf_range(0.92, 1.1)
-	add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	if speed >= BOUNCE_SOUND_SPEED:
+		WorldSound.at(self, "bounce", at, clampf(linear_to_db(speed / 10.0), -18.0, 0.0))

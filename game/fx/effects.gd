@@ -1,56 +1,42 @@
 extends RefCounted
-## 총구 화염, 예광탄, 탄착(탄흔·먼지·불꽃), 탄피 같은 짧은 시각 효과를 만든다.
-## 웹(WebGL2)에서도 같은 모습이 나오도록 CPU 파티클과 절차적 텍스처만 쓴다.
+## 총구 화염, 예광탄, 탄착, 피안개, 폭발, 탄피 같은 짧은 시각 효과의 모양을 정한다.
+## 조각을 그리는 일은 game/fx/fx_hub.gd가 한꺼번에 하고, 여기서는 무엇을 얼마나 뿌릴지만 고른다.
+## 화면이 없는 서버에서는 아무것도 하지 않는다.
 
-const TRACER_TIME := 0.06
-const HOLE_TIME := 10.0
-const PUFF_TIME := 0.7
+const WorldSound := preload("res://game/audio/world_sound.gd")
+const FxHub := preload("res://game/fx/fx_hub.gd")
+const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
+const TRACER_SPEED := 260.0
+const TRACER_LENGTH := 9.0
+const HOLE_TIME := 14.0
+const SCORCH_TIME := 25.0
+## 폭발의 연기: 흙이 섞인 갈색 회색. 불꽃이 꺼진 뒤의 색이라 검지 않다.
+const SMOKE_COLOR := Color(0.62, 0.56, 0.50)
+## 튀어 나가는 잔해가 끌고 가는 연기: 줄기 수, 줄기마다의 덩이 수, 덩이 사이의 시간(초).
+const TRAILS := 6
+const TRAIL_PUFFS := 7
+const TRAIL_STEP := 0.055
+const GROUND_LAYER := 1
 
-static var _glow: GradientTexture2D
-static var _hole_material: StandardMaterial3D
-static var _flash_material: StandardMaterial3D
-static var _tracer_material: StandardMaterial3D
-static var _dust_material: StandardMaterial3D
-static var _spark_material: StandardMaterial3D
+static var _flash_meshes: Array[ArrayMesh] = []
+static var _flash_material: ShaderMaterial
 static var _brass_material: StandardMaterial3D
-static var _hit_material: StandardMaterial3D
 
 
-## 가운데가 밝고 가장자리로 사라지는 둥근 텍스처.
-static func glow_texture() -> GradientTexture2D:
-	if _glow == null:
-		var gradient := Gradient.new()
-		gradient.set_color(0, Color(1.0, 1.0, 1.0, 1.0))
-		gradient.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
-		gradient.add_point(0.35, Color(1.0, 1.0, 1.0, 0.55))
-		_glow = GradientTexture2D.new()
-		_glow.gradient = gradient
-		_glow.fill = GradientTexture2D.FILL_RADIAL
-		_glow.fill_from = Vector2(0.5, 0.5)
-		_glow.fill_to = Vector2(1.0, 0.5)
-		_glow.width = 64
-		_glow.height = 64
-	return _glow
-
-
-## 총구 화염: 서로 엇갈린 판 세 장. 쏠 때마다 show_flash로 크기와 각도를 바꾼다.
-static func muzzle_flash() -> Node3D:
+## 총구 화염: 총구를 마주 보는 별 한 장과 총열을 따라 뻗는 불길 두 장. 쏠 때마다 show_flash로
+## 네 가지 모양과 각도를 바꾼다. size는 배율(다른 병사의 총은 멀리서 보이게 키운다).
+static func muzzle_flash(size := 1.0) -> Node3D:
 	if _flash_material == null:
-		_flash_material = _unshaded(Color(1.0, 0.78, 0.4), true)
-		_flash_material.albedo_texture = glow_texture()
-	var root := Node3D.new()
-	for index in 3:
-		var quad := QuadMesh.new()
-		quad.size = Vector2(0.34, 0.12) if index < 2 else Vector2(0.2, 0.2)
-		quad.material = _flash_material
-		var plate := MeshInstance3D.new()
-		plate.mesh = quad
-		plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if index < 2:
-			# 총열 방향으로 길쭉한 판 두 장을 십자로.
-			plate.rotation = Vector3(0.0, PI / 2.0, index * PI / 2.0)
-			plate.position.z = -0.12
-		root.add_child(plate)
+		_flash_material = ShaderMaterial.new()
+		_flash_material.shader = load(FxHub.SHADERS + "flash.gdshader")
+		_flash_material.set_shader_parameter("atlas", load(FxHub.ATLAS))
+		for variant in 4:
+			_flash_meshes.append(_flash_mesh(variant))
+	var root := MeshInstance3D.new()
+	root.mesh = _flash_meshes[0]
+	root.material_override = _flash_material
+	root.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.set_meta("size", size)
 	root.visible = false
 	return root
 
@@ -58,157 +44,273 @@ static func muzzle_flash() -> Node3D:
 static func show_flash(flash: Node3D) -> void:
 	flash.visible = true
 	flash.rotation.z = randf() * TAU
-	flash.scale = Vector3.ONE * randf_range(0.75, 1.25)
+	flash.scale = Vector3.ONE * randf_range(0.8, 1.2) * float(flash.get_meta("size", 1.0))
+	(flash as MeshInstance3D).mesh = _flash_meshes.pick_random()
+	var hub: FxHub = FxHub.of(flash)
+	if hub == null:
+		return
+	var at := flash.global_position
+	var ahead := -flash.global_basis.z.normalized()
+	hub.light(at + ahead * 0.3, 4.5, 0.07)
+	# 총구에 잠깐 남는 옅은 연기.
+	hub.emit(
+		at + ahead * 0.06, ahead * 1.3 + Vector3.UP * 0.35, Vector2(0.02, randf_range(0.35, 0.55)),
+		Vector2(0.05, 0.3), Vector2i(FxHub.SMOKE, 8), Color(0.8, 0.8, 0.8, 0.22),
+		Vector3(0.0, 5.0, randf_range(-1.0, 1.0))
+	)
 
 
-## 총구에서 탄착점까지 잠깐 보이는 빛줄기.
+## 총구에서 탄착점까지 날아가는 빛줄기.
 static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
-	var length := from.distance_to(to)
-	if length < 1.5 or not parent.is_inside_tree():
+	var hub: FxHub = FxHub.of(parent)
+	if hub != null and from.distance_to(to) > 2.0:
+		hub.streak(from, to, TRACER_SPEED, TRACER_LENGTH)
+
+
+## 탄착: 맞은 표면에 맞는 탄흔, 먼지, 불꽃, 파편과 소리(kind가 비면 맵의 배치에서 찾는다).
+## 내 총알과 다른 사람의 총알이 함께 쓴다. 노드는 만들지 않는다.
+static func impact(parent: Node, point: Vector3, normal: Vector3, kind := "") -> void:
+	WorldSound.impact(parent, point)
+	var hub: FxHub = FxHub.of(parent)
+	if hub == null:
 		return
-	if _tracer_material == null:
-		# 밝은 벽 앞에서도 보이도록 더하기 혼합이 아닌 일반 혼합을 쓴다.
-		_tracer_material = _unshaded(Color(1.0, 0.92, 0.65, 0.9), false)
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.014, 0.014, length)
-	mesh.material = _tracer_material
-	var line := MeshInstance3D.new()
-	line.mesh = mesh
-	line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(line)
-	line.look_at_from_position((from + to) / 2.0, to, _up_for(to - from))
-	parent.get_tree().create_timer(TRACER_TIME).timeout.connect(line.queue_free)
+	if kind.is_empty():
+		kind = surface_at(parent, point, normal)
+	var look: Dictionary = ImpactKinds.LOOKS[ImpactKinds.family(kind)]
+	var color := ImpactKinds.dust_color(kind)
+	hub.mark(
+		point, normal, float(look["size"]) * randf_range(0.85, 1.25),
+		int(look["hole"][0]) + randi() % int(look["hole"][1]), HOLE_TIME, color,
+		randf_range(-0.3, 0.3) if ImpactKinds.family(kind) == "wood" else randf() * TAU
+	)
+	var share := 0.5 if hub.is_low() else 1.0
+	var out := point + normal * 0.05
+	for index in ceili(int(look["dust"][0]) * share):
+		var size := float(look["dust"][1]) * randf_range(0.7, 1.3)
+		hub.emit(
+			out, normal * randf_range(1.2, 3.4) + _scatter(0.9), Vector2(0.0, randf_range(0.35, 0.8)),
+			Vector2(size * 0.25, size), Vector2i(FxHub.SMOKE, 8),
+			Color(color, float(look["dust"][2]) * randf_range(0.6, 1.0)),
+			Vector3(0.6, 6.0, randf_range(-2.0, 2.0))
+		)
+	for index in ceili(int(look["sparks"]) * share):
+		hub.emit(
+			out, normal * randf_range(2.0, 7.0) + _scatter(4.0), Vector2(0.0, randf_range(0.1, 0.28)),
+			Vector2(0.03, 0.012), Vector2i(FxHub.SPARK, 1), Color(1.0, 1.0, 1.0, 1.0),
+			Vector3(9.8, 1.5, FxHub.STRETCH + 5.0), 1.3
+		)
+	for index in ceili(int(look["chunks"][0]) * share):
+		var bit := float(look["chunks"][2]) * randf_range(0.6, 1.4)
+		hub.emit(
+			out, normal * randf_range(1.5, 4.0) + _scatter(1.6), Vector2(0.0, randf_range(0.35, 0.6)),
+			Vector2(bit, bit * 0.8), Vector2i(int(look["chunks"][1]) + randi() % 2, 1),
+			Color(color.darkened(0.15), 1.0), Vector3(9.8, 0.4, randf_range(-14.0, 14.0))
+		)
 
 
-## 탄착: 탄흔과 먼지, 불꽃. 돌려준 노드에 소리 같은 것을 더 붙일 수 있고 HOLE_TIME 뒤에 사라진다.
-static func impact(parent: Node, point: Vector3, normal: Vector3) -> Node3D:
-	if _hole_material == null:
-		_hole_material = StandardMaterial3D.new()
-		_hole_material.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
-		_hole_material.albedo_texture = glow_texture()
-		_hole_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_hole_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_dust_material = _unshaded(Color(0.5, 0.47, 0.42, 0.4), false)
-		_dust_material.albedo_texture = glow_texture()
-		_dust_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		_spark_material = _unshaded(Color(1.0, 0.8, 0.4), true)
-		_spark_material.albedo_texture = glow_texture()
-		_spark_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var root := Node3D.new()
-	parent.add_child(root)
-	root.look_at_from_position(point + normal * 0.006, point + normal, _up_for(normal))
-
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * randf_range(0.11, 0.16)
-	quad.material = _hole_material
-	var hole := MeshInstance3D.new()
-	hole.mesh = quad
-	hole.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# look_at은 -Z를 표면 바깥으로 돌리므로, 앞면(+Z)이 바깥을 보게 뒤집는다.
-	hole.rotation.y = PI
-	root.add_child(hole)
-
-	var dust := _burst(_dust_material, 10, 0.24, 1.6, PUFF_TIME, 0.9, Vector3(0, -1.5, 0))
-	# 카메라를 보는 먼지 판이 벽에 반쯤 묻히지 않게 표면에서 조금 띄워 시작한다.
-	dust.position.z = -0.1
-	root.add_child(dust)
-	root.add_child(_burst(_spark_material, 6, 0.045, 5.0, 0.25, 1.0, Vector3(0, -9.0, 0)))
-	parent.get_tree().create_timer(HOLE_TIME).timeout.connect(root.queue_free)
-	return root
+## 그 자리의 표면 종류(game/world/surfaces.gd의 KINDS 이름). 맵의 배치 상자와 바닥 재질에서 찾는다.
+static func surface_at(parent: Node, point: Vector3, normal: Vector3) -> String:
+	var map := parent.get_tree().get_first_node_in_group(&"arena")
+	if map == null:
+		return ""
+	var kind := ImpactKinds.kind_at(map.get("layout_boxes"), point - normal * 0.02)
+	if kind.is_empty():
+		var floor_mesh := map.get_node_or_null("Floor/Mesh") as MeshInstance3D
+		if floor_mesh != null and floor_mesh.material_override != null:
+			kind = str(floor_mesh.material_override.get_meta("kind", ""))
+	return kind
 
 
-## 섬광탄: 아주 밝은 흰 빛과 흰 불티. 불꽃과 연기는 없다.
-static func flash_burst(parent: Node, point: Vector3) -> void:
-	if not parent.is_inside_tree():
-		return
-	var spark := _unshaded(Color(1.0, 1.0, 0.96, 1.0), false)
-	spark.albedo_texture = glow_texture()
-	spark.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var at := point + Vector3.UP * 0.4
-	_blast_part(parent, at, _burst(spark, 4, 2.6, 0.5, 0.12, 0.96, Vector3.ZERO))
-	_blast_part(parent, at, _burst(spark, 18, 0.12, 9.0, 0.35, 0.96, Vector3(0, -6.0, 0)))
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 1.0, 0.95)
-	light.light_energy = 16.0
-	light.omni_range = 20.0
-	parent.add_child(light)
-	light.global_position = at
-	var fade := parent.create_tween()
-	fade.tween_property(light, "light_energy", 0.0, 0.35)
-	fade.tween_callback(light.queue_free)
-
-
-## 수류탄 폭발: 번쩍이는 빛과 불꽃, 튀는 불티, 조금 뒤에 피어오르는 연기.
-static func explosion(parent: Node, point: Vector3) -> void:
-	if not parent.is_inside_tree():
-		return
-	# 밝은 배경에서는 더하기 혼합이 거의 보이지 않아, 불꽃은 불투명에 가까운 밝은 색으로 그린다.
-	var fire := _unshaded(Color(1.0, 0.5, 0.12, 1.0), false)
-	fire.albedo_texture = glow_texture()
-	fire.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	fire.render_priority = 1
-	# 불덩이가 바닥에 반쯤 묻히지 않게 폭발 지점보다 위에 그린다.
-	var at := point + Vector3.UP * 0.9
-	var core := fire.duplicate() as StandardMaterial3D
-	core.albedo_color = Color(1.0, 0.95, 0.72, 1.0)
-	core.render_priority = 2
-	_blast_part(parent, at, _burst(core, 6, 1.8, 1.5, 0.25, 0.96, Vector3.ZERO))
-	_blast_part(parent, at, _burst(fire, 12, 3.2, 3.5, 0.4, 0.96, Vector3.ZERO))
-	_blast_part(parent, at, _burst(fire, 26, 0.22, 16.0, 0.7, 0.96, Vector3(0, -12.0, 0)))
-	# (폭발성 1.0이면 입자가 수명만큼 늦게 나와서 0.96을 쓴다.)
-	# 연기는 섬광이 보인 뒤에 만든다. 같이 나오면 한 점에 겹친 연기가 불꽃을 덮는다.
-	parent.get_tree().create_timer(0.15).timeout.connect(_blast_smoke.bind(parent, at))
-	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.7, 0.35)
-	light.light_energy = 9.0
-	light.omni_range = 14.0
-	parent.add_child(light)
-	light.global_position = point + Vector3.UP * 0.6
-	var fade := parent.create_tween()
-	fade.tween_property(light, "light_energy", 0.0, 0.28)
-	fade.tween_callback(light.queue_free)
-
-
-static func _blast_smoke(parent: Node, at: Vector3) -> void:
-	if not is_instance_valid(parent) or not parent.is_inside_tree():
-		return
-	var smoke := _unshaded(Color(0.36, 0.34, 0.32, 0.34), false)
-	smoke.albedo_texture = glow_texture()
-	smoke.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	_blast_part(parent, at, _burst(smoke, 9, 2.4, 5.0, 2.2, 0.9, Vector3(0, 1.2, 0)))
-
-
-static func _blast_part(parent: Node, at: Vector3, part: CPUParticles3D) -> void:
-	part.spread = 180.0
-	parent.add_child(part)
-	part.global_position = at
-	parent.get_tree().create_timer(3.0).timeout.connect(part.queue_free)
-
-
-## 사람에게 맞았을 때: 탄흔 없이 짧은 붉은 안개만 낸다.
+## 사람에게 맞았을 때: 짧은 피안개와 떨어지는 방울.
 static func hit_puff(parent: Node, point: Vector3) -> void:
-	if not parent.is_inside_tree():
+	var hub: FxHub = FxHub.of(parent)
+	if hub == null:
 		return
-	if _hit_material == null:
-		_hit_material = _unshaded(Color(0.45, 0.04, 0.03, 0.75), false)
-		_hit_material.albedo_texture = glow_texture()
-		_hit_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var puff := _burst(_hit_material, 8, 0.16, 1.4, 0.35, 1.0, Vector3(0, -4.0, 0))
-	puff.spread = 180.0
-	parent.add_child(puff)
-	puff.global_position = point
-	parent.get_tree().create_timer(1.0).timeout.connect(puff.queue_free)
+	for index in 3:
+		hub.emit(
+			point, _scatter(1.1) + Vector3.UP * 0.4, Vector2(index * 0.02, randf_range(0.28, 0.42)),
+			Vector2(0.1, randf_range(0.34, 0.5)), Vector2i(FxHub.BLOOD, 4),
+			Color(0.5, 0.05, 0.04, 0.85), Vector3(2.0, 5.0, randf_range(-2.0, 2.0))
+		)
+	for index in 4:
+		hub.emit(
+			point, _scatter(2.2) + Vector3.UP * 0.8, Vector2(0.0, randf_range(0.3, 0.5)),
+			Vector2(0.05, 0.03), Vector2i(FxHub.CHUNK, 1), Color(0.36, 0.02, 0.02, 0.9),
+			Vector3(9.8, 0.5, FxHub.STRETCH + 1.8)
+		)
+
+
+## 섬광탄: 아주 밝은 흰 별과 흰 불티, 옅은 연기.
+static func flash_burst(parent: Node, point: Vector3) -> void:
+	var hub: FxHub = FxHub.of(parent)
+	if hub == null:
+		return
+	var at := point + Vector3.UP * 0.4
+	var white := Color(1.0, 1.0, 1.0, 1.0)
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.16), Vector2(2.0, 5.5), Vector2i(FxHub.STAR, FxHub.BIG),
+		white, Vector3.ZERO, -1.6
+	)
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.3), Vector2(4.0, 7.0), Vector2i(FxHub.GLOW, 1),
+		Color(white, 0.8), Vector3.ZERO, -1.0
+	)
+	for index in 18:
+		hub.emit(
+			at, _scatter(11.0), Vector2(0.0, randf_range(0.2, 0.5)), Vector2(0.06, 0.02),
+			Vector2i(FxHub.SPARK, 1), white, Vector3(6.0, 2.0, FxHub.STRETCH + 6.0), -1.6
+		)
+	for index in 4:
+		hub.emit(
+			at, _scatter(1.4), Vector2(0.08, randf_range(0.9, 1.4)), Vector2(0.7, 2.0),
+			Vector2i(FxHub.SMOKE, 8), Color(0.95, 0.95, 0.95, 0.4), Vector3(-0.4, 2.5, 0.4)
+		)
+	hub.light(at, 20.0, 0.35)
+
+
+## 수류탄 폭발: 섬광, 불덩이, 불티, 파편, 피어오르는 연기, 바닥에 퍼지는 먼지와 그을음.
+static func explosion(parent: Node, point: Vector3) -> void:
+	var hub: FxHub = FxHub.of(parent)
+	if hub != null:
+		_blast(parent, hub, point, 1.35)
+
+
+## 공습 폭탄: 수류탄보다 훨씬 크고, 흙먼지 기둥이 솟고 땅을 따라 먼지 고리가 퍼진다.
+static func bomb(parent: Node, point: Vector3) -> void:
+	var hub: FxHub = FxHub.of(parent)
+	if hub == null:
+		return
+	var ground := _ground_below(parent, point)
+	var color := ImpactKinds.dust_color(surface_at(parent, ground[0], Vector3.UP)).lerp(
+		Color(0.62, 0.56, 0.48), 0.5)
+	for index in 2:
+		hub.emit(
+			ground[0], Vector3(randf_range(-0.6, 0.6), 0.8, randf_range(-0.6, 0.6)),
+			Vector2(0.03 + index * 0.08, randf_range(2.6, 3.4)), Vector2(5.0, 12.5 - index * 2.5),
+			Vector2i(FxHub.COLUMN, FxHub.BIG), Color(color, 0.95), Vector3(0.0, 1.0, FxHub.UPRIGHT)
+		)
+	_blast(parent, hub, point, 2.2)
+
+
+static func _blast(parent: Node, hub: FxHub, point: Vector3, size: float) -> void:
+	var share := 0.5 if hub.is_low() else 1.0
+	# 불덩이가 바닥에 반쯤 묻히면 아래가 칼로 자른 듯 끊긴다. 조금 띄우고 위로 솟게 한다.
+	var at := point + Vector3.UP * 0.75 * size
+	var ground := _ground_below(parent, point)
+	var color := ImpactKinds.dust_color(surface_at(parent, ground[0], Vector3.UP))
+	# 뒤에 뿌린 것이 앞에 그려진다: 연기, 먼지, 불덩이, 섬광 차례.
+	for index in ceili(9 * share):
+		hub.emit(
+			at + _scatter(0.5 * size), _scatter(1.6 * size) + Vector3.UP * randf_range(0.8, 2.6) * size,
+			Vector2(randf_range(0.06, 0.2), randf_range(1.5, 2.6)),
+			Vector2(0.9, randf_range(2.2, 3.4)) * size, Vector2i(FxHub.SMOKE, 8),
+			Color(SMOKE_COLOR.darkened(randf_range(0.0, 0.3)), 0.85),
+			Vector3(-0.35, 1.6, randf_range(-0.5, 0.5))
+		)
+	_trails(hub, at, size, share)
+	if ground[1]:
+		_ground_burst(hub, ground[0], color, size, share)
+	for index in ceili(9 * share):
+		hub.emit(
+			at + _scatter(0.35 * size), _scatter(3.6 * size) + Vector3.UP * 2.6 * size,
+			Vector2(randf_range(0.0, 0.05), randf_range(0.5, 0.85)),
+			Vector2(0.8, randf_range(1.8, 2.8)) * size, Vector2i(FxHub.FIRE, 8),
+			Color(0.36, 0.31, 0.27, 1.0), Vector3(-0.5, 5.0, randf_range(-1.0, 1.0)), 1.35
+		)
+	for index in ceili(18 * share):
+		hub.emit(
+			at, _scatter(13.0 * sqrt(size)) + Vector3.UP * 3.0, Vector2(0.0, randf_range(0.3, 0.75)),
+			Vector2(0.09, 0.02) * size, Vector2i(FxHub.SPARK, 1), Color.WHITE,
+			Vector3(12.0, 1.4, FxHub.STRETCH + 7.0), 1.3
+		)
+	# 둘레를 물들이는 불빛, 아주 밝은 속, 뾰족한 섬광.
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.34), Vector2(6.0, 9.0) * size, Vector2i(FxHub.GLOW, 1),
+		Color(1.0, 1.0, 1.0, 0.55), Vector3.ZERO, 0.75
+	)
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.18), Vector2(2.2, 3.4) * size, Vector2i(FxHub.GLOW, 1),
+		Color.WHITE, Vector3.ZERO, 2.4
+	)
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.13), Vector2(2.8, 5.4) * size,
+		Vector2i(FxHub.STAR, FxHub.BIG), Color.WHITE, Vector3.ZERO, 1.5
+	)
+	hub.light(at, 14.0 * sqrt(size), 0.45)
+
+
+## 잔해가 날아가며 끄는 연기 줄기. 줄기의 덩이는 저마다 그 시각의 자리에서 피어난다.
+static func _trails(hub: FxHub, at: Vector3, size: float, share: float) -> void:
+	var count := ceili(TRAILS * share)
+	for index in count:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (index + randf()) / count)
+		var speed := (way * randf_range(3.5, 6.5) + Vector3.UP * randf_range(5.0, 8.5)) * sqrt(size)
+		for puff in TRAIL_PUFFS:
+			var time := 0.05 + puff * TRAIL_STEP
+			var wide := 0.42 * size * (1.0 - 0.09 * puff)
+			hub.emit(
+				at + speed * time + Vector3.DOWN * 4.9 * time * time, speed * 0.08,
+				Vector2(time, randf_range(0.7, 1.1)), Vector2(wide * 0.45, wide),
+				Vector2i(FxHub.SMOKE, 8), Color(SMOKE_COLOR, 0.7), Vector3(0.2, 2.0, randf_range(-1.0, 1.0))
+			)
+		hub.emit(
+			at, speed, Vector2(0.0, 0.05 + TRAIL_PUFFS * TRAIL_STEP), Vector2(0.16, 0.05) * size,
+			Vector2i(FxHub.EMBER, 1), Color.WHITE, Vector3(9.8, 0.05, 0.0), 1.4
+		)
+
+
+## 땅에서 터졌을 때: 낮게 퍼지는 먼지, 튀는 파편, 그을음.
+static func _ground_burst(
+	hub: FxHub, at: Vector3, color: Color, size: float, share: float
+) -> void:
+	# 먼지는 바닥보다 밝고 흙빛이다: 검은 아스팔트 위에서도 퍼지는 것이 보인다.
+	var dust := color.lerp(Color(0.68, 0.63, 0.56), 0.55)
+	hub.mark(
+		at, Vector3.UP, 3.0 * size * randf_range(0.9, 1.1), FxHub.SCORCH, SCORCH_TIME,
+		Color(0.75, 0.72, 0.68, 0.9), randf() * TAU, true
+	)
+	var count := ceili(12 * share)
+	for index in count:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (index + randf()) / count)
+		hub.emit(
+			at + way * 0.4 * size + Vector3.UP * 0.25 * size, way * randf_range(5.0, 8.0) * size,
+			Vector2(0.02, randf_range(0.7, 1.3)), Vector2(0.5, randf_range(1.2, 1.9)) * size,
+			Vector2i(FxHub.SMOKE, 8), Color(dust, 0.6), Vector3(-0.2, 3.6, randf_range(-1.0, 1.0))
+		)
+	for index in ceili(10 * share):
+		var bit := randf_range(0.05, 0.14) * size
+		hub.emit(
+			at + Vector3.UP * 0.2, _scatter(6.0 * sqrt(size)) + Vector3.UP * randf_range(4.0, 9.0),
+			Vector2(0.0, randf_range(0.8, 1.4)), Vector2(bit, bit), Vector2i(FxHub.CHUNK + index % 3, 1),
+			Color(color.darkened(0.35), 1.0), Vector3(13.0, 0.3, randf_range(-12.0, 12.0))
+		)
+
+
+## point 아래 가까운 땅: [자리, 1.5 m 안에 땅이 있는지].
+static func _ground_below(parent: Node, point: Vector3) -> Array:
+	var holder := parent as Node3D
+	if holder == null:
+		return [point, true]
+	var query := PhysicsRayQueryParameters3D.create(
+		point + Vector3.UP * 0.3, point + Vector3.DOWN * 1.5, GROUND_LAYER
+	)
+	var hit := holder.get_world_3d().direct_space_state.intersect_ray(query)
+	return [point, false] if hit.is_empty() else [hit["position"], true]
 
 
 ## 탄피 배출: 쏘는 동안만 emitting을 켜서 쓴다. 총 모델의 오른쪽 배출구에 붙인다.
 static func shell_ejector() -> CPUParticles3D:
 	if _brass_material == null:
 		_brass_material = StandardMaterial3D.new()
-		_brass_material.albedo_color = Color(0.55, 0.42, 0.2)
-		_brass_material.metallic = 0.9
-		_brass_material.roughness = 0.35
-	var shell := BoxMesh.new()
-	shell.size = Vector3(0.009, 0.009, 0.026)
+		_brass_material.albedo_color = Color(0.5, 0.36, 0.16)
+		_brass_material.metallic = 0.35
+		_brass_material.roughness = 0.4
+	var shell := CylinderMesh.new()
+	shell.bottom_radius = 0.0045
+	shell.top_radius = 0.0036
+	shell.height = 0.024
+	shell.radial_segments = 10
+	shell.rings = 1
 	shell.material = _brass_material
 	var particles := CPUParticles3D.new()
 	particles.mesh = shell
@@ -220,6 +322,9 @@ static func shell_ejector() -> CPUParticles3D:
 	particles.spread = 14.0
 	particles.initial_velocity_min = 1.4
 	particles.initial_velocity_max = 2.1
+	particles.particle_flag_rotate_y = true
+	particles.angle_min = -180.0
+	particles.angle_max = 180.0
 	particles.angular_velocity_min = -720.0
 	particles.angular_velocity_max = 720.0
 	particles.gravity = Vector3(0.0, -9.8, 0.0)
@@ -227,48 +332,32 @@ static func shell_ejector() -> CPUParticles3D:
 	return particles
 
 
-static func _burst(
-	material: Material, amount: int, size: float, speed: float, lifetime: float,
-	explosiveness: float, gravity: Vector3
-) -> CPUParticles3D:
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size
-	quad.material = material
-	var particles := CPUParticles3D.new()
-	particles.mesh = quad
-	particles.amount = amount
-	particles.lifetime = lifetime
-	particles.one_shot = true
-	particles.explosiveness = explosiveness
-	# 부모가 표면 바깥(-Z)을 보고 있으므로 그 방향으로 뿜는다.
-	particles.direction = Vector3(0.0, 0.0, -1.0)
-	particles.spread = 38.0
-	particles.initial_velocity_min = speed * 0.4
-	particles.initial_velocity_max = speed
-	particles.gravity = gravity
-	particles.scale_amount_min = 0.6
-	particles.scale_amount_max = 1.5
-	var fade := Gradient.new()
-	fade.set_color(0, Color(1, 1, 1, 1))
-	fade.set_color(1, Color(1, 1, 1, 0))
-	particles.color_ramp = fade
-	particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	particles.emitting = true
-	return particles
+## 한쪽으로 치우치지 않은 무작위 방향, 길이는 reach까지.
+static func _scatter(reach: float) -> Vector3:
+	var way := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), randf_range(-1.0, 1.0))
+	return way.normalized() * reach * randf_range(0.35, 1.0)
 
 
-static func _unshaded(color: Color, additive: bool) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.albedo_color = color
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.vertex_color_use_as_albedo = true
-	if additive:
-		material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	return material
+## 총구 화염 메시 하나: variant에 따라 별과 불길의 그림이 다르다. 총구는 원점, 앞은 -Z.
+static func _flash_mesh(variant: int) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_flash_plate(tool, FxHub.FLASH + variant, Vector3(0.0, 0.0, -0.05),
+		Vector3.RIGHT * 0.20, Vector3.UP * 0.20)
+	for turn in 2:
+		var across := Vector3.UP.rotated(Vector3.FORWARD, turn * PI * 0.5) * 0.12
+		_flash_plate(tool, FxHub.FLASH_SIDE + (variant + turn) % 4, Vector3(0.0, 0.0, -0.22),
+			Vector3.FORWARD * 0.25, across)
+	return tool.commit()
 
 
-## look_at에 쓸 위쪽 벡터. 방향이 수직에 가까우면 다른 축을 쓴다.
-static func _up_for(direction: Vector3) -> Vector3:
-	return Vector3.RIGHT if absf(direction.normalized().dot(Vector3.UP)) > 0.95 else Vector3.UP
+## 그림 한 칸을 입힌 사각형. right 쪽이 그림의 오른쪽이다.
+static func _flash_plate(
+	tool: SurfaceTool, cell: int, center: Vector3, right: Vector3, up: Vector3
+) -> void:
+	var from := Vector2(cell % 8, cell / 8) / 8.0
+	for corner: Vector2 in [
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)
+	]:
+		tool.set_uv(from + (corner * 0.96 + Vector2.ONE * 0.02) / 8.0)
+		tool.add_vertex(center + right * (corner.x * 2.0 - 1.0) - up * (corner.y * 2.0 - 1.0))

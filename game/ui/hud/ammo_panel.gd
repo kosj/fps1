@@ -1,95 +1,110 @@
-extends VBoxContainer
-## 무기와 탄약: 무기 옆모습, 탄창 남은 수(크게)와 탄창 크기, 무기 이름, 수류탄·섬광탄 수.
-## 탄이 적으면 빨갛게, 재장전 중이면 호박색 RELOADING.
+extends PanelContainer
+## 무기와 탄약: 무기 옆모습, 탄창 남은 수(크게)와 탄창 크기, 무기 이름, 수류탄·섬광탄 수와 누를 키.
+## 탄이 적으면 적 색으로, 재장전 중이면 이름 자리에 호박색 RELOADING.
+## 터치에서는 그림과 탄약만 한 줄로 보인다(수류탄 수는 단추에 붙는다).
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const KeyCap := preload("res://game/ui/key_cap.gd")
+const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 
+var _plate: StyleBoxFlat
 var _icon: TextureRect
 var _name: Label
+var _title := ""
 var _ammo: Label
 var _magazine: Label
-var _reloading: Label
-var _frags: Label
-var _flashes: Label
-var _frag_icon: Label
-var _flash_icon: Label
+var _bottom: HBoxContainer
+## 동작 -> [키, 아이콘, 수].
+var _throwables := {}
+var _revision := -1
+var _low := false
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	alignment = BoxContainer.ALIGNMENT_END
-	add_theme_constant_override("separation", 0)
-	_reloading = UiStyle.caption("RELOADING", UiStyle.ACCENT, UiStyle.SIZE_S)
-	_reloading.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_reloading.visible = false
-	add_child(_reloading)
-	var top := UiStyle.row(10)
+	_plate = UiStyle.cut_box(UiStyle.HUD_PANEL, 10)
+	add_theme_stylebox_override("panel", UiStyle.margins(_plate, 14, 5))
+	var column := UiStyle.column(0)
+	add_child(column)
+	var top := UiStyle.row(12)
 	top.alignment = BoxContainer.ALIGNMENT_END
-	add_child(top)
+	column.add_child(top)
 	_icon = TextureRect.new()
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.custom_minimum_size = Vector2(104.0, 44.0)
-	_icon.modulate = Color(1.0, 1.0, 1.0, 0.9)
+	_icon.custom_minimum_size = Vector2(112.0, 46.0)
+	# 어두운 판 위에서도 윤곽이 보이게 밝힌다.
+	_icon.self_modulate = Color(1.5, 1.52, 1.56)
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top.add_child(_icon)
-	var count := UiStyle.row(2)
+	var count := UiStyle.row(3)
 	count.alignment = BoxContainer.ALIGNMENT_END
 	top.add_child(count)
-	_ammo = _outlined(UiStyle.label("30", UiStyle.SIZE_XXL, UiStyle.TEXT, UiStyle.FONT_DISPLAY))
+	_ammo = UiStyle.label("30", UiStyle.SIZE_XXL, UiStyle.TEXT, UiStyle.FONT_DISPLAY)
+	_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ammo.custom_minimum_size.x = 46.0
 	count.add_child(_ammo)
-	_magazine = _outlined(UiStyle.label("/30", UiStyle.SIZE_L, UiStyle.TEXT_DIM, UiStyle.FONT_BOLD))
+	_magazine = UiStyle.label("/30", UiStyle.SIZE_L, UiStyle.TEXT_DIM, UiStyle.FONT_BOLD)
 	_magazine.size_flags_vertical = Control.SIZE_SHRINK_END
-	_magazine.custom_minimum_size = Vector2(0.0, 0.0)
 	count.add_child(_magazine)
-	var bottom := UiStyle.row(12)
-	bottom.alignment = BoxContainer.ALIGNMENT_END
-	add_child(bottom)
-	_name = _outlined(UiStyle.caption("", UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
-	bottom.add_child(_name)
-	_frag_icon = UiStyle.icon("bomb", UiStyle.SIZE_S)
-	bottom.add_child(_frag_icon)
-	_frags = _outlined(UiStyle.label("2", UiStyle.SIZE_M, UiStyle.TEXT, UiStyle.FONT_BOLD))
-	bottom.add_child(_frags)
-	_flash_icon = UiStyle.icon("bolt", UiStyle.SIZE_S)
-	bottom.add_child(_flash_icon)
-	_flashes = _outlined(UiStyle.label("1", UiStyle.SIZE_M, UiStyle.TEXT, UiStyle.FONT_BOLD))
-	bottom.add_child(_flashes)
+	_bottom = UiStyle.row(5)
+	_bottom.alignment = BoxContainer.ALIGNMENT_END
+	column.add_child(_bottom)
+	_name = UiStyle.caption("", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
+	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bottom.add_child(_name)
+	for item: Array in [["grenade", "bomb"], ["tactical", "bolt"]]:
+		var cap := KeyCap.of_action(item[0])
+		var icon := UiStyle.icon(item[1], UiStyle.SIZE_S)
+		var number := UiStyle.label("0", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD)
+		number.custom_minimum_size.x = 14.0
+		for node: Control in [cap, icon, number]:
+			_bottom.add_child(node)
+		_throwables[item[0]] = [cap, icon, number]
 
 
-## 작은 화면(터치)에서는 무기 그림을 줄인다.
+## 터치의 작은 배치.
 func set_compact(compact: bool) -> void:
-	_icon.custom_minimum_size = Vector2(78.0, 32.0) if compact else Vector2(104.0, 44.0)
-	_ammo.add_theme_font_size_override("font_size", 34 if compact else UiStyle.SIZE_XXL)
+	UiStyle.margins(_plate, 12 if compact else 14, 0 if compact else 5)
+	custom_minimum_size.y = 38.0 if compact else 0.0
+	_icon.custom_minimum_size = Vector2(60.0, 24.0) if compact else Vector2(112.0, 46.0)
+	_ammo.add_theme_font_size_override("font_size", 22 if compact else UiStyle.SIZE_XXL)
+	_ammo.custom_minimum_size.x = 30.0 if compact else 46.0
+	_magazine.add_theme_font_size_override("font_size",
+		UiStyle.SIZE_S if compact else UiStyle.SIZE_L)
+	_bottom.visible = not compact
 
 
 func set_weapon(weapon_id: int, slot: int) -> void:
 	_icon.texture = Armory.ICONS[weapon_id] if weapon_id < Armory.ICONS.size() else null
-	_name.text = "%d  %s" % [slot + 1, Armory.title(weapon_id).to_upper()]
+	_title = "%d  %s" % [slot + 1, Armory.title(weapon_id).to_upper()]
+	_name.text = _title
+	if _revision != Settings.revision:
+		_revision = Settings.revision
+		for action: String in _throwables:
+			(_throwables[action][0] as KeyCap).refresh()
 
 
 func set_ammo(ammo: int, magazine_size: int) -> void:
 	_ammo.text = str(ammo)
 	_magazine.text = "/%d" % magazine_size
-	var low := ammo <= magazine_size / 5
-	_ammo.add_theme_color_override("font_color", UiStyle.ENEMY if low else UiStyle.TEXT)
+	_low = ammo <= magazine_size / 5
+	_ammo.add_theme_color_override("font_color", UiStyle.enemy() if _low else UiStyle.TEXT)
 
 
 func set_reloading(reloading: bool) -> void:
-	_reloading.visible = reloading
+	_name.text = "RELOADING" if reloading else _title
+	_name.add_theme_color_override("font_color", UiStyle.ACCENT if reloading else UiStyle.TEXT_DIM)
+	if reloading:
+		_ammo.add_theme_color_override("font_color", UiStyle.ACCENT)
+	else:
+		_ammo.add_theme_color_override("font_color", UiStyle.enemy() if _low else UiStyle.TEXT)
 
 
 func set_grenades(frags: int, flashes: int) -> void:
-	_frags.text = str(frags)
-	_flashes.text = str(flashes)
-	for pair: Array in [[_frag_icon, _frags, frags], [_flash_icon, _flashes, flashes]]:
-		var alpha := 1.0 if int(pair[2]) > 0 else 0.35
-		(pair[0] as Control).modulate.a = alpha
-		(pair[1] as Control).modulate.a = alpha
-
-
-static func _outlined(label: Label) -> Label:
-	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.65))
-	label.add_theme_constant_override("outline_size", 4)
-	return label
+	for pair: Array in [["grenade", frags], ["tactical", flashes]]:
+		var parts: Array = _throwables[pair[0]]
+		(parts[2] as Label).text = str(pair[1])
+		for node: Control in parts:
+			node.modulate.a = 1.0 if int(pair[1]) != 0 else 0.4

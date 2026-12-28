@@ -1,0 +1,130 @@
+extends RefCounted
+## 다른 병사의 겉모습: 팀 색으로 물든 군복과 테두리 빛(game/world/shaders/avatar.gdshaderinc), 적만 차는
+## 네모난 어깨 갑옷(색을 못 가려도 윤곽으로 편을 알 수 있다), 사람마다 다른 덧장비, 저사양에서 발밑에 까는
+## 그림자. 갑옷과 장비는 모두 병사 메시 하나에 들어 있고(tools/asset_pipeline/dress_soldier.py) 셰이더가 고른
+## 것만 펼치므로 그리기 호출이 늘지 않는다. 동작과 쓰러지기는 remote_avatar.gd가 맡는다.
+
+## 병사 메시의 부품 번호(dress_soldier.py의 PARTS와 같다). 정점 색의 R에 적혀 있다.
+enum Part {BODY, LEFT_SUPPORT, LEFT_WRAP, ARMOR, NIGHT_VISION, BEDROLL, RADIO, HOLSTER}
+
+const Settings := preload("res://game/core/settings.gd")
+const WorldLight := preload("res://game/world/world_light.gd")
+
+## 사람마다 하나씩 받는 덧장비의 묶음. 편과는 상관없다(갑옷은 적만 찬다).
+const KITS := [
+	[], [Part.NIGHT_VISION], [Part.BEDROLL], [Part.RADIO], [Part.HOLSTER],
+	[Part.RADIO, Part.HOLSTER], [Part.NIGHT_VISION, Part.BEDROLL], [Part.BEDROLL, Part.HOLSTER],
+]
+
+## 저사양에서 발밑에 까는 둥근 그림자(실시간 그림자 지도가 없다)의 지름과 띄우는 높이. 모델 좌표다.
+const BLOB_SIZE := 0.62
+const BLOB_LIFT := 0.009
+
+static var _blob_mesh: PlaneMesh
+
+var _model: Node3D
+var _material: ShaderMaterial
+var _blob: MeshInstance3D
+var _wrapped := false
+var _enemy := false
+var _kit := 0
+
+
+## model은 soldier.glb 인스턴스. 텍스처를 팀 색 셰이더로 옮긴다. 병사마다 색이 달라 재질도 따로다.
+func _init(model: Node3D) -> void:
+	_model = model
+	var low := Settings.low_graphics()
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var part := found as MeshInstance3D
+		var source := part.mesh.surface_get_material(0) as BaseMaterial3D
+		_material = ShaderMaterial.new()
+		_material.shader = load(
+			"res://game/world/shaders/avatar%s.gdshader" % ("_low" if low else "")
+		)
+		_material.set_shader_parameter("albedo_map", source.albedo_texture)
+		_material.set_shader_parameter("normal_map", source.normal_texture)
+		_material.set_shader_parameter("orm_map", source.roughness_texture)
+		part.set_surface_override_material(0, _material)
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		WorldLight.cast_actor(part)
+	_show_parts()
+	if low:
+		_blob = MeshInstance3D.new()
+		_blob.mesh = _blob_shape()
+		_blob.position.y = BLOB_LIFT
+		_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(_blob)
+
+
+func set_color(color: Color) -> void:
+	if _material != null:
+		_material.set_shader_parameter("team", color)
+	# 아군은 푸른색, 적은 붉은색 계열이다(game/net/match_view.gd).
+	_enemy = color.r > color.b
+	_show_parts()
+
+
+## 이름이 같으면 어느 판에서나 같은 장비를 단다.
+func set_person(name: String) -> void:
+	var kit := absi(name.hash()) % KITS.size()
+	if kit != _kit:
+		_kit = kit
+		_show_parts()
+
+
+## 왼손의 모양: 권총을 쥔 오른손을 감싸는 손(true)과 총열 덮개를 받치는 손(false).
+func show_wrap(on: bool) -> void:
+	_wrapped = on
+	_show_parts()
+
+
+## 셰이더에 넘기는 비트: 켜진 자리의 부품만 펼친다.
+static func part_mask(wrapped: bool, enemy: bool, kit: int) -> int:
+	var mask := 1 << Part.BODY
+	mask |= 1 << (Part.LEFT_WRAP if wrapped else Part.LEFT_SUPPORT)
+	if enemy:
+		mask |= 1 << Part.ARMOR
+	for part: int in KITS[kit]:
+		mask |= 1 << part
+	return mask
+
+
+func _show_parts() -> void:
+	if _material != null:
+		_material.set_shader_parameter("shown_parts", part_mask(_wrapped, _enemy, _kit))
+
+
+## 저사양 그림자를 두 발 사이에 놓는다. middle은 모델 좌표에서 몸의 가운데.
+func put_shadow(middle: Vector3) -> void:
+	if _blob != null:
+		_blob.position = middle + Vector3.UP * BLOB_LIFT
+
+
+func show_shadow(on: bool) -> void:
+	if _blob != null:
+		_blob.visible = on
+
+
+## 가운데가 짙고 가장자리로 풀리는 둥근 그림자 한 장. 병사 모두가 함께 쓴다.
+static func _blob_shape() -> PlaneMesh:
+	if _blob_mesh != null:
+		return _blob_mesh
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.0, 0.0, 0.0, 0.62))
+	fade.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
+	fade.set_offset(0, 0.15)
+	var picture := GradientTexture2D.new()
+	picture.gradient = fade
+	picture.fill = GradientTexture2D.FILL_RADIAL
+	picture.fill_from = Vector2(0.5, 0.5)
+	picture.fill_to = Vector2(1.0, 0.5)
+	picture.width = 32
+	picture.height = 32
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_texture = picture
+	_blob_mesh = PlaneMesh.new()
+	_blob_mesh.size = Vector2.ONE * BLOB_SIZE
+	_blob_mesh.material = paint
+	return _blob_mesh

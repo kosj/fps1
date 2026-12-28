@@ -5,8 +5,9 @@ extends Node3D
 
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Effects := preload("res://game/fx/effects.gd")
+const Mixer := preload("res://game/audio/mixer.gd")
+const WorldSound := preload("res://game/audio/world_sound.gd")
 const ROAR_SOUND := preload("res://game/audio/sfx/jet_flyby.ogg")
-const BLAST_SOUND := preload("res://game/audio/sfx/explosion.ogg")
 const ALTITUDE := 28.0
 const JET_SPEED := 95.0
 ## 제트기가 폭격 줄 가운데를 지나는 때(첫 폭탄 기준, 초). 폭탄보다 조금 앞서 지나간다.
@@ -49,7 +50,9 @@ func _ready() -> void:
 	_roar.stream = ROAR_SOUND
 	_roar.unit_size = 45.0
 	_roar.max_distance = 400.0
-	_roar.volume_db = 4.0
+	_roar.volume_db = -4.0
+	_roar.max_db = -4.0
+	_roar.bus = &"World"
 	_jets[0].add_child(_roar)
 
 
@@ -64,7 +67,7 @@ func _process(delta: float) -> void:
 		jet.look_at(jet.global_position + _heading, Vector3.UP)
 		jet.visible = absf(since_pass) < JET_SHOWN
 	if _roar != null and not _roar.playing and since_pass > -1.6 and since_pass < 0.0:
-		_roar.play()
+		Mixer.play(_roar)
 	while _dropped < _points.size() and _left <= -_dropped * Killstreaks.BOMB_INTERVAL + 1e-4:
 		_blast(_points[_dropped])
 		_dropped += 1
@@ -74,17 +77,9 @@ func _process(delta: float) -> void:
 
 func _blast(at: Vector3) -> void:
 	var parent := get_parent()
-	Effects.explosion(parent, at)
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = BLAST_SOUND
-	audio.unit_size = 30.0
-	audio.max_distance = 160.0
-	audio.volume_db = 4.0
-	audio.pitch_scale = randf_range(0.8, 0.95)
-	parent.add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	Effects.bomb(parent, at)
+	get_tree().call_group(&"blast_feel", &"feel_blast", at)
+	WorldSound.at(parent, "airstrike", at)
 
 
 ## 단순한 제트기: 동체, 기수, 삼각 날개, 꼬리 날개. 앞이 -Z.

@@ -1,81 +1,67 @@
 extends VBoxContainer
-## 판이 끝났을 때의 결과: 큰 VICTORY / DEFEAT / DRAW, 양 팀 점수, 이번 판 상위 3명(1등은 MVP),
-## 이번 판 경험치, 다음 판 안내.
+## 판이 끝났을 때의 머리 부분: 큰 VICTORY / DEFEAT / DRAW, 양 팀 점수, 상위 3명(1등은 MVP).
+## 낮은 화면(compact)에서는 결과와 점수를 한 줄에 놓고 상위 3명은 뺀다(점수판에 순서대로 있다).
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const TITLES := {"victory": "VICTORY", "defeat": "DEFEAT", "draw": "DRAW"}
 
 var compact := false
+## 상위 3명 칸이 쓸 수 있는 너비.
+var podium_room := 900.0
 
+var _head: BoxContainer
 var _title: Label
-var _line: ColorRect
 var _mine: Label
 var _theirs: Label
-var _scores: HBoxContainer
-var _xp: Label
-var _next: Label
+var _dash: Label
 var _podium: HBoxContainer
 var _podium_hash := 0
+var _wide := 214.0
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	alignment = BoxContainer.ALIGNMENT_CENTER
-	add_theme_constant_override("separation", 2)
-	_title = UiStyle.label("", 96, UiStyle.ACCENT, UiStyle.display_font())
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
-	_title.add_theme_constant_override("outline_size", 8)
-	add_child(_title)
-	_line = ColorRect.new()
-	_line.custom_minimum_size = Vector2(160.0, 3.0)
-	_line.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_line)
-	_scores = UiStyle.row(14)
-	_scores.alignment = BoxContainer.ALIGNMENT_CENTER
-	add_child(_scores)
-	_mine = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ALLY, UiStyle.FONT_DISPLAY)
-	_scores.add_child(_mine)
-	_scores.add_child(UiStyle.label("-", UiStyle.SIZE_XL, UiStyle.TEXT_DIM, UiStyle.FONT_DISPLAY))
-	_theirs = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ENEMY, UiStyle.FONT_DISPLAY)
-	_scores.add_child(_theirs)
+	add_theme_constant_override("separation", 8)
+	_head = UiStyle.row(30)
+	_head.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(_head)
+	_title = UiStyle.label("", 92, UiStyle.ACCENT, UiStyle.display_font())
+	_head.add_child(_title)
+	var scores := UiStyle.row(12)
+	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_head.add_child(scores)
+	_mine = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.ally(), UiStyle.FONT_DISPLAY)
+	_dash = UiStyle.label("-", UiStyle.SIZE_XL, UiStyle.TEXT_DIM, UiStyle.FONT_DISPLAY)
+	_dash.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_theirs = UiStyle.label("0", UiStyle.SIZE_XXL, UiStyle.enemy(), UiStyle.FONT_DISPLAY)
+	for label: Label in [_mine, _dash, _theirs]:
+		scores.add_child(label)
 	_podium = UiStyle.row(8)
 	_podium.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_podium)
-	_xp = UiStyle.label("", UiStyle.SIZE_M, UiStyle.ACCENT, UiStyle.caps_font())
-	_xp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_xp)
-	_next = UiStyle.caption("NEXT MATCH STARTING SOON", UiStyle.TEXT_DIM, 12)
-	_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_next)
 
 
-## outcome은 victory, defeat, draw. xp_line은 비어 있을 수 있다.
+## outcome은 victory, defeat, draw.
 ## podium은 상위 인원 [[이름, 아군인지, 점수, 킬, 데스, 나인지], ...](점수 순).
-func show_result(
-	outcome: String, mine: int, theirs: int, xp_line: String, podium: Array = []
-) -> void:
+func show_result(outcome: String, mine: int, theirs: int, podium: Array = []) -> void:
 	var color := UiStyle.TEXT
 	if outcome == "victory":
 		color = UiStyle.ACCENT
 	elif outcome == "defeat":
-		color = UiStyle.ENEMY
+		color = UiStyle.enemy()
 	_title.text = str(TITLES.get(outcome, outcome.to_upper()))
 	_title.add_theme_color_override("font_color", color)
-	_title.add_theme_font_size_override("font_size", 64 if compact else 96)
-	_line.color = color
+	_title.add_theme_font_size_override("font_size", 36 if compact else 92)
 	_mine.text = str(mine)
 	_theirs.text = str(theirs)
-	_xp.text = xp_line
-	_xp.visible = not xp_line.is_empty()
-	# 낮은 화면에서 상위 3명을 보일 때는 큰 점수 줄을 뺀다(위쪽 점수판에 같은 점수가 있다).
-	_scores.visible = not (compact and not podium.is_empty())
-	_show_podium(podium)
+	for label: Label in [_mine, _theirs]:
+		label.add_theme_font_size_override("font_size", 28 if compact else 56)
+	_show_podium([] if compact else podium)
 
 
 func _show_podium(podium: Array) -> void:
-	var content_hash := [podium, compact].hash()
+	var content_hash := podium.hash()
 	if content_hash == _podium_hash:
 		return
 	_podium_hash = content_hash
@@ -83,19 +69,20 @@ func _show_podium(podium: Array) -> void:
 		_podium.remove_child(child)
 		child.queue_free()
 	_podium.visible = not podium.is_empty()
+	_wide = clampf((podium_room - 20.0) / 3.0, 150.0, 230.0)
 	for index in podium.size():
 		_podium.add_child(_card(index, podium[index]))
 
 
 ## 한 사람 칸: 위에 순위(1등은 별과 MVP, 호박색 테두리), 이름(팀 색, 나는 흰색), 점수와 킬/데스.
 func _card(index: int, entry: Array) -> Control:
-	var team_color := UiStyle.ALLY if bool(entry[1]) else UiStyle.ENEMY
+	var team_color := UiStyle.ally() if bool(entry[1]) else UiStyle.enemy()
 	var me := bool(entry[5])
-	var back := Color(UiStyle.ACCENT, 0.16) if me else Color(0.03, 0.035, 0.045, 0.82)
+	var back := Color(0.2, 0.155, 0.06, 0.92) if me else Color(0.03, 0.035, 0.045, 0.88)
 	var border := UiStyle.ACCENT if index == 0 else UiStyle.LINE
 	var style := UiStyle.box(back, border, 2 if index == 0 else 1)
-	var plate := UiStyle.panel(UiStyle.margins(style, 12, 4 if compact else 7))
-	plate.custom_minimum_size = Vector2(150.0 if compact else 176.0, 0.0)
+	var plate := UiStyle.panel(UiStyle.margins(style, 14, 7))
+	plate.custom_minimum_size = Vector2(_wide, 0.0)
 	var column := UiStyle.column(0)
 	plate.add_child(column)
 	var top := UiStyle.row(6)
@@ -103,13 +90,15 @@ func _card(index: int, entry: Array) -> Control:
 	var rank_color := UiStyle.ACCENT if index == 0 else UiStyle.TEXT_DIM
 	top.add_child(UiStyle.label("#%d" % (index + 1), UiStyle.SIZE_M, rank_color, UiStyle.FONT_DISPLAY))
 	if index == 0:
-		top.add_child(UiStyle.icon("star", UiStyle.SIZE_S, UiStyle.ACCENT))
-		top.add_child(UiStyle.caption("MVP", UiStyle.ACCENT, UiStyle.SIZE_S))
-	var name_label := UiStyle.label(str(entry[0]), UiStyle.SIZE_S if compact else UiStyle.SIZE_M,
-		Color.WHITE if me else team_color, UiStyle.FONT_BOLD)
+		top.add_child(UiStyle.icon("star", UiStyle.SIZE_XS, UiStyle.ACCENT))
+		top.add_child(UiStyle.caption("MVP", UiStyle.ACCENT, UiStyle.SIZE_XS))
+	var name_label := UiStyle.label(str(entry[0]), UiStyle.SIZE_M, Color.WHITE if me else team_color,
+		UiStyle.FONT_BOLD)
 	name_label.clip_text = true
-	name_label.custom_minimum_size = Vector2(120.0, 0.0)
-	column.add_child(name_label)
-	var line := "%d  ·  %d / %d" % [int(entry[2]), int(entry[3]), int(entry[4])]
-	column.add_child(UiStyle.caption(line, UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.set_meta("may_trim", true)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(name_label)
+	column.add_child(UiStyle.caption("%d pts  ·  %d K  %d D" % [
+		int(entry[2]), int(entry[3]), int(entry[4])], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
 	return plate

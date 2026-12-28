@@ -2,13 +2,10 @@ extends RefCounted
 
 const Vitals := preload("res://game/match/vitals.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Authority := preload("res://game/net/authority.gd")
-const Progression := preload("res://game/core/progression.gd")
-const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Names := preload("res://game/core/names.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
@@ -76,22 +73,6 @@ func test_aim_assist_converges_without_overshooting() -> String:
 	return ""
 
 
-func test_bot_difficulty_levels_are_ordered() -> String:
-	var easy := CombatBot.new(1)
-	var normal := CombatBot.new(1)
-	var hard := CombatBot.new(1)
-	easy.set_difficulty("easy")
-	normal.set_difficulty("normal")
-	hard.set_difficulty("hard")
-	if not (easy.reaction_time > normal.reaction_time and normal.reaction_time > hard.reaction_time):
-		return "reaction time should shrink from easy to hard"
-	if not (easy.aim_error_min > normal.aim_error_min and normal.aim_error_min > hard.aim_error_min):
-		return "aim error should shrink from easy to hard"
-	if not (easy.turn_speed < normal.turn_speed and normal.turn_speed < hard.turn_speed):
-		return "turn speed should grow from easy to hard"
-	return ""
-
-
 func test_grenade_damage_falls_off_to_zero_at_the_radius() -> String:
 	if Grenades.damage_at(0.0) != Grenades.MAX_DAMAGE:
 		return "a grenade at point blank should deal full damage"
@@ -122,8 +103,12 @@ func test_loadout_is_a_primary_and_the_pistol() -> String:
 		var weapons: Array = Armory.loadout(id)
 		if weapons != [Armory.WEAPONS[id], Armory.WEAPONS[Armory.SIDEARM]]:
 			return "loadout for %d is %s" % [id, weapons]
-	# 설정이나 네트워크에서 온 엉뚱한 번호(권총, 범위 밖)는 기본 주무기가 된다.
-	for wrong: int in [Armory.SIDEARM, -1, 99]:
+	# 커스텀 게임(건 게임, 권총만, 칼만)에서는 권총이나 칼 하나만 든다.
+	for id: int in [Armory.SIDEARM, Armory.KNIFE]:
+		if Armory.loadout(id) != [Armory.WEAPONS[id]] or Armory.valid_primary(id) == id:
+			return "weapon %d should be carried alone and never be a normal primary" % id
+	# 설정이나 네트워크에서 온 엉뚱한 번호(범위 밖)는 기본 주무기가 된다.
+	for wrong: int in [-1, 99]:
 		if Armory.loadout(wrong)[0] != Armory.WEAPONS[Armory.DEFAULT_PRIMARY]:
 			return "invalid primary %d was accepted" % wrong
 	for id in Armory.WEAPONS.size():
@@ -159,68 +144,6 @@ class FakePlayer:
 		primary = id
 
 
-func test_levels_follow_the_xp_curve() -> String:
-	if Progression.level_for(0) != 1 or Progression.level_start(1) != 0:
-		return "a new player should be level 1"
-	if Progression.level_for(Progression.FIRST_SPAN - 1) != 1:
-		return "levelled up before reaching the first threshold"
-	if Progression.level_for(Progression.FIRST_SPAN) != 2:
-		return "did not reach level 2 at %d xp" % Progression.FIRST_SPAN
-	var previous_span := 0
-	for level in range(1, Progression.MAX_LEVEL):
-		var span := Progression.level_start(level + 1) - Progression.level_start(level)
-		if span <= previous_span:
-			return "level %d is not harder than the one before" % level
-		previous_span = span
-		if Progression.level_for(Progression.level_start(level)) != level:
-			return "level_for disagrees with level_start at %d" % level
-	return ""
-
-
-func test_level_cap_and_progress_within_a_level() -> String:
-	if Progression.level_for(10000000) != Progression.MAX_LEVEL:
-		return "level is not capped"
-	if Progression.progress_in_level(10000000) != [0, 0]:
-		return "the top level should have no progress bar"
-	var progress := Progression.progress_in_level(Progression.level_start(3) + 50)
-	if progress != [50, 1200]:
-		return "progress in level 3 is %s" % [progress]
-	return ""
-
-
-func test_weapons_unlock_by_level() -> String:
-	if not Progression.is_unlocked(Armory.DEFAULT_PRIMARY, 1):
-		return "the default rifle must be usable at level 1"
-	if not Progression.is_unlocked(Armory.SIDEARM, 1):
-		return "the pistol must be usable at level 1"
-	for weapon_id: int in Progression.UNLOCKS:
-		var level := Progression.unlock_level(weapon_id)
-		if Progression.is_unlocked(weapon_id, level - 1) or not Progression.is_unlocked(weapon_id, level):
-			return "weapon %d does not unlock exactly at level %d" % [weapon_id, level]
-		if not Progression.unlocked_at(level).has(weapon_id):
-			return "unlocked_at(%d) misses weapon %d" % [level, weapon_id]
-	return ""
-
-
-func test_xp_tracker_awards_kills_and_one_match_result() -> String:
-	var tracker := XpTracker.new(null, false)
-	tracker.on_kill(false)
-	tracker.on_kill(true)
-	var kills := Progression.KILL_XP * 2 + Progression.HEADSHOT_XP
-	if tracker.earned != kills:
-		return "two kills (one headshot) gave %d xp" % tracker.earned
-	# 판이 끝난 동안 상태가 여러 번 와도 결과 경험치는 한 번만 준다.
-	for _repeat in 3:
-		tracker.on_match_state(true, 30, 12)
-	if tracker.earned != kills + Progression.WIN_XP:
-		return "a won match gave %d xp in total" % tracker.earned
-	tracker.on_match_state(false, 0, 0)
-	tracker.on_match_state(true, 5, 30)
-	if tracker.earned_this_match != Progression.LOSS_XP:
-		return "the next lost match counted %d xp" % tracker.earned_this_match
-	return ""
-
-
 func test_names_are_cleaned() -> String:
 	if Names.sanitize("  Ace   of <b>Spades</b>!!  ") != "Ace of bSpadesb":
 		return "sanitize gave '%s'" % Names.sanitize("  Ace   of <b>Spades</b>!!  ")
@@ -251,13 +174,13 @@ func test_announcer_follows_the_match() -> String:
 	var view := MatchView.new()
 	var voice := Announcer.new()
 	view.announcer = voice
-	view.show_match(null, _status(0, 0, 299.0, false))
+	view.show_match(null, _status(0, 0, 599.0, false))
 	view.show_match(null, _status(3, 1, 200.0, false))
 	view.show_match(null, _status(20, 12, 61.0, false))
 	view.show_match(null, _status(21, 12, 59.5, false))
 	view.show_match(null, _status(30, 12, 0.0, true))
 	view.show_match(null, _status(30, 12, 0.0, true))
-	view.show_match(null, _status(0, 0, 300.0, false))
+	view.show_match(null, _status(0, 0, 600.0, false))
 	var heard := voice.pending()
 	voice.free()
 	if heard != ["start", "one_minute", "victory", "start"]:
@@ -289,7 +212,10 @@ func test_announcer_reports_zone_changes_but_not_resets() -> String:
 
 func test_each_mode_has_its_score_limit() -> String:
 	var limits := [MatchRules.score_limit_for("tdm"), MatchRules.score_limit_for("dom"),
-		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("unknown")]
-	if limits != [30, 150, 25, 30]:
-		return "score limits are %s" % [limits]
+		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("hp")]
+	if limits != [45, 200, 25, 100]:
+		return "score limits for six players are %s" % [limits]
+	# 킬로 이기는 방식은 사람이 많을수록 목표가 높다.
+	if MatchRules.score_limit_for("tdm", 12) != 75 or MatchRules.score_limit_for("tdm", 2) != 20:
+		return "the kill limit should follow the player count"
 	return ""
