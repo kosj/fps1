@@ -26,6 +26,7 @@ import soundfile
 from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).parent))
+import make_world  # noqa: E402
 from make_world import fit, loudness, read  # noqa: E402
 
 RATE = 48000
@@ -35,6 +36,10 @@ PEAK_DB = -1.8
 # near/body/tail/mech는 [파일 번호, 그 파일 안의 몇 번째 발인지] 목록. 변형마다 하나씩 돌아가며 쓴다.
 # gains(dB): body, sub, mech, tail. sub는 저음의 (시작, 끝) Hz와 길이(초). 길이는 seconds.
 # tone은 45 Hz부터 한 옥타브씩 여덟 대역이 가질 크기(전체에 대한 dB). 무기의 성격을 정한다.
+# 다 누른 뒤에 더하는 것(누르기 앞에 넣으면 다른 대역과 함께 뭉개진다. 크기는 봉우리에 견준 dB):
+# punch는 가슴을 치는 저음 [시작 Hz, 끝 Hz, 줄어드는 시간 초, 크기], snap은 첫 25 ms의 날카로운 소리
+# [낮은 Hz, 높은 Hz, 줄어드는 시간 초, 크기], bells는 대역을 덜거나 더하는 [Hz, dB, 폭]의 목록.
+# level이 있으면 변형마다 그 음량(LUFS)으로 맞춘다.
 GUNS = {
     "shot_rifle": {
         "near": [["D_31", 0], ["D_31", 2], ["D_32", 1], ["D_31", 4]],
@@ -51,7 +56,7 @@ GUNS = {
         "mech": [["D_8", 0], ["D_10", 0], ["D_9", 0], ["D_8", 0]],
         "gains": [-9, -15, -17, -26], "sub": [190, 85, 0.024], "seconds": 0.32,
         "tone": [-25, -17, -13, -10, -7, -5, -6, -10],
-        "drive": 3.2, "floor": -21, "trim": 4.0},
+        "punch": [165, 105, 0.022, -17], "level": -21.6, "drive": 3.2, "floor": -21, "trim": 4.0},
     "shot_lmg": {
         "near": [["C_25", 0], ["C_25", 3], ["C_28", 1], ["C_25", 6]],
         "body": [["C_39", 0], ["C_42", 0], ["C_39", 1], ["C_42", 1]],
@@ -67,6 +72,7 @@ GUNS = {
         "mech": [["U_4", 0], ["U_5", 0], ["U_6", 0]],
         "gains": [-4, -6, -18, -20], "sub": [140, 50, 0.055], "seconds": 0.75,
         "tone": [-19, -14, -12, -7, -3, -7, -13, -19],
+        "punch": [150, 90, 0.030, -15.5], "bells": [[700, -4.0, 0.9]], "level": -20.4,
         "drive": 4.2, "floor": -15},
     "shot_pistol": {
         "near": [["X_39", 0], ["X_41", 0], ["X_39", 2]],
@@ -75,15 +81,16 @@ GUNS = {
         "mech": [["X_9", 0], ["X_11", 0], ["X_15", 0]],
         "gains": [-6, -13, -17, -24], "sub": [170, 80, 0.026], "seconds": 0.55,
         "tone": [-24, -14, -8, -4, -6, -11, -14, -19],
-        "drive": 3.4, "floor": -18},
+        "punch": [170, 105, 0.026, -17], "bells": [[700, -6.0, 0.9]],
+        "snap": [1800, 9000, 0.006, -6], "level": -22.2, "drive": 3.4, "floor": -18},
     "shot_shotgun": {
         "near": [["O_19", 0], ["O_21", 0], ["K_20", 0]],
         "body": [["O_18", 0], ["O_20", 0], ["K_19", 0]],
         "tail": [["O_14", 0], ["O_15", 0], ["O_17", 0]],
         "mech": [["O_18", 0], ["O_18", 0], ["O_18", 0]],
         "gains": [-3, -3, -60, -17], "sub": [120, 42, 0.080], "seconds": 0.95,
-        "tone": [-9, -5, -6, -7, -11, -14, -18, -24],
-        "drive": 5.0, "floor": -13},
+        "tone": [-10, -6, -7, -8, -10, -9, -12, -17],
+        "snap": [2000, 10000, 0.014, 0], "level": -20.1, "drive": 5.0, "floor": -13},
     "shot_sniper": {
         "near": [["W_27", 0], ["M_19", 0], ["W_29", 0]],
         "body": [["W_26", 0], ["W_28", 0], ["M_20", 0]],
@@ -312,11 +319,31 @@ def near_shot(folder, gun, index):
     since = (np.arange(count) - onset) / RATE
     ramp = np.clip((since - 0.006) / 0.014, 0, 1)
     mix *= 1 + ramp * (min(want / rest, 4.0) - 1)
+    mix = finish(mix, onset, peak, gun, band(take(folder, pick("near"), 0.06), 60, None))
     # 기계음은 누르기 뒤에 넣어야 총성만큼 커지지 않는다.
     mix[late:late + len(mech)] += peak * levels[2] * unit(mech)
     if "trim" in gun:
         mix = press(mix, gun["trim"])
     return fades(mix, min(0.12, gun["seconds"] * 0.35))
+
+
+def finish(mix, onset, peak, gun, near):
+    """대역을 다듬고, 가슴을 치는 저음(punch)과 첫머리의 날카로운 소리(snap)를 얹는다."""
+    for freq, gain, width in gun.get("bells", []):
+        mix = bell(mix, freq, gain, width)
+    if "punch" in gun:
+        *spec, gain = gun["punch"]
+        low = sub(spec, len(mix) - onset)
+        mix[onset:] += peak * db(gain) * low / np.abs(low).max()
+    if "snap" in gun:
+        low, high, decay, gain = gun["snap"]
+        crack = band(near, low, high, 3)
+        crack *= np.exp(-np.arange(len(crack)) / RATE / decay)
+        # 진폭이 고른 짧은 터짐이 되게 눌러, 봉우리는 그대로 두고 첫 25 ms를 채운다.
+        crack = np.tanh(3.0 * crack / np.abs(crack).max())
+        begin = max(0, onset - int(np.argmax(np.abs(crack) > 0.3)))
+        mix[begin:begin + len(crack)] += peak * db(gain) * crack[:len(mix) - begin]
+    return mix
 
 
 def outdoors(x, decay, seed, clumps=1.0):
@@ -435,7 +462,11 @@ def main():
     for name, gun in GUNS.items():
         if not only or name in only:
             for index in range(len(gun["near"])):
-                save(near_shot(folder, gun, index), target / near_name(name, index), 4)
+                shot, path = near_shot(folder, gun, index), target / near_name(name, index)
+                if "level" in gun:
+                    make_world.save(fit(shot, gun["level"]), path, 4)
+                else:
+                    save(shot, path, 4)
             _cache.clear()
     for name, row in BLASTS.items():
         if not only or name in only:
