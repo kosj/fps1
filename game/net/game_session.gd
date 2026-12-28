@@ -45,7 +45,7 @@ const Names := preload("res://game/core/names.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
+const BotDirector := preload("res://game/bots/bot_director.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
@@ -60,7 +60,6 @@ const DIRECT_START_ARGS := [
 	"server", "connect", "range", "spectate", "bots", "bot", "exit-after", "rules",
 ]
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
-const NavGraph := preload("res://game/bots/nav_graph.gd")
 const DEFAULT_MAP := "res://maps/depot/depot.tscn"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
@@ -119,8 +118,7 @@ var _local = null
 var _peers := {}
 var _team_scores: Array = [0, 0]
 var _clock := MatchClock.new()
-var _nav_points: Array = []
-var _navigator: NavGraph
+var _director := BotDirector.new()
 var _last_local_health := Protocol.MAX_HEALTH
 ## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
 var _rules := MatchRules.new()
@@ -185,10 +183,7 @@ func _load_map(path: String) -> void:
 		_map.queue_free()
 	_map = load(path).instantiate()
 	add_child(_map)
-	_nav_points = _map.call("nav_points")
-	_navigator = null
-	if _map.has_method("nav_graph"):
-		_navigator = NavGraph.new(_map.call("nav_graph"), _map.get_world_3d())
+	_director.use_map(_map)
 
 
 ## 경기 중에 맵을 바꾼다(판 사이의 맵 순환, 서버가 알려 준 맵). 같은 맵이면 아무것도 하지 않는다.
@@ -201,9 +196,6 @@ func _change_map(map_name: String) -> void:
 	_apply_quality()
 	_view.clear_zones()
 	_rules.change_map(_map)
-	for id: int in _peers:
-		if _peers[id]["bot"] != null:
-			_peers[id]["bot"].use_navigator(_navigator)
 
 
 ## 세부 규칙을 바꾼다. 서버는 --rules로, 클라이언트는 서버가 맵 이름에 붙여 보낸 코드로 정해진다.
@@ -456,16 +448,9 @@ func _add_bots(count: int) -> void:
 	for index in count:
 		var id := 1000 + index
 		var entry := _add_participant(id, "bot")
-		var bot_seed := (id + int(_args.get("seed", "0"))) * 7919
-		var bot := CombatBot.new(bot_seed, entry["player"].rotation.y)
-		# 봇은 소총, 기관단총, 산탄총을 든다(저격총은 봇의 조준 방식과 맞지 않아 뺀다).
-		# 팀이 번갈아 배정되므로 둘씩 같은 무기를 줘서 양 팀의 무기 구성을 맞춘다.
-		Authority.choose_primary(entry, Authority.bot_loadout(index), _rules)
-		bot.navigator = _navigator
-		bot.set_difficulty(
-			_rules.custom.bot_difficulty(index) if _rules.custom.custom else _difficulty
-		)
-		entry["bot"] = bot
+		var level: String = _rules.custom.bot_difficulty(index) if _rules.custom.custom else _difficulty
+		_director.add_bot(id, entry, (id + int(_args.get("seed", "0"))) * 7919, level)
+		Authority.choose_primary(entry, BotDirector.loadout(index), _rules)
 	_rules.players = _peers.size()
 	_rules.begin(_peers)
 
@@ -549,6 +534,7 @@ func _tick_authority(delta: float) -> void:
 	_spawns.tick(delta)
 	for bomb: Array in _streaks.tick(_peers, delta):
 		_on_grenade_exploded(bomb[0], bomb[1], "airstrike")
+	_director.tick(_peers, _rules, _grenades, _streaks, delta)
 	var frozen := _clock.frozen()
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
@@ -566,7 +552,7 @@ func _tick_authority(delta: float) -> void:
 				_combat.view_tick = float(_tick)
 				var cmd := InputCmd.new()
 				if not frozen and player.alive:
-					cmd = Authority.bot_cmd(_peers, id, _rules.objective(), _nav_points, delta)
+					cmd = _director.command(_peers, id, _rules, delta)
 				player.simulate(cmd, delta)
 			_:
 				_combat.view_tick = float(_tick)
@@ -618,6 +604,7 @@ func _start_new_match() -> void:
 	_team_scores = [0, 0]
 	_rules.reset()
 	_streaks.reset(_peers)
+	_director.reset()
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)과 "같은 맵" 규칙은 그대로 둔다.
 	var following := Catalog.name_of(_map.scene_file_path)
 	if bool(_rules.custom.value("rotate")):

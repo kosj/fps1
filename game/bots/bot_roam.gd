@@ -1,0 +1,174 @@
+extends RefCounted
+## 맡은 자리가 없는 봇이 어디로 갈지. 아무 데나 떠돌지 않고, 싸움이 난 쪽으로 통로를 나눠 간다.
+## - 최근에 우리 편이 적을 본 곳 가까이를 좋아하고, 다른 봇이 이미 가는 곳은 피한다.
+## - 먼 길은 세 통로(왼쪽, 가운데, 오른쪽) 가운데 덜 붐비는 곳으로 돌아간다.
+## - 멀리 보는 총(저격총, 기관총)은 전망 좋은 자리에 한동안 자리 잡는다.
+
+const BotView := preload("res://game/bots/bot_view.gd")
+const CoverMap := preload("res://game/bots/cover_map.gd")
+const WeaponSense := preload("res://game/bots/weapon_sense.gd")
+## 본 적을 기억하는 시간(초)과 좋아하는 거리(m).
+const NEWS_TIME := 8.0
+const NEWS_REACH := 16.0
+const SHORT := 10.0
+const FAR := 46.0
+## 이보다 멀리 갈 때만 통로를 고른다(m).
+const LANE_FROM := 24.0
+const STAY_MIN := 7.0
+const STAY_MAX := 15.0
+
+var _points: Array = []
+var _cover: CoverMap
+var _size := Vector2(60.0, 80.0)
+## 팀 -> 최근에 본 적의 자리들([위치, 시각]).
+var _news := {}
+## 봇 id -> 가는 곳, 봇 id -> 통로 번호, 봇 id -> 그 자리를 떠날 시각.
+var _going := {}
+var _lanes := {}
+var _until := {}
+
+
+func use_map(map: Node3D, cover: CoverMap) -> void:
+	_points = map.call("nav_points")
+	_cover = cover
+	var size: Variant = map.get("arena_size")
+	if size is Vector2 and (size as Vector2).x > 1.0:
+		_size = size
+	reset()
+
+
+func reset() -> void:
+	_news.clear()
+	_going.clear()
+	_lanes.clear()
+	_until.clear()
+
+
+func spotted(team: int, at: Vector3, now: float) -> void:
+	if not _news.has(team):
+		_news[team] = []
+	var list: Array = _news[team]
+	for row: Array in list:
+		if at.distance_to(row[0]) < 6.0:
+			row[0] = at
+			row[1] = now
+			return
+	list.append([at, now])
+	if list.size() > 8:
+		list.pop_front()
+
+
+## 자리를 잡고 지키는 중인지.
+func settled(id: int, now: float) -> bool:
+	return now < float(_until.get(id, -1.0))
+
+
+## 다른 일을 맡아 떠난다.
+func leave(id: int) -> void:
+	_going.erase(id)
+	_lanes.erase(id)
+	_until.erase(id)
+
+
+## 다음에 갈 곳: {spot, via(없으면 INF), hold(자리를 지킬지)}.
+func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dictionary:
+	leave(id)
+	if _points.is_empty():
+		return {"spot": view.feet, "via": Vector3.INF, "hold": false}
+	var sense: WeaponSense = WeaponSense.of(view.primary)
+	var news := _fresh_news(team, now)
+	if sense.holds_angles() and randf() < 0.75:
+		_until[id] = now + randf_range(STAY_MIN, STAY_MAX) + 6.0
+		var toward: Vector3 = news[0] if not news.is_empty() else -view.feet
+		var spot := perch(id, toward)
+		_going[id] = spot
+		return {"spot": spot, "via": Vector3.INF, "hold": true}
+	var best: Vector3 = _points[0]
+	var best_value := -INF
+	for point: Vector3 in _points:
+		var value := _value(id, point, view.feet, news, courage) + randf() * 14.0
+		if value > best_value:
+			best = point
+			best_value = value
+	_going[id] = best
+	return {"spot": best, "via": lane_point(id, view.feet, best), "hold": false}
+
+
+## 저격 자리: 전망 좋은 곳 가운데 toward에서 알맞게 떨어지고 다른 봇이 없는 곳.
+func perch(id: int, toward: Vector3) -> Vector3:
+	var choices: Array = _cover.overlooks(Vector3.ZERO, 10) if _cover != null else _points
+	var best: Vector3 = choices[0] if not choices.is_empty() else toward
+	var best_value := -INF
+	for point: Vector3 in choices:
+		var gap := point.distance_to(toward)
+		var value := -absf(gap - 28.0) + randf() * 12.0 - _crowd(id, point)
+		if value > best_value:
+			best = point
+			best_value = value
+	return best
+
+
+## from에서 to로 멀리 갈 때 지나갈 통로의 가운데 지점. 가깝거나 너무 돌아가면 INF.
+func lane_point(id: int, from: Vector3, to: Vector3) -> Vector3:
+	var straight := from.distance_to(to)
+	if straight < LANE_FROM or _points.is_empty():
+		return Vector3.INF
+	var counts := [0, 0, 0]
+	for other: int in _lanes:
+		if other != id:
+			counts[_lanes[other]] += 1
+	var best := Vector3.INF
+	var best_cost := INF
+	for lane in 3:
+		var middle := Vector3((lane - 1) * _size.x * 0.33, 0.0, (from.z + to.z) * 0.5)
+		var point := _closest(middle)
+		var detour := (from.distance_to(point) + point.distance_to(to)) / maxf(straight, 1.0)
+		if detour > 1.7:
+			continue
+		var cost: float = counts[lane] * 1.2 + detour * 2.0 + randf() * 1.6
+		if cost < best_cost:
+			best_cost = cost
+			best = point
+			_lanes[id] = lane
+	return best
+
+
+func _value(id: int, point: Vector3, feet: Vector3, news: Array, courage: float) -> float:
+	var distance := feet.distance_to(point)
+	var value := 0.0
+	if distance < SHORT:
+		value -= (SHORT - distance) * 3.0
+	elif distance > FAR:
+		value -= distance - FAR
+	for at: Vector3 in news:
+		var gap := point.distance_to(at)
+		if gap < NEWS_REACH:
+			value += (NEWS_REACH - gap) * lerpf(0.5, 1.1, courage)
+			break
+	return value - _crowd(id, point)
+
+
+func _crowd(id: int, point: Vector3) -> float:
+	var cost := 0.0
+	for other: int in _going:
+		if other != id and point.distance_to(_going[other]) < 9.0:
+			cost += 9.0
+	return cost
+
+
+## 아직 쓸 만한 소식(새것부터).
+func _fresh_news(team: int, now: float) -> Array:
+	var list: Array = _news.get(team, [])
+	list = list.filter(func(row: Array) -> bool: return now - float(row[1]) < NEWS_TIME)
+	list.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
+	_news[team] = list
+	return list.map(func(row: Array) -> Vector3: return row[0])
+
+
+func _closest(at: Vector3) -> Vector3:
+	var best: Vector3 = _points[0]
+	for point: Vector3 in _points:
+		if Vector2(point.x - at.x, point.z - at.z).length_squared() \
+				< Vector2(best.x - at.x, best.z - at.z).length_squared():
+			best = point
+	return best

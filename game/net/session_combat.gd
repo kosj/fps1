@@ -69,6 +69,7 @@ func apply_damage(
 	var target = target_entry["player"]
 	target.health = maxf(target.health - amount, 0.0)
 	target_entry["since_damage"] = 0.0
+	target_entry["hurt_by"] = shooter_id
 	var killed: bool = target.health <= 0.0
 	if killed:
 		_on_killed(peers, shooter_id, target_id, headshot, cause)

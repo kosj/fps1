@@ -1,261 +1,693 @@
 extends RefCounted
-## 전투 봇의 판단. 주변 상황을 받아 사람과 같은 형식의 입력(InputCmd)을 만든다.
+## 전투 봇의 판단. 아는 것(bot_view.gd)을 받아 사람과 같은 형식의 입력(InputCmd)을 만든다.
 ## 입력만 만들기 때문에 봇도 사람과 똑같은 이동, 무기, 판정 규칙을 따른다.
 ##
-## 사람처럼 보이게 하는 장치:
-## - 반응 시간: 적을 본 뒤 일정 시간이 지나야 쏜다.
-## - 회전 속도 제한: 시선이 순간 이동하지 않는다.
-## - 조준 오차: 처음에는 크고, 계속 보고 있으면 줄어든다.
+## 하는 일은 다섯 가지이고 THINK_GAP마다 다시 고른다.
+## - ORDER: 봇 감독이 준 일(돌아다니기, 거점 가기, 지키기, 따라가기).
+## - FIGHT: 보이는 적과 싸운다. 무기에 맞는 거리를 지키고 좌우로 피한다.
+## - HUNT: 놓친 적을 쫓거나, 소리·총알이 온 쪽을 살핀다. 멀리 보는 총은 쫓지 않고 그 자리를 겨눈다.
+## - COVER: 다쳤거나 탄이 떨어지면 엄폐물 뒤로 물러나 장전하고 회복한다.
+## - EVADE: 발밑의 수류탄과 공습에서 달아난다.
+## 보고 듣고 기억하는 것은 bot_memory.gd, 조준은 bot_aim.gd, 방아쇠는 bot_trigger.gd, 걷기는 bot_legs.gd,
+## 무기별 거리와 방법은 weapon_sense.gd, 난이도 값은 bot_skill.gd에 있다.
 
-## 이 거리(m) 안의 적은 근접 공격으로 친다.
-const MELEE_DISTANCE := 1.7
+enum Mode { ORDER, FIGHT, HUNT, COVER, EVADE }
+
 const InputCmd := preload("res://game/player/input_cmd.gd")
-const Grenades := preload("res://game/combat/grenades.gd")
-## 수류탄을 던지는 거리(m, 발끼리 수평). 가까우면 총이 낫고, 멀면 빗나가기 쉽다.
-const THROW_MIN := 8.0
-const THROW_MAX := 30.0
-## 튀고 구르는 거리를 생각해 목표보다 이만큼(비율) 앞에 떨어뜨린다.
-const THROW_SHORT := 0.85
-## 던지는 버튼을 누른 뒤 손을 놓을 때까지 던질 각도를 붙들고 있는 시간(초).
-const THROW_AIM_TIME := 0.45
-const AIM_HEIGHT := 1.0
-const WAYPOINT_RADIUS := 2.0
-const CHASE_TIME := 4.0
-const ERROR_REROLL_TIME := 0.35
-const HOLD_RADIUS := 1.2
-const SCAN_SPEED := 0.9
-## 지키는 지점에서 이보다 멀어지면 싸우는 중에도 돌아간다(m).
-const HOLD_LEASH := 2.5
-const PATH_NODE_RADIUS := 1.5
+const BotAim := preload("res://game/bots/bot_aim.gd")
+const BotArm := preload("res://game/bots/bot_arm.gd")
+const BotLegs := preload("res://game/bots/bot_legs.gd")
+const BotMemory := preload("res://game/bots/bot_memory.gd")
+const BotSkill := preload("res://game/bots/bot_skill.gd")
+const BotTrigger := preload("res://game/bots/bot_trigger.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
+const WeaponSense := preload("res://game/bots/weapon_sense.gd")
+const THINK_GAP := 0.1
+## 이 거리(m) 안의 적은 근접 공격으로 친다.
+const MELEE_DISTANCE := 1.9
+const HEAD_HEIGHT := 1.64
+const LOW_HEAD_HEIGHT := 0.95
+## 엄폐물까지 가는 가장 먼 거리(m)와 숨어 있는 가장 긴 시간(초).
+const COVER_REACH := 13.0
+const COVER_TIME := 7.0
+## 터질 곳에서 이만큼(m) 벗어난다.
+const BLAST_ROOM := 8.0
+const LOOK_UP := Vector3(0.0, 1.4, 0.0)
 
-## 난이도 조절 값. 사람이 직접 상대해 보며 조정해야 하는 잠정치다.
-var reaction_time := 0.5
-var turn_speed := 4.5
-var aim_error_start := 0.11
-var aim_error_min := 0.03
-var settle_time := 1.5
-var fire_cone := 0.05
-## 봇이 드는 무기 슬롯.
-var weapon_slot := 0
-## 지켜야 할 지점(점령 중인 거점). has_hold가 켜져 있으면 교전 중에도 이 근처를 벗어나지 않는다.
-var has_hold := false
-var hold_point := Vector3.ZERO
-## 남은 수류탄과 섬광탄(x, y). 다 쓰면 던지려고 겨누지 않는다.
-var throwables := Vector2i(2, 1)
-## 맵의 이동 그래프(NavGraph). 있으면 목적지까지 그래프를 따라가고, 없으면 직선으로 간다.
-var navigator: RefCounted = null
+var skill := BotSkill.new()
+var difficulty := BotSkill.NORMAL
+var mode := Mode.ORDER
+## 지금 싸우는 상대의 id(없으면 0).
+var target := 0
+## 받은 일을 마쳤다(도착했거나 막혀서 포기했다). 봇 감독이 새 일을 주면 끈다.
+var done := false
+var aim: BotAim
+var memory: BotMemory
+var legs := BotLegs.new()
 
 var _rng := RandomNumberGenerator.new()
-var _yaw := 0.0
-var _pitch := 0.0
-var _seen_time := 0.0
-var _error := Vector2.ZERO
-var _error_left := 0.0
-var _waypoint := Vector3.ZERO
-var _has_waypoint := false
-var _last_known := Vector3.ZERO
-var _chase_left := 0.0
-var _stuck_time := 0.0
-var _jump_ticks := 0
-var _strafe := 1.0
-var _strafe_left := 0.0
-var _path: Array = []
-var _grenade_wait := 8.0
-## 수류탄을 겨누는 중이면 남은 시간과 던질 각도.
-var _throw_aim_left := 0.0
-var _throw_pitch := 0.0
-var _path_goal := Vector3.INF
-
-
-## 맵이 바뀌었을 때 새 이동 그래프로 갈아 끼우고, 옛 맵의 경로와 목적지를 버린다.
-func use_navigator(graph: RefCounted) -> void:
-	navigator = graph
-	_path.clear()
-	_stuck_time = 0.0
+var _trigger: BotTrigger
+var _arm: BotArm
+var _sense: WeaponSense
+var _think_left := 0.0
+var _slot := 0
+var _last_press := 0
+## 싸움: 좌우로 피하는 방향과 남은 시간, 앉아 쏠지, 머리를 노릴지, 이번 싸움에서 숨을 마음이 있는지.
+var _dodge := 0.0
+var _dodge_left := 0.0
+var _crouches := false
+var _head_shot := false
+var _would_hide := false
+var _slide_wait := 3.0
+var _last_shot_at := -100.0
+var _flank := Vector3.INF
+var _flank_until := 0.0
+## 쫓기: 살필 곳, 끝나는 시각, 움직일지.
+var _hunt_spot := Vector3.ZERO
+var _hunt_until := -1.0
+var _hunt_moves := true
+var _hunted := 0
+var _hint_seen := -100.0
+var _cover_spot := Vector3.ZERO
+var _cover_low := false
+var _cover_until := -1.0
+var _cover_from := Vector3.ZERO
+var _evade_until := -1.0
+var _evade_way := Vector3.ZERO
+var _spared := Vector3.INF
+## 살펴보기: 지금 보는 곳과 다음에 옮길 때까지.
+var _gaze := Vector3.INF
+var _gaze_left := 0.0
+var _via_done := false
 
 
 func _init(p_seed: int = 1, start_yaw: float = 0.0) -> void:
 	_rng.seed = p_seed
-	_yaw = start_yaw
+	skill.setup(difficulty)
+	aim = BotAim.new(_rng, skill, start_yaw)
+	memory = BotMemory.new(_rng, skill)
+	_trigger = BotTrigger.new(_rng)
+	_arm = BotArm.new(_rng, skill)
 
 
-## 난이도를 정한다: "easy", "normal", "hard". 모르는 값은 normal로 본다.
-func set_difficulty(level: String) -> void:
-	match level:
-		"easy":
-			reaction_time = 0.85
-			turn_speed = 3.2
-			aim_error_start = 0.17
-			aim_error_min = 0.065
-			settle_time = 2.2
-		"hard":
-			reaction_time = 0.3
-			turn_speed = 6.0
-			aim_error_start = 0.07
-			aim_error_min = 0.015
-			settle_time = 1.0
-		_:
-			reaction_time = 0.5
-			turn_speed = 4.5
-			aim_error_start = 0.11
-			aim_error_min = 0.03
-			settle_time = 1.5
+## 난이도를 정한다: "easy", "normal", "hard", "veteran". 모르는 값은 normal로 본다.
+## varied면 봇마다 실력과 성격을 조금씩 다르게 한다.
+func set_difficulty(level: String, varied := false) -> void:
+	difficulty = level if BotSkill.LEVELS.has(level) else BotSkill.NORMAL
+	skill.setup(difficulty, _rng if varied else null)
 
 
-## eye와 feet는 자기 위치, speed는 현재 수평 속력, enemies는 지금 보이는 적들의 발 위치,
-## nav_points는 돌아다닐 지점 목록.
-func make_cmd(
-	delta: float, eye: Vector3, feet: Vector3, speed: float, enemies: Array, nav_points: Array
-) -> InputCmd:
+## 새 목숨: 죽기 전에 알던 적, 가던 길, 보던 쪽을 모두 잊는다.
+func respawned(yaw: float) -> void:
+	memory.clear()
+	legs.reset()
+	aim.reset(yaw)
+	_trigger.release()
+	_arm.respawned()
+	mode = Mode.ORDER
+	target = 0
+	done = true
+	_slot = 0
+	_think_left = 0.0
+	_hunt_until = -1.0
+	_cover_until = -1.0
+	_evade_until = -1.0
+	_hunted = 0
+	_gaze = Vector3.INF
+	_flank = Vector3.INF
+	_via_done = false
+
+
+## 새 일을 받았다.
+func take_order() -> void:
+	done = false
+	_via_done = false
+	_gaze_left = 0.0
+
+
+## 내 총이 나갔다(무기의 fired 신호). kick은 도.
+func on_fired(kick: Vector2) -> void:
+	aim.kick(kick)
+
+
+func make_cmd(view: BotView) -> InputCmd:
 	var cmd := InputCmd.new()
-	if enemies.is_empty():
-		_seen_time = 0.0
-		_roam(cmd, delta, feet, speed, nav_points)
+	_sense = WeaponSense.of(view.weapon)
+	memory.update(view)
+	if view.hurt_from != Vector3.INF:
+		aim.flinch()
+	var before := target
+	target = memory.pick(view, target)
+	if target != 0 and target != before:
+		_meet(view)
+	_think_left -= view.delta
+	if _think_left <= 0.0 or (target != 0) != (before != 0):
+		_think_left = THINK_GAP
+		_think(view)
+	if _arm.throwing(view, aim, cmd):
+		_strafe(cmd, view, 0.6)
 	else:
-		_fight(cmd, delta, eye, feet, enemies)
-	cmd.yaw = _yaw
-	cmd.pitch = _pitch
-	cmd.weapon = weapon_slot
+		_act(cmd, view)
+	_choose_weapon(cmd, view)
+	cmd.yaw = aim.yaw
+	cmd.pitch = aim.pitch
+	_tap_buttons(cmd)
 	return cmd
 
 
-func _fight(cmd: InputCmd, delta: float, eye: Vector3, feet: Vector3, enemies: Array) -> void:
-	var target: Vector3 = enemies[0]
-	for enemy: Vector3 in enemies:
-		if feet.distance_squared_to(enemy) < feet.distance_squared_to(target):
-			target = enemy
-	_seen_time += delta
-	_last_known = target
-	_chase_left = CHASE_TIME
-
-	# 조준 오차는 주기적으로 다시 뽑고, 오래 볼수록 작아진다.
-	_error_left -= delta
-	if _error_left <= 0.0:
-		_error_left = ERROR_REROLL_TIME
-		var settle := clampf(_seen_time / settle_time, 0.0, 1.0)
-		var size := lerpf(aim_error_start, aim_error_min, settle)
-		_error = Vector2(_rng.randf_range(-size, size), _rng.randf_range(-size, size) * 0.6)
-
-	var to_target := target + Vector3.UP * AIM_HEIGHT - eye
-	var wanted_yaw := atan2(-to_target.x, -to_target.z)
-	var wanted_pitch := atan2(to_target.y, Vector2(to_target.x, to_target.z).length())
-
-	var distance := feet.distance_to(target)
-	# 가끔, 적당한 거리의 적에게 수류탄을 던진다. 포물선이 적 발밑 조금 앞에 떨어지는 각도로
-	# 시선을 들고, 손을 놓을 때까지(THROW_AIM_TIME) 그 각도를 붙든다.
-	_grenade_wait -= delta
-	_throw_aim_left = maxf(_throw_aim_left - delta, 0.0)
-	var throws := (
-		_grenade_wait <= 0.0 and distance > THROW_MIN and distance < THROW_MAX and _seen_time > 0.6
-		and throwables.x + throwables.y > 0
-	)
-	if throws:
-		_grenade_wait = _rng.randf_range(14.0, 28.0)
-		_throw_aim_left = THROW_AIM_TIME
-		var ground := _flat_distance(feet, target) * THROW_SHORT
-		_throw_pitch = Grenades.launch_pitch(ground, target.y - eye.y)
-	if _throw_aim_left > 0.0:
-		_turn_toward(wanted_yaw, _throw_pitch, delta)
+## 무엇을 할지 고른다.
+func _think(view: BotView) -> void:
+	var before := mode
+	if _should_evade(view):
+		mode = Mode.EVADE
+	elif _should_hide(view):
+		mode = Mode.COVER
+	elif target != 0:
+		mode = Mode.FIGHT
+	elif _should_hunt(view):
+		mode = Mode.HUNT
 	else:
-		_turn_toward(wanted_yaw + _error.x, wanted_pitch + _error.y, delta)
-	_strafe_left -= delta
-	if _strafe_left <= 0.0:
-		_strafe_left = _rng.randf_range(0.8, 2.0)
-		_strafe = -_strafe if _rng.randf() < 0.7 else _strafe
-	cmd.move.x = _strafe
-	if distance > 25.0:
-		cmd.move.y = -1.0
-	elif distance < 6.0:
-		cmd.move.y = 1.0
+		mode = Mode.ORDER
+	if mode != before:
+		_trigger.release()
+		legs.gave_up = false
+		if mode == Mode.ORDER:
+			_gaze_left = 0.0
+	if mode in [Mode.FIGHT, Mode.HUNT] and not _sense.is_melee():
+		_arm.consider(view, memory, target, _hunt_spot if mode == Mode.HUNT else Vector3.INF)
+	elif mode == Mode.ORDER:
+		_arm.consider_entry(view)
 
-	if has_hold and _flat_distance(feet, hold_point) > HOLD_LEASH:
-		# 시선은 적에게 둔 채 몸만 지점 쪽으로 옮긴다.
-		var back := Vector2(hold_point.x - feet.x, hold_point.z - feet.z).normalized()
-		var forward := Vector2(-sin(_yaw), -cos(_yaw))
-		var right := Vector2(cos(_yaw), -sin(_yaw))
-		cmd.move = Vector2(back.dot(right), -back.dot(forward))
 
-	cmd.buttons = InputCmd.AIM
-	var off_target := absf(angle_difference(_yaw, wanted_yaw)) + absf(_pitch - wanted_pitch)
-	if _seen_time >= reaction_time and off_target <= fire_cone + _error.length():
+func _act(cmd: InputCmd, view: BotView) -> void:
+	match mode:
+		Mode.FIGHT:
+			_fight(cmd, view)
+		Mode.HUNT:
+			_hunt(cmd, view)
+		Mode.COVER:
+			_hide(cmd, view)
+		Mode.EVADE:
+			_evade(cmd, view)
+		_:
+			_follow_order(cmd, view)
+
+
+# ---------------------------------------------------------------- 싸움
+
+
+## 새 상대를 만났을 때 이번 싸움의 버릇을 정한다.
+func _meet(view: BotView) -> void:
+	aim.reset(INF, true)
+	var distance := view.feet.distance_to(memory.known[target]["feet"])
+	var steady := 0.6 if _sense.holds_angles() else 0.22
+	_crouches = distance > 15.0 and _rng.randf() < steady and _sees_crouched(view)
+	_head_shot = view.headshots or _rng.randf() < skill.head
+	_would_hide = _rng.randf() < skill.cover
+	_dodge_left = 0.0
+	_flank = Vector3.INF
+
+
+func _sees_crouched(view: BotView) -> bool:
+	var there: Vector3 = memory.known[target]["feet"] + Vector3.UP
+	return view.clear(view.feet + Vector3.UP * 0.95, there)
+
+
+func _fight(cmd: InputCmd, view: BotView) -> void:
+	var record: Dictionary = memory.known.get(target, {})
+	if record.is_empty():
+		return
+	var feet: Vector3 = record["feet"]
+	var distance := view.feet.distance_to(feet)
+	var height := float(record["height"])
+	if _head_shot and height > 0.6:
+		height = HEAD_HEIGHT if height > 0.9 else LOW_HEAD_HEIGHT
+	var pace := Vector2(view.velocity.x, view.velocity.z).length()
+	aim.track(view.eye, feet + Vector3.UP * height, record["velocity"],
+		1.0 - clampf(pace / 7.5, 0.0, 1.0), view.delta)
+	var half := 0.16 if _head_shot else WeaponSense.BODY_HALF
+	var acts: bool = view.now >= float(record["act_at"])
+	if _uses_blade(view):
+		_charge(cmd, view, record, distance)
+		return
+	_footwork(cmd, view, record, distance)
+	var scoped := _sense.style == WeaponSense.Style.SCOPE
+	if distance > _sense.hip and not cmd.has(InputCmd.SPRINT):
+		cmd.buttons |= InputCmd.AIM
+	if distance < MELEE_DISTANCE and acts:
+		cmd.buttons |= InputCmd.MELEE
+	var steady := not scoped or view.aimed > 0.92
+	var close_enough := distance <= _sense.reach
+	if cmd.has(InputCmd.SPRINT) or not acts or not steady or not close_enough:
+		_trigger.release()
+		return
+	if _trigger.pull(view.delta, _sense, distance, aim.is_on(distance, half), view.ready):
 		cmd.buttons |= InputCmd.FIRE
-	if throws:
-		# 셋 중 하나는 섬광탄. 한쪽을 다 썼으면 남은 쪽을 던진다.
-		var flash := throwables.y > 0 and (throwables.x <= 0 or _rng.randf() < 0.33)
-		cmd.buttons |= InputCmd.TACTICAL if flash else InputCmd.GRENADE
-	if distance < MELEE_DISTANCE:
-		# 코앞의 적은 총보다 근접 공격이 빠르다.
+		_last_shot_at = view.now
+
+
+## 칼이나, 탄이 없는 한 발 규칙에서는 붙어서 친다.
+func _uses_blade(view: BotView) -> bool:
+	return _sense.is_melee() or (view.one_round and view.ammo <= 0)
+
+
+## 칼을 들고 달려든다. 나를 보고 있는 먼 적에게는 벽을 끼고 돌아간다.
+func _charge(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
+	var feet: Vector3 = record["feet"]
+	var goal := feet
+	if distance > 9.0 and bool(record["facing"]) and _would_hide:
+		goal = _flank_toward(view, feet)
+	legs.go(cmd, view, goal, aim.yaw, true)
+	if goal != feet:
+		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
+	_sprint_in(cmd, view, distance)
+	if distance > 5.0 and distance < 11.0:
+		# 곧장 달려오면 맞히기 쉽다. 좌우로 흔들며 붙는다.
+		_step_dodge(view, 1.0)
+		cmd.move.x = clampf(cmd.move.x + _dodge * 0.55, -1.0, 1.0)
+	if distance < 2.3 + 0.2 and aim.off_target < 0.5:
 		cmd.buttons |= InputCmd.MELEE
 
 
-func _roam(cmd: InputCmd, delta: float, feet: Vector3, speed: float, nav_points: Array) -> void:
-	var destination := _waypoint
-	_chase_left -= delta
-	if _chase_left > 0.0:
-		destination = _last_known
-		if _flat_distance(feet, destination) < WAYPOINT_RADIUS:
-			_chase_left = 0.0
+## 거리에 맞춰 움직인다: 멀면 다가가고, 가까우면 물러나고, 알맞으면 좌우로 피한다.
+func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
+	var feet: Vector3 = record["feet"]
+	var held := view.order == BotView.Order.HOLD and view.leash > 0.0
+	if held and BotLegs.flat(view.feet, view.spot) > view.leash:
+		# 시선은 적에게 둔 채 몸만 지킬 자리로 옮긴다.
+		legs.go(cmd, view, view.spot, aim.yaw, false)
+		return
+	var planted := _crouches or _sense.holds_angles()
+	if not held and distance > _sense.far * 1.12 and not planted:
+		var rushes := _sense.wants_close() or distance > _sense.far * 1.7
+		legs.go(cmd, view, feet, aim.yaw, false)
+		if rushes and distance > _sense.reach:
+			_sprint_in(cmd, view, distance)
+		_step_dodge(view, skill.dodge)
+		cmd.move.x = clampf(cmd.move.x + _dodge * 0.6, -1.0, 1.0)
+		return
+	var facing := bool(record["facing"])
+	_strafe(cmd, view, skill.dodge if facing else skill.dodge * 0.35)
+	if distance < _sense.near and not _sense.wants_close():
+		cmd.move.y = 0.7
+	elif _sense.wants_close() and distance > 3.0:
+		legs.go(cmd, view, feet, aim.yaw, false)
+		cmd.move.x = clampf(cmd.move.x + _dodge * 0.6, -1.0, 1.0)
+	if _crouches and distance > 9.0:
+		cmd.buttons |= InputCmd.CROUCH
+		cmd.move *= 0.6
+	elif planted and view.aimed > 0.5 and not view.reloading:
+		cmd.move *= 0.35
+
+
+## 앞으로 달려든다. 속도가 붙으면 가끔 미끄러진다.
+func _sprint_in(cmd: InputCmd, view: BotView, distance: float) -> void:
+	if cmd.move.y > -0.4:
+		return
+	cmd.buttons = (cmd.buttons & ~InputCmd.AIM) | InputCmd.SPRINT
+	_slide_wait -= view.delta
+	var fast := Vector2(view.velocity.x, view.velocity.z).length() > 6.6
+	if fast and _slide_wait <= 0.0 and distance > 5.0 and distance < 15.0:
+		_slide_wait = _rng.randf_range(4.0, 9.0)
+		cmd.buttons |= InputCmd.CROUCH
+
+
+## 좌우로 피한다. amount는 가만히 서 있지 않고 움직일 확률.
+func _strafe(cmd: InputCmd, view: BotView, amount: float) -> void:
+	_step_dodge(view, amount)
+	cmd.move.x = _dodge
+	var push := BotLegs.shove(view)
+	if push != Vector3.ZERO and _dodge == 0.0:
+		BotLegs.push(cmd, push, aim.yaw)
+
+
+func _step_dodge(view: BotView, amount: float) -> void:
+	_dodge_left -= view.delta
+	var speed := Vector2(view.velocity.x, view.velocity.z).length()
+	if _dodge != 0.0 and speed < 0.5 and _dodge_left < 0.35:
+		# 벽에 막혔으면 반대로.
+		_dodge = -_dodge
+		_dodge_left = 0.6
+	if _dodge_left > 0.0:
+		return
+	_dodge_left = _rng.randf_range(0.35, 1.0)
+	if _rng.randf() > amount:
+		_dodge = 0.0
+	elif _dodge != 0.0 and _rng.randf() < 0.75:
+		_dodge = -_dodge
 	else:
-		var arrived := _has_waypoint and _flat_distance(feet, _waypoint) < WAYPOINT_RADIUS
-		# 목표 목록이 바뀌어 지금 목적지가 빠졌으면(거점을 빼앗거나 빼앗김) 새로 고른다.
-		if not _has_waypoint or arrived or not nav_points.has(_waypoint):
-			_pick_waypoint(feet, nav_points)
-		destination = _waypoint
-	if not _has_waypoint and _chase_left <= 0.0:
+		_dodge = 1.0 if _rng.randf() < 0.5 else -1.0
+
+
+## 적의 눈에 안 띄게 다가갈 중간 지점. 마땅한 곳이 없으면 적에게 곧장 간다.
+func _flank_toward(view: BotView, feet: Vector3) -> Vector3:
+	if view.cover == null:
+		return feet
+	if view.now < _flank_until and _flank != Vector3.INF:
+		if BotLegs.flat(view.feet, _flank) < 2.0:
+			_flank = feet
+		return _flank
+	_flank_until = view.now + 3.0
+	_flank = feet
+	var best := INF
+	for point: Vector3 in view.cover.points:
+		var gap := BotLegs.flat(point, feet)
+		if gap < 3.5 or gap > 13.0:
+			continue
+		var cost := view.feet.distance_to(point) + gap
+		if cost < best and cost < view.feet.distance_to(feet) * 1.7 \
+				and not view.clear(feet + LOOK_UP, point + LOOK_UP):
+			best = cost
+			_flank = point
+	return _flank
+
+
+# ---------------------------------------------------------------- 쫓기와 살피기
+
+
+## 놓친 적이나 들은 소리를 살필지. 살필 곳과 시간을 정한다.
+func _should_hunt(view: BotView) -> bool:
+	if mode == Mode.HUNT and view.now < _hunt_until:
+		return true
+	var gone := memory.lost(view, 2.5)
+	if gone != 0 and gone != _hunted:
+		_hunted = gone
+		var there := memory.guess(gone, view.now)
+		var distance := view.feet.distance_to(there)
+		_hunt_moves = _may_leave(view, there) and not (_sense.holds_angles() and distance > 9.0)
+		if _hunt_moves and not _sense.wants_close() and _rng.randf() < 0.3 * skill.patience:
+			# 가끔은 쫓지 않고 나오기를 기다린다.
+			_hunt_moves = false
+		_start_hunt(view, there, 2.2 + 2.6 * (skill.courage if _hunt_moves else skill.patience))
+		return true
+	return _follow_hint(view)
+
+
+func _follow_hint(view: BotView) -> bool:
+	var hint := memory.hint
+	var age := view.now - memory.hint_at
+	if hint == Vector3.INF or age > 2.5 or memory.hint_at == _hint_seen:
+		return false
+	var hurt := memory.hint_level == 2
+	if age < skill.reaction * (0.55 if hurt else 0.8):
+		return false
+	_hint_seen = memory.hint_at
+	var distance := view.feet.distance_to(hint)
+	# 가까운 소리일수록 가 본다. 급한 일(거점, 군번줄)이 있으면 쳐다보기만 한다.
+	var chance := 1.0 - distance / 45.0
+	_hunt_moves = _may_leave(view, hint) and not view.urgent and not _sense.holds_angles() \
+		and (hurt and distance < 30.0 or _rng.randf() < chance)
+	if not hurt and not _hunt_moves:
+		_gaze = hint
+		_gaze_left = _rng.randf_range(0.6, 1.2)
+		return false
+	_start_hunt(view, hint, 3.0 if _hunt_moves else 1.3)
+	return true
+
+
+func _start_hunt(view: BotView, there: Vector3, time: float) -> void:
+	_hunt_spot = there
+	_hunt_until = view.now + time
+	_flank = Vector3.INF
+
+
+## 지키는 자리에서 벗어나는 곳인지.
+func _may_leave(view: BotView, there: Vector3) -> bool:
+	if view.order in [BotView.Order.HOLD, BotView.Order.ESCORT] and view.leash > 0.0:
+		return BotLegs.flat(there, view.spot) < view.leash
+	return true
+
+
+func _hunt(cmd: InputCmd, view: BotView) -> void:
+	var there := _hunt_spot + LOOK_UP
+	var want := BotAim.angles(view.eye, there)
+	var distance := view.feet.distance_to(_hunt_spot)
+	aim.look(want.x, want.y, view.delta, true)
+	# 방금 엄폐물 뒤로 숨은 적에게는 잠깐 더 쏜다. 기관총은 더 오래 눌러 둔다.
+	var press := 0.9 if _sense.style == WeaponSense.Style.SUPPORT else 0.25
+	if view.now - _last_shot_at < press and not _sense.is_semi() and view.ready:
+		cmd.buttons |= InputCmd.AIM | InputCmd.FIRE
 		return
-
-	# 갈 곳이 지금 서 있는 자리뿐이면(거점 점령 중) 멈춰서 주변을 살핀다.
-	if nav_points.size() == 1 and _flat_distance(feet, destination) < HOLD_RADIUS:
-		_stuck_time = 0.0
-		_yaw = wrapf(_yaw + SCAN_SPEED * delta, -PI, PI)
-		_pitch = move_toward(_pitch, 0.0, delta)
+	if not _hunt_moves:
+		if distance > _sense.hip and not _uses_blade(view):
+			cmd.buttons |= InputCmd.AIM
+		if _crouches:
+			cmd.buttons |= InputCmd.CROUCH
+		_strafe(cmd, view, 0.25)
 		return
+	var goal := _hunt_spot
+	if _uses_blade(view) and distance > 8.0:
+		goal = _flank_toward(view, _hunt_spot)
+	var near_corner := distance < 9.0
+	if legs.go(cmd, view, goal, aim.yaw, not near_corner) or legs.gave_up:
+		legs.gave_up = false
+		if goal == _hunt_spot:
+			_search_on(view)
+	elif cmd.has(InputCmd.SPRINT) or not near_corner:
+		_look_ahead(view)
+	elif not _uses_blade(view) and distance > 3.0:
+		cmd.buttons |= InputCmd.AIM
 
-	var target := destination
-	if navigator != null:
-		if _path.is_empty() or _path_goal != destination:
-			_path = navigator.call("path", feet, destination)
-			_path_goal = destination
-		while _path.size() > 1 and _flat_distance(feet, _path[0]) < PATH_NODE_RADIUS:
-			_path.pop_front()
-		target = _path[0]
 
-	var to_destination := target - feet
-	_turn_toward(atan2(-to_destination.x, -to_destination.z), 0.0, delta)
-	cmd.move.y = -1.0
-	if _flat_distance(feet, destination) > 12.0:
+## 도착했는데 아무도 없다: 적이 간 쪽을 한 번 더 보고 끝낸다.
+func _search_on(view: BotView) -> void:
+	memory.drop_hint()
+	if view.cover == null or _hunt_until - view.now < 1.0:
+		_hunt_until = view.now
+		return
+	var choices := view.cover.outlook(view.feet)
+	if choices.is_empty():
+		_hunt_until = view.now
+		return
+	_hunt_spot = choices[_rng.randi_range(0, choices.size() - 1)]
+	_hunt_moves = false
+	_hunt_until = view.now + 1.0
+
+
+# ---------------------------------------------------------------- 숨기와 달아나기
+
+
+func _should_hide(view: BotView) -> bool:
+	if _uses_blade(view) or view.cover == null:
+		return false
+	if view.now < _cover_until:
+		return _stay_hidden(view)
+	var threat := _threat(view)
+	if threat == Vector3.INF:
+		return false
+	var distance := view.feet.distance_to(threat)
+	var brave := lerpf(0.52, 0.24, skill.courage)
+	var hurt := _would_hide and view.health < brave and distance > 5.0
+	var empty := view.reloading and target != 0 and distance > 9.0 and _would_hide \
+		and view.primary_ammo == 0
+	if not hurt and not empty:
+		return false
+	_would_hide = false
+	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
+	if spot.is_empty():
+		return false
+	_cover_spot = spot[0]
+	_cover_low = spot[1]
+	_cover_from = threat
+	_cover_until = view.now + COVER_TIME
+	return true
+
+
+## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에 왔으면 나온다.
+func _stay_hidden(view: BotView) -> bool:
+	var healed := view.health > 0.85 and not view.reloading and view.primary_ammo > 0
+	var found := target != 0 and (BotLegs.flat(view.feet, _cover_spot) < 1.6 \
+		or view.feet.distance_to(memory.known[target]["feet"]) < 6.0)
+	if healed or found:
+		_cover_until = -1.0
+		return false
+	return true
+
+
+## 지금 나를 위협하는 곳: 싸우는 적, 방금 놓친 적, 나를 맞힌 쪽.
+func _threat(view: BotView) -> Vector3:
+	if target != 0:
+		return memory.known[target]["feet"]
+	var gone := memory.lost(view, 1.5)
+	if gone != 0:
+		return memory.guess(gone, view.now)
+	if memory.hint_level == 2 and view.now - memory.hint_at < 1.5:
+		return memory.hint
+	return Vector3.INF
+
+
+func _hide(cmd: InputCmd, view: BotView) -> void:
+	var there := _threat(view)
+	if there != Vector3.INF:
+		_cover_from = there
+	var far := BotLegs.flat(view.feet, _cover_spot) > 3.5
+	if far:
+		_look_ahead(view)
+		legs.go(cmd, view, _cover_spot, aim.yaw, true)
+		if cmd.move.y < -0.5:
+			cmd.buttons |= InputCmd.SPRINT
+		if legs.gave_up:
+			_cover_until = -1.0
+			legs.gave_up = false
+		return
+	var want := BotAim.angles(view.eye, _cover_from + LOOK_UP)
+	aim.look(want.x, want.y, view.delta, true)
+	if legs.go(cmd, view, _cover_spot, aim.yaw, false) and _cover_low:
+		cmd.buttons |= InputCmd.CROUCH
+	if target != 0:
+		# 들켰으면 물러나면서 쏜다.
+		var record: Dictionary = memory.known[target]
+		var distance := view.feet.distance_to(record["feet"])
+		if view.now >= float(record["act_at"]) and aim.is_on(distance, WeaponSense.BODY_HALF) \
+				and _trigger.pull(view.delta, _sense, distance, true, view.ready):
+			cmd.buttons |= InputCmd.FIRE
+
+
+func _should_evade(view: BotView) -> bool:
+	if view.now < _evade_until:
+		return true
+	for danger: Vector3 in view.dangers:
+		if view.feet.distance_to(danger) > BLAST_ROOM - 1.0 or danger.distance_to(_spared) < 3.0:
+			continue
+		if _rng.randf() > 0.25 + 0.7 * skill.dodge:
+			# 못 본 수류탄은 끝까지 못 본다.
+			_spared = danger
+			continue
+		_evade_until = view.now + 1.1
+		_evade_way = _way_out(view, danger)
+		_spared = danger
+		return true
+	return false
+
+
+## 터질 곳에서 멀어지는, 앞이 트인 방향.
+func _way_out(view: BotView, danger: Vector3) -> Vector3:
+	var away := view.feet - danger
+	away.y = 0.0
+	away = away.normalized() if away.length() > 0.2 else Vector3.FORWARD
+	for turn: float in [0.0, 0.6, -0.6, 1.2, -1.2]:
+		var way := away.rotated(Vector3.UP, turn)
+		if view.clear(view.feet + Vector3.UP * 0.6, view.feet + Vector3.UP * 0.6 + way * 5.0):
+			return way
+	return away
+
+
+func _evade(cmd: InputCmd, view: BotView) -> void:
+	aim.look(atan2(-_evade_way.x, -_evade_way.z), 0.0, view.delta, true)
+	BotLegs.push(cmd, _evade_way, aim.yaw)
+	if cmd.move.y < -0.5:
 		cmd.buttons |= InputCmd.SPRINT
 
-	# 막혔으면 먼저 뛰어넘기를 시도하고, 그래도 안 되면 다른 곳으로 간다.
-	_stuck_time = _stuck_time + delta if speed < 0.5 else 0.0
-	if _jump_ticks > 0:
-		_jump_ticks -= 1
-		cmd.buttons |= InputCmd.JUMP
-	elif _stuck_time > 0.5 and _stuck_time < 0.55:
-		_jump_ticks = 3
-	if _stuck_time > 1.6:
-		_stuck_time = 0.0
-		_chase_left = 0.0
-		_path.clear()
-		_pick_waypoint(feet, nav_points)
+
+# ---------------------------------------------------------------- 받은 일
 
 
-func _pick_waypoint(feet: Vector3, nav_points: Array) -> void:
-	_has_waypoint = not nav_points.is_empty()
-	if not _has_waypoint:
+func _follow_order(cmd: InputCmd, view: BotView) -> void:
+	var holds := view.order in [BotView.Order.HOLD, BotView.Order.ESCORT]
+	var goal := view.spot
+	if view.via != Vector3.INF and not _via_done:
+		_via_done = BotLegs.flat(view.feet, view.via) < 4.0
+		goal = view.via if not _via_done else goal
+	var room := 3.5 if view.order == BotView.Order.ESCORT else 0.0
+	if room > 0.0 and BotLegs.flat(view.feet, goal) < room:
+		legs.heading = Vector3.ZERO
+		_guard(cmd, view)
 		return
-	# 지금 있는 곳과 다른 지점을 고른다. 후보가 하나뿐이면 그곳으로 간다.
-	for attempt in 4:
-		_waypoint = nav_points[_rng.randi_range(0, nav_points.size() - 1)]
-		if _flat_distance(feet, _waypoint) > WAYPOINT_RADIUS * 2.0:
+	if legs.go(cmd, view, goal, aim.yaw, true):
+		if goal == view.spot:
+			done = true
+		if holds:
+			_guard(cmd, view)
 			return
+	if legs.gave_up:
+		legs.gave_up = false
+		_via_done = true
+		done = true
+	if cmd.has(InputCmd.SPRINT):
+		_look_ahead(view)
+	else:
+		_scan(view, legs.heading)
 
 
-func _turn_toward(wanted_yaw: float, wanted_pitch: float, delta: float) -> void:
-	var step := turn_speed * delta
-	_yaw = wrapf(_yaw + clampf(angle_difference(_yaw, wanted_yaw), -step, step), -PI, PI)
-	_pitch += clampf(wanted_pitch - _pitch, -step, step)
+## 자리를 지키며 들어올 길목을 번갈아 본다. 멀리 보는 총은 겨눈 채로 기다린다.
+func _guard(cmd: InputCmd, view: BotView) -> void:
+	_scan(view, Vector3.ZERO)
+	var push := BotLegs.shove(view)
+	if push != Vector3.ZERO:
+		BotLegs.push(cmd, push, aim.yaw)
+	if _sense.holds_angles() and _gaze != Vector3.INF:
+		cmd.buttons |= InputCmd.AIM
+	if skill.patience > 0.55:
+		cmd.buttons |= InputCmd.CROUCH
 
 
-func _flat_distance(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
+## 걸으면서 앞을, 멈춰서는 살필 곳들을 본다. 한 곳을 1~2.5초씩 본다.
+func _scan(view: BotView, ahead: Vector3) -> void:
+	_gaze_left -= view.delta
+	if _gaze_left <= 0.0:
+		_gaze_left = _rng.randf_range(0.9, 2.4)
+		_gaze = Vector3.INF
+		var choices := view.watch
+		if choices.is_empty() and view.cover != null:
+			choices = view.cover.outlook(view.feet)
+		if not choices.is_empty() and (ahead == Vector3.ZERO or _rng.randf() < 0.45):
+			_gaze = choices[_rng.randi_range(0, choices.size() - 1)]
+	if _gaze != Vector3.INF:
+		var want := BotAim.angles(view.eye, _gaze + LOOK_UP)
+		aim.look(want.x, clampf(want.y, -0.5, 0.5), view.delta)
+	elif ahead != Vector3.ZERO:
+		aim.look(atan2(-ahead.x, -ahead.z), 0.0, view.delta)
+	else:
+		aim.look(aim.yaw + 0.6, 0.0, view.delta)
+
+
+func _look_ahead(view: BotView) -> void:
+	if legs.heading != Vector3.ZERO:
+		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
+
+
+# ---------------------------------------------------------------- 손
+
+
+## 무기를 바꾸거나 장전한다. 탄창이 빈 채로 가까운 적을 만나면 권총이 장전보다 빠르다.
+func _choose_weapon(cmd: InputCmd, view: BotView) -> void:
+	cmd.weapon = _slot
+	if view.one_round:
+		return
+	var distance := INF
+	if target != 0 and memory.known.has(target):
+		distance = view.feet.distance_to(memory.known[target]["feet"])
+	if view.sidearm != null:
+		_slot = _best_slot(view, distance)
+		cmd.weapon = _slot
+	var size := int(view.weapon.get("magazine_size"))
+	var quiet := target == 0 and view.now - _last_shot_at > 1.1
+	var low := view.ammo < size * (0.55 if mode == Mode.COVER else 0.4)
+	var topped := view.now - _last_shot_at > 4.0 and view.ammo < size * 0.75
+	if view.ammo <= 0 or quiet and (low or topped):
+		if not view.reloading and cmd.weapon == view.slot and not cmd.has(InputCmd.FIRE):
+			cmd.buttons |= InputCmd.RELOAD
+
+
+func _best_slot(view: BotView, distance: float) -> int:
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	if distance == INF:
+		return 1 if view.slot == 1 and view.now - _last_shot_at < 0.8 else 0
+	if view.sidearm_ammo <= 0:
+		return 0
+	if main.style == WeaponSense.Style.SCOPE:
+		return 1 if distance < (10.0 if view.slot == 1 else 7.5) else 0
+	if view.primary_ammo <= 0 and distance < 16.0:
+		return 1
+	if main.style == WeaponSense.Style.SCATTER and distance > main.reach and distance < 30.0 \
+			and view.order == BotView.Order.HOLD:
+		return 1
+	return 0
+
+
+## 눌러야 하는 순간이 중요한 버튼(장전, 근접, 던지기)은 한 틱 누르고 한 틱 뗀다.
+func _tap_buttons(cmd: InputCmd) -> void:
+	for button: int in [InputCmd.RELOAD, InputCmd.MELEE]:
+		if cmd.has(button) and (_last_press & button) != 0:
+			cmd.buttons &= ~button
+	_last_press = cmd.buttons
