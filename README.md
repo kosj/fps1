@@ -7,7 +7,7 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 적의 군번줄을 6명이면 25개 먼저 모으는 쪽이 이기고, 10분이 지나면 앞선 쪽이 이깁니다(비겼으면 1분 연장). 킬 컨펌드에서 아군의 군번줄을 주우면 상대 점수를 막고, 줍지 않은 군번줄은 30초 뒤 사라집니다
 (적 군번줄 +75, 아군 군번줄 +50 경험치). 하드포인트는 거점 A·B·C 가운데 한 곳만 열려(B → A → C 순서, 시작 5초 뒤)
 60초마다 옮기고, 옮기기 10초 전에 다음 자리를 알립니다. 한 팀만 안에 있으면 초당 1점, 두 팀이 함께 있으면 경합이라
-아무도 점수를 얻지 못하며 100점을 먼저 얻는 쪽이 이깁니다(하드포인트 위 5초마다 +25 경험치). Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 효과음·음악은 ElevenLabs와 VARCO Sound로 만들었습니다(아래 "에셋" 참고).
+아무도 점수를 얻지 못하며 100점을 먼저 얻는 쪽이 이깁니다(하드포인트 위 5초마다 +25 경험치). Esc를 누르면 일시 정지 화면에서 감도를 바꾸거나 시작 화면으로 돌아갈 수 있습니다. 서버를 띄우면 여러 명이 접속해 대전할 수 있습니다. 캐릭터는 Varco 3D, 총기·엄폐물은 Blender 스크립트, 맵 재질은 Poly Haven CC0, 총소리는 실제 녹음(CC0), 나머지 효과음·음악은 VARCO Sound로 만들었습니다(아래 "에셋" 참고).
 
 웹에서 바로 해 보기: https://kosj.github.io/fps1/ (START MATCH를 누르면 바로 시작합니다)
 
@@ -37,7 +37,7 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 | 점수판 | Tab을 누르는 동안(터치는 오른쪽 위 표 아이콘), 죽었을 때, 판이 끝났을 때. 점수 순: 킬 100, 점령 200, 군번줄 확인 75·거부 50, 하드포인트 1초 5. 팀 머리글의 수는 승패를 정하는 경기 점수다. 방식별 목표 칸(점령전 CAPS, 킬 컨펌드 TAGS, 하드포인트 TIME). 판이 끝나면 상위 3명과 MVP. 봇은 이름 옆에 BOT |
 | 킬스트릭 | 죽지 않고 3킬이면 UAV, 4킬이면 카운터 UAV, 6킬이면 정밀 공습을 얻는다(Modern Warfare 2 구성). 3, 4, 5로 쓴다(터치는 오른쪽 위 세 칸). UAV는 30초 동안 우리 팀 미니맵에 3초마다 적 전원을, 카운터 UAV는 30초 동안 상대 미니맵을 막는다. 정밀 공습은 5를 누르고 있으면 떨어질 자리가 바닥에 보이고, 놓으면 부른다. 조준한 곳을 가운데로 바라보는 방향을 따라 3초 뒤 폭탄 다섯 발(제트기 두 대가 지나간다, 부른 사람과 아군은 무사, 미니맵에 폭격 줄). 얻은 것은 죽어도 남고 판이 끝나면 사라진다. 봇은 얻자마자 쓴다(카운터 UAV는 상대 UAV가 떴을 때) |
 | 미니맵 | 왼쪽 위. 내가 가운데에서 위를 보도록 지도가 돈다. 아군은 파란 화살표(죽은 자리엔 잠깐 X), 적은 총을 쏠 때만 그 자리에 빨간 점이 잠깐 뜬다. 점령전 거점은 팀 색 원으로, 범위 밖이면 가장자리에 붙는다 |
-| 소리 | 시작 화면 음악(SETTINGS의 AUDIO에서 크기를 바꾼다), 아나운서(시작, 남은 시간, 결과, 거점 글자, 역전, 킬스트릭의 아군·적군, 물결과 라운드), 마지막 1분의 긴장 음악, 판 결과 음악. 발소리와 탄착은 재질마다 다르고, 벽 뒤의 소리는 먹먹하다. 총알이 귀 옆을 스치면 들린다 |
+| 소리 | 시작 화면 음악(SETTINGS의 AUDIO에서 크기를 바꾼다), 아나운서(시작, 남은 시간, 결과, 거점 글자, 역전, 킬스트릭의 아군·적군, 물결과 라운드), 마지막 1분의 긴장 음악, 판 결과 음악. 발소리와 탄착은 재질마다 다르고, 벽 뒤와 등 뒤의 소리는 먹먹하다. 지붕 아래에서는 총소리가 다르게 울린다. 장전 소리는 총마다 다르고 손이 움직이는 순간에 난다. 마지막 다섯 발은 쇳소리가 겹치고, 발밑의 수류탄은 아나운서가 알린다. 총알이 귀 옆을 스치면 들린다 |
 | 마우스 감도 | - 낮추기, = 높이기 (자동 저장) |
 | 설정 | 시작 화면과 일시 정지 화면의 SETTINGS. CONTROLS(감도, 상하 반전, 정조준·앉기·달리기를 누르는 동안 또는 누를 때마다, 게임패드), KEYS(모든 키와 게임패드 단추 바꾸기), TOUCH(정조준과 앉기를 누를 때마다 또는 누르는 동안, 자동 발사(처음에는 꺼짐), 단추 크기·투명도·자리, 왼손잡이), VIDEO(시야각, 저사양, 3D 해상도, UI 크기 80~200 %, 전체 화면, 프레임 상한, 수직 동기화(앱에서만), FPS 표시), AUDIO(전체·효과음·아나운서·음악), HUD(조준선 모양·색·크기, 색 구분을 돕는 적 색, 번쩍임과 화면 흔들림 줄이기, 처음 하는 사람을 위한 안내), CREDITS(에셋 출처와 라이선스). 첫 탭의 맨 아래 RESET ALL이 모두 처음 값으로 되돌린다. 바로 적용되고 기기에 저장된다 |
 | 게임패드 | 왼쪽 스틱 이동(누르면 달리기), 오른쪽 스틱 시선, RT 발사, LT 정조준, A 점프, B 앉기, X 재장전, Y 무기 교체, RB 수류탄, LB 섬광탄, 오른쪽 스틱을 누르면 근접 공격, 십자 단추 킬스트릭. 메뉴도 게임패드나 방향키로 고를 수 있다 |
@@ -153,14 +153,14 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 서로소가 아니면 맵 한 바퀴마다 한 칸 더 밀어, 맵마다 모든 방식을 한 번씩). 서버 이미지의 `GAME_MODE`(기본 `rotate`, 또는 `tdm`/`dom`/`kc`/`hp`)와
 `BOTS`로 바꿉니다.
 
-휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 30 MB를 받고,
+휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 31 MB를 받고,
 맵은 고를 때 받습니다(하나에 10~13 MB, 여러 맵이 함께 쓰는 재질은 한 번만).
 
 | 덩어리 | 크기(전송) | 받는 때 | 다시 받는 때 |
 | --- | --- | --- | --- |
 | 엔진 `engine/<해시>/index.wasm` | 약 10 MB(gzip) | 시작 | Godot 버전을 바꿀 때 |
 | `heavy` 팩: 총·캐릭터 모델, 음악 | 약 16 MB | 시작 | 모델이 바뀔 때 |
-| `light` 팩: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 3.2 MB | 시작 | 소리나 UI 에셋을 더할 때 |
+| `light` 팩: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 3.8 MB | 시작 | 소리나 UI 에셋을 더할 때 |
 | 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 1.1 MB | 시작 | 빌드마다 |
 | `map_*` 팩: 하늘과 재질(같은 맵들이 쓰는 것끼리 묶음) | 0.7~5.6 MB | 맵을 고를 때 | 그 재질이 바뀔 때 |
 
@@ -204,11 +204,12 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 1인칭 팔 | Blender 스크립트: 메타볼로 빚은 장갑 손(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손)과 주름진 소매 | `blender -b --python tools/asset_pipeline/build_arms.py -- game/weapons/models/arms.glb` |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
-| 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리를 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx` |
+| 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리, 등 뒤의 소리, 바깥과 실내의 울림을 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx` |
 | 발소리, 탄착, 배경음, 결과 음악 | VARCO Sound 생성 후 쓸 구간을 잘라 음량 맞춤(원본 ID는 `tools/audio/SOURCES.md`) | `python3 tools/audio/make_world.py <VARCO 원본 폴더> game/audio` |
 | 아나운서 | VARCO Sound 음성 합성(목소리 David)을 줄마다 자르고 무전기 처리 | `python3 tools/audio/make_voice.py <VARCO 원본 폴더> game/audio/voice` |
-| 소리 크기 검사 | 파일의 음량·봉우리·시작·이음매, 게임이 실제로 낸 소리의 음량 | `python3 tools/audio/check_levels.py`, `tools/audio/capture.gd` |
-| 장전·장비·알림 효과음 | VARCO Sound(빈 총 소리만 ElevenLabs) 생성 후 쓸 구간을 잘라 음량 맞춤 | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |
+| 소리 검사 | 파일의 음량·봉우리·시작·이음매, 게임이 실제로 낸 소리의 음량과 재장전 때맞춤, 앞뒤·안팎의 차이, 아나운서가 들리는지 | `python3 tools/audio/check_levels.py`, `tools/audio/capture.gd`, 브라우저는 `tools/audio/web_capture.sh` |
+| 장전, 노리쇠, 무기 꺼내기, 빈 총 | 같은 녹음의 탄창·노리쇠 소리에 저음을 보태 총마다 굽는다 | `python3 tools/audio/make_gear.py "<라이브러리>/Master Tracks" <VARCO 원본 폴더> game/audio/sfx` |
+| 장비·알림 효과음 | VARCO Sound 생성 후 쓸 구간을 잘라 음량 맞춤 | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |
 | 메뉴 음악 | VARCO Sound 음악 생성(약 3분)에서 92초를 골라 이음매 없이 반복 | `python3 tools/audio/loop_music.py <원본.mp3> game/audio/music/menu_loop.ogg 36.05 128.15` |
 | UI 글꼴 | Anton(제목), Roboto Condensed(본문, 가변 글꼴에서 폭 75로 고정) — SIL OFL | `python3 tools/ui/make_fonts.py ...` (`game/ui/fonts/README.md`) |
 | UI 아이콘 | Font Awesome Free Solid에서 쓰는 82개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |

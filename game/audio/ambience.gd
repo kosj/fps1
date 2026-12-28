@@ -7,6 +7,8 @@ extends Node
 
 const Mixer := preload("res://game/audio/mixer.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
+const Table := preload("res://game/audio/sound_table.gd")
+const VoicePool := preload("res://game/audio/voice_pool.gd")
 const LoopPlayer := preload("res://game/audio/loop_player.gd")
 const SurfaceSound := preload("res://game/audio/surface_sound.gd")
 const SFX := "res://game/audio/sfx/"
@@ -83,7 +85,7 @@ func _process(delta: float) -> void:
 		var index := WorldSound.next_variant(row["sound"], row["count"])
 		var stream := WorldSound.stream("%s%s_%d.ogg" % [SFX, row["sound"], index + 1])
 		WorldSound.play(self, stream, spot[1] + _wander(row), _range(row), row["db"],
-			WorldSound.wobble(0.06), false)
+			WorldSound.wobble(0.06), {"rank": Table.RANK_SMALL, "kind": "ambient", "hidden": 0.0})
 
 
 func _place() -> void:
@@ -127,6 +129,6 @@ func _hum(row: Dictionary, point: Vector3) -> void:
 	var loop := LoopPlayer.new()
 	add_child(loop)
 	loop.setup(WorldSound.stream(SFX + str(row["sound"]) + ".ogg"), &"Ambience", HUM_OVERLAP,
-		_range(row).merged({"panning": WorldSound.PANNING}))
+		_range(row).merged({"panning": VoicePool.PANNING}))
 	loop.place(point)
 	loop.start(row["db"], 1.5)

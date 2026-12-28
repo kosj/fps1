@@ -839,7 +839,7 @@ func _nudge_sensitivity(factor: float) -> void:
 func _on_reload_started(duration: float) -> void:
 	view_model.play_reload(duration, weapon.state.reload_empty)
 	hud.set_reloading(true)
-	_audio.reload_started(weapon.data, duration)
+	_audio.reload_started(weapon.data, duration, weapon.state.reload_empty)
 
 
 func _on_reload_finished() -> void:

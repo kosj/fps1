@@ -5,8 +5,8 @@
 | 에셋 | 출처 | 라이선스 | 목록 |
 | --- | --- | --- | --- |
 | 맵 재질, 하늘 | [Poly Haven](https://polyhaven.com) | CC0 1.0 | `maps/textures/README.md`, `maps/sky/README.md` |
-| 총소리와 폭발의 원본 녹음 | Free Firearms SFX Library (Ben Jaszczak) | CC0 1.0 | `tools/audio/SOURCES.md` |
-| 발소리, 아나운서 음성, 음악, 그 밖의 효과음 | [VARCO Sound](https://sound.varco.ai)와 [ElevenLabs](https://elevenlabs.io)로 생성 | 각 서비스의 이용 약관 | `tools/audio/SOURCES.md` |
+| 총소리, 폭발, 장전 소리의 원본 녹음 | Free Firearms SFX Library (Ben Jaszczak) | CC0 1.0 | `tools/audio/SOURCES.md` |
+| 발소리, 아나운서 음성, 음악, 그 밖의 효과음 | [VARCO Sound](https://sound.varco.ai)로 생성 | 서비스의 이용 약관 | `tools/audio/SOURCES.md` |
 | 병사 모델과 동작 | [VARCO 3D](https://3d.varco.ai)로 생성 | 서비스의 이용 약관 | `docs/asset_quality.md` |
 | 총기, 팔, 엄폐물, 맵 소품, 화면 효과, 자국 | 이 저장소의 Blender 스크립트 | 이 저장소와 같음 | `tools/asset_pipeline/` |
 | 본문 글꼴 Roboto Condensed | Google Fonts | SIL OFL 1.1 | `game/ui/fonts/OFL-Roboto.txt` |
