@@ -7,12 +7,21 @@ extends RefCounted
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const CELL := 0.5
 const REACH := 4.8
+## 높은 바닥(HIGH m 위)은 좁은 통로가 많아 더 촘촘히 둔다. 봇은 지점들 중에서 갈 곳을 고르므로,
+## 지점이 드문 방에는 잘 가지 않는다.
+const REACH_HIGH := 3.0
+const HIGH := 2.0
 ## 이웃 칸으로 걸어서 오르내리는 높이(m). 33도 계단의 반 칸.
 const RISE := 0.37
 ## 벽에서 이만큼(칸) 떨어지면 더 넓어도 더 좋은 자리로 치지 않는다.
 const ROOMY := 5
 ## 이만큼(칸) 벽에서 떨어진 칸만 꼭 맡는다. 벽에 붙은 좁은 띠에 지점을 뿌리지 않는다.
 const NARROW := 1
+## 그래프로 가는 길이 걷는 길의 이 배에 이만큼(m)을 더한 것보다 길면 다리를 놓는다.
+const DETOUR := 1.5
+const DETOUR_SLACK := 4.0
+## 가운데 선에 이만큼(m) 붙은 칸은 짝과 겹치므로 나중에 고른다.
+const CENTER_GAP := 1.0
 const WAYS := [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]
 
 ## 걸어서 닿는 칸: 열쇠 -> 자리, 그리고 벽까지의 칸 수.
@@ -66,7 +75,7 @@ func fill(known: Array, mirror: Callable) -> Array:
 		_cover(at, open)
 	var order := open.keys()
 	order.sort_custom(func(a: Vector3i, b: Vector3i) -> bool:
-		var room := Vector2i(mini(rooms[a], ROOMY), mini(rooms[b], ROOMY))
+		var room := Vector2i(_worth(a), _worth(b))
 		return room.x > room.y if room.x != room.y else [a.y, a.z, a.x] < [b.y, b.z, b.x])
 	var found: Array = []
 	for key: Vector3i in order:
@@ -79,32 +88,58 @@ func fill(known: Array, mirror: Callable) -> Array:
 	return found
 
 
-## 서로 이어지지 않은 지점 무리 사이에 놓을 다리 지점들. groups는 지점마다의 무리 번호.
-func bridges(points: Array, groups: PackedInt32Array) -> Array:
+func _worth(key: Vector3i) -> int:
+	return -1 if (cells[key] as Vector3).z < CENTER_GAP else mini(rooms[key], ROOMY)
+
+
+## 걸어서는 가까운데 이동 그래프로는 멀리 돌거나 아예 이어지지 않는 이웃 지점들 사이에 놓을 자리들.
+## 칸마다 걸어서 가장 가까운 지점을 정하고(물결), 두 지점의 구역이 맞닿은 곳 중 가장 넓은 칸을 고른다.
+func bridges(points: Array, graph: AStar3D) -> Array:
 	var owner := {}
+	var steps := {}
 	var edge: Array = []
 	for index in points.size():
 		var key := _nearest_key(points[index])
-		if cells.has(key):
-			owner[key] = groups[index]
+		if cells.has(key) and not owner.has(key):
+			owner[key] = index
+			steps[key] = 0
 			edge.append(cells[key])
 	var best := {}
 	while not edge.is_empty():
 		var wave: Array = []
 		for at: Vector3 in edge:
-			var mine: int = owner[_key(at)]
+			var from := _key(at)
 			for next: Vector3 in _beside(at):
 				var key := _key(next)
 				if not owner.has(key):
-					owner[key] = mine
+					owner[key] = owner[from]
+					steps[key] = int(steps[from]) + 1
 					wave.append(next)
-				elif int(owner[key]) != mine:
-					var pair := Vector2i(mini(owner[key], mine), maxi(owner[key], mine))
-					var old: Vector3 = best.get(pair, next)
-					if int(rooms.get(key, 0)) >= int(rooms.get(_key(old), 0)):
-						best[pair] = next
+				elif owner[key] != owner[from]:
+					_note_border(best, [owner[key], owner[from]], next, steps[key] + steps[from] + 1)
 		edge = wave
-	return best.values()
+	var rows: Array = []
+	for pair: Vector2i in best:
+		var walk := float(best[pair][1]) * CELL
+		var route := graph.get_point_path(pair.x, pair.y)
+		var length := 0.0 if not route.is_empty() else 1000.0
+		for step in range(1, route.size()):
+			length += route[step - 1].distance_to(route[step])
+		if length > walk * DETOUR + DETOUR_SLACK:
+			rows.append([length - walk, best[pair][0]])
+	rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	return rows.map(func(row: Array) -> Vector3: return row[1])
+
+
+## 두 구역의 경계에서 고른 칸 [자리, 걸음 수]: 넓은 곳이 먼저, 같으면 짧은 길이 먼저다.
+func _note_border(best: Dictionary, owners: Array, at: Vector3, steps: int) -> void:
+	var pair := Vector2i(mini(owners[0], owners[1]), maxi(owners[0], owners[1]))
+	var room := mini(rooms.get(_key(at), 0), ROOMY)
+	if best.has(pair):
+		var old := mini(rooms.get(_key(best[pair][0]), 0), ROOMY)
+		if room < old or (room == old and steps >= int(best[pair][1])):
+			return
+	best[pair] = [at, steps]
 
 
 func _nearest_key(at: Vector3) -> Vector3i:
@@ -122,13 +157,14 @@ func _nearest_key(at: Vector3) -> Vector3i:
 
 
 func _cover(at: Vector3, open: Dictionary) -> void:
-	var steps := ceili(REACH / CELL)
+	var reach := REACH_HIGH if at.y > HIGH else REACH
+	var steps := ceili(reach / CELL)
 	var x := snappedf(at.x, CELL)
 	var z := snappedf(at.z, CELL)
 	for dx in range(-steps, steps + 1):
 		for dz in range(-steps, steps + 1):
 			var spot := Vector3(x + dx * CELL, 0.0, z + dz * CELL)
-			if Vector2(spot.x - at.x, spot.z - at.z).length() > REACH:
+			if Vector2(spot.x - at.x, spot.z - at.z).length() > reach:
 				continue
 			for y: float in _probe.floors(spot.x, spot.z):
 				spot.y = y
