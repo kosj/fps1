@@ -29,7 +29,8 @@ const BLUE := Color(0.20, 0.31, 0.46)
 const ORANGE := Color(0.72, 0.36, 0.13)
 const FRAME := Color(0.30, 0.33, 0.35)
 const GREY := Color(0.55, 0.57, 0.58)
-const DARK := Color(0.07, 0.07, 0.075)
+const DARK := Color(0.12, 0.12, 0.13)
+const SHEET := Color(0.34, 0.38, 0.41)
 const WHITE := Color(0.82, 0.82, 0.78)
 const TUBE := Color(2.4, 2.4, 2.2)
 const RED := Color(0.62, 0.16, 0.12)
@@ -177,9 +178,9 @@ static func _rack(work: Sculpt, size: Vector3) -> void:
 				var floor_at: float = levels[level] + 0.05
 				var left := (float(bay) / bays - 0.5) * (long - 0.06) + 0.08
 				_load(work, turn, Vector3(left, floor_at, z), [long / bays - 0.2, bay * 3 + level])
-		# 짧은 끝: 어두운 판과 가새
+		# 짧은 끝: 철판과 가새
 		var end := Basis(Vector3.UP, side * PI * 0.5)
-		work.face(end * Vector3(0, 0, long * 0.5 + 0.004), Vector2(deep, size.y), DARK, end)
+		work.face(end * Vector3(0, 0, long * 0.5 + 0.004), Vector2(deep, size.y), SHEET, end)
 		for post: float in [-1.0, 1.0]:
 			var leg := end * Vector3(post * (deep * 0.5 - 0.04), 0, long * 0.5 + 0.02)
 			work.box(leg, Vector3(0.08, size.y, 0.045), BLUE, end)

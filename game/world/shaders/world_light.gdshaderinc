@@ -115,6 +115,11 @@ float above_floor(float y) {
 	return y < 0.0 ? max(y - DITCH, 0.0) : y;
 }
 
+// 수로 바닥에 서서 땅 위로 솟은 상자(sunk 1)는 끝까지 수로 바닥에서 잰다. 0 m에 금이 생기지 않는다.
+float above_floor(float y, float sunk) {
+	return sunk > 0.5 ? max(y - DITCH, 0.0) : above_floor(y);
+}
+
 // 해가 보이는 정도(0~1). normal 쪽으로 조금 띄워 재서 제 면의 그림자 얼룩을 막는다.
 float sun_visibility(vec3 at, vec3 normal, bool actors) {
 	if (sun_frame.w <= 0.0) {

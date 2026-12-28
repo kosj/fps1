@@ -25,7 +25,7 @@ const KINDS := {
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
 	"crate": {"map": "plywood", "tile": 0.6, "tint": Color(0.66, 0.6, 0.52), "mute": 0.35,
 		"grime": Color(0.16, 0.12, 0.09), "grime_amount": 0.7, "bevel": 0.012,
-		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5},
+		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5, "grainy": 0.3},
 	"container_blue": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.29, 0.38, 0.45), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
@@ -60,11 +60,11 @@ const KINDS := {
 	"plaster_teal": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.52, 0.72, 0.70),
 		"mute": 0.95, "grime": Color(0.28, 0.24, 0.18), "grime_amount": 0.6, "bare": 0.10},
 	# 방바닥에 깐 벽돌
-	"paving": {"map": "red_brick_03", "tile": 0.42, "tint": Color(0.86, 0.80, 0.70), "mute": 0.55,
+	"paving": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.86, 0.80, 0.70), "mute": 0.55,
 		"grime": Color(0.34, 0.27, 0.19), "grime_amount": 0.85},
 	"plaster_far": {"map": "yellow_plaster", "tile": 0.2, "tint": Color(0.62, 0.57, 0.5),
 		"mute": 0.5, "grime": Color(0.3, 0.22, 0.16), "grime_amount": 0.7},
-	"brick": {"map": "red_brick_03", "tile": 0.45, "tint": Color(0.68, 0.64, 0.58), "mute": 0.65,
+	"brick": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.68, 0.64, 0.58), "mute": 0.65,
 		"grime": Color(0.24, 0.18, 0.14), "grime_amount": 0.8, "bevel": 0.015,
 		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.4},
 	"roof": {"map": "corrugated_iron_02", "tile": 0.3, "tint": Color(0.42, 0.38, 0.35),
@@ -155,7 +155,7 @@ const KINDS := {
 const FRAME_SHADE := 0.72
 const SHADER_VALUES := [
 	"mute", "grime", "grime_amount", "wear", "wear_amount", "wetness", "bump", "gloss",
-	"roughness", "metallic", "shuffle", "snowy",
+	"roughness", "metallic", "shuffle", "snowy", "grainy",
 ]
 ## 직접 만든 칠한 골판(tools/asset_pipeline/make_container.py). 얼룩은 옅고, orm의 파랑이 녹슨 자리다.
 const PAINTED_STEEL := "container_paint"

@@ -214,11 +214,15 @@ class BoxBuilder:
 	var _sizes := PackedVector2Array()
 	var _colors := PackedColorArray()
 	var _indices := PackedInt32Array()
+	## 지금 넣는 상자가 파 놓은 수로의 바닥에 섰으면 1: 때를 재는 땅이 다르다(above_floor).
+	var _sunk := 0.0
 
 	func add(place: Transform3D, size: Vector3, wanted_bevel: float) -> void:
 		var half := size * 0.5
 		var cut := minf(wanted_bevel, minf(half.x, minf(half.y, half.z)) * 0.3)
 		var mark := Surfaces.mark_at(place.origin)
+		var foot := place.origin.y - (place.basis * half).abs().y
+		_sunk = 1.0 if foot < -0.05 else 0.0
 		for face: Array in FACES:
 			_face(place, half, cut, face, mark)
 		for a in 3:
@@ -246,7 +250,7 @@ class BoxBuilder:
 			_normals.append(normal)
 			_uvs.append(at + extent)
 			_sizes.append(extent * 2.0)
-			_colors.append(Color(mark, 0.0, 0.0))
+			_colors.append(Color(mark, 0.0, _sunk))
 		_indices.append_array([start, start + 1, start + 2, start, start + 2, start + 3])
 
 	## 두 면 사이의 빗면. axes는 [첫 면의 축, 둘째 면의 축, 모서리가 뻗은 축].
@@ -285,7 +289,7 @@ class BoxBuilder:
 		_normals.append((place.basis * normal).normalized())
 		_uvs.append(Vector2.ZERO)
 		_sizes.append(Vector2.ONE)
-		_colors.append(Color(mark, 1.0, 0.0))
+		_colors.append(Color(mark, 1.0, _sunk))
 
 	## 앞면(시계 방향)이 정점 법선 쪽을 보게 순서를 맞춘다.
 	func _triangle(a: int, b: int, c: int) -> void:

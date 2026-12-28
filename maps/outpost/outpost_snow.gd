@@ -11,7 +11,7 @@ const WALLS := [
 ## 막사 안(maps/outpost/outpost.gd의 CABIN_*). 북쪽 막사는 180도 돌린 자리다.
 const INDOORS := AABB(Vector3(-24.2, -1.0, 5.8), Vector3(11.4, 8.0, 12.4))
 const HILL := 2.6
-const STEP := 0.5
+const STEP := 0.65
 const TALL := 0.42
 const LONG_ENOUGH := 1.4
 ## 비탈의 단면: [벽에서 나온 몫, 높이의 몫].
@@ -45,6 +45,8 @@ static func add(map: Node3D) -> void:
 				middle.y = foot
 				_bank(tool, boxes, [middle, out, size[2 - axis]])
 	tool.generate_normals()
+	# 색인이 없는 메시는 다른 메시와 합칠 때 사라진다(game/world/map_look.gd의 SurfaceTool.append_from).
+	tool.index()
 	var instance := MeshInstance3D.new()
 	instance.name = "SnowBanks"
 	instance.mesh = tool.commit()
@@ -66,7 +68,7 @@ static func _bank(tool: SurfaceTool, boxes: Array, wall: Array) -> void:
 		spots.append(spot)
 		heights.append(height_at(boxes, spot, out) if index > 0 and index < count else 0.0)
 	for index in range(1, count):
-		heights[index] = minf(heights[index], minf(heights[index - 1], heights[index + 1]) + 0.2)
+		heights[index] = minf(heights[index], minf(heights[index - 1], heights[index + 1]) + 0.25)
 	for index in count:
 		if heights[index] + heights[index + 1] < 0.02:
 			continue

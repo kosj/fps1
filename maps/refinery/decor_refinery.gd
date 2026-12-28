@@ -267,7 +267,7 @@ static func _channel(work: Sculpt) -> void:
 		work.box(center - inward * 0.22 + Vector3.UP * 0.006, line, YELLOW)
 		var wet := center + inward * 0.012 - Vector3.UP * 1.62
 		var stain := Vector3(0.02, 0.34, long) if along_z else Vector3(long, 0.34, 0.02)
-		work.box(wet, stain, Color(0.16, 0.17, 0.13))
+		work.box(wet, stain, Color(0.27, 0.28, 0.23))
 		for run: Array in [[-0.62, 0.09, PIPE], [-0.88, 0.06, RUST]]:
 			var off := inward * 0.12 + Vector3.UP * float(run[0])
 			work.tube(from + off, to + off, run[1], run[2], -1.0, 8)

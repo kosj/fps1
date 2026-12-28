@@ -3,7 +3,8 @@
 // 남는 몫을 얼룩과 닳은 모서리, 반복 깨기에 쓴다.
 //
 // 켜는 것(#define): LOW_GRAPHICS 색만, GROUND 바닥(반복 깨기, 웅덩이), BOXES 합친 상자(모서리·처마
-// 자국. UV = 면의 왼쪽 위에서 잰 거리 m, UV2 = 면의 크기 m, COLOR.r = 상자마다 다른 값, COLOR.g = 빗면),
+// 자국. UV = 면의 왼쪽 위에서 잰 거리 m, UV2 = 면의 크기 m, COLOR.r = 상자마다 다른 값, COLOR.g = 빗면,
+// COLOR.b = 땅보다 낮은 수로 바닥에 선 상자),
 // PANEL 컨테이너 모델의 몸통(BOXES와 같은 자료이고, 색을 상자마다 더 크게 달리한다),
 // PATCHED 회벽(군데군데 떨어져 나가 밑의 벽돌이 드러난다), COAT 벽과 바닥에 덧칠한 얇은 면(살짝 띄운다).
 // 모델을 합친 메시는 COLOR.a가 0이고 COLOR.r이 하나하나 다른 값이다(game/world/map_look.gd).
@@ -33,6 +34,8 @@ uniform float gloss = 1.0;
 uniform float blotch = 1.0;
 // 1이면 orm의 파랑이 금속이 아니라 칠이 벗겨져 녹슨 자리다(container_paint).
 uniform float chipped = 0.0;
+// 가까이에서 더하는 잔 결의 세기. 결이 이미 고운 나무판은 작다(크면 거친 천으로 보인다).
+uniform float grainy = 1.0;
 // 눈이면 1: 사진의 잔 얼룩을 눌러 희게 하고, 그늘에서 푸르게 비치고, 가까이에서 반짝인다.
 uniform float snowy = 0.0;
 
@@ -40,7 +43,7 @@ uniform float snowy = 0.0;
 // 떨어져 나간 자리에 보이는 벽돌과, 떨어진 정도(0이면 멀쩡하다).
 uniform sampler2D under_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float bare = 0.0;
-const float UNDER_TILE = 0.45;
+const float UNDER_TILE = 0.62;
 #endif
 
 #if defined(BOXES) || defined(PANEL)
@@ -49,6 +52,7 @@ varying vec2 face_at;
 varying vec2 face_size;
 #endif
 varying vec2 box_mark;
+varying float box_sunk;
 const float SNOW_WHITE = 0.80;
 #ifndef LOW_GRAPHICS
 // 이 거리(m) 안에서는 잔 결을 더한다: 벽에 붙어 서면 1K 텍스처의 한 점이 화면 여러 점으로 늘어난다.
@@ -65,8 +69,10 @@ void vertex() {
 #endif
 #ifdef BOXES
 	box_mark = COLOR.rg;
+	box_sunk = COLOR.b;
 #else
 	box_mark = COLOR.a < 0.5 ? vec2(COLOR.r, 0.0) : vec2(0.5, 0.0);
+	box_sunk = 0.0;
 #endif
 #ifdef COAT
 	// 밑의 면과 겹쳐 깜박이지 않게 띄운다. 탄흔(game/fx/shaders/mark.gdshader)보다는 늘 아래다.
@@ -142,8 +148,9 @@ void fragment() {
 			float grit = textureLod(grunge, uv * GRIT, lod).g;
 			grit_slope.x = textureLod(grunge, uv * GRIT + vec2(0.004, 0.0), lod).g - grit;
 			grit_slope.y = textureLod(grunge, uv * GRIT + vec2(0.0, 0.004), lod).g - grit;
-			color *= 1.0 + (grit - 0.5) * 0.14 * near;
-			grit_slope *= near * 0.9;
+			color *= 1.0 + (grit - 0.5) * 0.14 * near * grainy;
+			// 매끈한 쇠는 잔 요철이 빛을 받아 반짝이 가루처럼 보인다.
+			grit_slope *= near * 0.9 * grainy * (1.0 - 0.85 * orm.b * (1.0 - chipped));
 		}
 #endif
 		float dirt = 0.0;
@@ -154,7 +161,7 @@ void fragment() {
 		dirt = max(dirt, smoothstep(0.62, 0.9, broad.g) * 0.6);
 #else
 		// 바닥에서 튄 흙(무릎 아래)과 구석의 때.
-		float low = exp(-above_floor(world_position.y) * 3.2);
+		float low = exp(-above_floor(world_position.y, box_sunk) * 3.2);
 #ifdef COAT
 		low *= 1.0 - 0.7 * step(0.7, n.y);
 #endif
@@ -205,7 +212,8 @@ void fragment() {
 		float whole = 1.0;
 		if (bare > 0.0) {
 			float loose = texture(grunge, uv * 0.115 + vec2(box_mark.x, 0.4)).r * 0.74 + fine.g * 0.26;
-			float lip = loose - 1.0 + bare + bare_near + 0.07 * low;
+			// 눕힌 면(난간 위)의 갓은 떨어지지 않는다.
+			float lip = loose - 1.0 + bare + bare_near + 0.07 * low - step(0.7, share.y);
 			whole = 1.0 - smoothstep(0.0, 0.008, lip);
 			// 남은 회벽의 가장자리는 밝게 부서지고, 바로 안쪽의 벽돌에는 그늘이 진다.
 			color *= 1.0 + 0.16 * smoothstep(-0.03, 0.0, lip);
