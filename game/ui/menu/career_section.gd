@@ -11,6 +11,7 @@ const Names := preload("res://game/core/names.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerPages := preload("res://game/ui/menu/career_pages.gd")
 const TABS := ["REWARDS", "CHALLENGES", "RECORD", "WEAPONS"]
+const NAME_FIELDS := &"name_fields"
 
 var name_edit: LineEdit
 
@@ -68,8 +69,10 @@ func show_tab(index: int) -> void:
 			CareerPages.weapons(_page, inner, CareerData.summary())
 
 
+## 이름 칸. 메뉴의 이름표와 CAREER에 하나씩 있어서, 한쪽을 고치면 다른 쪽도 따라 바뀐다.
 static func name_field() -> LineEdit:
 	var field := LineEdit.new()
+	field.add_to_group(NAME_FIELDS)
 	field.text = Names.saved()
 	field.custom_minimum_size.y = UiScreen.tap(36.0)
 	field.max_length = Names.MAX_LENGTH
@@ -78,7 +81,10 @@ static func name_field() -> LineEdit:
 	field.text_changed.connect(func(text: String) -> void:
 		var clean := Names.sanitize(text)
 		if not clean.is_empty():
-			Settings.write(Names.KEY, clean))
+			Settings.write(Names.KEY, clean)
+		for other: LineEdit in field.get_tree().get_nodes_in_group(NAME_FIELDS):
+			if other != field:
+				other.text = text)
 	return field
 
 

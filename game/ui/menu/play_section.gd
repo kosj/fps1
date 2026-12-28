@@ -209,14 +209,14 @@ func _footer() -> Control:
 	bot_count.value_changed.connect(func(_value: float) -> void: _show_teams())
 	options.add_child(_titled("Bots", bot_count))
 	_teams = TeamPicture.new()
-	_teams.custom_minimum_size.x = 132.0 if stacked and not narrow else 190.0
+	_teams.custom_minimum_size.x = 132.0 if stacked and not narrow else 162.0
 	_teams.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
 	_teams.size_flags_vertical = Control.SIZE_SHRINK_END
 	# 가장 좁은 화면에는 그림이 들어갈 자리가 없다.
-	_teams.visible = _room >= 780.0 or not _short
+	_teams.visible = _room >= 900.0 or not _short
 	options.add_child(_teams)
-	var levels := OptionRows.segments([["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"]],
-		_difficulty, func(level: String) -> void: _difficulty = level)
+	var levels := OptionRows.segments([["easy", "Easy"], ["normal", "Normal"], ["hard", "Hard"],
+		["veteran", "Veteran"]], _difficulty, func(level: String) -> void: _difficulty = level)
 	var difficulty := _titled("Difficulty", levels)
 	difficulty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(footer if narrow else options).add_child(difficulty)

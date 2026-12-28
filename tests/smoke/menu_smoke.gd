@@ -5,6 +5,7 @@ extends Node
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
+const Names := preload("res://game/core/names.gd")
 const Progression := preload("res://game/core/progression.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 ## 로드아웃에서 저격총에 다는 것: 확장 탄창(붙박이 조준경이라 레드 닷은 무시된다).
@@ -20,7 +21,7 @@ var _saved := {}
 func _ready() -> void:
 	for key: String in [
 		Settings.PRIMARY, Progression.XP_KEY, Attachments.SETTING % 3, Settings.SENSITIVITY,
-		Settings.FOV, Settings.SHOW_FPS,
+		Settings.FOV, Settings.SHOW_FPS, Names.KEY,
 	]:
 		_saved[key] = Settings.read(key, null)
 		Settings.forget(key)
@@ -52,6 +53,7 @@ func _physics_process(_delta: float) -> void:
 				_expect(Attachments.saved_build(3) == SNIPER_BUILD,
 					"the loadout saved build %d for the sniper" % Attachments.saved_build(3))
 				menu.call("show_section", "career")
+				_check_name_boxes()
 				menu.call("show_section", "play")
 				menu.get("bot_count").set("value", 3)
 				menu.get("play_button").emit_signal("pressed")
@@ -138,6 +140,16 @@ func _physics_process(_delta: float) -> void:
 			_expect(not result.get("visible"), "the result screen stayed open")
 		400:
 			_finish()
+
+
+## 이름표와 CAREER의 이름 칸은 한쪽을 고치면 다른 쪽도 바뀐다.
+func _check_name_boxes() -> void:
+	var fields := get_tree().get_nodes_in_group(&"name_fields")
+	_expect(fields.size() == 2, "expected two name boxes, found %d" % fields.size())
+	fields[0].set("text", "Rook")
+	fields[0].emit_signal("text_changed", "Rook")
+	_expect(str(fields[-1].get("text")) == "Rook" and Names.saved() == "Rook",
+		"the other name box still says %s" % fields[-1].get("text"))
 
 
 func _set_in_pause(key: String, value: Variant) -> void:
