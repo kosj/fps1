@@ -97,21 +97,52 @@ func test_every_primary_has_a_range_it_owns() -> String:
 	return ""
 
 
-## 쓰러뜨리는 발수의 계단. [무기, 거리, 가슴인지, 발수]. 돌격소총은 머리 하나면 한 발을 아낀다.
+## 쓰러뜨리는 발수의 계단. [무기, 거리, 가슴인지, 발수]. 지정사수 소총은 가슴이라야 두 발이다.
 func test_shots_to_kill_breakpoints() -> String:
 	var wanted := [
-		[RIFLE, 20.0, false, 4], [RIFLE, 50.0, false, 5], [SMG, 8.0, false, 4],
-		[SMG, 28.0, false, 8], [DMR, 40.0, false, 2], [DMR, 80.0, false, 3],
+		[RIFLE, 20.0, false, 4], [RIFLE, 50.0, false, 5], [SMG, 10.0, false, 4],
+		[SMG, 28.0, false, 7], [DMR, 40.0, true, 2], [DMR, 40.0, false, 3], [DMR, 80.0, true, 3],
 		[LMG, 35.0, false, 4], [LMG, 70.0, false, 5], [PISTOL, 8.0, false, 4],
 	]
 	for row: Array in wanted:
-		var each: float = WeaponState.damage_at(row[0], row[1], false, row[2])
-		var shots := ceili(HEALTH / each)
-		if shots > int(row[3]):
+		var shots := _shots_to_kill(row[0], row[1], 0, row[2])
+		if shots != int(row[3]):
 			return "%s needs %d shots at %.0f m, not %d" % [
 				(row[0] as WeaponData).display_name, shots, row[1], row[3]]
-	var mixed: float = WeaponState.damage_at(RIFLE, 20.0, true) + 2.0 * RIFLE.damage
-	return "" if mixed >= HEALTH else "one rifle headshot should save a bullet (%.0f)" % mixed
+	return ""
+
+
+## 연사하는 총은 어느 것이든 머리 하나면 한 발을 아낀다. 지정사수 소총도 머리 하나가 팔다리의 한 발을 메운다.
+## 머리만 맞혀도 한 발로, 연사하는 총은 두 발로 쓰러뜨리지는 못한다.
+func test_one_headshot_saves_a_bullet() -> String:
+	for weapon: WeaponData in [RIFLE, SMG, LMG, DMR]:
+		var body := _shots_to_kill(weapon, 10.0, 0, false)
+		var mixed := _shots_to_kill(weapon, 10.0, 1, false)
+		if mixed >= body:
+			return "%s needs %d shots with or without a headshot" % [weapon.display_name, body]
+		var heads := _shots_to_kill(weapon, 10.0, 99, false)
+		if heads < (3 if weapon.automatic else 2):
+			return "%s kills with %d headshots" % [weapon.display_name, heads]
+	return ""
+
+
+## 패턴을 다 외운 뒤에도 좌우로 움직이되 한쪽으로 흐르지는 않는다(탄창 끝까지 눌러 잡을 거리가 있다).
+func test_recoil_keeps_moving_to_the_end_of_the_magazine() -> String:
+	for weapon: WeaponData in [RIFLE, SMG, LMG]:
+		var widest := 0.0
+		var drift := 0.0
+		var from := weapon.recoil_pattern.size()
+		for index in range(from, from + 40):
+			var kick: Vector2 = WeaponState.kick_at(weapon, index)
+			widest = maxf(widest, absf(kick.x))
+			drift += kick.x * weapon.ads_recoil_scale
+			if kick.y <= 0.0:
+				return "%s stops climbing at shot %d" % [weapon.display_name, index]
+		if widest < 0.2:
+			return "%s climbs in a straight line after shot %d" % [weapon.display_name, from]
+		if absf(drift) > 0.8:
+			return "%s drifts %.1f degrees sideways in 40 shots" % [weapon.display_name, drift]
+	return ""
 
 
 ## 정조준하고 이어 쏘면 조준점이 눈에 띄게 올라간다: 눌러 줘야 한다. 자동 화기만 본다.
@@ -119,7 +150,7 @@ func test_sustained_fire_climbs() -> String:
 	for weapon: WeaponData in [RIFLE, SMG, LMG]:
 		var climb := 0.0
 		for index in 10:
-			climb += weapon.recoil_pattern[mini(index, weapon.recoil_pattern.size() - 1)].y
+			climb += WeaponState.kick_at(weapon, index).y
 		climb *= weapon.ads_recoil_scale
 		if climb < 2.4 or climb > 6.0:
 			return "%s climbs %.1f degrees in ten aimed shots" % [weapon.display_name, climb]
@@ -157,7 +188,7 @@ func _human_time(weapon: WeaponData, distance: float) -> float:
 		var time := weapon.ads_time
 		var fired := 0
 		while left > 0.0 and fired < 40:
-			var kick := weapon.recoil_pattern[mini(fired, weapon.recoil_pattern.size() - 1)]
+			var kick: Vector2 = WeaponState.kick_at(weapon, fired)
 			var loose := error
 			if fired > 0:
 				loose += 0.25 * weapon.ads_recoil_scale * settled * kick.length()
@@ -173,6 +204,16 @@ func _human_time(weapon: WeaponData, distance: float) -> float:
 			time += weapon.fire_interval if left > 0.0 else 0.0
 		total += time
 	return total / 400.0
+
+
+## 체력을 다 깎는 데 드는 발수. 처음 heads발은 머리에, 나머지는 몸(chest면 가슴)에 맞는다.
+func _shots_to_kill(weapon: WeaponData, distance: float, heads: int, chest: bool) -> int:
+	var left := HEALTH
+	var shots := 0
+	while left > 0.0 and shots < 50:
+		left -= weapon.pellets * WeaponState.damage_at(weapon, distance, shots < heads, chest)
+		shots += 1
+	return shots
 
 
 ## 30 m에서 탄창 하나를 모두 몸통에 맞히면 쓰러뜨리는 사람 수.
