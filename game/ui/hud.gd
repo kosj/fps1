@@ -17,6 +17,7 @@ const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
 const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
+const MatchBanner := preload("res://game/ui/hud/match_banner.gd")
 const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
 const Settings := preload("res://game/core/settings.gd")
 const MARGIN := 22
@@ -37,6 +38,8 @@ const DEATH_CARD_LIFT_SHORT := 40.0
 var minimap: Minimap
 ## 킬스트릭 상태. 경기 진행이 Killstreaks.status_for 결과를 넣어 준다.
 var streaks: StreakPanel
+## 시작 카운트다운과 연장전 글씨.
+var banner: MatchBanner
 ## 하드포인트 칸(점수 막대 아래). 하드포인트 판에서만 보인다.
 var hill: HillBadge
 ## 왼쪽 위 모서리의 FPS 표시(설정). 일시 정지 화면에서 바로 켜고 끈다.
@@ -64,6 +67,7 @@ var _scoreboard: Scoreboard
 var _touch: Control
 var _frags := 2
 var _flashes := 1
+var _solo_board := false
 var _fps: Label
 var _fps_left := 0.0
 
@@ -106,6 +110,8 @@ func _ready() -> void:
 	_notice.add_child(_notice_label)
 	_place(_notice, Control.PRESET_CENTER_TOP, Vector2(0.0, 120.0))
 	_notice.visible = false
+	banner = MatchBanner.new()
+	_place(banner, Control.PRESET_CENTER_TOP, Vector2(0.0, 150.0))
 	_hint = _controls_hint()
 	_place(_hint, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -110.0))
 	_fps = UiStyle.label("", UiStyle.SIZE_XS - 2, UiStyle.TEXT_DIM, UiStyle.FONT_BOLD)
@@ -142,6 +148,25 @@ func set_ammo(ammo: int, magazine_size: int) -> void:
 
 func set_health(health: float, max_health: float) -> void:
 	_health.set_health(health, max_health)
+
+
+## 커스텀 규칙이 바꾸는 표시.
+## - "hardcore": 조준선, 탄약, 체력, 미니맵, 킬스트릭 칸을 감춘다(히트마커와 점수판은 남긴다).
+## - "out": 목숨을 다 썼으면 사망 카드가 RESPAWNING 대신 ELIMINATED를 보인다.
+## - "solo": 개인전 점수판. 팀을 나누지 않고 한 줄로 순위를 매긴다.
+func set_rule(rule: String, on: bool) -> void:
+	match rule:
+		"hardcore":
+			_crosshair.hide_lines = on
+			for node: Control in [_ammo, _health, minimap]:
+				node.visible = not on
+			streaks.visible = not on and not streaks.touch_mode
+		"out":
+			_death.out = on
+		"solo":
+			_solo_board = on
+			if _scoreboard != null:
+				_scoreboard.solo = on
 
 
 ## 화면이 좁은지(세로로 든 휴대폰).
@@ -200,6 +225,7 @@ func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -
 			return
 		_center_stack()
 		_scoreboard = Scoreboard.new()
+		_scoreboard.solo = _solo_board
 		_stack.add_child(_scoreboard)
 	_scoreboard.visible = shown
 	if shown:

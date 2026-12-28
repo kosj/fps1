@@ -13,6 +13,8 @@ const SCORE_WIDTH := 52.0
 const NUMBER_WIDTH := 30.0
 
 var compact := false
+## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
+var solo := false
 
 var _columns: Array = []
 var _hash := 0
@@ -35,13 +37,17 @@ func _init() -> void:
 ## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 점수와 목표가 없으면
 ## (예전 서버) 킬로 점수를 셈한다. objective는 목표 칸 머리글이고 비어 있으면 칸이 없다.
 func set_lines(lines: Array, own_team: int, objective := "") -> void:
-	var content_hash := [lines, own_team, compact, objective].hash()
+	var content_hash := [lines, own_team, compact, objective, solo].hash()
 	if content_hash == _hash:
 		return
 	_hash = content_hash
 	var headings := ["PLAYER", "SCORE", "K", "D"]
 	if not objective.is_empty():
 		headings.append(objective)
+	var ranked := lines.duplicate()
+	ranked.sort_custom(func(a: Array, b: Array) -> bool:
+		return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
+	var half := ceili(ranked.size() / 2.0)
 	for side in 2:
 		var team := own_team if side == 0 else 1 - own_team
 		var column: VBoxContainer = _columns[side]
@@ -49,14 +55,19 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 		for child in column.get_children():
 			column.remove_child(child)
 			child.queue_free()
-		var members: Array = lines.filter(func(line: Array) -> bool: return int(line[0]) == team)
-		members.sort_custom(func(a: Array, b: Array) -> bool:
-			return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
-		var total := 0
-		for line: Array in members:
-			total += _score(line)
-		var color := UiStyle.ALLY if side == 0 else UiStyle.ENEMY
-		column.add_child(_header(HEADERS[side], total, color))
+		var members: Array = ranked.filter(func(line: Array) -> bool: return int(line[0]) == team)
+		if solo:
+			members = ranked.slice(0, half) if side == 0 else ranked.slice(half)
+			var ranks := "RANK 1 - %d" % half
+			if side == 1:
+				ranks = "RANK %d - %d" % [half + 1, maxi(ranked.size(), half + 1)]
+			column.add_child(_header(ranks, -1, UiStyle.ACCENT))
+		else:
+			var total := 0
+			for line: Array in members:
+				total += _score(line)
+			var color := UiStyle.ALLY if side == 0 else UiStyle.ENEMY
+			column.add_child(_header(HEADERS[side], total, color))
 		column.add_child(_row(headings, false, false, -1, true))
 		for index in members.size():
 			var line: Array = members[index]
@@ -91,6 +102,8 @@ func _header(title: String, score: int, color: Color) -> Control:
 		Color.WHITE, UiStyle.display_font())
 	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title_label)
+	if score < 0:
+		return plate
 	var total := UiStyle.label(str(score), UiStyle.SIZE_M if compact else UiStyle.SIZE_L, color,
 		UiStyle.FONT_DISPLAY)
 	row.add_child(total)

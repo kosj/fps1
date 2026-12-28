@@ -3,6 +3,10 @@ extends Resource
 
 @export var display_name := "Rifle"
 @export var automatic := true
+## 칼: 쏘지 않고, 발사 버튼이 근접 공격이 된다.
+@export var blade := false
+## 부착물(game/weapons/attachments.gd)을 달 수 있는지.
+@export var takes_attachments := true
 
 ## 한 번 쏠 때 나가는 탄 수. 산탄총은 여러 발이다.
 @export var pellets := 1

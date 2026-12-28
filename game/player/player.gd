@@ -59,6 +59,8 @@ const FOOTSTEP_DISTANCE := 2.2
 const WORLD_MASK := 1
 const BODY_LAYER := 2
 const MAX_HEALTH := 100.0
+## 이만큼이면 던져도 줄지 않는다(커스텀 규칙의 무제한).
+const ENDLESS := 99
 
 var move_state := MoveState.NORMAL
 var crouching := false
@@ -73,7 +75,9 @@ var view_from_cmd := false
 ## 헤드리스 테스트에는 포인터 잠금이 없으므로 끌 수 있게 한다.
 var require_mouse_capture := true
 ## 마우스 감도 배율. - 와 = 키로 조절하고 설정 파일에 저장한다.
-var sensitivity_scale := 1.0
+var sensitivity_scale := 1.0:
+	set(value):
+		sensitivity_scale = clampf(value, Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY)
 ## 정조준 중 시선 감도 배율(설정의 ADS 감도). 1이면 총마다 정한 기본 비율 그대로.
 var ads_sensitivity := 1.0
 ## 맨눈 세로 시야각(도). 설정의 시야각(16:9 가로)을 바꿔 넣는다. 총 모델은 원래 시야처럼 보이게 맞춘다.
@@ -101,6 +105,12 @@ var flashes := 1:
 		flashes = value
 		if hud != null:
 			hud.set_grenades(grenades, flashes)
+## 커스텀 규칙(apply_rules)과 생존의 적 봇이 바꾸는 값: 최대 체력, 이동 속도와 중력 배율, 목숨당 수류탄.
+var max_health := MAX_HEALTH
+var speed_scale := 1.0
+var gravity_scale := 1.0
+var frags_per_life := 2
+var flashes_per_life := 1
 ## 다음 근접 공격까지 남은 시간(초).
 var melee_cooldown := 0.0
 var view_model: ViewModel
@@ -171,12 +181,30 @@ func _ready() -> void:
 		_camera.current = false
 	weapon.setup(self, Armory.loadout(primary, build))
 	if is_local:
-		hud.set_health(health, MAX_HEALTH)
+		hud.set_health(health, max_health)
 		sensitivity_scale = Settings.sensitivity()
 		ads_sensitivity = Settings.ads_sensitivity()
 		hip_fov = FovMath.vertical_from_horizontal(Settings.fov())
 		if Settings.touch_enabled() and not view_from_cmd:
 			set_touch(true)
+
+
+## 경기 규칙(game/match/custom_rules.gd)을 몸에 적용한다. 서버와 클라이언트가 같은 값을 써야 예측이 맞는다.
+func apply_rules(custom) -> void:
+	max_health = custom.max_health()
+	speed_scale = float(custom.value("speed"))
+	gravity_scale = float(custom.value("gravity"))
+	frags_per_life = int(custom.value("frags"))
+	flashes_per_life = int(custom.value("flashes"))
+	grenades = frags_per_life
+	flashes = flashes_per_life
+	health = max_health
+	weapon.ammo_rule = str(custom.value("ammo"))
+	weapon.recoil_scale = float(custom.value("recoil"))
+	weapon.reset()
+	if is_local:
+		hud.set_health(health, max_health)
+		hud.set_rule("hardcore", str(custom.value("hud")) == "hardcore")
 
 
 ## 입력을 받아도 되는 상태인지. 브라우저에서는 클릭으로 포인터를 잠근 뒤부터 조작한다.
@@ -243,10 +271,10 @@ func _use_equipment(pressed: int, delta: float) -> void:
 		return
 	var hand_free := not _throw.busy() and melee_cooldown <= MELEE_COOLDOWN - MELEE_BUSY
 	if hand_free and (pressed & InputCmd.GRENADE) != 0 and grenades > 0:
-		grenades -= 1
+		grenades -= 1 if grenades < ENDLESS else 0
 		_start_throw("frag")
 	elif hand_free and (pressed & InputCmd.TACTICAL) != 0 and flashes > 0:
-		flashes -= 1
+		flashes -= 1 if flashes < ENDLESS else 0
 		_start_throw("flash")
 	if (pressed & InputCmd.STREAK_1) != 0:
 		streak_request = 1
@@ -254,7 +282,9 @@ func _use_equipment(pressed: int, delta: float) -> void:
 		streak_request = 2
 	elif (pressed & InputCmd.STREAK_3) != 0:
 		streak_request = 3
-	if (pressed & InputCmd.MELEE) != 0 and melee_cooldown <= 0.0 and not _throw.busy():
+	# 칼을 들고 있으면 발사 버튼도 근접 공격이다.
+	var swing := InputCmd.MELEE | (InputCmd.FIRE if weapon.data.blade else 0)
+	if (pressed & swing) != 0 and melee_cooldown <= 0.0 and not _throw.busy():
 		melee_cooldown = MELEE_COOLDOWN
 		if view_model != null:
 			view_model.play_melee()
@@ -380,7 +410,7 @@ func restore_state(state: Array) -> void:
 ## 주무기와 부착물을 바꾼다(권총은 늘 함께 든다). code는 로드아웃 코드(주무기 번호만 줘도 된다).
 ## 같은 총, 같은 부착물이면 아무것도 하지 않는다.
 func set_primary(code: int) -> void:
-	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
+	var id := Armory.valid_main(Armory.Attachments.primary_of(code))
 	var parts := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
 	if id == primary and parts == build:
 		return
@@ -409,15 +439,11 @@ func apply_net_status(
 		health = new_health
 		health_changed.emit(health)
 		if is_local:
-			hud.set_health(health, MAX_HEALTH)
+			hud.set_health(health, max_health)
 	# 예측한 탄약이 서버와 크게 어긋났을 때만 맞춘다(발사 직후의 작은 차이는 정상).
-	if server_slot == weapon.slot and absi(weapon.state.ammo - ammo) > 3:
+	if server_slot == weapon.slot and weapon.ammo_drifted(ammo):
 		weapon.state.ammo = ammo
 		weapon.ammo_changed.emit(ammo, weapon.data.magazine_size)
-
-
-func set_sensitivity(value: float) -> void:
-	sensitivity_scale = clampf(value, Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY)
 
 
 ## 예측 보정으로 몸이 순간 이동했을 때 부른다. 카메라만 원래 자리에서 새 자리로 부드럽게 따라간다.
@@ -550,7 +576,7 @@ func _tick_normal(cmd: InputCmd, pressed: int, delta: float) -> void:
 	_sprinting = on_floor and wants_sprint and not using_weapon
 
 	var crouch_pressed := (pressed & InputCmd.CROUCH) != 0
-	if _sprinting and crouch_pressed and MoveMath.can_start_slide(horizontal_speed()):
+	if _sprinting and crouch_pressed and MoveMath.can_start_slide(horizontal_speed() / speed_scale):
 		_start_slide()
 		return
 	crouching = cmd.has(InputCmd.CROUCH) or (crouching and not _can_stand())
@@ -558,7 +584,7 @@ func _tick_normal(cmd: InputCmd, pressed: int, delta: float) -> void:
 		_sprinting = false
 
 	if not on_floor:
-		velocity.y -= _gravity * delta
+		velocity.y -= _gravity * gravity_scale * delta
 		# 공중에서 점프를 누른 채 전진하면 닿는 난간을 자동으로 잡는다.
 		if cmd.has(InputCmd.JUMP) and moving_forward and _try_mantle(cmd.yaw):
 			return
@@ -569,7 +595,9 @@ func _tick_normal(cmd: InputCmd, pressed: int, delta: float) -> void:
 			crouching = false
 			velocity.y = MoveMath.JUMP_VELOCITY
 
-	var target: Vector3 = MoveMath.wish_velocity(cmd.move, cmd.yaw, _sprinting, crouching)
+	var target: Vector3 = (
+		MoveMath.wish_velocity(cmd.move, cmd.yaw, _sprinting, crouching) * speed_scale
+	)
 	velocity = MoveMath.accelerate(velocity, target, on_floor, delta)
 	move_and_slide()
 
@@ -578,13 +606,13 @@ func _start_slide() -> void:
 	move_state = MoveState.SLIDING
 	_sprinting = false
 	_slide_time = 0.0
-	velocity = MoveMath.slide_start_velocity(velocity)
+	velocity = MoveMath.slide_start_velocity(velocity, speed_scale)
 
 
 func _tick_slide(cmd: InputCmd, pressed: int, delta: float) -> void:
 	_slide_time += delta
 	if not is_on_floor():
-		velocity.y -= _gravity * delta
+		velocity.y -= _gravity * gravity_scale * delta
 	velocity = MoveMath.slide_step(velocity, delta)
 	var jumped := (pressed & InputCmd.JUMP) != 0 and is_on_floor() and _can_stand()
 	if jumped:
@@ -742,7 +770,7 @@ func _on_weapon_changed(data: Resource) -> void:
 
 
 func _nudge_sensitivity(factor: float) -> void:
-	set_sensitivity(sensitivity_scale * factor)
+	sensitivity_scale *= factor
 	Settings.write(Settings.SENSITIVITY, sensitivity_scale)
 	hud.show_notice("SENSITIVITY %.2f" % sensitivity_scale)
 

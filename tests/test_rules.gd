@@ -122,8 +122,12 @@ func test_loadout_is_a_primary_and_the_pistol() -> String:
 		var weapons: Array = Armory.loadout(id)
 		if weapons != [Armory.WEAPONS[id], Armory.WEAPONS[Armory.SIDEARM]]:
 			return "loadout for %d is %s" % [id, weapons]
-	# 설정이나 네트워크에서 온 엉뚱한 번호(권총, 범위 밖)는 기본 주무기가 된다.
-	for wrong: int in [Armory.SIDEARM, -1, 99]:
+	# 커스텀 게임(건 게임, 권총만, 칼만)에서는 권총이나 칼 하나만 든다.
+	for id: int in [Armory.SIDEARM, Armory.KNIFE]:
+		if Armory.loadout(id) != [Armory.WEAPONS[id]] or Armory.valid_primary(id) == id:
+			return "weapon %d should be carried alone and never be a normal primary" % id
+	# 설정이나 네트워크에서 온 엉뚱한 번호(범위 밖)는 기본 주무기가 된다.
+	for wrong: int in [-1, 99]:
 		if Armory.loadout(wrong)[0] != Armory.WEAPONS[Armory.DEFAULT_PRIMARY]:
 			return "invalid primary %d was accepted" % wrong
 	for id in Armory.WEAPONS.size():
@@ -251,13 +255,13 @@ func test_announcer_follows_the_match() -> String:
 	var view := MatchView.new()
 	var voice := Announcer.new()
 	view.announcer = voice
-	view.show_match(null, _status(0, 0, 299.0, false))
+	view.show_match(null, _status(0, 0, 599.0, false))
 	view.show_match(null, _status(3, 1, 200.0, false))
 	view.show_match(null, _status(20, 12, 61.0, false))
 	view.show_match(null, _status(21, 12, 59.5, false))
 	view.show_match(null, _status(30, 12, 0.0, true))
 	view.show_match(null, _status(30, 12, 0.0, true))
-	view.show_match(null, _status(0, 0, 300.0, false))
+	view.show_match(null, _status(0, 0, 600.0, false))
 	var heard := voice.pending()
 	voice.free()
 	if heard != ["start", "one_minute", "victory", "start"]:
@@ -289,7 +293,10 @@ func test_announcer_reports_zone_changes_but_not_resets() -> String:
 
 func test_each_mode_has_its_score_limit() -> String:
 	var limits := [MatchRules.score_limit_for("tdm"), MatchRules.score_limit_for("dom"),
-		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("unknown")]
-	if limits != [30, 150, 25, 30]:
-		return "score limits are %s" % [limits]
+		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("hp")]
+	if limits != [45, 200, 35, 150]:
+		return "score limits for six players are %s" % [limits]
+	# 킬로 이기는 방식은 사람이 많을수록 목표가 높다.
+	if MatchRules.score_limit_for("tdm", 12) != 75 or MatchRules.score_limit_for("tdm", 2) != 20:
+		return "the kill limit should follow the player count"
 	return ""

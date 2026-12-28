@@ -23,6 +23,8 @@ const SUITES := {
 	"attachments": preload("res://tests/test_attachments.gd"),
 	"grenades": preload("res://tests/test_grenades.gd"),
 	"sounds": preload("res://tests/test_sounds.gd"),
+	"custom": preload("res://tests/test_custom.gd"),
+	"match_flow": preload("res://tests/test_match_flow.gd"),
 }
 
 

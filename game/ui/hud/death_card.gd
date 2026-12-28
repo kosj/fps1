@@ -20,6 +20,9 @@ var compact := false:
 		compact = value
 		_apply_size()
 
+## 목숨을 다 써서 다시 나오지 않는지.
+var out := false
+
 var _panel: PanelContainer
 var _style: StyleBoxFlat
 var _caption: Label
@@ -156,4 +159,4 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_dots = fmod(_dots + delta * 2.5, 4.0)
-	_respawn.text = "RESPAWNING" + ".".repeat(int(_dots))
+	_respawn.text = "ELIMINATED" if out else "RESPAWNING" + ".".repeat(int(_dots))

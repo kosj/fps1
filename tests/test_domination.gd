@@ -91,7 +91,7 @@ func test_owner_can_be_displaced() -> String:
 	return ""
 
 
-func test_score_is_one_point_per_zone_per_second() -> String:
+func test_score_is_half_a_point_per_zone_per_second() -> String:
 	var match_rules := Domination.new(ZONES)
 	_run_until_owned(match_rules, 0, [[AT_A], []], 20.0)
 	_run_until_owned(match_rules, 1, [[AT_A, AT_B], []], 20.0)
@@ -99,8 +99,8 @@ func test_score_is_one_point_per_zone_per_second() -> String:
 	for tick in 600:
 		match_rules.update(TICK, [[], []])
 	var gained: float = float(match_rules.scores[0]) - before
-	if absf(gained - 20.0) > 0.1:
-		return "two zones for 10 s gave %.2f points, expected 20" % gained
+	if absf(gained - 10.0) > 0.1:
+		return "two zones for 10 s gave %.2f points, expected 10" % gained
 	if float(match_rules.scores[1]) != 0.0:
 		return "the team without zones scored"
 	return ""

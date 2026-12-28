@@ -43,22 +43,9 @@ func to_array() -> Array:
 ## 네트워크로 받은 배열을 검증해 입력으로 바꾼다. 형식이 틀리면 null.
 ## 클라이언트는 신뢰할 수 없으므로 범위를 벗어난 값은 잘라 낸다.
 static func from_array(data: Array) -> RefCounted:
-	if data.size() != 7:
+	if not _well_formed(data):
 		return null
-	for index: int in [0, 4, 6]:
-		if typeof(data[index]) != TYPE_INT:
-			return null
-	if typeof(data[1]) != TYPE_VECTOR2:
-		return null
-	for index: int in [2, 3, 5]:
-		var kind := typeof(data[index])
-		if kind != TYPE_FLOAT and kind != TYPE_INT:
-			return null
-		if not is_finite(float(data[index])):
-			return null
 	var raw_move: Vector2 = data[1]
-	if not raw_move.is_finite():
-		return null
 	var cmd = new()
 	cmd.seq = data[0]
 	cmd.move = raw_move.limit_length(1.0)
@@ -68,3 +55,16 @@ static func from_array(data: Array) -> RefCounted:
 	cmd.view_tick = float(data[5])
 	cmd.weapon = clampi(int(data[6]), 0, MAX_WEAPON_SLOT)
 	return cmd
+
+
+## 칸 수, 칸마다의 형식, 무한대나 NaN이 없는지.
+static func _well_formed(data: Array) -> bool:
+	if data.size() != 7 or typeof(data[1]) != TYPE_VECTOR2:
+		return false
+	for index: int in [0, 4, 6]:
+		if typeof(data[index]) != TYPE_INT:
+			return false
+	for index: int in [2, 3, 5]:
+		if not typeof(data[index]) in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(data[index])):
+			return false
+	return (data[1] as Vector2).is_finite()

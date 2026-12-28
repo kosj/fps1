@@ -1,27 +1,43 @@
 extends RefCounted
 ## 경기 방식별 규칙을 한곳에 모은다.
-## - 팀 데스매치(tdm): 킬마다 1점, 30점.
-## - 점령전(dom): 거점 A·B·C를 차지해 점수, 150점(game/match/domination.gd). 맵에 거점이 있어야 한다.
-## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 25점(game/match/dog_tags.gd).
-## - 하드포인트(hp): 거점 하나만 열려 60초마다 옮기고, 혼자 잡은 팀이 초당 1점, 80점
+## - 팀 데스매치(tdm): 킬마다 1점, 6명이면 45점, 10명부터 75점.
+## - 점령전(dom): 거점 A·B·C를 차지해 점수, 200점(game/match/domination.gd). 맵에 거점이 있어야 한다.
+## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 35점(game/match/dog_tags.gd).
+## - 하드포인트(hp): 거점 하나만 열려 60초마다 옮기고, 혼자 잡은 팀이 초당 1점, 150점
 ##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
 ## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
 ##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
+## - 커스텀 게임에서만: 개인전(ffa, 모두가 적이고 킬마다 1점), 건 게임(gun, game/match/gun_game.gd),
+##   생존(surv, game/match/survival.gd). 개인전과 건 게임은 한 사람이 한 팀이다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Catalog := preload("res://maps/catalog.gd")
 const Domination := preload("res://game/match/domination.gd")
 const DogTags := preload("res://game/match/dog_tags.gd")
 const Hardpoint := preload("res://game/match/hardpoint.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+const GunGame := preload("res://game/match/gun_game.gd")
+const Survival := preload("res://game/match/survival.gd")
 const MODES := ["tdm", "dom", "kc", "hp"]
-const TDM_SCORE_LIMIT := 30
+## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
+## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
+const TDM_PER_PLAYER := 7.5
+const KC_PER_PLAYER := 6.0
+const FFA_SCORE_LIMIT := 20
+const MIN_KILL_LIMIT := 20
+const MAX_KILL_LIMIT := 75
 
+## 세부 규칙. 기본값이면 원래 경기와 같다.
+var custom := CustomRules.new()
+var survival: Survival
 var mode := "tdm"
 var domination: Domination
 var tags: DogTags
 var hardpoint: Hardpoint
 ## 판마다 방식을 바꾸는지와, 지금이 서버를 켠 뒤 몇 번째 판인지(0부터).
 var rotating := false
+## 목표 점수를 정할 때의 참가자 수. 판을 시작할 때 센다(판 도중에 목표가 바뀌지 않게).
+var players := 6
 var match_index := 0
 ## 앞 판들의 하드포인트 점수 시간. 돌아가며 하다 새 하드포인트 판이 열려도 통계가 줄지 않게 한다.
 var _hill_before := 0.0
@@ -39,6 +55,7 @@ func setup(game_mode: String, map: Node) -> void:
 	if hardpoint != null:
 		_hill_before += hardpoint.held_time
 	hardpoint = null
+	survival = null
 	var zones: bool = map != null and map.has_method("capture_zones")
 	if game_mode == "dom" and zones:
 		mode = "dom"
@@ -49,6 +66,9 @@ func setup(game_mode: String, map: Node) -> void:
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
+	elif game_mode in ["ffa", "gun", "surv"]:
+		mode = game_mode
+		survival = Survival.new() if game_mode == "surv" else null
 
 
 ## index번째 판의 방식(맵 목록 Catalog와 방식 목록 MODES 기준).
@@ -97,26 +117,48 @@ func change_map(map: Node) -> void:
 		hardpoint.activations = activations
 
 
-static func score_limit_for(game_mode: String) -> int:
+static func score_limit_for(game_mode: String, count := 6) -> int:
 	match game_mode:
 		"dom":
 			return Domination.SCORE_LIMIT
 		"kc":
-			return DogTags.SCORE_LIMIT
+			return _kill_limit(KC_PER_PLAYER, count)
 		"hp":
 			return Hardpoint.SCORE_LIMIT
-	return TDM_SCORE_LIMIT
+	return int({"ffa": FFA_SCORE_LIMIT, "gun": GunGame.size(), "surv": Survival.DEFAULT_WAVES}.get(
+		game_mode, _kill_limit(TDM_PER_PLAYER, count)))
+
+
+## 참가자 수에 맞춘 목표 점수(5점 단위).
+static func _kill_limit(per_player: float, count: int) -> int:
+	return clampi(roundi(per_player * count / 5.0) * 5, MIN_KILL_LIMIT, MAX_KILL_LIMIT)
+
+
+## 이 규칙에서 game_mode의 목표 점수. 커스텀 규칙이 정했으면 그 값.
+static func limit_with(rules: CustomRules, game_mode: String, count := 6) -> int:
+	var wanted := int(rules.value("score")) if rules.applies("score") else 0
+	return wanted if wanted > 0 else score_limit_for(game_mode, count)
 
 
 func score_limit() -> int:
-	return score_limit_for(mode)
+	return limit_with(custom, mode, players)
 
 
-## 적을 쓰러뜨렸을 때(자살 제외): 팀 데스매치는 1점, 킬 컨펌드는 그 자리에 군번줄.
-func on_kill(team_scores: Array, killer: Dictionary, victim: Dictionary, at: Vector3) -> void:
-	if mode == "tdm":
-		var team := int(killer["team"])
+## 적을 쓰러뜨렸을 때(자살과 아군 사격 제외): 팀 데스매치와 개인전은 1점, 킬 컨펌드는 그 자리에
+## 군번줄, 건 게임은 단계를 옮긴다. cause는 총이면 빈 글자(Authority.death_info의 원인).
+func on_kill(
+	team_scores: Array, killer: Dictionary, victim: Dictionary, at: Vector3, cause := ""
+) -> void:
+	var team := int(killer["team"])
+	if mode in ["tdm", "ffa"]:
 		team_scores[team] = int(team_scores[team]) + 1
+	elif mode == "gun":
+		var tiers := GunGame.on_kill(killer, victim, cause)
+		team_scores[team] = int(tiers[0])
+		team_scores[int(victim["team"])] = int(tiers[1])
+		if int(tiers[0]) < GunGame.size():
+			killer["primary"] = GunGame.code(tiers[0])
+			killer["player"].set_primary(int(killer["primary"]))
 	elif tags != null:
 		tags.drop(at, int(victim["team"]))
 
@@ -143,6 +185,29 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		hardpoint.tick(peers, delta, team_scores)
 		stats["hill_time"] = int(_hill_before + hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
+	if survival != null:
+		if survival.tick(peers, delta):
+			stats["waves_cleared"] = int(stats.get("waves_cleared", 0)) + 1
+			_revive(peers)
+		team_scores[0] = survival.cleared
+		team_scores[1] = survival.remaining(peers)
+
+
+## 물결을 막으면 쓰러진 우리 편은 목숨을 다 썼어도 돌아오고, 서 있던 사람은 체력과 수류탄을 채운다.
+func _revive(peers: Dictionary) -> void:
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		if int(entry["team"]) != Survival.PLAYERS:
+			continue
+		if not entry["player"].alive:
+			if int(entry.get("lives", -1)) == 0:
+				entry["lives"] = 1
+			entry["respawn"] = 0.0
+			continue
+		var player = entry["player"]
+		player.health = custom.max_health()
+		player.grenades = maxi(player.grenades, int(custom.value("frags")))
+		player.flashes = maxi(player.flashes, int(custom.value("flashes")))
 
 
 ## 거점 주인이 바뀐 순간 그 거점 안에 살아 있던 새 주인 팀 사람에게 점령 1회를 준다(점수판 CAPS).
@@ -166,6 +231,12 @@ func reset() -> void:
 		tags.reset()
 	if hardpoint != null:
 		hardpoint.reset()
+
+
+## 참가자가 모두 자리를 잡은 뒤(판의 시작).
+func begin(peers: Dictionary) -> void:
+	if survival != null:
+		survival.begin(peers)
 
 
 ## 봇이 노릴 목표(거점, 군번줄, 하드포인트). 없으면 null.

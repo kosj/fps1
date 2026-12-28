@@ -1,4 +1,4 @@
-"""총기 5종(주무기 4, 권총 1)과 부착물 묶음(attachments)을 코드로 모델링해 GLB로 내보낸다.
+"""총기 5종(주무기 4, 권총 1), 칼과 부착물 묶음(attachments)을 코드로 모델링해 GLB로 내보낸다.
 
 blender -b --python build_weapons.py -- <out_dir> [--preview <png_dir>] [--icons <png_dir>]
 환경 변수 ONLY=<이름>이면 그 총만 만든다(예: ONLY=rifle_vk7). FAST=1이면 굽지 않고 미리보기만 그린다.
@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 
 import gunkit  # noqa: E402
-from guns import attachments, pistol, rifle, shotgun, smg, sniper  # noqa: E402
+from guns import attachments, knife, pistol, rifle, shotgun, smg, sniper  # noqa: E402
 
 BUILDERS = {
     "rifle_vk7": rifle.build,
@@ -23,6 +23,7 @@ BUILDERS = {
     "shotgun_m90": shotgun.build,
     "sniper_lr12": sniper.build,
     "pistol_p9": pistol.build,
+    "knife_k7": knife.build,
     # 조준경 몸통·소음기·보정기(game/weapons/attachment_parts.gd가 총에 붙인다). 아이콘은 없다.
     "attachments": attachments.build,
 }

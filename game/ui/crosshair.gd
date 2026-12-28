@@ -14,6 +14,8 @@ var fov := 80.0
 ## 조준경을 쓰는 총을 정조준했을 때 1에 가까워진다. 조준경 화면(검은 테두리와 십자선)을 그린다.
 var scope_blend := 0.0
 
+## 하드코어 규칙: 조준선을 그리지 않는다(히트마커와 조준경은 그린다).
+var hide_lines := false
 ## 피격 방향 표시. 각 항목은 [화면 기준 각도(라디안, 0이 정면, 시계 방향), 불투명도].
 var damage_marks: Array = []
 
@@ -38,7 +40,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var center := size / 2.0
 	var alpha := 1.0 - aim_blend
-	if alpha > 0.01:
+	if alpha > 0.01 and not hide_lines:
 		# 퍼짐 각도를 화면 픽셀로 근사한다.
 		var gap := 4.0 + spread_deg * size.y / maxf(fov, 1.0)
 		var color := Color(1.0, 1.0, 1.0, 0.92 * alpha)

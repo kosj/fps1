@@ -36,6 +36,10 @@ var hits_landed := 0
 ## 발사된 탄의 판정을 맡는 함수. (origin: Vector3, direction: Vector3)를 받는다.
 var resolve_shot: Callable
 
+## 탄 규칙(커스텀 게임): "normal", "bottomless"(재장전 없음), "one"(한 발로 시작, 킬마다 한 발).
+var ammo_rule := "normal"
+var recoil_scale := 1.0
+
 var _player: CharacterBody3D
 var _applied_recoil := Vector2.ZERO
 var _trigger_was_down := false
@@ -66,11 +70,28 @@ func weapon_id() -> int:
 func reset() -> void:
 	_states.clear()
 	for index in loadout.size():
-		_states.append(WeaponState.new(loadout[index], index + 1))
+		var made := WeaponState.new(loadout[index], index + 1)
+		if ammo_rule == "one":
+			made.ammo = mini(1, made.ammo)
+		_states.append(made)
 	aim_blend = 0.0
 	_trigger_was_down = false
 	_switch_left = 0.0
 	_select(clampi(slot, 0, loadout.size() - 1))
+
+
+## 한 발 규칙에서 킬을 냈을 때 탄 한 발을 준다.
+func grant_round() -> void:
+	state.ammo += 1
+	ammo_changed.emit(state.ammo, data.magazine_size)
+
+
+## 예측한 탄 수가 서버의 값과 맞춰야 할 만큼 다른지. 한 발 규칙에서는 한 발도 중요하지만,
+## 방금 쏜 탄은 서버가 아직 모를 수 있으니 잠시 기다린다.
+func ammo_drifted(server_ammo: int) -> bool:
+	if ammo_rule == "one":
+		return state.ammo != server_ammo and state.since_last_shot > 0.5
+	return absi(state.ammo - server_ammo) > 3
 
 
 func is_switching() -> bool:
@@ -109,7 +130,7 @@ func tick(cmd: InputCmd, pressed: int, delta: float) -> void:
 	var trigger_pressed := trigger and not _trigger_was_down
 	_trigger_was_down = trigger
 	var wants_fire := trigger if data.automatic else trigger_pressed
-	if not wants_fire:
+	if not wants_fire or data.blade:
 		return
 	if state.can_fire():
 		_fire(cmd)
@@ -170,14 +191,16 @@ func _select(index: int) -> void:
 
 
 func _reload() -> void:
-	if state.start_reload():
+	if ammo_rule != "one" and not data.blade and state.start_reload():
 		reload_started.emit(data.reload_time)
 
 
 func _fire(cmd: InputCmd) -> void:
 	state.try_fire()
+	if ammo_rule == "bottomless":
+		state.ammo += 1
 	shots_fired += 1
-	var kick := state.last_kick * lerpf(1.0, data.ads_recoil_scale, aim_blend)
+	var kick := state.last_kick * lerpf(1.0, data.ads_recoil_scale, aim_blend) * recoil_scale
 	recoil.add_kick(kick)
 
 	var spread := state.roll_spread(current_spread_deg())

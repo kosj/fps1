@@ -79,6 +79,8 @@ func _aim() -> void:
 
 func _process(_delta: float) -> void:
 	_frame += 1
+	# 찍기 직전 몇 프레임만 그린다(GPU가 없는 환경에서 몇 배 빠르다). GPU 파티클을 쓰면 없애야 한다.
+	RenderingServer.render_loop_enabled = _frame >= 10
 	if _frame < 14:
 		return
 	_frame = 0

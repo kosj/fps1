@@ -151,7 +151,7 @@ func _player():
 func _on_sensitivity_changed(value: float) -> void:
 	var player = _player()
 	if player != null:
-		player.set_sensitivity(value)
+		player.sensitivity_scale = value
 
 
 ## 플레이어 속성 하나를 바로 바꾼다(ADS 감도).

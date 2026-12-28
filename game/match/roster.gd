@@ -1,0 +1,163 @@
+extends RefCounted
+## 참가자 명단에 관한 규칙: 어느 팀에 들어가는지, 다시 나올 수 있는지, 판이 끝났는지, 누가 이겼는지.
+## 공개 경기(두 팀, 목숨 제한 없음)에서는 예전과 같고, 커스텀 게임의 개인전·목숨·생존이 여기서 갈린다.
+## 참가자 기록(entry)의 "lives"는 앞으로 더 나올 수 있는 횟수다(-1이면 제한이 없다).
+
+const MatchRules := preload("res://game/match/match_rules.gd")
+const Survival := preload("res://game/match/survival.gd")
+const MatchClock := preload("res://game/match/match_clock.gd")
+const WeaponPool := preload("res://game/match/weapon_pool.gd")
+## 비겼을 때의 이긴 팀(winner).
+const NOBODY := -1
+
+
+## 참가자가 들어갈 팀. 개인전은 비어 있는 가장 작은 번호, 생존은 사람이 0팀, 혼자 하는 커스텀 게임은
+## 정한 아군 봇 수만큼 0팀, 나머지는 인원이 적은 팀.
+static func team_for(
+	rules: MatchRules, kind: String, index: int, peers: Dictionary, local: bool
+) -> int:
+	if rules.custom.is_solo():
+		var taken := {}
+		for id: int in peers:
+			taken[int(peers[id]["team"])] = true
+		var free := 0
+		while taken.has(free):
+			free += 1
+		return free
+	if rules.mode == "surv" or (rules.custom.custom and local):
+		return 0 if kind != "bot" or index < int(rules.custom.value("allies")) else 1
+	var counts := [0, 0]
+	for id: int in peers:
+		counts[int(peers[id]["team"])] += 1
+	return 0 if counts[0] <= counts[1] else 1
+
+
+## 새 판의 참가자 기록: 목숨과 건 게임 단계.
+static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> void:
+	while team_scores.size() <= int(entry["team"]):
+		team_scores.append(0)
+	entry["lives"] = rules.custom.spare_lives()
+	entry["tier"] = 0
+	entry["max_health"] = 0.0
+	arm(rules, entry)
+
+
+## 이번 목숨에 들 무기를 정한다. 고른 것은 "wanted"에 그대로 남는다.
+static func arm(rules: MatchRules, entry: Dictionary) -> void:
+	if not entry.has("wanted"):
+		entry["wanted"] = entry["primary"]
+	entry["primary"] = WeaponPool.code_for(rules, entry, int(entry["wanted"]))
+
+
+## 죽은 참가자가 지금 다시 나와도 되는지(기다리는 시간은 이미 지났다). 되면 목숨을 하나 쓰고
+## 이번 목숨의 무기를 정한다.
+static func may_respawn(rules: MatchRules, entry: Dictionary, index: int) -> bool:
+	if rules.survival != null and int(entry["team"]) == Survival.ENEMIES:
+		return rules.survival.admit(entry, index)
+	var lives := int(entry.get("lives", -1))
+	if lives == 0:
+		return false
+	if lives > 0:
+		entry["lives"] = lives - 1
+	arm(rules, entry)
+	return true
+
+
+## 판이 끝났는지: 목표 점수, 또는 목숨을 다 써서 한 팀만 남았거나 사람이 모두 빠졌을 때.
+static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) -> bool:
+	if rules.survival != null:
+		return rules.survival.cleared >= rules.score_limit() or _humans_out(peers)
+	if int(team_scores.max()) >= rules.score_limit():
+		return true
+	if int(rules.custom.value("lives")) == 0:
+		return false
+	return peers.size() > 1 and (_standing_teams(peers).size() <= 1 or _humans_out(peers))
+
+
+## 끝난 판의 이긴 팀. 비겼으면 NOBODY.
+static func winner(rules: MatchRules, peers: Dictionary, team_scores: Array) -> int:
+	if rules.survival != null:
+		return 0 if rules.survival.cleared >= rules.score_limit() else 1
+	var contenders := range(team_scores.size())
+	if int(rules.custom.value("lives")) > 0:
+		var standing := _standing_teams(peers)
+		if standing.size() == 1:
+			return standing[0]
+		if standing.size() > 1:
+			contenders = standing
+	var best := NOBODY
+	var best_score := -1
+	for team: int in contenders:
+		if int(team_scores[team]) > best_score:
+			best = team
+			best_score = int(team_scores[team])
+		elif int(team_scores[team]) == best_score:
+			best = NOBODY
+	return best
+
+
+## 지금 끝나면 비기는지(연장전을 할지).
+static func is_tied(rules: MatchRules, peers: Dictionary, team_scores: Array) -> bool:
+	return rules.survival == null and winner(rules, peers, team_scores) == NOBODY
+
+
+## 한 팀이 볼 점수판의 [0팀 칸, 1팀 칸]. 두 팀 경기는 그대로, 모두가 적이면 내 점수와 가장 앞선 상대.
+static func score_pair(rules: MatchRules, team_scores: Array, team: int) -> Array:
+	if not rules.custom.is_solo():
+		return [team_scores[0], team_scores[1]]
+	var rival := 0
+	for other in team_scores.size():
+		if other != team:
+			rival = maxi(rival, int(team_scores[other]))
+	var own := int(team_scores[team]) if team < team_scores.size() else 0
+	return [own, rival] if team == 0 else [rival, own]
+
+
+## 스냅샷에 함께 싣는 상태. 목표 점수는 늘, 판의 흐름(시작·연장·다음 판까지)은 그때만,
+## 목숨·단계·물결은 커스텀 게임에서만 싣는다.
+static func extra_status(
+	rules: MatchRules, entry: Dictionary, peers: Dictionary, clock: MatchClock, team_scores: Array
+) -> Dictionary:
+	var extra := {"limit": rules.score_limit(), "mode": rules.mode}
+	match clock.phase:
+		MatchClock.Phase.COUNTDOWN:
+			extra["start"] = snappedf(clock.wait_left, 0.1)
+		MatchClock.Phase.OVERTIME:
+			extra["overtime"] = true
+		MatchClock.Phase.OVER:
+			extra["next"] = snappedf(clock.wait_left, 0.1)
+			extra["winner"] = winner(rules, peers, team_scores)
+	if not entry["player"].alive:
+		extra["respawn"] = snappedf(maxf(float(entry["respawn"]), 0.0), 0.1)
+	if not rules.custom.custom:
+		return extra
+	extra["lives"] = int(entry.get("lives", -1))
+	if rules.mode == "gun":
+		extra["tier"] = int(entry.get("tier", 0))
+	if rules.survival != null:
+		extra["wave"] = rules.survival.status(peers)
+	return extra
+
+
+## 아직 살아 있거나 다시 나올 수 있는 팀 번호들.
+static func _standing_teams(peers: Dictionary) -> Array:
+	var teams: Array = []
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		var out: bool = not entry["player"].alive and int(entry.get("lives", -1)) == 0
+		if not out and not teams.has(int(entry["team"])):
+			teams.append(int(entry["team"]))
+	return teams
+
+
+## 사람이 있는데 모두 목숨을 다 썼는지.
+static func _humans_out(peers: Dictionary) -> bool:
+	var humans := 0
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		if str(entry["kind"]) == "bot":
+			continue
+		humans += 1
+		if entry["player"].alive or int(entry.get("lives", -1)) != 0:
+			return false
+	return humans > 0

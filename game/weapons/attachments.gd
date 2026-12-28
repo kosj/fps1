@@ -104,8 +104,10 @@ static func build_of(code: int) -> int:
 	return code / PRIMARY_SPAN
 
 
-## 이 무기에 고를 수 있는 선택지 수. 붙박이 조준경(정조준하면 모델을 숨기는 총)은 조준경이 없다.
+## 이 무기에 고를 수 있는 선택지 수. 권총과 칼은 부착물이 없다. 붙박이 조준경(정조준하면 모델을 숨기는 총)은 조준경이 없다.
 static func choices(data: Resource, slot: int) -> int:
+	if not bool(data.get("takes_attachments")):
+		return 1
 	if slot == 0 and bool(data.get("hide_when_aimed")):
 		return 1
 	return SLOT_COUNTS[slot]

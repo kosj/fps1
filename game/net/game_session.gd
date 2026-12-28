@@ -11,7 +11,8 @@ extends Node
 ## 명령줄 인자(godot ... -- 뒤에 붙인다):
 ##   --range                     사격 연습장
 ##   --mode=tdm|dom|kc|hp|rotate 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 하드포인트, 돌아가며
-##   --difficulty=easy|normal|hard 봇 난이도
+##   --rules=<코드>              커스텀 게임 규칙(메뉴의 CUSTOM에서 만든 공유 코드). --mode와 --bots를 대신한다
+##   --difficulty=easy|normal|hard|veteran 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
 ##   --seed=<n>                  봇의 난수 씨앗을 바꾼다(균형 측정용)
 ##   --spectate                  로컬 대전을 사람 없이 봇끼리만 진행(자동 테스트)
@@ -28,11 +29,10 @@ enum Mode { RANGE, LOCAL_MATCH, SERVER, CLIENT }
 
 const Protocol := preload("res://game/net/net_protocol.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
-const HitMath := preload("res://game/combat/hit_math.gd")
-const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const Authority := preload("res://game/net/authority.gd")
+const SessionCombat := preload("res://game/net/session_combat.gd")
 const Connector := preload("res://game/net/connector.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Catalog := preload("res://maps/catalog.gd")
@@ -47,23 +47,27 @@ const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+const CustomCode := preload("res://game/match/custom_code.gd")
+const Roster := preload("res://game/match/roster.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const Settings := preload("res://game/core/settings.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
 const MainMenu := preload("res://game/ui/main_menu.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 ## 이 인자가 하나라도 있으면 메뉴 없이 바로 시작한다(서버, 자동 테스트, 웹 주소창 접속).
-const DIRECT_START_ARGS := ["server", "connect", "range", "spectate", "bots", "bot", "exit-after"]
+const DIRECT_START_ARGS := [
+	"server", "connect", "range", "spectate", "bots", "bot", "exit-after", "rules",
+]
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const DEFAULT_MAP := "res://maps/depot/depot.tscn"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
 const PENDING_LIMIT := 240
-const MATCH_TIME := 300.0
-const INTERMISSION_TIME := 8.0
 const LOCAL_ID := 1
 const MatchView := preload("res://game/net/match_view.gd")
+const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
 const SpawnPicker := preload("res://game/match/spawn_picker.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
@@ -109,15 +113,12 @@ var _elapsed := 0.0
 var _exit_after := 0.0
 var _bot: ScriptBot
 var _local = null
-var _lag_comp := true
 # 판정 권한이 있는 쪽(서버, 로컬 대전)의 참가자 목록.
 # id -> {kind("peer"|"bot"|"local"), player, team, bot, avatar, queue, last_seq, queued_seq,
 #        history, respawn, kills, deaths}
 var _peers := {}
-var _shot_view_tick := 0.0
-var _team_scores := [0, 0]
-var _time_left := MATCH_TIME
-var _intermission_left := 0.0
+var _team_scores: Array = [0, 0]
+var _clock := MatchClock.new()
 var _nav_points: Array = []
 var _navigator: NavGraph
 var _last_local_health := Protocol.MAX_HEALTH
@@ -126,6 +127,8 @@ var _rules := MatchRules.new()
 var _view := MatchView.new()
 var _grenades := Grenades.new()
 var _streaks := Killstreaks.new()
+var _spawns := SpawnPicker.new()
+var _combat := SessionCombat.new(self)
 var _difficulty := "normal"
 # 클라이언트 전용
 var _seq := 0
@@ -154,7 +157,7 @@ func _ready() -> void:
 		# 링크(?connect=)로 들어왔다가 나온 뒤에는 다시 자동 접속하지 않고 시작 화면을 보여 준다.
 		_args.erase("connect")
 	_exit_after = float(_args.get("exit-after", "0"))
-	_lag_comp = not _args.has("no-lagcomp")
+	_combat.lag_comp = not _args.has("no-lagcomp")
 	_delay_ticks = int(round(float(_args.get("net-delay-ms", "0")) * Protocol.TICK_RATE / 1000.0))
 	if _args.has("bot"):
 		_bot = ScriptBot.new(str(_args["bot"]))
@@ -169,6 +172,11 @@ func _ready() -> void:
 		_menu = MainMenu.new()
 		_menu.start_requested.connect(_on_start_requested)
 		add_child(_menu)
+		# 커스텀 게임 링크(?custom=코드)로 들어오면 그 규칙을 펼쳐 둔다.
+		var shared: CustomRules = CustomCode.decode(str(_args.get("custom", "")))
+		if shared != null:
+			_menu.custom.load_rules(shared)
+			_menu.show_section("custom")
 
 
 func _load_map(path: String) -> void:
@@ -198,6 +206,15 @@ func _change_map(map_name: String) -> void:
 			_peers[id]["bot"].use_navigator(_navigator)
 
 
+## 세부 규칙을 바꾼다. 서버는 --rules로, 클라이언트는 서버가 맵 이름에 붙여 보낸 코드로 정해진다.
+func _use_rules(custom: CustomRules) -> void:
+	_rules.custom = custom
+	_view.custom = custom
+	_streaks.enabled = bool(custom.value("streaks"))
+	if _local != null:
+		_local.apply_rules(custom)
+
+
 func is_started() -> bool:
 	return _started
 
@@ -221,10 +238,22 @@ func pause_menu() -> PauseMenu:
 func _start_from_args() -> void:
 	_started = true
 	_difficulty = str(_args.get("difficulty", "normal"))
-	_set_game_mode(str(_args.get("mode", "tdm")))
+	var bots := int(_args.get("bots", "0" if _args.has("server") else "5"))
+	var game_mode := str(_args.get("mode", "tdm"))
+	if _args.has("rules"):
+		var custom: CustomRules = CustomCode.decode(str(_args["rules"]))
+		if custom == null:
+			printerr("bad --rules code: %s" % _args["rules"])
+			get_tree().quit(1)
+			return
+		_use_rules(custom)
+		game_mode = str(custom.value("mode"))
+		bots = custom.bot_total()
+		_change_map(str(_args.get("map", custom.value("map"))))
+	_set_game_mode(game_mode)
 	if _args.has("server") or OS.has_feature("dedicated_server"):
 		_start_server(int(_args.get("port", str(Protocol.DEFAULT_PORT))))
-		_add_bots(int(_args.get("bots", "0")))
+		_add_bots(bots)
 	elif _args.has("connect"):
 		_start_client(str(_args["connect"]))
 		# 주소창의 ?connect= 링크로 바로 들어온 사람도 일시 정지 화면을 쓸 수 있어야 한다.
@@ -237,7 +266,7 @@ func _start_from_args() -> void:
 		if not _args.has("spectate"):
 			_local = _add_participant(LOCAL_ID, "local")["player"]
 			_start_xp()
-		_add_bots(int(_args.get("bots", "5")))
+		_add_bots(bots)
 
 
 func _on_start_requested(kind: String, options: Dictionary) -> void:
@@ -250,17 +279,27 @@ func _on_start_requested(kind: String, options: Dictionary) -> void:
 		"range":
 			_load_map(RANGE_MAP)
 			_start_range()
+		"custom":
+			var custom: CustomRules = options["rules"]
+			_use_rules(custom)
+			_start_local(str(custom.value("map")), str(custom.value("mode")), custom.bot_total())
 		_:
-			mode = Mode.LOCAL_MATCH
-			_change_map(str(options.get("map", "depot")))
 			_difficulty = str(options.get("difficulty", Settings.difficulty()))
-			_set_game_mode(str(options.get("mode", "tdm")))
-			_local = _add_participant(LOCAL_ID, "local")["player"]
-			Authority.choose_primary(_peers[LOCAL_ID], _saved_primary())
-			_start_xp()
-			_add_bots(int(options.get("bots", 5)))
+			_start_local(str(options.get("map", "depot")), str(options.get("mode", "tdm")),
+				int(options.get("bots", 5)))
 	_apply_quality()
 	_add_pause_menu()
+
+
+## 서버 없이 봇과 하는 경기.
+func _start_local(map_name: String, game_mode: String, bots: int) -> void:
+	mode = Mode.LOCAL_MATCH
+	_change_map(map_name)
+	_set_game_mode(game_mode)
+	_local = _add_participant(LOCAL_ID, "local")["player"]
+	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
+	_start_xp()
+	_add_bots(bots)
 
 
 ## 사격 연습장: 혼자서 과녁을 쏜다. 고른 주무기를 들고 시작한다.
@@ -284,6 +323,13 @@ func _add_pause_menu() -> void:
 ## 점령전은 맵에 거점이 있을 때만 켠다. 없으면 팀 데스매치로 진행한다.
 func _set_game_mode(game_mode: String) -> void:
 	_rules.setup(game_mode, _map)
+	_start_clock()
+
+
+## 새 판의 시계. 생존은 첫 물결 전의 쉬는 시간이 있어 카운트다운이 없다.
+func _start_clock() -> void:
+	_clock.start(float(_rules.custom.value("time")),
+		0.0 if _rules.survival != null or _args.has("no-countdown") else MatchClock.COUNTDOWN)
 
 
 func _apply_quality() -> void:
@@ -346,12 +392,12 @@ func _spawn_player(local: bool, spawn_index: int):
 		player.view_from_cmd = true
 		player.require_mouse_capture = false
 	add_child(player)
-	_place_at_spawn(player, spawn_index)
+	player.apply_rules(_rules.custom)
+	_place_at(player, _map.call("spawn_point", spawn_index))
 	return player
 
 
-func _place_at_spawn(player, spawn_index: int) -> void:
-	var spawn: Transform3D = _map.call("spawn_point", spawn_index)
+func _place_at(player, spawn: Transform3D) -> void:
 	player.global_position = spawn.origin
 	player.rotation.y = spawn.basis.get_euler().y
 	player.velocity = Vector3.ZERO
@@ -387,9 +433,14 @@ func _start_server(port: int) -> void:
 
 func _on_peer_connected(id: int) -> void:
 	_add_participant(id, "peer")
-	_rpc_map.rpc_id(id, Catalog.name_of(_map.scene_file_path))
+	_send_map(id, Catalog.name_of(_map.scene_file_path))
 	_send_scores()
 	print("peer %d joined (%d players)" % [id, _peers.size()])
+
+
+## 맵을 알린다. 커스텀 게임이면 규칙 코드를 붙여, 클라이언트도 같은 규칙으로 예측하고 그리게 한다.
+func _send_map(id: int, map_name: String) -> void:
+	_rpc_map.rpc_id(id, CustomCode.map_with_rules(map_name, _rules.custom))
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -409,26 +460,25 @@ func _add_bots(count: int) -> void:
 		var bot := CombatBot.new(bot_seed, entry["player"].rotation.y)
 		# 봇은 소총, 기관단총, 산탄총을 든다(저격총은 봇의 조준 방식과 맞지 않아 뺀다).
 		# 팀이 번갈아 배정되므로 둘씩 같은 무기를 줘서 양 팀의 무기 구성을 맞춘다.
-		Authority.choose_primary(entry, Authority.bot_loadout(index))
+		Authority.choose_primary(entry, Authority.bot_loadout(index), _rules)
 		bot.navigator = _navigator
-		bot.set_difficulty(_difficulty)
+		bot.set_difficulty(
+			_rules.custom.bot_difficulty(index) if _rules.custom.custom else _difficulty
+		)
 		entry["bot"] = bot
+	_rules.players = _peers.size()
+	_rules.begin(_peers)
 
 
-## 참가자를 만들어 인원이 적은 팀에 넣는다.
+## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
 func _add_participant(id: int, kind: String) -> Dictionary:
-	var counts := [0, 0]
-	for other: int in _peers:
-		counts[int(_peers[other]["team"])] += 1
-	var team := 0 if counts[0] <= counts[1] else 1
+	var team := Roster.team_for(_rules, kind, id - 1000, _peers, mode == Mode.LOCAL_MATCH)
 	var player = _spawn_player(kind == "local", 0)
 	if kind != "local":
 		player.view_from_cmd = true
 		player.require_mouse_capture = false
-	player.weapon.resolve_shot = _resolve_shot.bind(id)
 	player.weapon.fired.connect(_on_participant_fired.bind(id))
-	player.grenade_thrown.connect(_on_grenade_thrown.bind(id))
-	player.melee_swung.connect(_on_melee.bind(id))
+	_combat.attach(player, id)
 	var entry := Authority.new_entry(kind, player, team, Names.first_name(id, kind))
 	# 같은 프로세스에서 화면에 보여야 하는 다른 참가자에게는 임시 몸체를 붙인다.
 	if mode == Mode.LOCAL_MATCH and kind != "local":
@@ -436,7 +486,9 @@ func _add_participant(id: int, kind: String) -> Dictionary:
 		player.add_child(avatar)
 		entry["avatar"] = avatar
 	_peers[id] = entry
-	_place_at_spawn(player, _pick_spawn(team, id))
+	Roster.enlist(_rules, entry, _team_scores)
+	player.set_primary(int(entry["primary"]))
+	_place_at(player, _pick_spawn(team, id))
 	_recolor_avatars()
 	stats["peak_players"] = maxi(stats["peak_players"], _peers.size())
 	return entry
@@ -457,14 +509,10 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 		entry["avatar"].play_shot(quiet)
 
 
-## 팀 스폰 중 살아 있는 적에게서 가장 먼 곳을 고른다.
-func _pick_spawn(team: int, self_id: int) -> int:
-	var enemies: Array = []
-	for other: int in _peers:
-		var entry: Dictionary = _peers[other]
-		if other != self_id and int(entry["team"]) != team and entry["player"].alive:
-			enemies.append(entry["player"].global_position)
-	return SpawnPicker.pick(_map, team, self_id, enemies)
+## 태어날 자리. 개인전과 생존의 적은 맵 전체에서 고른다.
+func _pick_spawn(team: int, id: int) -> Transform3D:
+	var open: bool = _rules.custom.is_solo() or (_rules.survival != null and team == 1)
+	return _spawns.choose(_map, _peers, id, team, open)
 
 
 func _recolor_avatars() -> void:
@@ -498,30 +546,30 @@ func _rpc_input(data: Array) -> void:
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
 	_update_match(delta)
+	_spawns.tick(delta)
 	for bomb: Array in _streaks.tick(_peers, delta):
 		_on_grenade_exploded(bomb[0], bomb[1], "airstrike")
-	var frozen := _intermission_left > 0.0
+	var frozen := _clock.frozen()
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		var player = entry["player"]
 		if not player.alive and not frozen:
 			entry["respawn"] = float(entry["respawn"]) - delta
-			if float(entry["respawn"]) <= 0.0:
+			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry, id - 1000):
 				_respawn(id, entry)
-		player.health = Vitals.regenerate(
-			player.health, Protocol.MAX_HEALTH, float(entry["since_damage"]), delta
-		)
+		player.health = Vitals.regenerate(player.health, Authority.max_health(entry),
+			float(entry["since_damage"]), delta, _rules.custom.regen())
 		match str(entry["kind"]):
 			"peer":
 				_simulate_peer(entry, delta, frozen)
 			"bot":
-				_shot_view_tick = float(_tick)
+				_combat.view_tick = float(_tick)
 				var cmd := InputCmd.new()
 				if not frozen and player.alive:
 					cmd = Authority.bot_cmd(_peers, id, _rules.objective(), _nav_points, delta)
 				player.simulate(cmd, delta)
 			_:
-				_shot_view_tick = float(_tick)
+				_combat.view_tick = float(_tick)
 				var cmd: InputCmd = player.gather_cmd()
 				if frozen:
 					cmd.move = Vector2.ZERO
@@ -546,45 +594,50 @@ func _simulate_peer(entry: Dictionary, delta: float, frozen: bool) -> void:
 			break
 		var cmd: InputCmd = queue.pop_front()
 		entry["last_seq"] = cmd.seq
-		_shot_view_tick = cmd.view_tick
+		_combat.view_tick = cmd.view_tick
 		if frozen:
 			cmd.move = Vector2.ZERO
 			cmd.buttons = 0
 		entry["player"].simulate(cmd, delta)
 
 
-## 제한 시간과 점수를 확인해 판을 끝내고, 잠시 뒤 새 판을 시작한다.
+## 판의 흐름을 한 틱 진행한다: 점수와 제한 시간으로 판을 끝내고, 결과 화면 뒤에 새 판을 연다.
 func _update_match(delta: float) -> void:
-	if _intermission_left > 0.0:
-		_intermission_left -= delta
-		if _intermission_left <= 0.0:
+	if _clock.scoring():
+		_rules.update(delta, _peers, _team_scores, stats)
+	var decided := _clock.scoring() and Roster.is_over(_rules, _peers, _team_scores)
+	match _clock.tick(delta, decided, Roster.is_tied(_rules, _peers, _team_scores)):
+		MatchClock.FINISHED:
+			stats["matches_finished"] += 1
+			print("match over: %s" % " - ".join(PackedStringArray(_team_scores.map(str))))
+		MatchClock.NEXT:
 			_start_new_match()
-		return
-	_time_left -= delta
-	_rules.update(delta, _peers, _team_scores, stats)
-	var limit_reached: bool = maxi(_team_scores[0], _team_scores[1]) >= _rules.score_limit()
-	if _time_left <= 0.0 or limit_reached:
-		_time_left = 0.0
-		_intermission_left = INTERMISSION_TIME
-		stats["matches_finished"] += 1
-		print("match over: %d - %d" % [_team_scores[0], _team_scores[1]])
 
 
 func _start_new_match() -> void:
 	_team_scores = [0, 0]
-	_time_left = MATCH_TIME
 	_rules.reset()
 	_streaks.reset(_peers)
-	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)은 그대로 둔다.
-	var following := Catalog.next(Catalog.name_of(_map.scene_file_path))
+	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)과 "같은 맵" 규칙은 그대로 둔다.
+	var following := Catalog.name_of(_map.scene_file_path)
+	if bool(_rules.custom.value("rotate")):
+		following = Catalog.next(following)
 	_change_map(following)
 	_rules.next_match(_map)
+	_rules.players = _peers.size()
+	_start_clock()
+	# 지난 판의 자리는 스폰을 고를 때 세지 않는다.
+	_spawns.reset()
+	for id: int in _peers:
+		_peers[id]["player"].alive = false
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		if str(entry["kind"]) == "peer":
-			_rpc_map.rpc_id(id, following)
+			_send_map(id, following)
 		Authority.reset_match_stats(entry)
+		Roster.enlist(_rules, entry, _team_scores)
 		_respawn(id, entry)
+	_rules.begin(_peers)
 	_send_scores()
 
 
@@ -596,8 +649,8 @@ func _send_scores() -> void:
 
 
 func _respawn(id: int, entry: Dictionary) -> void:
-	_place_at_spawn(entry["player"], _pick_spawn(int(entry["team"]), id))
-	Authority.reset_for_spawn(entry, Vitals.SPAWN_PROTECTION)
+	_place_at(entry["player"], _pick_spawn(int(entry["team"]), id))
+	Authority.reset_for_spawn(entry, float(_rules.custom.value("protection")))
 
 
 func _send_snapshots() -> void:
@@ -610,12 +663,15 @@ func _send_snapshots() -> void:
 			continue
 		var player = entry["player"]
 		var others := rows.filter(func(row: Array) -> bool: return int(row[0]) != id)
+		var over := _clock.is_over()
+		var pair := Roster.score_pair(_rules, _team_scores, int(entry["team"]))
 		var status := [
 			player.health, player.alive, player.weapon.state.ammo, entry["kills"], entry["deaths"],
-			entry["team"], _team_scores[0], _team_scores[1], _time_left, _intermission_left > 0.0,
+			entry["team"], pair[0], pair[1], _clock.time_left, over,
 			player.weapon.slot, _rules.zone_state(), player.grenades, player.loadout_code,
 			player.flashes, _streaks.status_for(entry), _rules.tag_status(entry),
 			_rules.hill_status(entry), entry.get("death", []), entry.get("last_kill", []),
+			Roster.extra_status(_rules, entry, _peers, _clock, _team_scores),
 		]
 		_rpc_snapshot.rpc_id(id, _tick, entry["last_seq"], player.capture_state(), status, others)
 
@@ -626,133 +682,76 @@ func _update_local_hud() -> void:
 	_view.own_team = int(entry["team"])
 	_view.death_info = entry.get("death", [])
 	_view.last_kill = entry.get("last_kill", [])
+	var over := _clock.is_over()
+	var pair := Roster.score_pair(_rules, _team_scores, int(entry["team"]))
+	_view.extra = Roster.extra_status(_rules, entry, _peers, _clock, _team_scores)
 	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
 	_view.show_hill(self, _local.hud, _map, _rules.hill_status(entry))
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
 	if _local.health < _last_local_health:
 		_local.hud.flash_damage()
 	_last_local_health = _local.health
-	_local.hud.set_health(_local.health, Protocol.MAX_HEALTH)
+	_local.hud.set_health(_local.health, Authority.max_health(entry))
 	_view.show_match(
 		_local.hud,
 		[
-			entry["team"], _team_scores[0], _team_scores[1], _time_left,
-			_intermission_left > 0.0, entry["kills"], entry["deaths"], _local.alive,
+			entry["team"], pair[0], pair[1], _clock.time_left, over, entry["kills"],
+			entry["deaths"],
+			_local.alive,
 		]
 	)
-	var show_scores: bool = not _local.alive or _intermission_left > 0.0
+	var show_scores: bool = not _local.alive or over
 	_view.show_scores(_local.hud, Authority.score_rows(_peers), LOCAL_ID, show_scores)
 	_view.show_streaks(self, _local.hud, _streaks.status_for(entry))
 
 
-## 서버 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
-## 되감는 양에는 상한을 두어, 지연이 큰 사용자가 한참 전 위치를 맞히지 못하게 한다.
-func _resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
-	if not _peers.has(shooter_id):
-		return
-	stats["server_shots"] += 1
-	var shooter_entry: Dictionary = _peers[shooter_id]
-	var shooter = shooter_entry["player"]
-	var reach: float = shooter.weapon.data.max_range
-	var wall: Dictionary = shooter.weapon.world_ray(origin, direction, 1)
-	if not wall.is_empty():
-		reach = origin.distance_to(wall["position"])
-
-	var oldest := float(_tick - Protocol.MAX_REWIND_TICKS)
-	var rewind_tick := clampf(_shot_view_tick, oldest, float(_tick))
-	if not _lag_comp:
-		rewind_tick = float(_tick)
-
-	var found := Authority.find_target(_peers, shooter_id, origin, direction, reach, rewind_tick)
-	var best_id: int = found[0]
-	var best_distance: float = found[1]
-	var best_headshot: bool = found[2]
-	if best_id == 0:
-		return
-
-	stats["server_hits"] += 1
-	var amount: float = WeaponState.damage_at(shooter.weapon.data, best_distance, best_headshot)
-	_apply_damage(shooter_id, best_id, amount, best_headshot, origin + direction * best_distance)
-
-
-## 피해를 주고, 죽으면 점수와 킬 알림까지 처리한다. 총과 수류탄이 함께 쓴다.
-## cause는 총이면 비우고, 그 밖에는 "frag", "airstrike", "melee"(사망 카드에 보인다).
-func _apply_damage(
-	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := ""
-) -> void:
-	var shooter_entry: Dictionary = _peers[shooter_id]
-	var shooter = shooter_entry["player"]
-	var target_entry: Dictionary = _peers[target_id]
-	var target = target_entry["player"]
-	target.health = maxf(target.health - amount, 0.0)
-	target_entry["since_damage"] = 0.0
-	var killed: bool = target.health <= 0.0
-	if killed:
-		target.alive = false
-		target_entry["respawn"] = Protocol.RESPAWN_TIME
-		target_entry["deaths"] = int(target_entry["deaths"]) + 1
-		target_entry["death"] = Authority.death_info(_peers, shooter_id, target_id, cause, headshot)
-		if shooter_id != target_id:
-			shooter_entry["last_kill"] = target_entry["death"]
-			shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
-			if _intermission_left <= 0.0:
-				_rules.on_kill(_team_scores, shooter_entry, target_entry, target.global_position)
-		stats["total_kills"] += 1
-		_streaks.on_kill(shooter_entry if shooter_id != target_id else {}, target_entry)
-		_announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
-	if str(target_entry["kind"]) == "peer":
-		_rpc_damaged.rpc_id(target_id, shooter.global_position)
-	elif str(target_entry["kind"]) == "local":
-		target.show_damage_from(shooter.global_position)
-	if shooter_id == target_id:
-		return
-	if str(shooter_entry["kind"]) == "peer":
-		_rpc_hit.rpc_id(shooter_id, headshot, killed, at)
-	elif str(shooter_entry["kind"]) == "local":
-		shooter.show_hit(headshot, killed)
-		Effects.hit_puff(self, at)
-
-
-## 수류탄과 섬광탄: 던진 사실을 모두에게 알린다. 터지면 수류탄은 피해를, 섬광탄은 눈부심을 준다.
-func _on_grenade_thrown(origin: Vector3, direction: Vector3, kind: String, id: int) -> void:
-	_grenades.throw(id, origin, direction, kind)
-	stats["grenades"] += 1
-	for peer_id: int in _peers:
-		if str(_peers[peer_id]["kind"]) == "peer":
-			_rpc_grenade.rpc_id(peer_id, origin, direction, kind)
-
-
 func _on_grenade_exploded(owner_id: int, at: Vector3, kind: String) -> void:
-	if mode == Mode.CLIENT or not _peers.has(owner_id):
-		return
-	if kind == "flash":
-		for hit: Array in Authority.flash_hits(_peers, owner_id, at):
-			stats["flashed"] += 1
-			var entry: Dictionary = _peers[hit[0]]
-			entry["blind"] = float(hit[1]) * Grenades.FLASH_TIME
-			if str(entry["kind"]) == "peer":
-				_rpc_flashed.rpc_id(hit[0], hit[1])
-			elif str(entry["kind"]) == "local":
-				FlashBlind.apply(entry["player"].hud, hit[1])
-		return
-	for hit: Array in Authority.blast_hits(_peers, owner_id, at, kind == "airstrike"):
-		stats["blast_hits"] += 1
-		_apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind)
+	if mode != Mode.CLIENT:
+		_combat.explode(owner_id, at, kind)
 
 
-## 근접 공격: 판정은 서버(와 혼자 하는 경기)에서만 한다.
-func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
-	if mode == Mode.CLIENT or not _peers.has(id):
-		return
-	var hit := Authority.melee_target(_peers, id, origin, direction)
-	if not hit.is_empty():
-		stats["melee_hits"] += 1
-		_apply_damage(id, hit[0], Authority.MELEE_DAMAGE, false, hit[1], "melee")
+# 아래는 session_combat.gd가 부른다.
 
 
-func _announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -> void:
+func peers() -> Dictionary:
+	return _peers
+
+
+func rules() -> MatchRules:
+	return _rules
+
+
+func streaks() -> Killstreaks:
+	return _streaks
+
+
+func tick_number() -> int:
+	return _tick
+
+
+## 킬을 점수에 반영한다. 판이 끝난 뒤의 킬은 세지 않는다.
+func score_kill(killer: Dictionary, victim: Dictionary, at: Vector3, cause: String) -> void:
+	_spawns.note_death(at)
+	if _clock.scoring():
+		_rules.on_kill(_team_scores, killer, victim, at, cause)
+
+
+## 한 사람에게 이 노드의 RPC를 보낸다.
+func send_to(id: int, method: StringName, arguments: Array) -> void:
+	callv("rpc_id", [id, method] + arguments)
+
+
+func throw_grenade(owner_id: int, origin: Vector3, direction: Vector3, kind: String) -> void:
+	_grenades.throw(owner_id, origin, direction, kind)
+	for id: int in _peers:
+		if str(_peers[id]["kind"]) == "peer":
+			_rpc_grenade.rpc_id(id, origin, direction, kind)
+
+
+func announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -> void:
 	if mode == Mode.LOCAL_MATCH:
 		var hud = _local.hud if _local != null else null
+		_view.learn_names(Authority.score_rows(_peers))
 		_view.show_kill(hud, killer, victim, killer_team, headshot, LOCAL_ID)
 		return
 	for id: int in _peers:
@@ -807,6 +806,10 @@ func _tick_client(delta: float) -> void:
 	_advance_render_tick()
 
 	var cmd := _next_local_cmd(delta)
+	if _view.is_frozen():
+		# 서버가 움직임을 막는 동안(카운트다운, 결과 화면)은 예측도 멈춘다.
+		cmd.move = Vector2.ZERO
+		cmd.buttons = 0
 	_seq += 1
 	cmd.seq = _seq
 	cmd.view_tick = _render_tick
@@ -869,7 +872,7 @@ func choose_primary(id: int) -> bool:
 		_local.set_primary(code)
 		return true
 	elif _peers.has(LOCAL_ID):
-		return Authority.choose_primary(_peers[LOCAL_ID], code)
+		return Authority.choose_primary(_peers[LOCAL_ID], code, _rules)
 	return false
 
 
@@ -904,7 +907,7 @@ func _rpc_name(wanted: String) -> void:
 func _rpc_loadout(id: int) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if mode == Mode.SERVER and _peers.has(sender):
-		Authority.choose_primary(_peers[sender], id)
+		Authority.choose_primary(_peers[sender], id, _rules)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -920,7 +923,9 @@ func _rpc_flashed(amount: float) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_map(map_name: String) -> void:
-	_change_map(map_name)
+	var parts := CustomCode.split_map(map_name)
+	_use_rules(parts[1])
+	_change_map(parts[0])
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -946,6 +951,7 @@ func _apply_snapshot(
 	_view.own_team = int(status[5])
 	_view.death_info = status[18] if status.size() > 18 else []
 	_view.last_kill = status[19] if status.size() > 19 else []
+	_view.extra = status[20] if status.size() > 20 else {}
 
 	_view.update_avatars(self, _avatars, tick, others)
 

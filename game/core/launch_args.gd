@@ -1,5 +1,5 @@
 extends RefCounted
-## 실행 인자. 명령줄의 --이름=값 과, 웹 빌드에서는 주소창의 ?connect= / ?map= 을 읽는다.
+## 실행 인자. 명령줄의 --이름=값 과, 웹 빌드에서는 주소창의 ?connect= / ?map= / ?custom= 을 읽는다.
 
 
 static func parse() -> Dictionary:
@@ -14,6 +14,6 @@ static func parse() -> Dictionary:
 		var query := str(JavaScriptBridge.eval("window.location.search", true))
 		for pair in query.trim_prefix("?").split("&", false):
 			var parts := pair.split("=", true, 1)
-			if parts.size() == 2 and parts[0] in ["connect", "map"]:
+			if parts.size() == 2 and parts[0] in ["connect", "map", "custom"]:
 				args[parts[0]] = parts[1].uri_decode()
 	return args

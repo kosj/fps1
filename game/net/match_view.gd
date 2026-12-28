@@ -12,21 +12,20 @@ const Authority := preload("res://game/net/authority.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+const ModeLine := preload("res://game/match/mode_line.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
-const MODE_TITLES := {
-	"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED", "hp": "HARDPOINT",
-}
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
 	[5, "COUNTER-UAV ONLINE", "jam"], [4, "ENEMY COUNTER-UAV", "jam"],
 ]
-## 판이 막 시작한 것으로 보는 남은 시간(초). 판 길이는 game_session.gd의 MATCH_TIME(300초).
-const FRESH_MATCH_TIME := 295.0
+## 판이 시작하고 이 시간(초) 안이면 막 시작한 판으로 본다.
+const FRESH_TIME := 5.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
 const LAST_MINUTE := 60.0
 const ALLY_COLOR := Color(0.25, 0.45, 0.9)
@@ -48,6 +47,9 @@ var medals := Medals.new()
 var death_info: Array = []
 ## 내가 마지막으로 죽인 사정(같은 꼴). 킬 수가 늘 때 LONGSHOT 메달을 정한다.
 var last_kill: Array = []
+## 경기의 세부 규칙과, 서버가 함께 보내는 그 밖의 상태(Roster.extra_status).
+var custom := CustomRules.new()
+var extra := {}
 ## 데스캠을 켠 횟수(자동 검사 보고).
 var death_cams := 0
 
@@ -62,6 +64,7 @@ var _zone_owners: Array = []
 var _domination := false
 var _kill_confirmed := false
 var _mode_logged := ""
+var _last_extra := {}
 ## 바닥의 군번줄 표시(번호 -> TagMarker)와 지금까지 센 내 확인·거부 수.
 var _tag_markers := {}
 var _tag_counts := [-1, -1]
@@ -122,22 +125,41 @@ func learn_names(rows: Array) -> void:
 ## 판의 흐름에 맞춰 아나운서에게 말을 시킨다: 시작, 1분 남음, 결과.
 func _announce(over: bool, time_left: float, own: int, other: int) -> void:
 	var first := _last_time < 0.0
-	if not over and (first or _was_over) and time_left >= FRESH_MATCH_TIME:
+	if not over and (first or _was_over) and time_left >= _fresh_time():
 		announcer.announce("start")
 	elif not over and _last_time > LAST_MINUTE and time_left <= LAST_MINUTE:
 		announcer.announce("one_minute")
 	if over and not _was_over and not first:
-		var result := "draw"
-		if own != other:
-			result = "victory" if own > other else "defeat"
-		announcer.announce(result)
+		announcer.announce(_outcome(own, other))
+
+
+## 서버가 움직임을 막고 있는지(카운트다운, 결과 화면).
+func is_frozen() -> bool:
+	return float(extra.get("start", 0.0)) > 0.0 or extra.has("next")
+
+
+## 이 값보다 많이 남았으면 막 시작한 판이다.
+func _fresh_time() -> float:
+	return float(custom.value("time")) - FRESH_TIME
+
+
+## 결과: victory, defeat, draw. 서버가 이긴 팀을 알려 주면 그것을 따른다(목숨이 다해 끝난 판, 생존).
+func _outcome(own: int, other: int) -> String:
+	if extra.has("winner"):
+		var winner := int(extra["winner"])
+		if winner < 0:
+			return "draw"
+		return "victory" if winner == own_team else "defeat"
+	if own == other:
+		return "draw"
+	return "victory" if own > other else "defeat"
 
 
 ## 거점의 주인이 바뀌면 알린다. 판이 막 시작했거나 끝났을 때(초기화)는 말하지 않는다.
 func _announce_zones(states: Array) -> void:
 	announcer.domination = true
 	var owners: Array = states.map(func(row: Array) -> int: return int(row[0]))
-	var settled := not _was_over and _last_time >= 0.0 and _last_time < FRESH_MATCH_TIME
+	var settled := not _was_over and _last_time >= 0.0 and _last_time < _fresh_time()
 	if settled and owners.size() == _zone_owners.size():
 		for index in owners.size():
 			if owners[index] == _zone_owners[index]:
@@ -211,16 +233,17 @@ func show_kill(
 	if xp != null and killer == own_id and victim != own_id:
 		xp.on_kill(headshot)
 	var now := float(Engine.get_physics_frames()) / Engine.physics_ticks_per_second
-	var leader := _leader(killer_team if killer == victim else 1 - killer_team)
-	for medal: String in medals.on_kill(killer, victim, killer_team, own_id, own_team, leader, now):
+	var victim_team := _team_of(victim, killer_team if killer == victim else 1 - killer_team)
+	var leader := _leader(victim_team)
+	# 메달은 죽은 사람이 우리 편일 때만 복수(AVENGER)를 센다. 개인전에서 남들끼리 싸운 것은 아니다.
+	var medal_team := killer_team if victim_team == own_team or killer == own_id else own_team
+	for medal: String in medals.on_kill(killer, victim, medal_team, own_id, own_team, leader, now):
 		if xp != null:
 			xp.on_medal(medal, Medals.xp_for(medal))
 	if victim == own_id:
 		_killed_by = "" if killer == own_id else name_of(killer, own_id)
 	if hud == null:
 		return
-	# 아군 사격이 없으니 죽은 쪽은 상대 팀이다(자폭은 같은 팀).
-	var victim_team := killer_team if killer == victim else 1 - killer_team
 	hud.add_kill(
 		name_of(killer, own_id), hud_color(killer_team), name_of(victim, own_id),
 		hud_color(victim_team), headshot, killer == own_id or victim == own_id
@@ -244,12 +267,20 @@ func _podium() -> Array:
 	return top
 
 
-## team에서 점수가 가장 높은 사람(KINGSLAYER 메달). 모두 0점이면 -1.
+## 점수판 줄에서 본 id의 팀. 모르면 fallback.
+func _team_of(id: int, fallback: int) -> int:
+	for row: Array in _rows:
+		if int(row[0]) == id:
+			return int(row[1])
+	return fallback
+
+
+## team에서 점수가 가장 높은 사람(KINGSLAYER 메달). 개인전은 모두 가운데서 찾는다. 모두 0점이면 -1.
 func _leader(team: int) -> int:
 	var best := -1
 	var best_score := 0
 	for row: Array in _rows:
-		if int(row[1]) == team and MatchScore.row_score(row) > best_score:
+		if (custom.is_solo() or int(row[1]) == team) and MatchScore.row_score(row) > best_score:
 			best = int(row[0])
 			best_score = MatchScore.row_score(row)
 	return best
@@ -267,7 +298,7 @@ func show_match(hud, status: Array) -> void:
 		xp.on_match_state(bool(status[4]), own, other)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
-	var fresh := _last_time < 0.0 and float(status[3]) >= FRESH_MATCH_TIME
+	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()
 	if not bool(status[4]) and (_was_over or fresh):
 		medals.reset()
 	if announcer != null:
@@ -278,17 +309,27 @@ func show_match(hud, status: Array) -> void:
 		return
 	var seconds := int(ceilf(float(status[3])))
 	var mode := _current_mode(_kill_confirmed)
-	var limit := MatchRules.score_limit_for(mode)
-	hud.set_match_score(own, other, seconds, limit,
-		"%s  ·  FIRST TO %d" % [MODE_TITLES[mode], limit])
+	var limit := int(extra.get("limit", MatchRules.limit_with(custom, mode)))
+	hud.set_match_score(own, other, seconds, limit, ModeLine.text(mode, limit, extra))
+	if extra.has("limit"):
+		hud.banner.show_state(mode, limit, extra)
+	if custom.custom:
+		_show_custom(hud)
 	if bool(status[4]):
-		var outcome := "draw"
-		if own != other:
-			outcome = "victory" if own > other else "defeat"
-		hud.set_result(outcome, own, other, xp.summary() if xp != null else "", _podium())
+		hud.set_result(_outcome(own, other), own, other, xp.summary() if xp != null else "",
+			_podium())
 	else:
 		hud.set_result("", 0, 0, "")
 	_show_death(hud, not bool(status[4]) and not bool(status[7]))
+
+
+## 커스텀 게임에서만 생기는 일(생존의 물결, 건 게임의 단계, 남은 목숨)을 알린다.
+func _show_custom(hud) -> void:
+	var event := ModeLine.event(_last_extra, extra)
+	if not event.is_empty():
+		hud.show_notice(event)
+	hud.set_rule("out", int(extra.get("lives", -1)) == 0)
+	_last_extra = extra
 
 
 ## 점수판. rows는 Authority.score_rows 줄([id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]).
@@ -306,6 +347,8 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
+	if custom.is_solo():
+		hud.set_rule("solo", true)
 	hud.set_scoreboard(shown, lines, own_team, objective)
 
 
@@ -499,6 +542,8 @@ func show_hill(parent: Node, hud, map: Node, data: Array) -> void:
 
 ## 받은 상태로 본 지금 판의 방식.
 func _current_mode(kill_confirmed: bool) -> String:
+	if extra.has("mode"):
+		return str(extra["mode"])
 	if _domination:
 		return "dom"
 	if _hill.active:

@@ -4,7 +4,6 @@ extends RefCounted
 ## 줍지 않은 군번줄은 LIFETIME 뒤 사라진다. 원작은 10분에 65점이지만 이 게임의 판은 5분이라 25점.
 ## 판정 권한이 있는 쪽에서만 돌고, 클라이언트는 status_for 결과로 군번줄을 그린다.
 
-const SCORE_LIMIT := 25
 const PICKUP_RADIUS := 1.5
 const PICKUP_HEIGHT := 2.2
 const LIFETIME := 30.0

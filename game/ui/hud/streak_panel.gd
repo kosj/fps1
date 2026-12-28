@@ -59,9 +59,10 @@ func set_status(status: Array) -> void:
 func state_of(index: int) -> Array:
 	var kind: String = Killstreaks.KINDS[index]
 	var ready := (int(_status[1]) & (1 << index)) != 0
-	# 이번 목숨에서 이미 지나친 킬스트릭은 진행 막대를 비운다(한 목숨에 한 번만 얻는다).
+	# 이번 바퀴(6킬)에서 이미 지나친 킬스트릭은 진행 막대를 비운다.
 	var cost := float(Killstreaks.COST[kind])
-	var progress := float(_status[0]) / cost if float(_status[0]) < cost else 0.0
+	var lap := float(Killstreaks.lap_kills(int(_status[0])))
+	var progress := lap / cost if lap < cost else 0.0
 	# UAV는 우리 UAV, 카운터 UAV는 상대 미니맵 방해가 도는 시간. 공습은 효과 시간이 없다.
 	var left := 0.0
 	if kind == "uav":

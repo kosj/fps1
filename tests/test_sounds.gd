@@ -8,6 +8,8 @@ const PlayerAudio := preload("res://game/player/player_audio.gd")
 func test_every_weapon_has_reload_sounds() -> String:
 	for id in Armory.WEAPONS.size():
 		var data: Resource = Armory.WEAPONS[id]
+		if bool(data.get("blade")):
+			continue
 		if data.get("reload_start_sound") == null or data.get("reload_end_sound") == null:
 			return "%s has no reload sounds" % data.get("display_name")
 	return ""
@@ -17,6 +19,8 @@ func test_every_weapon_has_reload_sounds() -> String:
 func test_manual_actions_cycle_after_each_shot() -> String:
 	for id in Armory.WEAPONS.size():
 		var data: Resource = Armory.WEAPONS[id]
+		if bool(data.get("blade")):
+			continue
 		var manual := float(data.get("fire_interval")) >= 0.5
 		if manual != (data.get("cycle_sound") != null):
 			return "%s cycle sound does not match its action" % data.get("display_name")

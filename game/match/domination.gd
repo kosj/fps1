@@ -10,7 +10,9 @@ const RADIUS := 4.0
 const HEIGHT_TOLERANCE := 3.0
 const CAPTURE_TIME := 6.0
 const DECAY_TIME := 4.0
-const SCORE_LIMIT := 150
+const SCORE_LIMIT := 200
+## 거점 하나가 1초에 주는 점수.
+const POINT_RATE := 0.5
 const NEUTRAL := -1
 
 var names: Array = []
@@ -63,7 +65,7 @@ func update(delta: float, positions_by_team: Array) -> void:
 					present[team] += 1
 		_update_zone(index, present[0], present[1], delta)
 	for team in 2:
-		scores[team] += owners.count(team) * delta
+		scores[team] += owners.count(team) * POINT_RATE * delta
 
 
 ## 스냅샷과 화면 표시에 쓰는 거점 상태. 각 항목은 [소유 팀, 진행도, 점령 중인 팀].

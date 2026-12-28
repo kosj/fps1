@@ -72,6 +72,8 @@ func _process(_delta: float) -> void:
 	if not _throw_action.is_empty():
 		_throw_shots()
 		return
+	# 자세가 잡히는 동안은 그리지 않는다(--fixed-fps 60과 함께, GPU 파티클을 쓰면 없애야 한다).
+	RenderingServer.render_loop_enabled = _frame >= SETTLE_FRAMES - 4
 	if _frame < SETTLE_FRAMES:
 		return
 	_frame = 0

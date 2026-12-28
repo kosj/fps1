@@ -14,7 +14,7 @@ const HEIGHT_TOLERANCE := 3.0
 const HILL_TIME := 60.0
 const START_DELAY := 5.0
 const REVEAL_TIME := 10.0
-const SCORE_LIMIT := 80
+const SCORE_LIMIT := 150
 const NEUTRAL := -1
 ## 열리는 순서(거점 번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 매 판 같은 순서라 미리 움직일 수 있다.
 const ORDER := [1, 0, 2]

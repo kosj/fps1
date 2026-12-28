@@ -33,7 +33,7 @@ jobs:
 
       - name: Lint GDScript
         run: |
-          pip install "gdtoolkit>=4,<5"
+          pip install "gdtoolkit==4.8.0"
           gdlint game maps tests
 
       - name: Cache Godot editor and export templates

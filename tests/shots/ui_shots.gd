@@ -6,9 +6,12 @@ extends Node
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_online, menu_settings, loadout, gunsmith
+## 메뉴: menu, menu_custom(규칙 화면), menu_custom_weapons(다른 묶음), menu_online, menu_settings,
+## loadout, gunsmith
 ## 경기: hud, ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), jammed, airstrike,
 ## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
+## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
+## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).
 ## 바꾼 설정은 끝날 때 되돌린다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
@@ -19,6 +22,8 @@ const Attachments := preload("res://game/weapons/attachments.gd")
 const RIFLE_BUILD := 14
 const SMG_BUILD := 7
 const RED_DOT_BUILD := 7
+## --skip-draw일 때, 다음 동작(대개 찍기) 이만큼(초) 전부터 그린다.
+const DRAW_LEAD := 0.07
 
 var _args := {}
 var _game: Node
@@ -49,6 +54,10 @@ func _ready() -> void:
 	if str(_args.get("shot", "menu")) == "menu":
 		_steps = [
 			[1.5, _snap.bind("menu")],
+			[0.1, _menu_section.bind("custom")],
+			[0.6, _snap.bind("menu_custom")],
+			[0.1, _custom_preset.bind(9, 3)],
+			[0.6, _snap.bind("menu_custom_weapons")],
 			[0.1, _menu_section.bind("online")],
 			[0.6, _snap.bind("menu_online")],
 			[0.1, _menu_section.bind("settings")],
@@ -98,6 +107,15 @@ func _process(delta: float) -> void:
 		return
 	_wait += delta
 	var step: Array = _steps[0]
+	# GPU가 없는 환경에서 빨리 찍도록 기다리는 동안은 그리지 않고, 찍기 직전 몇 프레임만 그린다.
+	# --fixed-fps 60과 함께 쓴다. GPU 파티클을 쓰게 되면 이 줄을 없애야 한다(그린 프레임에서만 움직인다).
+	var snapping: bool = (step[1] as Callable).get_method() == "_snap"
+	RenderingServer.render_loop_enabled = (
+		not _args.has("skip-draw") or (snapping and float(step[0]) - _wait < DRAW_LEAD)
+	)
+	if _args.has("fast"):
+		get_viewport().scaling_3d_scale = 0.25
+		get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	if _wait < float(step[0]):
 		return
 	_wait = 0.0
@@ -117,6 +135,13 @@ func _menu_section(section: String) -> void:
 	var menu: Node = _game.call("menu")
 	if menu != null and menu.has_method("show_section"):
 		menu.call("show_section", section)
+
+
+## 커스텀 화면에서 미리 만든 규칙과 규칙 묶음을 고른 모습.
+func _custom_preset(preset: int, tab: int) -> void:
+	var custom: Object = _game.call("menu").get("custom")
+	custom.call("load_rules", preload("res://game/match/custom_presets.gd").rules(preset))
+	custom.call("_show_tab", tab)
 
 
 func _open_loadout() -> void:
@@ -229,7 +254,9 @@ func _die() -> void:
 		var killer: Node3D = peers[id]["player"]
 		killer.global_position = player.global_position + ahead.normalized() * 12.0 + side * 7.0
 		peers[1]["protected"] = 0.0
-		_game.call("_apply_damage", id, 1, 1000.0, true, player.global_position + Vector3.UP * 1.6)
+		var combat: Object = _game.get("_combat")
+		var hit_at := player.global_position + Vector3.UP * 1.6
+		combat.call("apply_damage", id, 1, 1000.0, true, hit_at)
 		return
 
 

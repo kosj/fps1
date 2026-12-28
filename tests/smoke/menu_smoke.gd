@@ -91,6 +91,8 @@ func _physics_process(_delta: float) -> void:
 			pause.call("_on_fps_toggled", false)
 			# 킬스트릭: 3킬을 채우고 3번 키로 UAV를 쓴다.
 			player.set("require_mouse_capture", false)
+			# 시작 카운트다운 동안은 킬스트릭도 쓸 수 없으므로 끝낸다.
+			(_game.get("_clock") as Object).call("start", 600.0, 0.0)
 			var peers: Dictionary = _game.get("_peers")
 			for kill in 3:
 				_game.get("_streaks").call("on_kill", peers[1], {})

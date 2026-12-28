@@ -8,6 +8,7 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
+const WeaponPool := preload("res://game/match/weapon_pool.gd")
 ## 리스폰 뒤 이 시간(초) 안에, 아직 쏘지 않았으면 로드아웃을 바로 바꿀 수 있다.
 const SWAP_TIME := 6.0
 ## 근접 공격: 닿는 거리(m), 시선에서 벗어나도 되는 각도(라디안), 피해(체력 100이라 한 번에 쓰러진다).
@@ -48,7 +49,7 @@ static func visible_enemies(peers: Dictionary, id: int, sight: float, near: floa
 ## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부].
 static func find_target(
 	peers: Dictionary, shooter_id: int, origin: Vector3, direction: Vector3, reach: float,
-	rewind_tick: float
+	rewind_tick: float, friendly_fire := false
 ) -> Array:
 	var best_id := 0
 	var best_distance := reach
@@ -58,8 +59,9 @@ static func find_target(
 		var entry: Dictionary = peers[id]
 		if id == shooter_id or not entry["player"].alive:
 			continue
-		# 같은 팀과 방금 리스폰한 상대는 맞지 않는다.
-		if int(entry["team"]) == shooter_team or float(entry["protected"]) > 0.0:
+		# 같은 팀(아군 사격을 켜지 않았으면)과 방금 리스폰한 상대는 맞지 않는다.
+		var ally := int(entry["team"]) == shooter_team and not friendly_fire
+		if ally or float(entry["protected"]) > 0.0:
 			continue
 		var past: Array = HitMath.history_at(entry["history"], rewind_tick)
 		if past.is_empty():
@@ -141,7 +143,7 @@ static func assist_targets(local, others: Dictionary, avatars: bool, own_team: i
 ## 던진 사람 자신과 적만 맞고, 같은 팀은 맞지 않는다. 벽 뒤와 리스폰 보호 중인 사람은 제외한다.
 ## spare_owner면 던진(부른) 사람도 다치지 않는다(공습).
 static func blast_hits(
-	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false
+	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false, friendly_fire := false
 ) -> Array:
 	var hits: Array = []
 	var owner_entry: Dictionary = peers[owner_id]
@@ -150,7 +152,8 @@ static func blast_hits(
 		var player = entry["player"]
 		if not player.alive or float(entry["protected"]) > 0.0:
 			continue
-		if id != owner_id and int(entry["team"]) == int(owner_entry["team"]):
+		var ally := id != owner_id and int(entry["team"]) == int(owner_entry["team"])
+		if ally and not friendly_fire:
 			continue
 		if id == owner_id and spare_owner:
 			continue
@@ -197,10 +200,14 @@ static func bot_cmd(peers: Dictionary, id: int, objective, nav_points: Array, de
 
 ## 주무기와 부착물을 고른다. code는 로드아웃 코드(game/weapons/attachments.gd, 주무기 번호만 줘도 된다).
 ## 막 태어나 아직 쏘지 않았으면 바로 바꾸고 true, 아니면 다음 리스폰 때 바꾸고 false.
-static func choose_primary(entry: Dictionary, code: int) -> bool:
+## rules(match_rules.gd)가 있으면 커스텀 게임의 무기 제한을 따른다.
+static func choose_primary(entry: Dictionary, code: int, rules = null) -> bool:
 	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
 	var build := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
-	entry["primary"] = Armory.Attachments.pack(id, build)
+	entry["wanted"] = Armory.Attachments.pack(id, build)
+	entry["primary"] = entry["wanted"]
+	if rules != null:
+		entry["primary"] = WeaponPool.code_for(rules, entry, int(entry["wanted"]))
 	var player = entry["player"]
 	if player.alive and float(entry["swap_left"]) > 0.0:
 		player.set_primary(int(entry["primary"]))
@@ -246,14 +253,17 @@ static func flash_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
 
 ## 근접 공격에 맞는 적: 눈앞 MELEE_RANGE 안, 시선에서 MELEE_CONE 안, 벽에 막히지 않은 가장 가까운 적.
 ## 없으면 빈 배열, 있으면 [id, 맞은 자리].
-static func melee_target(peers: Dictionary, id: int, origin: Vector3, direction: Vector3) -> Array:
+static func melee_target(
+	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false
+) -> Array:
 	var team := int(peers[id]["team"])
 	var best: Array = []
 	var best_distance := MELEE_RANGE
 	for other: int in peers:
 		var entry: Dictionary = peers[other]
 		var player = entry["player"]
-		if other == id or int(entry["team"]) == team or not player.alive:
+		var ally := int(entry["team"]) == team and not friendly_fire
+		if other == id or ally or not player.alive:
 			continue
 		if float(entry["protected"]) > 0.0:
 			continue
@@ -312,17 +322,23 @@ static func death_info(
 	]
 
 
+## 참가자의 최대 체력. 생존의 저거넛처럼 따로 정한 값("max_health")이 있으면 그것.
+static func max_health(entry: Dictionary) -> float:
+	var own := float(entry.get("max_health", 0.0))
+	return own if own > 0.0 else float(entry["player"].max_health)
+
+
 ## 리스폰: 체력, 자세, 로드아웃, 탄약, 수류탄을 되돌리고 보호 시간을 준다(자리는 세션이 정한다).
 static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	var player = entry["player"]
-	player.health = Protocol.MAX_HEALTH
+	player.health = max_health(entry)
 	player.alive = true
 	player.move_state = 0
 	player.crouching = false
 	player.set_primary(int(entry["primary"]))
 	player.weapon.reset()
-	player.grenades = Grenades.PER_LIFE
-	player.flashes = Grenades.FLASH_PER_LIFE
+	player.grenades = player.frags_per_life
+	player.flashes = player.flashes_per_life
 	player.melee_cooldown = 0.0
 	entry["protected"] = spawn_protection
 	entry["swap_left"] = SWAP_TIME

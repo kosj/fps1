@@ -51,9 +51,10 @@ static func can_start_slide(horizontal_speed: float) -> bool:
 
 
 ## 슬라이딩 시작 속도. 진행 방향은 유지하고 속력만 끌어올린다.
-static func slide_start_velocity(current: Vector3) -> Vector3:
+## scale은 이동 속도 배율(커스텀 규칙).
+static func slide_start_velocity(current: Vector3, scale := 1.0) -> Vector3:
 	var horizontal := Vector3(current.x, 0.0, current.z)
-	var speed := maxf(horizontal.length(), SLIDE_START_SPEED)
+	var speed := maxf(horizontal.length(), SLIDE_START_SPEED * scale)
 	horizontal = horizontal.normalized() * speed
 	return Vector3(horizontal.x, current.y, horizontal.z)
 

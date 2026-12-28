@@ -1,0 +1,98 @@
+extends Node
+## 봇 경기 텔레메트리: 실제 경기 장면을 화면 없이 돌리며 이동·킬 자리, 무기, 교전 거리, 교전 시간(TTK)을
+## 모아 JSON으로 저장한다. tools/telemetry/report.py가 히트맵과 표를 만든다(맵·무기 균형을 볼 때).
+##
+##   godot --headless --fixed-fps 60 res://tests/telemetry/telemetry.tscn -- \
+##     --spectate --bots=10 --map=depot --mode=tdm --seed=1 --time=300 --out=/tmp/depot.json
+
+const MAIN_SCENE := preload("res://game/main.tscn")
+const LaunchArgs := preload("res://game/core/launch_args.gd")
+const SAMPLE_TICKS := 30
+
+var _args := {}
+var _game: Node
+var _tick := 0
+var _limit := 18000
+var _samples: Array = []
+var _kills: Array = []
+var _spawns: Array = []
+var _was_alive := {}
+var _born := {}
+var _first_hurt := {}
+var _health := {}
+
+
+func _ready() -> void:
+	_args = LaunchArgs.parse()
+	_limit = int(float(_args.get("time", "300")) * 60.0)
+	_game = MAIN_SCENE.instantiate()
+	add_child(_game)
+
+
+func _physics_process(_delta: float) -> void:
+	_tick += 1
+	# 판이 끝나면 다음 맵으로 넘어가므로, 한 맵의 자료만 모으도록 시간과 점수를 되돌려 둔다.
+	(_game.get("_clock") as Object).set("time_left", 200.0)
+	if str(_args.get("mode", "tdm")) == "tdm":
+		_game.set("_team_scores", [0, 0])
+	var peers: Dictionary = _game.get("_peers")
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		var player: Node3D = entry["player"]
+		var at := player.global_position
+		var alive := bool(player.get("alive"))
+		var health := float(player.get("health"))
+		if alive and health < float(_health.get(id, 100.0)) and not _first_hurt.has(id):
+			_first_hurt[id] = _tick
+		if health >= 100.0:
+			_first_hurt.erase(id)
+		_health[id] = health
+		if alive and not bool(_was_alive.get(id, false)):
+			_spawns.append([_tick, int(entry["team"]), _xz(at)])
+			_born[id] = _tick
+		elif not alive and bool(_was_alive.get(id, false)):
+			_log_kill(peers, id, entry, at)
+		_was_alive[id] = alive
+		if alive and _tick % SAMPLE_TICKS == 0:
+			_samples.append([int(entry["team"]), snappedf(at.x, 0.1), snappedf(at.z, 0.1)])
+	if _tick >= _limit:
+		_save()
+
+
+func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> void:
+	var info: Array = entry.get("death", [])
+	if info.size() < 7 or not peers.has(int(info[0])):
+		return
+	var killer: Node3D = peers[int(info[0])]["player"]
+	_kills.append({
+		"tick": _tick, "victim": id, "killer": int(info[0]), "cause": str(info[1]),
+		"weapon": int(info[2]), "distance": int(info[4]), "headshot": bool(info[5]),
+		"team": int(info[6]), "at": _xz(at), "from": _xz(killer.global_position),
+		"life": (_tick - int(_born.get(id, _tick))) / 60.0,
+		"ttk": (_tick - int(_first_hurt.get(id, _tick))) / 60.0,
+	})
+	_first_hurt.erase(id)
+
+
+func _xz(at: Vector3) -> Array:
+	return [snappedf(at.x, 0.1), snappedf(at.z, 0.1)]
+
+
+func _save() -> void:
+	var map: Node = _game.get("_map")
+	var boxes: Array = []
+	for box: Array in map.get("layout_boxes"):
+		var center: Vector3 = box[0]
+		var size: Vector3 = box[1]
+		boxes.append([center.x, center.y, center.z, size.x, size.y, size.z])
+	var arena: Vector2 = map.get("arena_size")
+	var data := {
+		"map": str(_args.get("map", "depot")), "mode": str(_args.get("mode", "tdm")),
+		"seconds": _tick / 60.0, "arena": [arena.x, arena.y], "boxes": boxes,
+		"samples": _samples, "kills": _kills, "spawns": _spawns,
+		"scores": _game.get("_team_scores"), "stats": _game.get("stats"),
+	}
+	var path := str(_args.get("out", "/tmp/telemetry.json"))
+	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(data))
+	print("TELEMETRY ", path, " kills=", _kills.size())
+	get_tree().quit()

@@ -25,6 +25,9 @@ class FakeBody:
 	extends RefCounted
 	var global_position := Vector3.ZERO
 	var health := 100.0
+	var max_health := 100.0
+	var frags_per_life := 2
+	var flashes_per_life := 1
 	var alive := true
 	var move_state := 0
 	var crouching := false

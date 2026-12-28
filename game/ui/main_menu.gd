@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 시작 화면. 왼쪽에 큰 메뉴(PLAY, ONLINE, LOADOUT, RANGE, SETTINGS), 오른쪽에 고른 메뉴의 판,
+## 시작 화면. 왼쪽에 큰 메뉴(PLAY, CUSTOM, ONLINE, LOADOUT, RANGE, SETTINGS), 오른쪽에 고른 메뉴의 판,
 ## 위 오른쪽에 내 카드(레벨, 이름, 경험치). 뒤에는 실제 맵을 천천히 도는 카메라
 ## (저사양 설정에서는 같은 맵의 사진)를 깔고 왼쪽을 어둡게 해 글씨가 잘 보이게 한다.
 ## 웹 빌드의 글꼴에 한글이 없어 문구는 영문이다.
@@ -9,6 +9,7 @@ signal start_requested(kind: String, options: Dictionary)
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const PlaySection := preload("res://game/ui/menu/play_section.gd")
+const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const LoadoutPanel := preload("res://game/ui/loadout_panel.gd")
@@ -28,7 +29,7 @@ const ORBIT_PERIOD := 90.0
 ## 화면 높이가 이보다 낮으면(가로로 든 휴대폰) 판과 글씨를 줄인다.
 const SHORT_HEIGHT := 620.0
 const SECTIONS := [
-	["play", "PLAY"], ["online", "ONLINE"], ["loadout", "LOADOUT"],
+	["play", "PLAY"], ["custom", "CUSTOM"], ["online", "ONLINE"], ["loadout", "LOADOUT"],
 	["range", "RANGE"], ["settings", "SETTINGS"],
 ]
 
@@ -36,6 +37,7 @@ const SECTIONS := [
 static var notice := ""
 
 var play_button: Button
+var custom: CustomSection
 var range_button: Button
 var join_button: Button
 var loadout_button: Button
@@ -93,7 +95,7 @@ func _ready() -> void:
 	show_section("play")
 
 
-## 오른쪽 판을 바꾼다(play, online, loadout, range, settings).
+## 오른쪽 판을 바꾼다(play, custom, online, loadout, range, settings).
 func show_section(section: String) -> void:
 	for key: String in _sections:
 		(_sections[key] as Control).visible = key == section
@@ -185,7 +187,7 @@ func _player_card() -> Control:
 
 
 func _nav_column() -> Control:
-	var nav := UiStyle.column(2 if _compact else 6)
+	var nav := UiStyle.column(0 if _compact else 6)
 	nav.custom_minimum_size = Vector2(200.0 if _compact else 260.0, 0.0)
 	nav.mouse_filter = Control.MOUSE_FILTER_PASS
 	for item: Array in SECTIONS:
@@ -196,7 +198,7 @@ func _nav_column() -> Control:
 		button.toggle_mode = true
 		button.button_group = _nav_group
 		if _compact:
-			button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 4)
+			button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 1)
 		button.pressed.connect(show_section.bind(item[0]))
 		nav.add_child(button)
 		_nav[item[0]] = button
@@ -206,7 +208,7 @@ func _nav_column() -> Control:
 		quit_button.theme_type_variation = "NavButton"
 		quit_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		if _compact:
-			quit_button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 4)
+			quit_button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 1)
 		quit_button.pressed.connect(func() -> void: get_tree().quit())
 		nav.add_child(quit_button)
 	nav.add_child(UiStyle.spacer(0.0, 0.0, false))
@@ -227,6 +229,11 @@ func _build_sections(content: VBoxContainer) -> void:
 	play_button = _play.play_button
 	bot_count = _play.bot_count
 	_add_section(content, "play", "Quick match vs bots", _play)
+	custom = CustomSection.new(_compact)
+	custom.start_requested.connect(func(rules: RefCounted) -> void:
+		start_requested.emit("custom", {"rules": rules}))
+	_add_section(content, "custom", "Custom game", custom)
+	(_sections["custom"] as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_add_section(content, "online", "Play online", _online_section())
 	_add_section(content, "loadout", "Loadout", _loadout_section())
 	_add_section(content, "range", "Shooting range", _range_section())
@@ -244,7 +251,7 @@ func _add_section(content: VBoxContainer, key: String, title: String, body: Cont
 	var heading := UiStyle.label(title.to_upper(), UiStyle.SIZE_L + 2 if _compact else UiStyle.SIZE_XL,
 		Color.WHITE, UiStyle.display_font())
 	# 가로 휴대폰에서는 PLAY 판이 화면에 다 들어가도록 제목을 뺀다(왼쪽 메뉴가 이미 알려 준다).
-	heading.visible = not (_compact and key == "play")
+	heading.visible = key != "custom" and not (_compact and key == "play")
 	column.add_child(heading)
 	column.add_child(body)
 	content.add_child(panel)
