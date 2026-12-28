@@ -52,6 +52,11 @@ func feel_blast(at: Vector3) -> void:
 	shake.add(CameraShake.blast_trauma(at.distance_to(_camera.global_position)))
 
 
+## 적의 탄이 귓가를 스쳤다. closeness는 가까운 정도(0~1).
+func feel_pass(closeness: float) -> void:
+	shake.add(CameraShake.PASS_TRAUMA * closeness)
+
+
 func hurt(lost: float) -> void:
 	shake.add(CameraShake.hurt_trauma(lost))
 
@@ -114,7 +119,8 @@ func _on_traced(to: Vector3) -> void:
 
 
 func _on_impact(point: Vector3, normal: Vector3) -> void:
-	var loud := _draws_tracer() or _player.weapon.data.pellets == 1
+	var data: WeaponData = _player.weapon.data
+	var loud := data.pellets == 1 or _draws_tracer()
 	_on_traced(point)
 	var mark := Effects.impact(_player.get_parent(), point, normal)
 	if mark == null or not loud:

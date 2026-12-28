@@ -8,6 +8,8 @@ const MAX_ANGLES := Vector3(1.5, 1.2, 2.2)
 const DECAY := 1.9
 ## 폭발이 이 거리(m) 안이면 화면이 흔들린다.
 const BLAST_RANGE := 15.0
+## 적의 탄이 귓가를 스칠 때의 충격(가장 가까울 때).
+const PASS_TRAUMA := 0.12
 ## 떨리는 빠르기(라디안/초). 축마다 달라야 같은 무늬가 되풀이되지 않는다.
 const SPEEDS := Vector3(47.0, 39.0, 31.0)
 
