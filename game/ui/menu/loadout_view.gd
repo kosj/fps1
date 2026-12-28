@@ -169,8 +169,10 @@ func _weapon_head(build: int) -> Control:
 	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 118.0)))
 	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
 		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
-	look.add_child(MenuKit.trimmed(UiStyle.caption("%s  +  %s sidearm" % [
-		Armory.ROLES[_shown], Armory.title(Armory.SIDEARM)], UiStyle.TEXT_DIM)))
+	# 낮은 화면은 자리가 좁아 종류만 적는다(권총은 어느 총을 골라도 같다).
+	var role := str(Armory.ROLES[_shown])
+	look.add_child(MenuKit.trimmed(UiStyle.caption(role if _short else "%s  +  %s sidearm" % [
+		role, Armory.title(Armory.SIDEARM)], UiStyle.TEXT_DIM)))
 	var stats := UiStyle.column(2 if _short else 8)
 	stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL

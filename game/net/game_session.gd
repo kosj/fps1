@@ -37,6 +37,7 @@ const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const Authority := preload("res://game/net/authority.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
+const ServerDoor := preload("res://game/net/server_door.gd")
 const Connector := preload("res://game/net/connector.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Catalog := preload("res://maps/catalog.gd")
@@ -635,7 +636,8 @@ func _tick_authority(delta: float) -> void:
 
 
 func _update_match(delta: float) -> void:
-	if _local != null and _local.hud.wants_next:
+	if _clock.is_over() and (ServerDoor.everyone_ready(_peers)
+			or (_local != null and _local.hud.wants_next)):
 		_clock.skip()
 	if _clock.scoring():
 		_rules.update(delta, _peers, _team_scores, stats)
@@ -705,7 +707,7 @@ func _update_local_hud() -> void:
 
 
 func _present(status: Array, rows: Array, own_id: int) -> void:
-	_local.hud.result.can_skip = mode == Mode.LOCAL_MATCH
+	_local.hud.result.can_skip = mode in [Mode.LOCAL_MATCH, Mode.CLIENT]
 	_view.present(self, _local.hud, _map, status, rows, own_id)
 	_local.hud.set_health(_local.health, _local.max_health)
 

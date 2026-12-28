@@ -5,8 +5,13 @@ extends RefCounted
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const STRAFE_PERIOD := 3.0
 const AIM_HEIGHT := 1.0
-const FIRE_DELAY := 1.0
+## 상대가 보이기 시작하고 이만큼(초) 겨눈 뒤에 쏜다. 리스폰 보호(1.5초)와 네트워크 지연보다 길다: 보호받는
+## 상대에게 쏜 탄은 지연 보상과 관계없이 빗나가서 명중률 검사를 흐린다.
+const FIRE_DELAY := 2.0
 const THROW_PERIOD := 2.5
+## 짧게 끊어 쏜다: BURST_PERIOD마다 BURST_TIME만 당긴다. 계속 당기면 반동으로 총구가 올라가 빗나간다.
+const BURST_PERIOD := 0.45
+const BURST_TIME := 0.12
 
 ## "idle", "strafer"(좌우 왕복), "shooter"(가장 가까운 적을 조준 사격),
 ## "runner"(달리기, 슬라이딩, 점프, 앉기를 섞어 이동 예측을 시험),
@@ -80,7 +85,8 @@ func _aim_and_fire(cmd: InputCmd, delta: float, eye: Vector3, targets: Array) ->
 	cmd.buttons = InputCmd.AIM
 	_tracking_time += delta
 	# 정조준이 끝난 뒤부터 쏜다.
-	if _tracking_time >= FIRE_DELAY:
+	var aimed_for := _tracking_time - FIRE_DELAY
+	if aimed_for >= 0.0 and fmod(aimed_for, BURST_PERIOD) < BURST_TIME:
 		cmd.buttons |= InputCmd.FIRE
 
 

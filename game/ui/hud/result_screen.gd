@@ -22,7 +22,7 @@ const TEXTS := {
 	"continue": ["CONTINUE", "CONTINUE"],
 }
 
-## 혼자 하는 경기라 기다리지 않고 다음 판으로 갈 수 있는지.
+## 기다리지 않고 다음 판으로 갈 수 있는지. 온라인에서는 사람이 모두 눌러야 넘어간다.
 var can_skip := false
 ## 마우스를 잡고 조작하는 중이었는지(아니면 마우스를 건드리지 않는다).
 var frees_mouse := false
@@ -257,7 +257,7 @@ func _on_pressed(what: String, label: Label) -> void:
 				label.add_theme_color_override("font_color", UiStyle.enemy())
 				return
 		"continue":
-			label.text = "STARTING"
+			label.text = "READY"
 			(buttons[what] as Button).disabled = true
 		"rules":
 			label.text = "COPIED"

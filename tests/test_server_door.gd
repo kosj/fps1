@@ -148,3 +148,20 @@ func _wait(door: Door, peers: Dictionary, seconds: float) -> Array:
 
 func _entry() -> Dictionary:
 	return {"kind": "peer", "queue": []}
+
+
+func test_the_next_match_waits_until_every_person_is_ready() -> String:
+	var ready := InputCmd.new()
+	ready.buttons = InputCmd.READY
+	var received: InputCmd = InputCmd.from_array(ready.to_array())
+	if received == null or not received.has(InputCmd.READY):
+		return "the ready button should survive the trip to the server"
+	var peers := {1000: {"kind": "bot"}}
+	if Door.everyone_ready(peers):
+		return "a server with bots only should wait for the timer"
+	peers[1] = {"kind": "peer", "ready": true}
+	peers[2] = {"kind": "peer"}
+	if Door.everyone_ready(peers):
+		return "one of two people has not pressed continue yet"
+	peers[2]["ready"] = true
+	return "" if Door.everyone_ready(peers) else "bots should not hold up two ready people"

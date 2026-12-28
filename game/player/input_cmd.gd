@@ -15,7 +15,9 @@ const TACTICAL := 256
 const STREAK_1 := 512
 const STREAK_2 := 1024
 const STREAK_3 := 2048
-const ALL_BUTTONS := 4095
+## 결과 화면에서 다음 판을 바로 시작하자는 뜻(온라인).
+const READY := 4096
+const ALL_BUTTONS := 8191
 const PITCH_LIMIT := 1.55
 ## 무기 칸: 0 주무기, 1 권총.
 const MAX_WEAPON_SLOT := 1

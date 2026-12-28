@@ -91,6 +91,14 @@ static func fair_view_tick(entry: Dictionary, view_tick: float, now: float) -> f
 	return now - lag
 
 
+## 접속한 사람이 모두 결과 화면에서 "계속"을 눌렀는지. 사람이 없으면 아니다.
+static func everyone_ready(peers: Dictionary) -> bool:
+	var people: Array = peers.values().filter(
+		func(entry: Dictionary) -> bool: return str(entry["kind"]) == "peer")
+	return not people.is_empty() and people.all(
+		func(entry: Dictionary) -> bool: return bool(entry.get("ready", false)))
+
+
 ## 이름, 로드아웃 같은 요청을 지금 받아도 되는지.
 static func may_ask(entry: Dictionary, what: String, now: float) -> bool:
 	var asked: Dictionary = entry.get_or_add("asked", {})
