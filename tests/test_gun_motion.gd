@@ -172,6 +172,21 @@ func test_aiming_puts_the_sight_on_the_shot() -> String:
 	return ""
 
 
+## 정조준하고 쏠 때 총구 화염은 조준선 아래에 머문다(가늠쇠 끝과 목표를 가리지 않는다).
+func test_the_aimed_flash_stays_below_the_sight_line() -> String:
+	for id: int in [0, 1, 6, 7]:
+		var data: Resource = Armory.WEAPONS[id]
+		var gap := float(data.get("sight_height"))
+		for full: float in [0.8, 1.2]:
+			var aimed := ViewModel.flash_scale(full, gap, 1.0)
+			if aimed * ViewModel.FLASH_REACH > gap + 0.0001:
+				return "weapon %d flashes %.3f m high under a %.3f m sight" % [
+					id, aimed * ViewModel.FLASH_REACH, gap]
+			if not is_equal_approx(ViewModel.flash_scale(full, gap, 0.0), full):
+				return "the hip flash of weapon %d should stay as it is" % id
+	return ""
+
+
 ## 조준선 틈은 실제 퍼짐 각도와 같은 화면 길이다.
 func test_crosshair_gap_matches_the_spread() -> String:
 	var height := 720.0
