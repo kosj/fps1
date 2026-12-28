@@ -92,9 +92,9 @@ const HALF := [
 	["boards_lean", Vector3(16.78, 2.6, 11.0), -90.0],
 	# 상자 위(손이 닿지 않는다)
 	["tarp_pile", Vector3(-25.2, 2.5, 9.4), 90.0, ARMY],
-	["cartons", Vector3(4.4, 2.5, 18.0), 6.0],
-	["jerrycan", Vector3(3.2, 2.5, 18.2), 40.0, ARMY],
-	["jerrycan", Vector3(2.85, 2.5, 17.9), 80.0, ARMY],
+	["cartons", Vector3(1.0, 2.5, 19.2), 6.0],
+	["jerrycan", Vector3(-0.3, 2.5, 19.4), 40.0, ARMY],
+	["jerrycan", Vector3(-0.65, 2.5, 19.1), 80.0, ARMY],
 ]
 
 const SLUSH := Color(0.52, 0.50, 0.50, 0.75)

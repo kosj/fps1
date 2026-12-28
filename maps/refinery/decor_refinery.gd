@@ -84,7 +84,7 @@ const HALF := [
 	# 상자 위
 	["tarp_pile", Vector3(-8.0, 2.6, 35.0), 2.0, HEAT],
 	["pipe_stack", Vector3(1.0, 2.6, 35.4), 0.0],
-	["pipe_stack", Vector3(4.6, 2.5, 17.6), 90.0],
+	["pipe_stack", Vector3(7.6, 2.5, 17.4), 90.0],
 	["tarp_pile", Vector3(-4.4, 2.5, 20.6), 90.0, HEAT],
 	["cable_reel", Vector3(-24.2, 2.5, 8.0), 20.0],
 	["cartons", Vector3(-1.6, 2.5, 11.6), 10.0],
@@ -116,7 +116,7 @@ const HALF_MARKS := [
 	["drain", Vector3(-24.0, 0.0, 28.4), 90.0, Vector2(0.8, 0.8)],
 	["manhole", Vector3(8.0, 0.0, 5.8), 0.0, Vector2(1.0, 1.0)],
 	["manhole", Vector3(-28.0, 0.0, 8.0), 0.0, Vector2(1.0, 1.0)],
-	["hatch", Vector3(9.4, 0.0, 17.4), 0.0, Vector2(2.6, 3.8), OLD_YELLOW],
+	["hatch", Vector3(4.0, 0.0, 17.4), 0.0, Vector2(2.6, 3.8), OLD_YELLOW],
 	["hatch", Vector3(17.2, 0.0, 6.4), 0.0, Vector2(2.6, 2.2), OLD_YELLOW],
 	["arrow", Vector3(0.8, 0.0, 27.4), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
 	# 벽과 상자
@@ -130,7 +130,7 @@ const HALF_MARKS := [
 	["leak", Vector3(23.6, 1.8, 33.91), 0.0, Vector2(2.6, 2.4), Color(1, 1, 1, 0.8), true],
 	["streak", Vector3(-31.94, 2.6, 18.0), 90.0, Vector2(2.8, 2.6), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(-31.94, 2.4, 5.4), 90.0, Vector2(2.6, 3.4), Color(1, 1, 1, 0.8), true],
-	["letter", Vector3(4.6, 1.5, 19.61), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
+	["letter", Vector3(7.6, 1.5, 19.41), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
 	# 배수로 바닥
 	["puddle", Vector3(-9.2, -1.8, 15.2), 90.0, Vector2(4.4, 2.6)],
 	["puddle", Vector3(-9.8, -1.8, 5.4), 80.0, Vector2(3.0, 2.2)],

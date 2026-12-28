@@ -89,7 +89,7 @@ const HALF_OBJECTS := [
 	# 광장: 군용 트럭, 장작더미, 돌담
 	[Vector3(-7.6, 1.3, 15.8), Vector3(2.4, 2.6, 5.4), "shed_unseen"],
 	[Vector3(-3.6, 0.9, 11.6), Vector3(3.0, 1.8, 1.2), PLANKS],
-	[Vector3(3.8, 1.25, 18.0), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	[Vector3(0.4, 1.25, 19.2), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(6.4, 0.55, 13.6), Vector3(3.0, 1.1, 0.6), STONE],
 	[Vector3(-8.4, 0.6, 7.4), Vector3(2.0, 1.2, 2.0), "crate"],
 	# 다락 동쪽 문 밖의 계단참

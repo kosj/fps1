@@ -80,7 +80,7 @@ const HALF_OBJECTS := [
 	[Vector3(-17.2, 0.6, 14.6), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(-20.6, 0.5, 9.4), Vector3(1.4, 1.0, 1.4), "barrels"],
 	[Vector3(-16.4, 1.25, 7.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(-18.5, 0.6, 21.5), Vector3(3.0, 1.2, 1.5), "crate"],
+	[Vector3(-16.0, 1.25, 21.5), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(-27.6, 0.5, 9.0), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(-27.4, 1.25, 28.0), Vector3(2.0, 2.5, 1.0), "machine"],
 	[Vector3(-28.9, 1.2, 16.0), Vector3(2.0, 2.4, 1.0), "machine"],

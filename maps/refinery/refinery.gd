@@ -77,7 +77,7 @@ const HALF_OBJECTS := [
 	[Vector3(-14.0, 1.475, 14.0), Vector3(1.4, 2.95, 4.0), PUMP],
 	# 가운데 마당
 	[Vector3(-1.0, 1.25, 11.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(4.6, 1.25, 17.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
+	[Vector3(7.6, 1.25, 17.4), Vector3(2.0, 2.5, 4.0), CONTAINER],
 	[Vector3(-4.4, 1.25, 20.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
 	[Vector3(1.0, 0.5, 22.6), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(6.4, 0.5, 9.6), Vector3(3.0, 1.0, 0.6), "barrier"],
