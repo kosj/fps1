@@ -12,12 +12,12 @@ const SFX := "res://game/audio/sfx/"
 ## own(내 총의 dB), db(다른 사람 총의 dB), far_db, tail_db.
 const SHOTS := {
 	"rifle": {"near": 4, "far": "far_rifle", "tail": "tail_auto",
-		"own": -8.5, "db": -13.0, "far_db": -19.7, "tail_db": -17.0},
+		"own": -8.6, "db": -13.4, "far_db": -19.7, "tail_db": -17.0},
 	"smg": {"near": 4, "far": "far_smg", "tail": "tail_smg",
-		"own": -8.6, "db": -12.6, "far_db": -19.2, "tail_db": -19.0},
+		"own": -8.9, "db": -13.2, "far_db": -19.2, "tail_db": -19.0},
 	"lmg": {"near": 4, "far": "far_rifle", "tail": "tail_heavy",
 		"own": -6.5, "db": -11.5, "far_db": -18.7, "tail_db": -17.0},
-	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.5, "db": -12.0, "far_db": -19.7},
+	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.0, "db": -12.0, "far_db": -19.7},
 	"pistol": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -12.0, "far_db": -18.7},
 	"shotgun": {"near": 3, "far": "far_shotgun", "tail": "", "own": -4.0, "db": -11.0,
 		"far_db": -18.7},
@@ -32,7 +32,7 @@ const SHOT_RANGE := {"unit": 14.0, "max": 120.0, "cap": -6.0, "ease": 3.0, "bus"
 const FAR_RANGE := {"unit": 40.0, "max": 240.0, "cap": -14.0, "ease": 2.0, "bus": "Weapons"}
 const QUIET_RANGE := {"unit": 4.0, "max": 32.0, "cap": -5.0, "bus": "Weapons"}
 ## 이 거리(m) 사이에서 가까운 소리가 먼 소리로 서서히 바뀐다.
-const CROSSFADE := Vector2(26.0, 48.0)
+const CROSSFADE := Vector2(18.0, 38.0)
 
 ## 맵에서 나는 소리: files(뒤에 _1.._n이 붙는 변형 수, 1이면 그대로), db, unit, max, cap,
 ## wobble(높낮이 흔들림), dull(벽 뒤에서 대신 낼 소리), bus.

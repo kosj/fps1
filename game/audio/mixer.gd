@@ -14,8 +14,9 @@ extends RefCounted
 const Settings := preload("res://game/core/settings.gd")
 
 ## [이름, 보낼 버스, 기본 음량(dB)]. 순서가 버스 번호다(보낼 버스가 늘 앞에 있어야 한다).
+## Field의 -3은 여유분이다: 총 셋과 폭발 둘이 겹쳐도 넘침 막기에 기대지 않는다(tools/audio/capture.gd의 fight).
 const BUSES := [
-	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", 0.0],
+	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", -3.0],
 	["Weapons", "Field", 0.0], ["World", "Field", 0.0], ["Ambience", "Field", 0.0],
 	["UI", "Effects", 0.0], ["Voice", "Master", 0.0], ["Music", "Master", 0.0],
 ]
@@ -29,7 +30,7 @@ const CLEAR_HZ := 20000.0
 ## 이보다 큰 소리는 누른다(폭발 여러 개가 겹칠 때만 닿는다).
 const CEILING_DB := -1.0
 ## 말이나 큰 소리에 자리를 내줄 때 줄어들고 돌아오는 빠르기(dB/초).
-const DUCK_DOWN := 40.0
+const DUCK_DOWN := 80.0
 const DUCK_UP := 12.0
 
 ## 화면이 없어도 소리를 튼다. 실제 재생을 재는 테스트와 녹음 도구만 켠다.

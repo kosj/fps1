@@ -27,6 +27,12 @@ const CLOSE := 1.5
 const IMPACT_GAP := 0.05
 const IMPACT_LIMIT := 2
 
+## 가까운 폭발은 잠깐 총소리를 누른다. 폭발이 크게 들리고, 겹쳐서 넘치지도 않는다.
+const BLASTS := ["explosion", "airstrike", "flashbang"]
+const BLAST_REACH := 25.0
+const BLAST_DUCK := 5.0
+const BLAST_TIME := 0.35
+
 static var _voices: Array[AudioStreamPlayer3D] = []
 static var _last := {}
 static var _bank := {}
@@ -40,6 +46,8 @@ static func at(from: Node, key: String, point: Vector3, extra_db := 0.0) -> Audi
 	if not Mixer.audible() or not from.is_inside_tree():
 		return null
 	var row: Dictionary = Table.WORLD[key]
+	if key in BLASTS and distance(from, point) < BLAST_REACH:
+		Mixer.duck("Weapons", BLAST_DUCK, BLAST_TIME)
 	return play(from, _pick(row["file"], row["count"]), point, row, row["db"] + extra_db,
 		float(row.get("pitch", 1.0)) * wobble(row["wobble"]))
 
