@@ -57,6 +57,8 @@ if (kind === 'mobile') {
 } else {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
 }
+// CPU=4 처럼 주면 그만큼 느린 기기로 흉내 낸다(라이트하우스의 휴대폰 기준이 4배다).
+if (process.env.CPU) await send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.CPU) });
 const t0 = Date.now();
 await send('Page.navigate', { url });
 // 메뉴가 뜰 때까지: 캔버스가 생기고 엔진이 돌기 시작하면 로그가 찍힌다.
@@ -99,5 +101,7 @@ for (const g of (process.env.GESTURES ?? '').split(';').filter(Boolean)) {
   }
 }
 if (taps.length && !process.env.GESTURES) { await sleep(Number(process.env.GAME_WAIT ?? 30000)); await shot('game'); }
+// ?perf=1로 연 페이지의 측정값(game/core/perf_log.gd)은 모두 보여 준다.
+for (const l of logs.filter((l) => l.includes('PERF '))) console.log(l.slice(l.indexOf('PERF ')));
 console.log('LOGS'); for (const l of logs.filter((l) => !/^log: $/.test(l)).slice(0, 40)) console.log('  ' + l.slice(0, 220));
 ws.close(); chrome.kill(); process.exit(0);
