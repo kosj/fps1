@@ -15,9 +15,10 @@
 | shot_revolver, revolver_open, _load, _close | 리볼버의 총소리 3가지와 실린더 젖히기·넣기·닫기(`tools/audio/make_revolver.py`, 같은 CC0 녹음) |
 | back_shot_* 1~2 | 등 뒤에서 나는 총소리. 귓바퀴가 가리는 높은 대역을 덜었다. 웹에는 소리마다 거는 필터가 없어서 파일로 둔다 |
 | far_rifle, _smg, _lmg, _dmr, _sniper, _shotgun, _pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
-| tail_auto(돌격소총), _smg, _heavy(경기관총), _dmr, _pistol, _shotgun, _sniper | 바깥에서 쏜 뒤의 울림(스테레오). 연발총은 연사가 끝난 뒤, 나머지는 쏠 때마다 |
+| tail_auto(돌격소총), _smg, _heavy(경기관총) / tail_dmr, _pistol, _shotgun, _sniper 1~2 | 바깥에서 쏜 뒤의 울림(스테레오). 연발총은 연사가 끝난 뒤, 나머지는 쏠 때마다 둘 가운데 하나 |
 | room_light, _rifle, _heavy | 지붕 아래에서 쏠 때의 짧은 울림(스테레오) |
 | explosion_1~3, flashbang | 수류탄과 공습, 섬광탄 |
+| far_explosion_1~2 | 멀거나 벽에 가린 폭발. 25~55 m 사이에서 가까운 소리와 섞이며 바뀐다. 1.5 kHz 위가 없는 긴 우르릉거림 |
 
 ## 총을 다루는 소리: 실제 총 녹음 (CC0)
 
@@ -43,9 +44,11 @@
 
 | 파일 | 내용 | 쓰는 곳 |
 |---|---|---|
-| step_metal, _dirt, _snow, _wood 1~5 | 재질마다 다른 군화 발소리 | 내 발소리, 다른 사람의 3D 발소리 |
+| step_1~6(콘크리트), step_metal, _dirt, _snow, _wood 1~5 | 재질마다 다른 군화 발소리. 한 재질은 한 원본에서 잘라 같은 바닥으로 들린다 | 내 발소리, 다른 사람의 3D 발소리 |
 | impact_metal, _dirt, _snow, _wood 1~3 | 재질마다 다른 탄착 | 탄착 자리 3D |
 | near_miss_1~4 | 귀 옆을 스치는 총알 | 적의 총알이 가까이 지날 때 |
+| flesh_1~3 | 남이 총에 맞는 소리 | 맞은 사람 3D |
+| smoke_pop / smoke_hiss | 연막탄이 터지는 순간 / 연기가 새는 반복음 | 연막탄(소리 표의 WORLD, LOOPS) |
 | fall_1~3 / death | 장비를 멘 몸이 쓰러지는 소리 | 다른 사람 / 나 |
 | wave_horn | 먼 뿔나팔 | 생존 모드의 물결 시작 |
 | ambience_harbor, _refinery, _wind, _yard, _desert | 맵의 바탕 소리. 원본 다섯 개를 겹쳐 이은 32초 스테레오 반복 | `ambience.gd` |
@@ -59,9 +62,9 @@
 | equip | 총을 들어 올리는 옷·장비 소리 | 무기 바꾸기 |
 | hitmarker / headshot / kill | 맞힘 / 헬멧 맞힘 / 처치 확인(머리를 맞혀 잡으면 둘이 겹친다) | 맞힘 표시 |
 | hurt | 몸에 맞는 둔탁한 소리 | 내가 맞았을 때 |
-| step_1~6 / impact_1~3 | 콘크리트 발소리 / 콘크리트 탄착 | 콘크리트 바닥과 벽 |
-| land / slide_1 / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동(나, 다른 사람) |
-| pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비, 다른 사람의 근접 공격 |
+| impact_1~3 | 콘크리트 탄착 | 콘크리트 벽 |
+| land / slide_1 / vault | 착지 / 미끄러지기 / 난간 넘기(높여서 작게 틀면 뛰는 소리) | 이동(나, 다른 사람) |
+| pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비, 다른 사람의 수류탄과 근접 공격 |
 | bounce_1 | 수류탄 튀는 쇳소리 | 수류탄 3D |
 | streak_ready / uav / jam / alarm / tag | 킬스트릭 준비 비프 / UAV 소나 핑 / 재밍 잡음 / 경보 두 번(적의 것) / 인식표 줍기 | 킬스트릭·인식표 알림 |
 | jet_flyby | 전투기 저공 통과(도플러) | 공습 |
@@ -73,6 +76,7 @@
 | 파일 | 내용 |
 |---|---|
 | step_dull_1~4 | 벽 뒤의 발소리. step_1~4를 520 Hz 아래로 깎았다. 웹에는 거리에 따른 저역 통과가 없어서 파일로 둔다 |
+| plant_beep / bomb_beep / defuse_loop / sticky | 폭탄 설치 단추 / 시한 장치의 신호음 / 해체하는 반복음 / 붙는 폭약. 코드로 합성했다(SYNTH) |
 | count_tick / count_go / heart / ui_hover / ui_back / ui_denied | 코드로 합성한 신호음(`make_world.py`의 SYNTH) |
 
 귀울림(섬광탄)은 `game/audio/sfx_synth.gd`가 게임 안에서 합성한다.

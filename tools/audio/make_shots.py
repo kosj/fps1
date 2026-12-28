@@ -120,21 +120,21 @@ FAR = {
     "far_pistol": [[["X_31", 0], ["X_33", 0]], [-22, -13, -8, -6, -6, -11, -17, -33], 0.6, 0.8],
 }
 # 내 총의 꼬리(스테레오): 첫소리를 빼고 바깥의 울림만. 연발총은 마지막 발 뒤에, 나머지는 쏘는 순간부터 난다.
-# [원본, 대역, 울림(초), 길이]
+# [원본들(변형마다 하나), 대역, 울림(초), 길이]. 한 발씩 쏘는 총은 쏠 때마다 나므로 변형이 둘이다.
 TAILS = {
-    "tail_auto": [["D_23", 0], [-16, -10, -7, -6, -7, -11, -17, -28], 1.1, 1.3],
-    "tail_smg": [["G_14", 0], [-24, -14, -8, -6, -6, -10, -16, -28], 0.8, 1.0],
-    "tail_heavy": [["C_23", 0], [-10, -7, -6, -7, -9, -12, -18, -30], 1.4, 1.6],
-    "tail_dmr": [["U_17", 0], [-16, -11, -8, -6, -6, -9, -15, -27], 1.3, 1.4],
-    "tail_pistol": [["X_30", 0], [-24, -14, -8, -5, -6, -11, -17, -28], 0.7, 0.9],
-    "tail_shotgun": [["O_14", 0], [-9, -5, -5, -8, -12, -17, -23, -34], 1.5, 1.6],
-    "tail_sniper": [["W_22", 0], [-7, -5, -7, -10, -11, -12, -15, -24], 2.2, 2.3],
+    "tail_auto": [[["D_23", 0]], [-16, -10, -7, -6, -7, -11, -17, -28], 1.1, 1.3],
+    "tail_smg": [[["G_14", 0]], [-24, -14, -8, -6, -6, -10, -16, -28], 0.8, 1.0],
+    "tail_heavy": [[["C_23", 0]], [-10, -7, -6, -7, -9, -12, -18, -30], 1.4, 1.6],
+    "tail_dmr": [[["U_17", 0], ["U_16", 0]], [-16, -11, -8, -6, -6, -9, -15, -27], 1.3, 1.4],
+    "tail_pistol": [[["X_30", 0], ["X_31", 0]], [-24, -14, -8, -5, -6, -11, -17, -28], 0.7, 0.9],
+    "tail_shotgun": [[["O_14", 0], ["O_15", 0]], [-9, -5, -5, -8, -12, -17, -23, -34], 1.5, 1.6],
+    "tail_sniper": [[["W_22", 0], ["W_23", 0]], [-7, -5, -7, -10, -11, -12, -15, -24], 2.2, 2.3],
 }
 # 지붕 아래의 울림(스테레오): 벽이 가까워 바로 돌아오고, 촘촘하고, 금방 사라진다. [원본, 대역, 울림(초), 길이]
 ROOMS = {
-    "room_light": [["G_26", 0], [-24, -13, -7, -6, -6, -9, -14, -22], 0.42, 0.5],
-    "room_rifle": [["D_27", 0], [-15, -9, -6, -7, -7, -9, -13, -20], 0.50, 0.6],
-    "room_heavy": [["O_18", 0], [-10, -6, -5, -8, -9, -12, -16, -24], 0.65, 0.75],
+    "room_light": [[["G_26", 0]], [-24, -13, -7, -6, -6, -9, -14, -22], 0.42, 0.5],
+    "room_rifle": [[["D_27", 0]], [-15, -9, -6, -7, -7, -9, -13, -20], 0.50, 0.6],
+    "room_heavy": [[["O_18", 0]], [-10, -6, -5, -8, -9, -12, -16, -24], 0.65, 0.75],
 }
 # 폭발: 총소리를 느리게 돌려 덩치를 키우고, 깊은 저음과 긴 울림, 떨어지는 파편을 더한다.
 # source [파일, 발]의 목록이고 변형마다 하나씩 쓴다. slow(느린 정도), sub(sub와 같다), decay(울림 초),
@@ -147,6 +147,12 @@ BLASTS = {
     "flashbang": {"source": [["U_12", 0]], "slow": 1.25, "sub": [210, 90, 0.05], "decay": 1.3,
                   "debris": -40, "crack": -6, "press": 6, "seconds": 1.5, "tone": [-16, -10, -8, -8, -8, -8, -9, -11],
                   "drive": 6.0},
+}
+# 먼 폭발: 날카로운 첫소리는 공기가 깎고, 낮은 우르릉거림이 길게 남는다. 값은 BLASTS와 같고 low 위는 덜어 낸다.
+FAR_BLASTS = {
+    "far_explosion": {"source": [["O_19", 0], ["W_27", 0]], "slow": 2.9, "sub": [70, 30, 0.40], "decay": 3.4,
+                      "debris": -70, "crack": -40, "press": 7, "seconds": 3.2, "low": 1500,
+                      "tone": [-8, -6, -6, -6, -10, -18, -30, -42], "drive": 5.0, "level": -18.0},
 }
 # 등 뒤에서 나는 소리: 귓바퀴가 앞에서 온 높은 소리만 모아 주므로 뒤에서 온 것은 무디다(사람은 1 kHz 언저리가
 # 도드라지면 뒤, 3~5 kHz가 도드라지면 앞으로 듣는다). 웹에는 소리마다 거는 필터가 없어 파일로 둔다.
@@ -375,25 +381,25 @@ def far_shot(folder, spec, tone, decay, seconds):
     return fades(y, seconds * 0.4)
 
 
-def tail_only(folder, spec, tone, decay, seconds):
+def tail_only(folder, spec, tone, decay, seconds, index=0):
     x = band(take(folder, spec, seconds), 50, 7000)
     x *= np.exp(-np.arange(len(x)) / RATE / 0.05)
     # 뭉치가 크면 한 발 뒤에 또 한 발이 난 것처럼 들린다.
-    sides = [voice(outdoors(x, decay, seed, 0.3), tone) for seed in (11, 12)]
+    sides = [voice(outdoors(x, decay, seed, 0.3), tone) for seed in (11 + 2 * index, 12 + 2 * index)]
     # 두 쪽이 조금만 다르게: 넓지만 가운데가 비지 않는다.
     middle = 0.5 * (sides[0] + sides[1])
     y = np.stack([middle + 0.75 * (side - middle) for side in sides], axis=1)
     return fades(y / np.abs(y).max(), seconds * 0.4)
 
 
-def room_only(folder, spec, tone, decay, seconds):
+def room_only(folder, spec, tone, decay, seconds, index=0):
     """방 안의 울림. 가까운 벽 여섯에서 돌아온 첫 반사음과, 그 뒤를 채우는 촘촘한 잔향."""
     x = band(take(folder, spec, seconds), 80, 9000)
     x *= np.exp(-np.arange(len(x)) / RATE / 0.03)
     count = int(seconds * RATE)
     t = np.arange(count) / RATE
     sides = []
-    for seed in (31, 32):
+    for seed in (31 + 2 * index, 32 + 2 * index):
         rng = np.random.default_rng(seed)
         room = np.zeros(count)
         for low, high, speed in [(80, 500, 0.8), (500, 2500, 1.0), (2500, 8000, 1.6)]:
@@ -446,6 +452,8 @@ def blast(folder, row, index):
     y /= np.abs(y).max()
     y[:len(snap)] += db(row["crack"]) * snap / np.abs(snap).max()
     y += db(row["debris"]) * debris(count, 5 + index)
+    if "low" in row:
+        y = band(y, None, row["low"], 3)
     # 첫머리의 봉우리를 눌러 몸통과 울림이 크게 들리게 한다.
     return fades(press(y, row["press"]), row["seconds"] * 0.4)
 
@@ -468,11 +476,15 @@ def main():
                 else:
                     save(shot, path, 4)
             _cache.clear()
-    for name, row in BLASTS.items():
+    for name, row in list(BLASTS.items()) + list(FAR_BLASTS.items()):
         if not only or name in only:
             for index in range(len(row["source"])):
                 many = "_%d" % (index + 1) if len(row["source"]) > 1 else ""
-                save(blast(folder, row, index), target / (name + many + ".ogg"), 4)
+                sound, path = blast(folder, row, index), target / (name + many + ".ogg")
+                if "level" in row:
+                    make_world.save(fit(sound, row["level"]), path, 2)
+                else:
+                    save(sound, path, 4)
     for name, (specs, tone, decay, seconds) in FAR.items():
         if not only or name in only:
             for index, spec in enumerate(specs):
@@ -480,9 +492,17 @@ def main():
                      target / ("%s_%d.ogg" % (name, index + 1)), 2)
             _cache.clear()
     for rows, make in ((TAILS, tail_only), (ROOMS, room_only)):
-        for name, (spec, tone, decay, seconds) in rows.items():
+        for name, (specs, tone, decay, seconds) in rows.items():
             if not only or name in only:
-                save(make(folder, spec, tone, decay, seconds), target / (name + ".ogg"), 2)
+                for index, spec in enumerate(specs):
+                    many = "_%d" % (index + 1) if len(specs) > 1 else ""
+                    path = target / (name + many + ".ogg")
+                    sound = make(folder, spec, tone, decay, seconds, 4 * index)
+                    if index == 0:
+                        save(sound, path, 2)
+                        level = loudness(read(path))
+                    else:
+                        make_world.save(fit(sound, level), path, 2)
                 _cache.clear()
     for name, count in BACKS.items():
         if not only or "back_" + name in only:

@@ -39,7 +39,7 @@ def _cuts(name, rows, seconds, level, **options):
         CUTS["%s_%d" % (name, index + 1)] = (source, at, seconds, level, options)
 
 
-_cuts("step", [("concrete_steps_4", t) for t in (0.07, 0.68, 1.18, 1.82, 4.67, 7.95)], 0.28, -24,
+_cuts("step", [("concrete_steps_4", t) for t in (0.07, 0.68, 1.18, 1.82, 4.67, 7.95)], 0.28, -23.2,
       tone=CONCRETE, heel=12)
 _cuts("step_metal", [("steel_steps_2", t) for t in (0.05, 0.94, 1.74, 3.96, 5.92)], 0.32, -24)
 _cuts("step_dirt", [("boot_steps_1", 1.94), ("boot_steps_1", 4.05), ("boot_steps_1", 5.84),
@@ -66,6 +66,11 @@ _cuts("amb_steam", [("steam_hiss_1", 0.04), ("steam_hiss_4", 0.03)], 2.4, -20, f
 _cuts("amb_cable", [("cable_tap_2", 0.55), ("cable_tap_4", 4.10)], 2.4, -20, fade=0.6)
 _cuts("amb_crow", [("crow_caw_2", 1.76), ("crow_caw_4", 0.99)], 2.6, -20, high=300, fade=0.6)
 CUTS["death"] = ("gear_fall_3", 0.22, 0.95, -18, {"low": 1100, "pitch": 0.8, "fade": 0.4})
+# 남이 총에 맞는 소리(짧고 무딘 '퍽'). 내가 맞는 소리와 다르고, 맞힘을 알리는 신호음을 가리지 않게 낮다.
+_cuts("flesh", [("dirt_thud_5", 0.06), ("dirt_thud_5", 1.76), ("dirt_thud_5", 3.48)],
+      0.16, -22, high=110, low=2600, fade=0.12, pitch=1.25)
+# 연막탄이 터지는 순간. 뒤의 연기는 smoke_hiss(LOOPS)가 이어 낸다.
+CUTS["smoke_pop"] = ("smoke_grenade_2", 0.0, 0.9, -20.5, {"high": 60, "fade": 0.6, "low": 7000})
 CUTS["wave_horn"] = ("war_horn_4", 0.10, 3.2, -17, {"high": 60, "fade": 1.4, "lead": 0.05})
 
 # 배경음: 여러 원본을 겹쳐 이은 스테레오 반복음. 왼쪽과 오른쪽은 다른 차례로 이어 넓게 들린다.
@@ -83,18 +88,23 @@ BEDS = {
     "ambience_desert": ["desert_ambience_5", "desert_ambience_4", "desert_ambience_1",
                         "desert_ambience_3", "desert_ambience_5"],
 }
-# 계속 도는 소리: (원본, 길이 초, 목표 음량).
-LOOPS = {"amb_pump": ("pump_hum_4", 4.8, -20)}
-# 음악: (원본, 시작 초, 길이 초, 목표 음량, 끝 페이드 초). tension은 마디(2초)에 맞춘 32초 반복이다.
+# 계속 도는 소리: (원본, 길이 초, 목표 음량, 원본에서 쓰지 않을 앞뒤 초, 저역/고역 통과 Hz).
+LOOPS = {"amb_pump": ("pump_hum_4", 4.8, -20, 0.0, 45, 0),
+         "smoke_hiss": ("steam_hiss_4", 3.2, -21, 0.25, 260, 5200)}
+# 음악: (원본, 시작 초, 길이 초, 목표 음량, 끝 페이드 초).
 MUSIC = {
     "victory": ("Triumph_in_ten_seconds_2", 173.64, 6.4, -15, 1.6),
     "defeat": ("Fallen_honor_1", 0.60, 6.2, -16, 1.6),
-    "tension": ("Final_conflict_pulse_2", 48.205, 32.0, -16, 0.0),
     # 라운드 결과와 무승부: 이긴 음악의 마지막 화음(라장조), 진 음악의 첫 화음(라단조), 화음 없는 북소리.
     "round_won": ("Triumph_in_ten_seconds_2", 177.93, 2.2, -16, 1.0, 3),
     "round_lost": ("Fallen_honor_2", 1.16, 1.7, -16, 0.8, 9),
     "draw": ("Final_conflict_pulse_2", 0.19, 1.6, -16, 0.4, 14),
 }
+# 반복 음악: (원본, [악절의 시작 초], 악절의 길이 초, 목표 음량). 마지막 1분에는 음악이 점점 차올라야 하므로,
+# 원본에서 여덟째 마디마다 숨을 고르는 자리를 빼고 일곱 마디(2초씩)짜리 악절 둘을 이어 28초를 돈다. 어느 2초도
+# 가운데보다 3 dB 넘게 작지 않다(check_levels.py가 잰다).
+PHRASES = {"tension": ("Final_conflict_pulse_2", [48.205, 80.205], 14.0, -16)}
+PHRASE_FADE = 0.06
 # 이미 있던 파일의 목표 음량. 장전 소리끼리, 발소리끼리 크기가 들쭉날쭉하지 않게 한다.
 LEVELS = {
     "hitmarker": -20, "headshot": -19, "kill": -18, "hurt": -19, "bolt": -21, "pump": -21,
@@ -262,9 +272,28 @@ def bed(folder, names):
 
 
 def loop(folder, row):
-    name, seconds, level = row
-    x = band(source(folder, name), 45)
+    name, seconds, level, skip, low, high = row
+    x = source(folder, name)
+    x = band(x[int(skip * RATE):len(x) - int(skip * RATE)], low, high)
+    if skip:
+        # 뒤로 갈수록 작아지는 소리는 편 다음에 쓴다.
+        x = even(x[:int(np.flatnonzero(np.abs(x) > 0.2 * np.abs(x).max())[-1])], 1.0)
     return fit(smooth_seam(chain([x], seconds, 1.0)), level)
+
+
+def phrases(folder, row):
+    """악절들을 마디의 첫 박 바로 앞에서 같은 세기로 겹쳐 잇는다. 마지막 악절은 첫 악절로 이어진다."""
+    name, starts, seconds, level = row
+    x, over, long = source(folder, name, True), int(PHRASE_FADE * RATE), int(seconds * RATE)
+    ring = np.zeros((long * len(starts), x.shape[1]))
+    for index, start in enumerate(starts):
+        begin = int(start * RATE) - over
+        part = x[begin:begin + over + long].copy()
+        ramp = np.linspace(0, np.pi / 2, over)[:, None]
+        part[:over] *= np.sin(ramp)
+        part[-over:] *= np.cos(ramp)
+        ring[(index * long - over + np.arange(len(part))) % len(ring)] += part
+    return fit(ring, level)
 
 
 def music(folder, row):
@@ -308,7 +337,27 @@ def smooth_seam(x):
     return np.roll(x, -int(np.argmin(step + 0.02 * slow)), axis=0)
 
 
+def ratchet():
+    """해체하는 손: 공구가 한 번에 두 번씩 딸깍이고, 장치가 낮게 웅웅거린다. 1.2초를 돈다."""
+    count = int(1.2 * RATE)
+    t = np.arange(count) / RATE
+    x = 0.10 * (np.sin(2 * np.pi * 120 * t) + 0.6 * np.sin(2 * np.pi * 360 * t))
+    noise = band(np.random.default_rng(8).normal(size=count), 1400, 7000)
+    for index, at in enumerate((0.05, 0.17, 0.45, 0.57, 0.85, 0.97)):
+        late = t - at
+        size = 1.0 if index % 2 == 0 else 0.6
+        x += size * noise * np.where(late >= 0, np.exp(-np.maximum(late, 0) / 0.006), 0)
+        x += size * np.where(late >= 0, np.sin(2 * np.pi * 640 * late) * np.exp(-np.maximum(late, 0) / 0.02), 0)
+    return x
+
+
 SYNTH = {
+    # 폭탄: 설치할 때 누르는 단추, 시한 장치의 신호음(작은 스피커에서도 들리게 1~3 kHz), 해체하는 손.
+    "plant_beep": (lambda: tone(0.10, [(1480, 1), (2960, 0.25)], 0.045, 0.3), -23),
+    "bomb_beep": (lambda: tone(0.16, [(1047, 1), (2093, 0.6), (3140, 0.35)], 0.075, 0.2), -20),
+    "defuse_loop": (ratchet, -23),
+    # 붙는 폭약이 벽이나 몸에 달라붙는 소리.
+    "sticky": (lambda: tone(0.20, [(210, 1), (420, 0.7), (1150, 0.3)], 0.030, 1.0), -21),
     "count_tick": (lambda: tone(0.14, [(880, 1), (1760, 0.35)], 0.030, 0.5), -21),
     "count_go": (lambda: tone(0.50, [(1320, 1), (1980, 0.5), (2640, 0.25)], 0.130, 0.6), -18),
     "heart": (heart, -20),
@@ -359,6 +408,9 @@ def main():
     for name, row in MUSIC.items():
         if wanted(name):
             save(music(folder, row), target / "music" / (name + ".ogg"), 2, 44100)
+    for name, row in PHRASES.items():
+        if wanted(name):
+            save(phrases(folder, row), target / "music" / (name + ".ogg"), 2, 44100)
     for name, (make, level) in SYNTH.items():
         if wanted(name):
             save(fit(make(), level), target / "sfx" / (name + ".ogg"), 3)
