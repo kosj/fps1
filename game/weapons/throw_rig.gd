@@ -20,6 +20,11 @@ const KEYS := [
 const KEY_RELEASE := 0.3
 ## 젖힌 자세의 시각. 버튼을 누르고 있으면(held) 여기서 멈춰 기다린다(grenade_throw.gd의 WIND와 같다).
 const KEY_HOLD := 0.22
+## 들고 있는 동안의 자세: 앞을 가리지 않게 손을 화면 오른쪽 아래로 내린다. [손목, 팔꿈치, 회전(도)].
+const COOK_POSE := [Vector3(0.23, -0.14, -0.34), Vector3(0.36, -0.42, 0.0), 78.0]
+## 그 자세로 내려가는 시간과, 놓는 순간 다시 휘두르러 올라오는 시간(초).
+const COOK_IN := 0.2
+const COOK_OUT := 0.06
 ## 총이 내려갔다 올라오는 시간(초): 내리기, 다시 올리기 시작, 다 올라옴.
 const DIP_IN := 0.12
 const DIP_HOLD := 0.42
@@ -36,6 +41,7 @@ var _arm: Node3D
 ## 손에 쥔 것: 종류 → 모델.
 var _in_hand := {}
 var _hold_time := 0.0
+var _cook_blend := 0.0
 
 
 ## kind("frag", "flash")를 던지는 동작을 처음부터. release는 누른 뒤 손을 놓을 때까지(초).
@@ -45,6 +51,7 @@ func play(kind: String, release: float) -> void:
 	_scale = release / KEY_RELEASE
 	_time = 0.0
 	_hold_time = 0.0
+	_cook_blend = 0.0
 	held = false
 	for key: String in _in_hand:
 		(_in_hand[key] as Node3D).visible = key == kind
@@ -72,7 +79,9 @@ func _process(delta: float) -> void:
 	if held and _time + delta >= KEY_HOLD * _scale:
 		_time = KEY_HOLD * _scale
 		_hold_time += delta
+		_cook_blend = minf(_cook_blend + delta / COOK_IN, 1.0)
 	else:
+		_cook_blend = maxf(_cook_blend - delta / COOK_OUT, 0.0)
 		_time += delta
 	_pose()
 
@@ -97,6 +106,10 @@ func _pose() -> void:
 	var hand := (a[1] as Vector3).cubic_interpolate(b[1], before[1], after[1], weight)
 	var elbow := (a[2] as Vector3).cubic_interpolate(b[2], before[2], after[2], weight)
 	var roll := lerpf(float(a[3]), float(b[3]), weight)
+	var cook := smoothstep(0.0, 1.0, _cook_blend)
+	hand = hand.lerp(COOK_POSE[0], cook)
+	elbow = elbow.lerp(COOK_POSE[1], cook)
+	roll = lerpf(roll, float(COOK_POSE[2]), cook)
 	if held:
 		# 들고 있는 동안 손이 조금씩 숨 쉬듯 흔들린다.
 		hand += Vector3(0.0, sin(_hold_time * 5.0) * 0.004, 0.0)

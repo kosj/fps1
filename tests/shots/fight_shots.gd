@@ -33,9 +33,10 @@ func _ready() -> void:
 		[182, _press.bind("aim")], [215, "aim_shotgun"], [216, _release.bind("aim")],
 		[220, _place.bind(16, 0, 14.0)], [250, _press.bind("aim")], [285, "aim_dot"],
 		[286, _hit.bind(false, false)], [288, "marker_hit"], [310, _hit.bind(true, true)],
-		[315, "marker_kill"], [320, _release.bind("aim")], [340, _hurt], [343, "hurt"],
-		[400, _press.bind("grenade")], [470, "cook"], [480, _release.bind("grenade")],
-		[560, _face_wall], [620, "wall"], [621, _quit],
+		[315, "marker_kill"], [320, _release.bind("aim")], [330, _press.bind("grenade")], [400, "cook"],
+		[402, _release.bind("grenade")], [405, "throw"], [480, _place.bind(0, 7, 14.0)],
+		[520, "hip_lmg"], [522, _press.bind("aim")], [570, "aim_lmg"], [571, _release.bind("aim")],
+		[600, _face_wall], [640, "wall"], [650, _hurt], [653, "hurt"], [654, _quit],
 	]
 
 

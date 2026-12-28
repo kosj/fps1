@@ -75,7 +75,8 @@ func _share_guns(peers: Dictionary) -> void:
 		var team := int(entry["team"])
 		var turn := int(given.get(team, 0))
 		given[team] = turn + 1
-		var gun: int = Armory.PRIMARIES[turn % Armory.PRIMARIES.size()]
+		var step := turn + int(_args.get("seed", 0))
+		var gun: int = Armory.PRIMARIES[step % Armory.PRIMARIES.size()]
 		Authority.choose_primary(entry, Attachments.pack(gun, Attachments.bot_build(turn)))
 
 
