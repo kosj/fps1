@@ -24,6 +24,8 @@ var owners: Array = []
 ## 거점별 점령 진행도(0~1)와 점령 중인 팀.
 var progress: Array = []
 var capturing: Array = []
+## 두 팀이 함께 서 있어 멈춘 거점들.
+var contested := {}
 var scores := [0.0, 0.0]
 var captures := 0
 ## 점령 속도의 배율(커스텀 규칙).
@@ -42,6 +44,7 @@ func reset() -> void:
 	owners.clear()
 	progress.clear()
 	capturing.clear()
+	contested.clear()
 	for index in centers.size():
 		owners.append(NEUTRAL)
 		progress.append(0.0)
@@ -72,17 +75,19 @@ func update(delta: float, positions_by_team: Array) -> void:
 		scores[team] += owners.count(team) * POINT_RATE * delta
 
 
-## 스냅샷과 화면 표시에 쓰는 거점 상태. 각 항목은 [소유 팀, 진행도, 점령 중인 팀].
+## 스냅샷과 화면 표시에 쓰는 거점 상태. 각 항목은 [소유 팀, 진행도, 점령 중인 팀, 두 팀이 함께 있는지].
 func state() -> Array:
 	var rows: Array = []
 	for index in centers.size():
-		rows.append([owners[index], progress[index], capturing[index]])
+		rows.append([owners[index], progress[index], capturing[index], contested.has(index)])
 	return rows
 
 
 func _update_zone(index: int, count_a: int, count_b: int, delta: float) -> void:
 	if count_a > 0 and count_b > 0:
+		contested[index] = true
 		return
+	contested.erase(index)
 	if count_a + count_b == 0:
 		_decay(index, delta / DECAY_TIME)
 		return

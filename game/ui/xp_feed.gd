@@ -109,7 +109,7 @@ func show_level_up(level: int, names: Array) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	holder.add_child(title)
 	for weapon_name: String in names:
-		var text := ("NEW  %s" if short else "NEW WEAPON  %s  ·  LOADOUT") % weapon_name
+		var text := ("NEW  %s" if short else "UNLOCKED  %s") % weapon_name
 		var unlocked := UiStyle.caption(text, UiStyle.TEXT, 13)
 		unlocked.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		unlocked.size_flags_vertical = Control.SIZE_SHRINK_CENTER

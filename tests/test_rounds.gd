@@ -257,6 +257,34 @@ func test_the_bot_that_leaves_is_from_the_bigger_team() -> String:
 	return "" if Roster.bot_to_leave(peers) == 1000 else "a dead bot should leave first"
 
 
+func test_teams_are_evened_when_people_leave() -> String:
+	var rules := MatchRules.new()
+	var peers := {
+		1000: _member("bot", 0, true, 3), 7: _member("peer", 0, true, 0),
+		8: _member("peer", 0, true, 0), 9: _member("peer", 0, true, 0),
+		10: _member("peer", 1, true, 0),
+	}
+	if Roster.even_out(rules, peers, false) != [1000]:
+		return "the bot should change sides"
+	peers.erase(1000)
+	peers.erase(10)
+	if Roster.even_out(rules, peers, false) != []:
+		return "people should not be moved while they fight"
+	if Roster.even_out(rules, peers, true) != [9]:
+		return "the last to join should move between matches"
+	return ""
+
+
+func test_survival_ends_when_every_defender_is_out() -> String:
+	var made := _start({"mode": "surv", "allies": 1, "enemies": 2, "lives": 1}, 3)
+	var peers: Dictionary = made[1]
+	for id: int in peers:
+		peers[id]["kind"] = "bot"
+		if int(peers[id]["team"]) == Survival.PLAYERS:
+			peers[id]["player"].alive = false
+	return "" if Roster.is_over(made[0], peers, made[2]) else "nobody is left to defend"
+
+
 static func _member(kind: String, team: int, alive: bool, kills: int) -> Dictionary:
 	var entry := _entry(team, kind)
 	entry["player"].alive = alive
