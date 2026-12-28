@@ -18,6 +18,9 @@ const SLIDE_MAX_TIME := 0.9
 const MANTLE_MIN_HEIGHT := 0.4
 const MANTLE_MAX_HEIGHT := 1.5
 const MANTLE_TIME := 0.3
+## 발아래 바닥에서 이보다 높은 턱은 점프를 보태도 못 넘는다. 2.5 m 컨테이너나 경기장 벽을
+## 맨바닥에서 바로 오르지 못하고, 디딤 상자(1.2 m)를 놓은 곳으로만 올라가게 한다.
+const CLIMB_LIMIT := 1.6
 
 
 ## 입력 방향(x: 좌우, y: 전후, 전진이 -1)과 시선 yaw로 목표 수평 속도를 구한다.
@@ -73,6 +76,11 @@ static func slide_finished(horizontal_speed: float, elapsed: float) -> bool:
 ## 발 기준 난간 높이가 넘을 수 있는 범위인지.
 static func can_mantle(ledge_height: float) -> bool:
 	return ledge_height >= MANTLE_MIN_HEIGHT and ledge_height <= MANTLE_MAX_HEIGHT
+
+
+## 발아래 바닥(support)에서 본 턱(ledge)의 높이가 오를 수 있는 범위인지.
+static func can_climb(ledge: float, support: float) -> bool:
+	return ledge - support <= CLIMB_LIMIT
 
 
 ## 난간 넘기 경로. 먼저 위로 오르고 뒤이어 앞으로 넘어간다. progress는 0~1.

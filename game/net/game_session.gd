@@ -507,6 +507,9 @@ func fill_with_bots(coming := 0) -> void:
 		while _peers.has(BOT_ID + index):
 			index += 1
 		_add_bot(index)
+	for id: int in Roster.even_out(_rules, _peers, false):
+		_peers[id]["player"].alive = false
+		_peers[id]["respawn"] = 0.0
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
@@ -620,6 +623,7 @@ func _tick_authority(delta: float) -> void:
 					cmd.move = Vector2.ZERO
 					cmd.buttons = 0
 				player.simulate(cmd, delta)
+		_combat.check_fall(id, entry)
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry["avatar"] != null:
 			entry["avatar"].set_pose(player.is_low(), player.alive)
@@ -657,6 +661,7 @@ func _start_new_match() -> void:
 	await _change_map(following, ModeLine.title(_rules.upcoming_mode()))
 	_rules.next_match(_map)
 	_rules.players = _peers.size()
+	Roster.even_out(_rules, _peers, true)
 	_start_clock()
 	# 지난 판의 자리는 스폰을 고를 때 세지 않는다.
 	_spawns.reset()
@@ -821,7 +826,8 @@ func _rpc_damaged(from: Vector3) -> void:
 ## 서버에 접속 중이면 서버가 정하므로 false를 돌려주고, 바뀐 결과는 스냅샷으로 받는다.
 func choose_primary(id: int) -> bool:
 	Settings.write(Settings.PRIMARY, id)
-	var code := Armory.Attachments.saved_code(id)
+	var code := Progression.allowed_code(
+		Armory.Attachments.saved_code(id), Armory.DEFAULT_PRIMARY)
 	if mode == Mode.CLIENT:
 		_rpc_loadout.rpc_id(1, code)
 	elif mode == Mode.RANGE and _local != null:
@@ -838,7 +844,8 @@ func _saved_primary() -> int:
 	if _bot != null:
 		return Armory.Attachments.pack(int(_args.get("primary", 0)), int(_args.get("build", 0)))
 	var saved := int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY))
-	return Armory.Attachments.saved_code(Progression.allowed_primary(saved, Armory.DEFAULT_PRIMARY))
+	return Progression.allowed_code(
+		Armory.Attachments.saved_code(saved), Armory.DEFAULT_PRIMARY)
 
 
 ## 경험치와 아나운서(연습장 제외). 테스트용 스크립트 봇과 화면 없는 실행은 경험치를 세기만 하고

@@ -165,6 +165,7 @@ static func flat(color: Color, roughness: float, metallic: float) -> ShaderMater
 		made.set_shader_parameter("tint", color)
 		made.set_shader_parameter("roughness", roughness)
 		made.set_shader_parameter("metallic", metallic)
+		made.set_meta("flat", true)
 		_cache[key] = made
 	return _cache[key]
 

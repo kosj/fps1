@@ -14,6 +14,7 @@ const Props := preload("res://game/world/props.gd")
 const CHUNK := 32.0
 ## 바닥에 닿은 상자를 바닥 아래로 내리는 깊이(m).
 const SINK := 0.15
+const PAINT_BEVEL := 0.012
 ## 접지 그림자 판의 묶음 이름(maps/dressing.gd). 구운 간접광이 있으면 필요 없다.
 const CONTACT_GROUP := &"contact_shadow"
 ## 상자 여러 개를 이미 한 메시로 묶은 것(maps/arena_kit.gd의 add_box_batch)이 갖는 상자 목록
@@ -72,19 +73,21 @@ static func merge(map: Node3D) -> void:
 		var taken := false
 		for surface in instance.mesh.get_surface_count():
 			var material := instance.get_active_material(surface) as ShaderMaterial
-			if material == null or not material.has_meta("kind"):
+			var square := instance.mesh is BoxMesh or instance.has_meta(BOXES_META)
+			# 한 색으로 칠한 것(난간, 진영 띠)은 상자만 합친다.
+			var painted := material != null and square and material.has_meta("flat")
+			if material == null or not (painted or material.has_meta("kind")):
 				if casts:
 					WorldLight.cast_static(instance)
 				continue
-			var kind: String = material.get_meta("kind")
-			if Surfaces.is_ground(kind):
+			var kind: Variant = material if painted else material.get_meta("kind")
+			if not painted and Surfaces.is_ground(kind):
 				continue
 			var place := map.global_transform.affine_inverse() * instance.global_transform
-			var square := instance.mesh is BoxMesh or instance.has_meta(BOXES_META)
 			for part: Array in _parts(instance, surface, place):
 				var at: Vector3 = (part[0] as Transform3D).origin
 				var cell := Vector2i(floori(at.x / CHUNK + 0.5), floori(at.z / CHUNK + 0.5))
-				var key := [kind, material.get_meta("variant"), square, casts, cell]
+				var key := [kind, material.get_meta("variant", ""), square, casts, cell]
 				if not groups.has(key):
 					groups[key] = []
 				groups[key].append(part)
@@ -109,8 +112,14 @@ static func _parts(instance: MeshInstance3D, surface: int, place: Transform3D) -
 
 
 static func _add_group(map: Node3D, key: Array, items: Array) -> void:
-	var kind: String = key[0]
 	var instance := MeshInstance3D.new()
+	if key[0] is Material:
+		instance.name = "Merged_paint"
+		instance.mesh = _merged_boxes(items, PAINT_BEVEL)
+		instance.material_override = key[0]
+		_place(map, instance, key[3])
+		return
+	var kind: String = key[0]
 	instance.name = "Merged_%s" % kind
 	if bool(key[2]):
 		instance.mesh = _merged_boxes(items, Surfaces.bevel(kind))
@@ -123,8 +132,12 @@ static func _add_group(map: Node3D, key: Array, items: Array) -> void:
 		instance.material_override = (
 			Surfaces.frame(kind) if key[1] == "frame" else Surfaces.material(kind)
 		)
+	_place(map, instance, key[3])
+
+
+static func _place(map: Node3D, instance: MeshInstance3D, casts: bool) -> void:
 	map.add_child(instance)
-	if bool(key[3]):
+	if casts:
 		WorldLight.cast_static(instance)
 	else:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

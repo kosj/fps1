@@ -64,11 +64,37 @@ static func bot_to_leave(peers: Dictionary) -> int:
 	return leaving
 
 
+## 두 팀의 수가 둘 넘게 차이 나면(사람이 나갔을 때) 많은 쪽에서 옮긴다. 싸우는 중에는 봇만,
+## 판 사이(between)에는 봇이 없으면 가장 늦게 들어온 사람도 옮긴다. 옮긴 참가자들의 id를 돌려준다.
+static func even_out(rules: MatchRules, peers: Dictionary, between: bool) -> Array:
+	var moved: Array = []
+	if rules.custom.custom:
+		return moved
+	while true:
+		var members := [[], []]
+		for id: int in peers:
+			members[int(peers[id]["team"])].append(id)
+		var bigger := 0 if members[0].size() > members[1].size() else 1
+		if absi(members[0].size() - members[1].size()) < 2:
+			break
+		var bots: Array = members[bigger].filter(
+			func(id: int) -> bool: return str(peers[id]["kind"]) == "bot")
+		if bots.is_empty() and not between:
+			break
+		var chosen: int = members[bigger].back() if bots.is_empty() else bots[0]
+		peers[chosen]["team"] = 1 - bigger
+		moved.append(chosen)
+		rules.teams_changed = true
+	return moved
+
+
 ## 새 판의 참가자 기록: 목숨과 건 게임 단계.
 static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> void:
 	if rules.infection != null:
 		entry["team"] = rules.infection.team_for_new()
 		rules.teams_changed = true
+		if entry.has("base_speed"):
+			entry["player"].speed_scale = float(entry["base_speed"])
 	entry["carrier"] = false
 	entry["held"] = 0.0
 	while team_scores.size() <= int(entry["team"]):
@@ -114,7 +140,8 @@ static func may_respawn(rules: MatchRules, entry: Dictionary) -> bool:
 ## 판이 끝났는지: 목표 점수, 또는 목숨을 다 써서 한 팀만 남았거나 사람이 모두 빠졌을 때.
 static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) -> bool:
 	if rules.survival != null:
-		return rules.survival.cleared >= rules.score_limit() or _humans_out(peers)
+		return rules.survival.cleared >= rules.score_limit() or _humans_out(peers) \
+			or not _standing_teams(peers).has(Survival.PLAYERS)
 	if rules.infection != null:
 		return rules.infection.is_over(peers)
 	if int(team_scores.max()) >= rules.score_limit():

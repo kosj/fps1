@@ -91,6 +91,13 @@ func apply_damage(
 		Effects.hit_puff(_session, at)
 
 
+## 맵 밖으로 떨어졌으면 쓰러뜨린다(자폭처럼 킬로 세지 않는다). 세션이 매 틱 부른다.
+func check_fall(id: int, entry: Dictionary) -> void:
+	var player = entry["player"]
+	if player.alive and Authority.fell_out(player.global_position):
+		apply_damage(id, id, 100000.0, false, player.global_position, "fall")
+
+
 ## 폭발. 수류탄과 공습은 피해를, 섬광탄은 눈부심을 준다.
 func explode(owner_id: int, at: Vector3, kind: String) -> void:
 	var peers: Dictionary = _session.peers()
