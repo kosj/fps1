@@ -241,15 +241,16 @@ func _refill(peers: Dictionary, delta: float) -> void:
 				player.flashes + 1, maxi(int(custom.value("flashes")), player.flashes))
 
 
-## 물결을 막으면 쓰러진 우리 편은 목숨을 다 썼어도 돌아오고, 서 있던 사람은 체력과 수류탄을 채운다.
+## 물결을 막으면 우리 편은 목숨을 하나씩 돌려받고(처음 수까지), 쓰러진 사람은 바로 돌아오고, 서 있던
+## 사람은 체력과 수류탄을 채운다.
 func _revive(peers: Dictionary) -> void:
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
 		if int(entry["team"]) != Survival.PLAYERS:
 			continue
+		if int(entry.get("lives", -1)) >= 0:
+			entry["lives"] = mini(int(entry["lives"]) + 1, maxi(custom.spare_lives(), 1))
 		if not entry["player"].alive:
-			if int(entry.get("lives", -1)) == 0:
-				entry["lives"] = 1
 			entry["respawn"] = 0.0
 			continue
 		var player = entry["player"]
