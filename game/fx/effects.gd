@@ -2,6 +2,7 @@ extends RefCounted
 ## 총구 화염, 예광탄, 탄착(탄흔·먼지·불꽃), 탄피 같은 짧은 시각 효과를 만든다.
 ## 웹(WebGL2)에서도 같은 모습이 나오도록 CPU 파티클과 절차적 텍스처만 쓴다.
 
+const WorldSound := preload("res://game/audio/world_sound.gd")
 const TRACER_TIME := 0.06
 const HOLE_TIME := 10.0
 const PUFF_TIME := 0.7
@@ -80,7 +81,7 @@ static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 	parent.get_tree().create_timer(TRACER_TIME).timeout.connect(line.queue_free)
 
 
-## 탄착: 탄흔과 먼지, 불꽃. 돌려준 노드에 소리 같은 것을 더 붙일 수 있고 HOLE_TIME 뒤에 사라진다.
+## 탄착: 탄흔과 먼지, 불꽃, 재질에 맞는 소리. 돌려준 노드는 HOLE_TIME 뒤에 사라진다.
 static func impact(parent: Node, point: Vector3, normal: Vector3) -> Node3D:
 	if _hole_material == null:
 		_hole_material = StandardMaterial3D.new()
@@ -94,6 +95,7 @@ static func impact(parent: Node, point: Vector3, normal: Vector3) -> Node3D:
 		_spark_material = _unshaded(Color(1.0, 0.8, 0.4), true)
 		_spark_material.albedo_texture = glow_texture()
 		_spark_material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	WorldSound.impact(parent, point)
 	var root := Node3D.new()
 	parent.add_child(root)
 	root.look_at_from_position(point + normal * 0.006, point + normal, _up_for(normal))
