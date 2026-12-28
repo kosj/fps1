@@ -182,7 +182,7 @@ game/weapons/models/  총기와 1인칭 팔 GLB
 game/player/models/   병사 GLB (동작 8종 포함)
 game/audio/sfx/       효과음 OGG
 maps/                 맵 씬(depot, compound, outpost, harbor, refinery), maps/catalog.gd(맵 목록), maps/arena_base.gd(대칭 맵 공통),
-                      maps/textures(재질), maps/props(엄폐물 GLB)
+                      maps/textures(재질), maps/props(엄폐물 GLB, 소품 키트, 자국), maps/<맵>/decor_<맵>.gd(소품과 랜드마크)
 tests/                단위 테스트, smoke, 네트워크 테스트, shots(화면 캡처)
 tools/asset_pipeline/ 에셋 제작 스크립트 (Blender, 하늘)
 tools/ui/             UI 글꼴과 아이콘 글꼴 만들기
@@ -213,7 +213,12 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | UI 아이콘 | Font Awesome Free Solid에서 쓰는 82개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |
 | 로고와 앱 아이콘 | 첫 글자를 강철 빔으로 그린 이름(`game/ui/wordmark.gd`)과 같은 치수의 아이콘 | `python3 tools/ui/make_app_icon.py game/ui/icons/app_icon.png` |
 | 웹 페이지의 글꼴 | 게임 글꼴에서 영문만 남겨 페이지에 바로 싣는다(약 20 KB) | `python3 tools/web/shell_fonts.py game/ui/fonts tools/web/shell.html` |
-| 맵 사진(메뉴) | `views.tscn` 렌더를 480x270으로 줄임, 배경은 1280x720 | `game/ui/maps/` |
+| 맵 사진(메뉴) | `views.tscn --menu` 렌더(맵마다 랜드마크가 보이는 자리)를 480x270으로 줄임, 배경은 1280x720 | `python3 tests/shots/menu_pictures.py <렌더 폴더> game/ui/maps` |
+| 맵 소품 37종 | Blender 스크립트 모델링, 메시마다 재질 하나를 함께 쓰고 색과 가림은 정점 색 | `blender -b --python tools/asset_pipeline/build_prop_kit.py -- maps/props/kit.glb` (텍스처는 `make_prop_trim.py`) |
+| 바닥과 벽의 자국(기름, 바퀴 자국, 번호) | 코드로 그린 1024 한 장(16칸) | `python3 tools/asset_pipeline/make_decals.py maps/props/decals.png game/ui/fonts/Anton-Regular.ttf` |
+| 화면 효과(화염, 연기, 파편, 탄흔) | 코드로 그린 1024 한 장(64칸) | `python3 tools/asset_pipeline/make_fx_atlas.py game/fx/fx_atlas.png` |
+| 얼룩, 팔의 잔무늬, 콘크리트 바닥 | 코드로 그린 텍스처 | `tools/asset_pipeline/make_grunge.py`, `make_arm_detail.py`, `make_concrete.py` |
+| 맵의 간접광 `maps/<맵>/<맵>_light.png` | 0.5 m 칸마다 하늘이 보이는 정도와 튀는 햇빛을 구운 3D 텍스처 | `godot --headless res://tools/lighting/bake_light.tscn -- --map=depot` (구조물이나 해를 바꾸면 다시 굽는다) |
 
 AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼각형 수·UV·파일 크기를 재고,
 기준은 `docs/asset_quality.md`를 따릅니다. 각진 물체는 AI 메시 대신 스크립트로 모델링합니다.
@@ -234,12 +239,25 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
 화면 하나만 빨리 보려면 `xvfb-run godot --rendering-driver opengl3 --fixed-fps 60 res://tests/ui/ui_check.tscn -- --snap=/tmp/ui --size=844x390 --only=hud`.
 
 맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 일곱 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
+장마다 그리기 호출과 삼각형 수(VIEW 줄)와 하늘 가림 그림이 함께 나오고, `python3 tests/shots/check_luma.py /tmp/views/*_[0-9].png`가 밝기가 알맞은지 검사합니다.
 맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율과, 벽에서 벽까지 또는 40 m 넘게 트인 세로줄의 수를 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.16, Refinery 0.17).
 맵 검사: `godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn -- --map=harbor`가 스폰 시야, 엄폐물, 트인 세로줄,
 오르는 길, 경기장 탈출, 봇이 다니는 모든 길을 실제 플레이어 몸으로 확인합니다. 맵의 지점이나 구조물을 옮기면 먼저
 `res://tests/smoke/nav_bake.tscn -- --map=harbor`로 이동 그래프(`maps/<맵>/<맵>_nav.gd`)를 다시 굽습니다.
 평면도: `map_check.tscn -- --map=harbor --dump=/tmp/harbor.json` 다음 `python3 tools/telemetry/plan.py harbor.png /tmp/harbor.json`.
 3D 해상도별 프레임 비용: `xvfb-run godot --rendering-driver opengl3 --fixed-fps 60 --resolution 1688x780 res://tests/shots/perf_probe.tscn -- --scale=0.6 --bots=5`(같은 기계에서 `--scale=1`과 번갈아 비교).
+
+### 맵 꾸미기
+
+구조물(충돌)과 꾸밈은 따로 둡니다. 구조물은 `maps/<맵>/<맵>.gd`의 표이고, 꾸밈은 `maps/<맵>/decor_<맵>.gd`에 적으면
+`game/world/props.gd`가 맵을 지을 때 읽습니다. `HALF`(소품)와 `HALF_MARKS`(자국)는 180도 돌린 짝이 저절로 생기고,
+`build(map)`에서는 `game/world/sculpt.gd`로 그 맵에만 있는 랜드마크를 짭니다(메시 하나, 그리기 호출 한 번).
+
+- 꾸밈에는 충돌이 없습니다. 벽에 바짝 붙은 얕은 것, 손이 닿지 않는 위쪽, 경기장 밖에만 둡니다. 길에 서 있거나
+  엄폐물을 높이는 것은 `tests/test_look.gd`가 잡습니다. 구조물을 옮기면 그 위의 소품도 여기서 걸립니다.
+- 랜드마크: Depot 노란 갠트리 크레인, Compound 첨탑과 급수탑, Outpost 무전탑, Harbor 관제탑, Refinery 쌍둥이 증류탑.
+- 적이 붉은색 계열이므로 사람 키 높이의 벽과 상자에는 채도 높은 붉은색을 쓰지 않습니다.
+- 같은 소품은 MultiMesh로, 같은 재질의 상자는 메시 하나로 합칩니다. 텍스처를 더하기 전에 맵 팩 크기를 봅니다.
 
 ## 코드 규칙
 

@@ -170,7 +170,7 @@ static func apply_quality(map: Node, viewport: Viewport) -> void:
 	var low := low_graphics()
 	var sun := map.get_node_or_null("Sun") as DirectionalLight3D
 	if sun != null:
-		sun.shadow_enabled = not low
+		sun.shadow_enabled = false
 	viewport.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
 	apply_render_scale(viewport)
 

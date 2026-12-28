@@ -1,0 +1,88 @@
+extends RefCounted
+## 총 모델을 쓸 수 있게 다듬는다. 내 손의 총(view_model)과 다른 병사가 든 총(remote_avatar)이 함께 쓴다.
+## 부착물(조준경, 총구 장치)과 탄창을 고르고, 총 재질(game/world/shaders/gun.gdshaderinc)로 바꾼다.
+## 이것을 거치지 않으면 은색 총에 보통 탄창과 확장 탄창이 겹쳐 보인다.
+
+const Settings := preload("res://game/core/settings.gd")
+const Surfaces := preload("res://game/world/surfaces.gd")
+const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
+const Armory := preload("res://game/weapons/armory.gd")
+const WorldLight := preload("res://game/world/world_light.gd")
+## 총구 자리(muzzle)가 없는 모델일 때 쓰는 총구 위치.
+const MUZZLE_POSITION := Vector3(0.0, 0.0, -0.72)
+## 쇠 부분에 곱하는 색(sRGB). 구운 텍스처가 밝아, 검게 산화시킨 쇠로 보이게 누른다.
+const METAL := Color(0.52, 0.515, 0.505)
+## 총마다 플라스틱 부분의 색. 멀리서도 무슨 총인지 알 수 있게 다르게 둔다(무기 번호별).
+const POLYMERS := {
+	0: Color(0.42, 0.42, 0.41), # 소총: 숯색
+	1: Color(0.58, 0.53, 0.46), # 기관단총: 바랜 모래색
+	2: Color(0.46, 0.42, 0.38), # 산탄총: 짙은 갈회색
+	3: Color(0.50, 0.48, 0.46), # 저격총: 국방색(텍스처가 이미 초록이라 초록을 더하지 않는다)
+	4: Color(0.36, 0.37, 0.39), # 권총: 검정
+	6: Color(0.55, 0.53, 0.50), # 지정사수소총: 텍스처의 황갈색을 눌러 쓴다
+	7: Color(0.48, 0.47, 0.43), # 경기관총: 텍스처의 국방색을 눌러 쓴다
+}
+
+static var _materials := {}
+
+
+## 총 하나에 부착물을 달고 재질을 입힌다. 부착물까지 단 총구 위치(총 모델 좌표)를 돌려준다.
+## own은 내가 든 총인지: 조준경에 조준점이 비치고, 재질이 가까이서 볼 결까지 그린다.
+static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
+	var muzzle := model.find_child("muzzle", true, false) as Node3D
+	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
+	muzzle_at = AttachmentParts.attach(model, data, muzzle_at, own)
+	var polymer: Color = POLYMERS.get(Armory.id_of(data), METAL)
+	for found in model.find_children("*", "MeshInstance3D", true, false):
+		var mesh := found as MeshInstance3D
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if not own:
+			WorldLight.cast_actor(mesh)
+		if mesh.material_override != null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
+			if source != null:
+				mesh.set_surface_override_material(
+					surface, _gun_material(source, polymer, own)
+				)
+	return muzzle_at
+
+
+## 1인칭 팔 모델(models/arms.glb)에 장갑과 소매의 재질을 입힌다.
+static func dress_arms(arms: Node3D) -> void:
+	var low := Settings.low_graphics()
+	var key := ["arms", low]
+	if not _materials.has(key):
+		var made := ShaderMaterial.new()
+		made.shader = load("res://game/world/shaders/arm%s.gdshader" % ("_low" if low else ""))
+		made.set_shader_parameter("detail", load("res://game/weapons/models/arm_detail.jpg"))
+		_materials[key] = made
+	var parts := arms.find_children("*", "MeshInstance3D", true, false)
+	if arms is MeshInstance3D:
+		parts.append(arms)
+	for found in parts:
+		(found as MeshInstance3D).material_override = _materials[key]
+		(found as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## 구운 텍스처를 총 셰이더로 옮긴 재질. 같은 총이면 하나를 함께 쓴다.
+static func _gun_material(
+	source: BaseMaterial3D, polymer: Color, first_person: bool
+) -> ShaderMaterial:
+	var low := Settings.low_graphics()
+	var key := [source.get_rid(), polymer, first_person, low]
+	if _materials.has(key):
+		return _materials[key]
+	var made := ShaderMaterial.new()
+	made.shader = load("res://game/world/shaders/%s%s.gdshader" % [
+		"gun" if first_person else "gun_far", "_low" if low else ""
+	])
+	made.set_shader_parameter("albedo_map", source.albedo_texture)
+	made.set_shader_parameter("normal_map", source.normal_texture)
+	made.set_shader_parameter("orm_map", source.roughness_texture)
+	made.set_shader_parameter("grunge", load(Surfaces.GRUNGE))
+	made.set_shader_parameter("tint", METAL)
+	made.set_shader_parameter("polymer", polymer)
+	_materials[key] = made
+	return made

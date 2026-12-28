@@ -16,7 +16,7 @@ const HarborDressing := preload("res://maps/harbor/harbor_dressing.gd")
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/harbor/harbor_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v). 흐린 하늘이라 해 고도는 낮게 잡는다.
-const SKY := preload("res://maps/sky/harbor_sky.jpg")
+const SKY := "res://maps/sky/harbor_sky.jpg"
 const SKY_SUN := Vector2(0.4690, 0.3081)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 30.0
@@ -273,16 +273,19 @@ static func _shed_half() -> Array:
 ## 창고의 천장과 낮은 박공지붕(지붕도 충돌이 있다), 형광등.
 func _add_shed_top() -> void:
 	var ceiling := Vector3(SHED_SIZE.x + 0.4, 0.3, SHED_SIZE.y + 0.4)
-	add_box(Vector3(0.0, SHED_HEIGHT + 0.15, 0.0), ceiling, "shed_roof")
+	var at := Vector3(0.0, SHED_HEIGHT + 0.15, 0.0)
+	add_box(at, ceiling, "shed_roof")
+	# build_arena 뒤에 놓은 상자는 충돌만 생기므로 모양을 따로 그린다.
+	Kit.add_box_batch(self, [[at, ceiling]], Surfaces.material("shed_roof"))
 	var top := Vector3(0.0, SHED_HEIGHT + 0.31, 0.0)
 	var eaves := Vector2(ceiling.x, ceiling.z) + Vector2.ONE * 0.8
 	Dressing.add_gable_roof(self, top, eaves, 1.4, Surfaces.material("shed_roof"))
 	Kit.add_gable_solid(self, top, eaves, 1.4)
 	for z: float in [-3.6, 3.6]:
 		var lamp := OmniLight3D.new()
-		lamp.position = Vector3(0.0, SHED_HEIGHT - 0.8, z)
+		lamp.position = Vector3(0.0, SHED_HEIGHT - 1.4, z)
 		lamp.light_color = Color(0.86, 0.94, 1.0)
-		lamp.light_energy = 2.6
+		lamp.light_energy = 5.0
 		lamp.omni_range = 11.0
 		add_child(lamp)
 

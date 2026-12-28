@@ -15,7 +15,7 @@ extends "res://maps/arena_base.gd"
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/compound/compound_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v), 조명 고도(도).
-const SKY := preload("res://maps/sky/compound_sky.jpg")
+const SKY := "res://maps/sky/compound_sky.jpg"
 const SKY_SUN := Vector2(0.6377, 0.4590)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 26.0
@@ -256,7 +256,7 @@ func _ready() -> void:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.82, 0.6)
-			lamp.light_energy = 1.3
+			lamp.light_energy = 2.4
 			lamp.omni_range = 9.0
 			add_child(lamp)
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)

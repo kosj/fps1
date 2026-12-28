@@ -17,7 +17,7 @@ const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/refinery/refinery_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v). 해가 지평선에 걸린 사진이라
 ## 조명 고도는 그림자가 너무 길지 않게 올린다.
-const SKY := preload("res://maps/sky/refinery_sky.jpg")
+const SKY := "res://maps/sky/refinery_sky.jpg"
 const SKY_SUN := Vector2(0.5999, 0.4868)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 24.0
@@ -270,7 +270,7 @@ func _ready() -> void:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.88, 0.7)
-			lamp.light_energy = 1.4
+			lamp.light_energy = 2.8
 			lamp.omni_range = 10.0
 			add_child(lamp)
 	RefineryDressing.add_ground_details(self, ARENA)

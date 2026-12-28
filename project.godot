@@ -45,3 +45,58 @@ renderer/rendering_method="forward_plus"
 renderer/rendering_method.web="gl_compatibility"
 anti_aliasing/quality/msaa_3d=1
 textures/default_filters/anisotropic_filtering_level=2
+
+[shader_globals]
+
+light_volume={
+"type": "sampler3D",
+"value": ""
+}
+sun_map={
+"type": "sampler2D",
+"value": ""
+}
+actor_map={
+"type": "sampler2D",
+"value": ""
+}
+volume_origin={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+volume_scale={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+bounce_light={
+"type": "vec3",
+"value": Vector3(0.3, 0.3, 0.3)
+}
+sun_right={
+"type": "vec3",
+"value": Vector3(1, 0, 0)
+}
+sun_up={
+"type": "vec3",
+"value": Vector3(0, 0, -1)
+}
+sun_back={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}
+sun_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+actor_frame={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+blast_light={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+air_light={
+"type": "vec3",
+"value": Vector3(0.8, 0.8, 0.8)
+}

@@ -3,19 +3,22 @@ extends Node3D
 ## 모델과 동작은 Varco 3D로 만든 병사(리깅 + 소총 동작 8종)를
 ## tools/asset_pipeline/merge_character.py로 합친 것이다. 그 위에 겨눈 높이로 상체를 숙이고 젖히기와
 ## 움찔하기(body_motion.gd), 맞은 쪽에 따라 다르게 쓰러지기(death_clips.gd)를 더한다.
-## 소리는 remote_audio.gd가 낸다.
+## 소리는 remote_audio.gd가 내고, 군복의 팀 색과 어깨 갑옷, 저사양 그림자는 avatar_look.gd가 맡는다.
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
+const AvatarLook := preload("res://game/player/avatar_look.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const WorldLabel := preload("res://game/ui/hud/world_label.gd")
 const RemoteAudio := preload("res://game/player/remote_audio.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
 const DeathClips := preload("res://game/player/death_clips.gd")
-const ViewModel := preload("res://game/weapons/view_model.gd")
+const GunLook := preload("res://game/weapons/gun_look.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const FLASH_TIME := 0.05
+## 다른 병사의 총구 화염 배율(멀리서도 쏘는 것이 보이게).
+const FLASH_SIZE := 1.7
 const SOLDIER := preload("res://game/player/models/soldier.glb")
 ## 무기 칸 순서. game/player/player.gd의 기본 무장과 같다.
 const Armory := preload("res://game/weapons/armory.gd")
@@ -70,7 +73,7 @@ var _model: Node3D
 var _model_rest := Vector3.ZERO
 var _animation: AnimationPlayer
 var _motion: BodyMotion
-var _material: StandardMaterial3D
+var _look: AvatarLook
 var _tint := Color(0.75, 0.25, 0.2)
 ## 총소리와 발소리(remote_audio.gd).
 var _audio: RemoteAudio
@@ -113,6 +116,7 @@ func _process(delta: float) -> void:
 	if _shown_alive != alive:
 		_shown_alive = alive
 		_has_last = false
+		_look.show_shadow(alive)
 		if alive:
 			_stand_up()
 		else:
@@ -146,11 +150,7 @@ func build() -> void:
 	_model.scale = Vector3.ONE * (HitMath.STAND_HEIGHT / MODEL_HEIGHT)
 	add_child(_model)
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	for found in _model.find_children("*", "MeshInstance3D", true, false):
-		var part := found as MeshInstance3D
-		# 회색 군복 텍스처에 팀 색을 곱한다. 아바타마다 색이 달라야 하므로 재질을 복제한다.
-		_material = (part.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
-		part.set_surface_override_material(0, _material)
+	_look = AvatarLook.new(_model)
 	set_color(_tint)
 	_skeleton = _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if _skeleton != null:
@@ -200,8 +200,8 @@ func set_weapon(id: int, attachments := 0) -> void:
 	var middle := (_data.grip_point + _data.support_point) * 0.5
 	_hold_offset = Vector2(middle.z, -middle.y + WRIST_LIFT)
 	add_child(_rifle)
-	_flash = Effects.muzzle_flash()
-	_flash.position = ViewModel.prepare(_rifle, _data, false)
+	_flash = Effects.muzzle_flash(FLASH_SIZE)
+	_flash.position = GunLook.prepare(_rifle, _data, false)
 	_rifle.add_child(_flash)
 
 
@@ -268,9 +268,8 @@ func hurt() -> void:
 
 func set_color(color: Color) -> void:
 	_tint = color
-	if _material != null:
-		# 텍스처 디테일이 남도록 팀 색을 밝게 섞어 곱한다.
-		_material.albedo_color = color.lerp(Color.WHITE, 0.25)
+	if _look != null:
+		_look.set_color(color)
 
 
 ## 보간 없이 자세만 바로 반영한다. 같은 프로세스에 있는 플레이어(봇)에 붙여 쓸 때 사용한다.
@@ -377,8 +376,9 @@ func _center_model() -> void:
 	if hips < 0:
 		return
 	var at := _skeleton.get_bone_global_rest(hips).origin
-	var middle := Vector3(at.x, 0.0, at.z + LEAN_AHEAD) * _model.scale.x
-	_model_rest = -(Basis(Vector3.UP, PI) * middle)
+	var middle := Vector3(at.x, 0.0, at.z + LEAN_AHEAD)
+	_look.put_shadow(middle)
+	_model_rest = -(Basis(Vector3.UP, PI) * middle * _model.scale.x)
 	_model.position = _model_rest
 
 

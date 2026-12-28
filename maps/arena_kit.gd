@@ -8,12 +8,15 @@ extends RefCounted
 
 const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const Surfaces := preload("res://game/world/surfaces.gd")
+const MapLook := preload("res://game/world/map_look.gd")
 const FONT := preload("res://game/ui/fonts/Anton-Regular.ttf")
 ## 충돌층: 구조물(사람, 총알, 시야가 모두 막힌다)과 사람 막이(사람만 막는다).
 const WORLD_LAYER := 1
 const CLIP_LAYER := 8
 const RAIL_HEIGHT := 0.95
 const RAIL_GAP := 1.6
+const RAIL_COLOR := Color(0.58, 0.48, 0.24)
 const STEP_RISE := 0.2
 const BAND_HEIGHT := 0.55
 ## 미니맵과 시야 계산용으로 비탈을 나누는 조각 수.
@@ -160,7 +163,7 @@ static func add_rail(parent: Node3D, from: Vector3, to: Vector3) -> void:
 	for index in posts + 1:
 		var at := from + run * (float(index) / posts) + Vector3.UP * RAIL_HEIGHT * 0.5
 		boxes.append([at, Vector3(0.06, RAIL_HEIGHT, 0.06)])
-	add_box_batch(parent, boxes, _painted("rail", Color(0.72, 0.56, 0.13), 0.5, 0.3))
+	add_box_batch(parent, boxes, Surfaces.flat(RAIL_COLOR, 0.55, 0.0))
 
 
 ## 벽에 붙인 색 판과 큰 글자. yaw는 글자가 바라보는 방향(도, 0이 +z).
@@ -207,11 +210,12 @@ static func add_side_band(
 
 
 ## 진영 색을 칠한 재질. 기둥, 문틀 같은 표시에도 같은 것을 쓴다.
-static func side_material(color: Color) -> StandardMaterial3D:
-	return _painted("side_" + color.to_html(), color, 0.75, 0.0)
+static func side_material(color: Color) -> Material:
+	return Surfaces.flat(color, 0.75, 0.0)
 
 
 ## 같은 재질의 상자들을 한 메시로 묶어 그린다. 각 항목은 [중심, 크기].
+## 상자 목록을 함께 달아 두면 game/world/map_look.gd가 모서리를 깎고 구역별로 다시 묶는다.
 static func add_box_batch(parent: Node3D, boxes: Array, material: Material) -> MeshInstance3D:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -219,7 +223,9 @@ static func add_box_batch(parent: Node3D, boxes: Array, material: Material) -> M
 		var mesh := BoxMesh.new()
 		mesh.size = box[1]
 		tool.append_from(mesh, 0, Transform3D(Basis.IDENTITY, box[0]))
-	return _add_mesh(parent, tool.commit(), material)
+	var instance := _add_mesh(parent, tool.commit(), material)
+	instance.set_meta(MapLook.BOXES_META, boxes)
+	return instance
 
 
 static func add_cylinder(
@@ -282,18 +288,7 @@ static func add_contact_shadows(parent: Node3D, items: Array) -> void:
 		Dressing.LOW_CONTACT_STRENGTH if low else Dressing.CONTACT_STRENGTH)
 	var instance := _add_mesh(parent, tool.commit(), material)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-static func _painted(
-	key: String, color: Color, roughness: float, metallic: float
-) -> StandardMaterial3D:
-	if not _materials.has(key):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = roughness
-		material.metallic = metallic
-		_materials[key] = material
-	return _materials[key]
+	instance.add_to_group(MapLook.CONTACT_GROUP)
 
 
 static func _add_body(

@@ -148,7 +148,7 @@ static func _mesh(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
 
 
 ## 유리 재질: glass(푸른 유리만), dot(점 하나), holo(고리와 점). material_override로 씌워서
-## 총을 어둡게 하는 view_model._darken(메시 재질만 바꾼다)이 건드리지 않는다.
+## 총 재질을 바꾸는 gun_look.prepare가 건드리지 않는다.
 static func _material(kind: String) -> Material:
 	if _materials.has(kind):
 		return _materials[kind]

@@ -12,6 +12,7 @@ const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const MapLook := preload("res://game/world/map_look.gd")
 const CONTAINER_KINDS := ["container", "container_blue", "container_rust"]
 const CONTAINER := "container"
 ## 2단으로 쌓은 컨테이너(위 칸도 총알을 막는다). 크기와 중심은 아래 칸 것을 적는다.
@@ -98,6 +99,7 @@ func build_arena(size: Vector2, wall_height: float, wall_kind: String) -> void:
 		Kit.add_box_batch(self, _plain_boxes[kind], Surfaces.material(kind))
 	_plain_boxes.clear()
 	Kit.add_contact_shadows(self, _shadows)
+	MapLook.dress(self)
 
 
 ## 바깥 벽과 그 안쪽 면에 붙은 보이지 않는 높은 막이. 벽 위로 올라가거나 넘어갈 수 없다.
@@ -218,7 +220,8 @@ func mirror(point: Vector3) -> Vector3:
 
 
 ## 충돌이 있는 상자 구조물 하나. 그 크기의 엄폐물 모델이 있으면 모델을, 없으면 상자를 보여 준다.
-## build_arena 안에서 놓은 상자는 종류마다 한 메시로 묶고, 그 뒤에 따로 놓은 상자는 바로 그린다.
+## build_arena 안에서 놓은 상자는 종류마다 한 메시로 묶는다. 그 뒤에 놓은 상자는 충돌만 생기므로
+## 부른 쪽이 Kit.add_box_batch로 그린다.
 func add_box(center: Vector3, size: Vector3, kind: String) -> void:
 	layout_boxes.append([center, size, kind])
 	Kit.add_solid(self, center, size)

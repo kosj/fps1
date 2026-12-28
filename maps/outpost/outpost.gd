@@ -15,7 +15,7 @@ extends "res://maps/arena_base.gd"
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/outpost/outpost_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
-const SKY := preload("res://maps/sky/outpost_sky.jpg")
+const SKY := "res://maps/sky/outpost_sky.jpg"
 const SKY_SUN := Vector2(0.4700, 0.3413)
 const SKY_ENERGY := 1.0
 const AMBIENCE := preload("res://game/audio/sfx/ambience_wind.ogg")
@@ -268,9 +268,9 @@ func _add_cabin_top(center: Vector3) -> void:
 	var ceiling := [top + Vector3.DOWN * 0.06, Vector3(CABIN_SIZE.x, 0.1, CABIN_SIZE.y)]
 	Kit.add_box_batch(self, [ceiling], Surfaces.material(PLANKS))
 	var lamp := OmniLight3D.new()
-	lamp.position = center + Vector3(0.0, CABIN_HEIGHT - 0.8, 1.0)
+	lamp.position = center + Vector3(0.0, CABIN_HEIGHT - 1.1, 1.0)
 	lamp.light_color = Color(1.0, 0.8, 0.55)
-	lamp.light_energy = 1.6
+	lamp.light_energy = 3.2
 	lamp.omni_range = 10.0
 	add_child(lamp)
 

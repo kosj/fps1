@@ -28,7 +28,7 @@ func _ready() -> void:
 		if arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--weapons="):
-			# 일부 무기만 찍는다: --weapons=4 또는 --weapons=0,4
+			# 일부 무기만 찍는다: --weapons=4 또는 --weapons=0,4 (칼은 5)
 			var listed := arg.trim_prefix("--weapons=").split(",")
 			_weapons = Array(listed).map(func(x: String) -> int: return int(x))
 		elif arg.begins_with("--throw"):
@@ -118,7 +118,7 @@ func _throw_shots() -> void:
 func _equip(id: int) -> void:
 	Input.action_release("weapon_1")
 	Input.action_release("weapon_2")
-	if Armory.is_primary(id):
+	if Armory.is_primary(id) or id == Armory.KNIFE:
 		_player.call("set_primary", id)
 		Input.action_press("weapon_1")
 	else:
