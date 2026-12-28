@@ -1,6 +1,7 @@
 extends VBoxContainer
 ## 설정 화면. 시작 화면과 일시 정지 화면이 같은 것을 쓴다: 위에 탭, 왼쪽에 설정 줄(길면 스크롤),
-## 넓은 화면에서는 오른쪽에 고른 설정의 설명과 미리보기(조준선, 팀 색).
+## 넓은 화면에서는 오른쪽에 고른 설정의 설명과 미리보기(조준선, 팀 색). 좁으면 설명이 줄마다 붙는다.
+## 탭마다 끝에서 그 탭만 처음 값으로 되돌릴 수 있다(settings_reset.gd).
 ## 값은 바로 저장하고 changed로 알린다. 경기 중이면 일시 정지 화면이 그 신호로 내 플레이어에 적용한다.
 
 ## 바뀐 설정의 저장 키나 이름(options.gd의 이름, "keys", "touch_layout" 포함).
@@ -17,10 +18,11 @@ const OptionRows := preload("res://game/ui/menu/option_rows.gd")
 const KeyEditor := preload("res://game/ui/menu/key_editor.gd")
 const Preview := preload("res://game/ui/menu/settings_preview.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
-const KeyBindings := preload("res://game/core/key_bindings.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const CreditsPage := preload("res://game/ui/menu/credits_page.gd")
 const Hints := preload("res://game/ui/hud/hint_rules.gd")
+const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
+const SettingsReset := preload("res://game/ui/menu/settings_reset.gd")
 ## 음량 네 개의 저장 키(0~1). 값을 실제 소리에 옮기는 것은 game/audio/mixer.gd의 apply()다.
 const VOLUMES := [
 	["audio/master", "Master volume", "Everything you hear."],
@@ -60,6 +62,7 @@ func _init(canvas: Vector2, room: float) -> void:
 	_rows.control_width = clampf(room * (0.42 if _wide else 0.6), UiScreen.tap(48.0) * 4.0 + 6.0,
 		330.0)
 	_rows.on_change = func(key: String) -> void: _notify(key)
+	_rows.explains = not _wide
 	_strip = UiStyle.row(2)
 	add_child(_strip)
 	var body := UiStyle.row(20)
@@ -181,7 +184,8 @@ func _intro(tab: String) -> String:
 			return "Turn the announcer or the music down on their own."
 		"credits":
 			return "The people and tools behind the art, sound and technology in this game."
-	return "Point at a setting to see what it does. Everything is saved as you change it."
+	return "%s a setting to see what it does. Everything is saved as you change it." % (
+		"Tap" if Settings.touch_enabled() else "Point at")
 
 
 func _page() -> VBoxContainer:
@@ -204,20 +208,23 @@ func _save(value: Variant, key: String) -> void:
 
 func _page_controls() -> Control:
 	var page := _page()
-	if not Settings.touch_enabled():
+	var touch := Settings.touch_enabled()
+	# 휴대폰에서 화면을 끄는 감도는 TOUCH 탭에 있다.
+	if not touch:
 		page.add_child(_rows.heading("Mouse"))
-	var times := func(value: float) -> String: return "%.2f" % value
-	page.add_child(_rows.slider("Look sensitivity",
-		"How far the view turns. In a match, - and = change it too.",
-		Vector3(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, 0.05), Settings.sensitivity(),
-		times, _save.bind(Settings.SENSITIVITY)))
+		page.add_child(_rows.slider("Look sensitivity",
+			"How far the view turns. Type a number, or press - and = in a match.",
+			Vector3(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, 0.01),
+			Settings.sensitivity(), func(value: float) -> String: return "%.2f" % value,
+			_save.bind(Settings.SENSITIVITY), false, true))
 	page.add_child(_rows.slider("Sensitivity while aiming",
 		"Multiplies the look sensitivity while you aim down sights. Lower is steadier.",
 		Vector3(Settings.MIN_ADS_SENSITIVITY, Settings.MAX_ADS_SENSITIVITY, 0.05),
-		Settings.ads_sensitivity(), func(value: float) -> String: return "x%.2f" % value,
-		_save.bind(Settings.ADS_SENSITIVITY)))
+		Settings.ads_sensitivity(), OptionRows.times, _save.bind(Settings.ADS_SENSITIVITY)))
+	page.add_child(_rows.option("scope_speed", "Sensitivity in a scope",
+		"Multiplies it once more while you look through the scope of a sniper rifle."))
 	page.add_child(_rows.option("invert_y", "Invert up and down", "Pull down to look up."))
-	if not Settings.touch_enabled():
+	if not touch:
 		page.add_child(_rows.heading("Buttons"))
 		page.add_child(_rows.option("aim", "Aim down sights",
 			"Hold the button to aim, or press once to aim and again to stop.", ["Hold", "Toggle"]))
@@ -235,38 +242,32 @@ func _page_controls() -> Control:
 		"Slows the view a little near an enemy, as on touch screens. Never used with a mouse."))
 	page.add_child(_rows.option("vibration", "Vibration",
 		"Shake the gamepad or phone when you are hit."))
-	if not Settings.touch_enabled():
-		page.add_child(_reset_row())
+	page.add_child(_reset_row("controls"))
 	return page
 
 
-## 모든 설정을 처음 값으로. 한 번 더 눌러야 한다. 이름, 로드아웃, 전적은 그대로 둔다.
-func _reset_row() -> Control:
-	var button := MenuKit.button("RESET ALL")
+## 이 탭의 설정(tab이 비어 있으면 모든 탭)을 처음 값으로. 한 번 더 눌러야 한다.
+func _reset_row(tab := "") -> Control:
+	var text := "RESET TAB" if not tab.is_empty() else "RESET ALL"
+	var button := MenuKit.button(text)
 	button.pressed.connect(func() -> void:
-		if button.text == "RESET ALL":
+		if button.text == text:
 			button.text = "SURE? RESET"
 			return
-		_reset_all())
-	button.focus_exited.connect(func() -> void: button.text = "RESET ALL")
-	return _rows.line("All settings",
-		"Put every setting on every tab back to the start. Your name, loadout and career stay.",
-		button)
+		_reset(tab))
+	button.focus_exited.connect(func() -> void: button.text = text)
+	if tab.is_empty():
+		return _rows.line("Every tab",
+			"Put every setting on every tab back to the start. Your name, loadout and career stay.",
+			button)
+	return _rows.line("This tab", "Put the settings on this tab back to the start.", button)
 
 
-func _reset_all() -> void:
-	var touch := Settings.touch_enabled()
-	Options.reset()
-	for key: String in Settings.TUNED:
-		Settings.forget(key)
-	for volume: Array in VOLUMES:
-		Settings.forget(volume[0])
-	Mixer.apply()
-	TouchLayout.reset()
-	KeyBindings.reset()
+func _reset(tab: String) -> void:
+	var names := SettingsReset.reset(tab)
 	# 열어 둔 판의 값들을 다시 읽게 새로 만든다.
-	var open := str(_pages.keys().filter(func(tab: String) -> bool:
-		return (_pages[tab] as Control).visible)[0])
+	var open := str(_pages.keys().filter(func(key: String) -> bool:
+		return (_pages[key] as Control).visible)[0])
 	_pages.clear()
 	_editor = null
 	for child in _scroll.get_children(true):
@@ -274,9 +275,8 @@ func _reset_all() -> void:
 			_scroll.remove_child(child)
 			child.queue_free()
 	show_tab(open)
-	for key: String in Settings.TUNED + Options.ALL.keys() + ["keys", "touch_layout"]:
-		if key != Settings.TOUCH_MODE or Settings.touch_enabled() != touch:
-			_notify(key)
+	for key: String in names:
+		_notify(key)
 
 
 func _page_keys() -> Control:
@@ -291,6 +291,11 @@ func _page_touch() -> Control:
 	page.add_child(_rows.toggle("Touch controls", "Show buttons and a stick on the screen.",
 		Settings.touch_enabled(),
 		func(on: bool) -> void: _save("on" if on else "off", Settings.TOUCH_MODE)))
+	page.add_child(_rows.option("touch_speed", "Look speed",
+		"How far the view turns when you drag the screen."))
+	page.add_child(_rows.option("touch_assist", "Aim assist",
+		"Slows the view near an enemy you can see and pulls gently towards them.",
+		["Off", "Low", "Normal"]))
 	page.add_child(_rows.option("touch_aim", "Aim button",
 		"Tap to aim and tap to stop, or aim only while you hold it.", ["Tap", "Hold"]))
 	page.add_child(_rows.option("touch_crouch", "Crouch button",
@@ -313,7 +318,7 @@ func _page_touch() -> Control:
 		Options.reset(["touch_left", "touch_size"])
 		_notify("touch_layout"))
 	page.add_child(_rows.line("Default layout", "Put every button back, at normal size.", reset))
-	page.add_child(_reset_row())
+	page.add_child(_reset_row("touch"))
 	return page
 
 
@@ -353,6 +358,7 @@ func _page_video() -> Control:
 			"Stops the picture from tearing. Turn it off for the fastest response."))
 	page.add_child(_rows.toggle("Show frame rate", "Frames per second in the top left corner.",
 		Settings.show_fps(), _save.bind(Settings.SHOW_FPS)))
+	page.add_child(_reset_row("video"))
 	return page
 
 
@@ -367,6 +373,7 @@ func _page_audio() -> Control:
 	for volume: Array in VOLUMES:
 		page.add_child(_rows.slider(volume[1], volume[2], Vector3(0.0, 1.0, 0.05),
 			Mixer.volume(volume[0]), OptionRows.percent, _on_volume.bind(volume[0])))
+	page.add_child(_reset_row("audio"))
 	return page
 
 
@@ -403,9 +410,13 @@ func _page_hud() -> Control:
 	var again := MenuKit.button("SHOW AGAIN")
 	again.pressed.connect(func() -> void:
 		Hints.forget_all()
+		DrillRules.forget()
 		Options.store("hints", true)
 		describe("Tips", "Every tip will show once more."))
 	page.add_child(_rows.line("Seen tips", "Show every tip once more, as in your first match.", again))
+	page.add_child(_rows.heading("Start over"))
+	page.add_child(_reset_row("hud"))
+	page.add_child(_reset_row())
 	return page
 
 
