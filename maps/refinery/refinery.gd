@@ -79,6 +79,8 @@ const HALF_OBJECTS := [
 	[Vector3(-1.0, 1.25, 11.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(7.6, 1.25, 17.4), Vector3(2.0, 2.5, 4.0), CONTAINER],
 	[Vector3(-4.4, 1.25, 20.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
+	# 배수로 위로 트인 줄이 진영의 출구까지 닿지 않게 막는다(40 m 밖에서 출구를 노렸다).
+	[Vector3(-9.6, 1.25, 26.2), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(1.0, 0.5, 22.6), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(6.4, 0.5, 9.6), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(7.6, 0.6, 23.4), Vector3(2.0, 1.2, 2.0), "crate"],

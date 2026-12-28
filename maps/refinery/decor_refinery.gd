@@ -99,7 +99,7 @@ const HALF_MARKS := [
 	["oil", Vector3(-12.0, 0.0, 9.6), 90.0, Vector2(2.0, 2.0)],
 	["puddle", Vector3(-20.4, 0.0, 16.0), 10.0, Vector2(4.0, 2.6)],
 	["puddle", Vector3(8.6, 0.0, 13.4), 200.0, Vector2(4.4, 3.0)],
-	["puddle", Vector3(-9.0, 0.0, 27.0), 110.0, Vector2(4.2, 2.8)],
+	["puddle", Vector3(-8.6, 0.0, 30.4), 110.0, Vector2(4.2, 2.8)],
 	["oil", Vector3(14.2, 0.0, 19.8), 200.0, Vector2(1.9, 1.9)],
 	["spill", Vector3(-6.0, 0.0, 30.6), 60.0, Vector2(2.8, 2.4)],
 	["spill", Vector3(15.6, 0.0, 16.6), 0.0, Vector2(2.6, 2.6)],
