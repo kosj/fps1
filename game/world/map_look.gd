@@ -65,6 +65,7 @@ static func _tune_environment(map: Node3D) -> void:
 ## map 아래에서 Surfaces 재질을 쓰는 메시를 재질과 구역별로 합친다.
 static func merge(map: Node3D) -> void:
 	var groups := {}
+	var paints := _paints(map)
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		var instance := found as MeshInstance3D
 		if instance.mesh == null or not instance.is_visible_in_tree():
@@ -86,11 +87,12 @@ static func merge(map: Node3D) -> void:
 			var place := map.global_transform.affine_inverse() * instance.global_transform
 			for part: Array in _parts(instance, surface, place):
 				var at: Vector3 = (part[0] as Transform3D).origin
+				var shown: Variant = kind if painted else _painted_as(paints, kind, at)
 				var cell := Vector2i(floori(at.x / CHUNK + 0.5), floori(at.z / CHUNK + 0.5))
 				# 칠한 것은 가볍고 색마다 흩어져 있어, 구역으로 나누면 호출만 는다.
 				if painted:
 					cell = Vector2i.ZERO
-				var key := [kind, material.get_meta("variant", ""), square, casts, cell]
+				var key := [shown, material.get_meta("variant", ""), square, casts, cell]
 				if not groups.has(key):
 					groups[key] = []
 				groups[key].append(part)
@@ -102,6 +104,29 @@ static func merge(map: Node3D) -> void:
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		if found.has_meta("merged"):
 			found.queue_free()
+
+
+## 건물마다 다른 칠: maps/<맵>/decor_<맵>.gd의 PAINTS는 [원래 재질, 구역(AABB), 보일 재질]의 목록이다.
+## 보이는 것만 바뀐다. 충돌, 탄흔, 구운 빛은 맵의 배치 표에 적힌 재질을 따른다.
+static func _paints(map: Node3D) -> Array:
+	var path := Props.decor_path(map.scene_file_path)
+	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
+		return []
+	var both: Array = (load(path) as Script).get_script_constant_map().get("PAINTS", [])
+	for item: Array in both.duplicate():
+		var area: AABB = item[1]
+		var far := Vector3(-area.end.x, area.position.y, -area.end.z)
+		if map.get("reflect") == true:
+			far.x = area.position.x
+		both = both + [[item[0], AABB(far, area.size), item[2]]]
+	return both
+
+
+static func _painted_as(paints: Array, kind: String, at: Vector3) -> String:
+	for item: Array in paints:
+		if item[0] == kind and (item[1] as AABB).has_point(at):
+			return item[2]
+	return kind
 
 
 ## 메시 하나를 합칠 조각으로: 상자는 [자리, 크기], 다른 모양은 [자리, 메시, 표면 번호].

@@ -108,6 +108,13 @@ float sun_test_16(sampler2D map, vec3 at, float size) {
 	return sum;
 }
 
+// 바닥에서 잰 높이(m). 0보다 낮은 곳은 파 놓은 수로(maps/refinery/refinery.gd의 DITCH)이고 그 바닥이 땅이다.
+// 땅에서 튄 흙과 녹(각 재질의 low)을 이 높이로 재야 수로의 벽이 온통 흙빛으로 덮이지 않는다.
+const float DITCH = -1.8;
+float above_floor(float y) {
+	return y < 0.0 ? max(y - DITCH, 0.0) : y;
+}
+
 // 해가 보이는 정도(0~1). normal 쪽으로 조금 띄워 재서 제 면의 그림자 얼룩을 막는다.
 float sun_visibility(vec3 at, vec3 normal, bool actors) {
 	if (sun_frame.w <= 0.0) {
@@ -182,6 +189,12 @@ vec3 blast_on(vec3 at, vec3 normal) {
 // 튕긴 햇빛의 몫과 폭발 빛. 색에 곱해 EMISSION에 더한다.
 vec3 bounced(float amount, vec3 at, vec3 normal) {
 	return shown(bounce_light * amount + blast_on(at, normal));
+}
+
+// 눈: 빛이 속에서 흩어져 그늘에서도 푸르게 비친다. snow는 하늘이 보이는 정도.
+const vec3 SNOW_GLOW = vec3(0.035, 0.065, 0.12);
+vec3 bounced(float amount, vec3 at, vec3 normal, float snow) {
+	return shown(bounce_light * amount + blast_on(at, normal) + SNOW_GLOW * snow);
 }
 
 // 내 손과 총에만 보태는 빛: 튕긴 햇빛에, 카메라 왼쪽 위에서 늘 비추는 약한 빛을 더한다. 그늘에서도

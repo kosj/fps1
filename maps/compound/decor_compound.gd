@@ -8,6 +8,14 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Vehicles := preload("res://game/world/vehicles.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
+
+## 집마다 다른 회벽의 칠: [원래 재질, 구역, 보일 재질]. game/world/map_look.gd가 읽는다.
+const PAINTS := [
+	["plaster", AABB(Vector3(4.6, 0.0, 9.6), Vector3(14.8, 7.0, 9.8)), "plaster_lime"],
+	["plaster", AABB(Vector3(-19.4, 0.0, 21.5), Vector3(10.0, 5.0, 5.4)), "plaster_lime"],
+	["plaster", AABB(Vector3(-5.0, 0.0, 21.2), Vector3(11.4, 3.2, 6.6)), "plaster_ochre"],
+]
 
 const WOOD := Color(0.36, 0.25, 0.16)
 const PALE_WOOD := Color(0.52, 0.40, 0.27)
@@ -144,21 +152,22 @@ const HALF := [
 
 const FADED := Color(1.0, 1.0, 1.0, 0.8)
 const EARTH := Color(0.80, 0.68, 0.50, 0.8)
+const PEBBLE := Color(0.62, 0.52, 0.40, 0.9)
 const HALF_MARKS := [
 	["dirt", Vector3(-4.0, 0.0, 8.2), 20.0, Vector2(4.2, 4.2), EARTH],
 	["dirt", Vector3(-14.6, 0.0, 10.8), 80.0, Vector2(5.0, 5.0), EARTH],
 	["dirt", Vector3(0.6, 0.0, 15.0), 200.0, Vector2(3.6, 3.6), EARTH],
 	["dirt", Vector3(-7.2, 0.0, 25.6), 90.0, Vector2(3.2, 3.0), EARTH],
-	["gravel", Vector3(-18.0, 0.0, 6.4), 40.0, Vector2(2.6, 2.6)],
-	["gravel", Vector3(-5.2, 0.0, 18.4), 160.0, Vector2(2.2, 2.2)],
-	["gravel", Vector3(14.4, 0.0, 5.0), 10.0, Vector2(2.4, 2.4)],
-	["gravel", Vector3(-20.8, 0.0, 17.6), 240.0, Vector2(2.4, 2.4)],
+	["gravel", Vector3(-18.0, 0.0, 6.4), 40.0, Vector2(2.6, 2.6), PEBBLE],
+	["gravel", Vector3(-5.2, 0.0, 18.4), 160.0, Vector2(2.2, 2.2), PEBBLE],
+	["gravel", Vector3(14.4, 0.0, 5.0), 10.0, Vector2(2.4, 2.4), PEBBLE],
+	["gravel", Vector3(-20.8, 0.0, 17.6), 240.0, Vector2(2.4, 2.4), PEBBLE],
 	["track", Vector3(-20.6, 0.0, 9.4), 6.0, Vector2(1.7, 5.0)],
 	["track", Vector3(0.6, 0.0, 22.9), 88.0, Vector2(1.7, 5.4)],
 	["track", Vector3(-19.4, 0.0, -1.0), 172.0, Vector2(1.7, 5.0)],
 	["spill", Vector3(-11.2, 0.0, 10.4), 60.0, Vector2(2.6, 2.6)],
 	["oil", Vector3(-20.6, 0.0, 5.4), 120.0, Vector2(1.5, 1.5)],
-	["spill", Vector3(10.2, 0.0, 13.0), 10.0, Vector2(2.2, 2.2)],
+	["spill", Vector3(10.2, 0.012, 13.0), 10.0, Vector2(2.2, 2.2)],
 	["drain", Vector3(3.6, 0.0, 11.0), 0.0, Vector2(0.7, 0.7)],
 	["leak", Vector3(-13.0, 1.7, 21.69), 180.0, Vector2(2.0, 2.2), FADED, true],
 	["leak", Vector3(6.6, 1.5, 9.79), 180.0, Vector2(2.0, 2.4), FADED, true],
@@ -183,6 +192,7 @@ static func build(map: Node3D) -> void:
 		Vehicles.truck(
 			work, Vector3(-22.4, 0.0, 4.6), Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2)
 		)
+	CompoundRooms.build(map)
 	work.at(Transform3D.IDENTITY)
 	_minaret(work, Vector3(-9.6, 0.0, 17.6))
 	_water_tower(work, Vector3(9.6, 0.0, -17.6))

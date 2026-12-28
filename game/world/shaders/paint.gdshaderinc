@@ -55,7 +55,7 @@ void fragment() {
 #ifndef FAR
 		vec3 light = baked_light(at, n);
 		float open = light.x;
-		float low = exp(-max(at.y, 0.0) * 3.0);
+		float low = exp(-above_floor(at.y) * 3.0);
 		rust = max(rust, smoothstep(0.4, 1.0, low + (fine.r - 0.5) * 0.7));
 #else
 		vec3 light = vec3(1.0, 0.3, 1.0);

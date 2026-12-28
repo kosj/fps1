@@ -4,7 +4,8 @@
 //
 // 켜는 것(#define): LOW_GRAPHICS 색만, GROUND 바닥(반복 깨기, 웅덩이), BOXES 합친 상자(모서리·처마
 // 자국. UV = 면의 왼쪽 위에서 잰 거리 m, UV2 = 면의 크기 m, COLOR.r = 상자마다 다른 값, COLOR.g = 빗면),
-// PANEL 컨테이너 모델의 몸통(BOXES와 같은 자료이고, 색을 상자마다 더 크게 달리한다).
+// PANEL 컨테이너 모델의 몸통(BOXES와 같은 자료이고, 색을 상자마다 더 크게 달리한다),
+// PATCHED 회벽(군데군데 떨어져 나가 밑의 벽돌이 드러난다), COAT 벽과 바닥에 덧칠한 얇은 면(살짝 띄운다).
 // 모델을 합친 메시는 COLOR.a가 0이고 COLOR.r이 하나하나 다른 값이다(game/world/map_look.gd).
 
 #include "res://game/world/shaders/world_light.gdshaderinc"
@@ -32,6 +33,15 @@ uniform float gloss = 1.0;
 uniform float blotch = 1.0;
 // 1이면 orm의 파랑이 금속이 아니라 칠이 벗겨져 녹슨 자리다(container_paint).
 uniform float chipped = 0.0;
+// 눈이면 1: 사진의 잔 얼룩을 눌러 희게 하고, 그늘에서 푸르게 비치고, 가까이에서 반짝인다.
+uniform float snowy = 0.0;
+
+#ifdef PATCHED
+// 떨어져 나간 자리에 보이는 벽돌과, 떨어진 정도(0이면 멀쩡하다).
+uniform sampler2D under_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float bare = 0.0;
+const float UNDER_TILE = 0.45;
+#endif
 
 #if defined(BOXES) || defined(PANEL)
 #define EDGES
@@ -39,6 +49,7 @@ varying vec2 face_at;
 varying vec2 face_size;
 #endif
 varying vec2 box_mark;
+const float SNOW_WHITE = 0.80;
 #ifndef LOW_GRAPHICS
 // 이 거리(m) 안에서는 잔 결을 더한다: 벽에 붙어 서면 1K 텍스처의 한 점이 화면 여러 점으로 늘어난다.
 const float CLOSE = 5.0;
@@ -56,6 +67,10 @@ void vertex() {
 	box_mark = COLOR.rg;
 #else
 	box_mark = COLOR.a < 0.5 ? vec2(COLOR.r, 0.0) : vec2(0.5, 0.0);
+#endif
+#ifdef COAT
+	// 밑의 면과 겹쳐 깜박이지 않게 띄운다. 탄흔(game/fx/shaders/mark.gdshader)보다는 늘 아래다.
+	VERTEX += NORMAL * (0.002 + distance(CAMERA_POSITION_WORLD, world_position) * 0.0006);
 #endif
 }
 
@@ -110,6 +125,8 @@ void fragment() {
 #endif
 		color = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))), mute) * tint;
 
+		color = mix(color, tint * SNOW_WHITE, 0.4 * snowy);
+
 		vec3 light = baked_light(world_position, n);
 		float open = light.x;
 		float corner = light.z;
@@ -125,7 +142,7 @@ void fragment() {
 			float grit = textureLod(grunge, uv * GRIT, lod).g;
 			grit_slope.x = textureLod(grunge, uv * GRIT + vec2(0.004, 0.0), lod).g - grit;
 			grit_slope.y = textureLod(grunge, uv * GRIT + vec2(0.0, 0.004), lod).g - grit;
-			color *= 1.0 + (grit - 0.5) * 0.22 * near;
+			color *= 1.0 + (grit - 0.5) * 0.14 * near;
 			grit_slope *= near * 0.9;
 		}
 #endif
@@ -137,7 +154,10 @@ void fragment() {
 		dirt = max(dirt, smoothstep(0.62, 0.9, broad.g) * 0.6);
 #else
 		// 바닥에서 튄 흙(무릎 아래)과 구석의 때.
-		float low = exp(-max(world_position.y, 0.0) * 3.2);
+		float low = exp(-above_floor(world_position.y) * 3.2);
+#ifdef COAT
+		low *= 1.0 - 0.7 * step(0.7, n.y);
+#endif
 		dirt = smoothstep(0.35, 0.95, low + (fine.r - 0.5) * 0.7);
 		dirt = max(dirt, smoothstep(0.55, 0.2, corner + (fine.g - 0.5) * 0.4) * 0.5);
 #endif
@@ -150,6 +170,9 @@ void fragment() {
 #else
 		color *= 0.88 + 0.24 * box_mark.x;
 #endif
+#ifdef PATCHED
+		float bare_near = 0.0;
+#endif
 #ifdef EDGES
 		vec2 rest = face_size - face_at;
 		float edge = min(min(face_at.x, rest.x), min(face_at.y, rest.y));
@@ -158,6 +181,9 @@ void fragment() {
 			float streak = texture(grunge, vec2(uv.x * 0.23, uv.y * 0.035)).b;
 			dirt = max(dirt, smoothstep(0.52, 0.85, streak) * exp(-face_at.y * 1.1) * 0.9);
 		}
+#ifdef PATCHED
+		bare_near = 0.06 * exp(-edge * 5.0);
+#endif
 #ifdef PANEL
 		// 녹은 틀과 만나는 가장자리에서 번져 나온다.
 		float seep = 1.0 - smoothstep(0.0, 0.05 + 0.22 * fine.g * fine.g * rusted, edge);
@@ -174,6 +200,20 @@ void fragment() {
 		flaked *= smoothstep(0.0, 0.5, broad.g + rusted - 0.75);
 #endif
 		worn = max(worn, flaked);
+#endif
+#ifdef PATCHED
+		float whole = 1.0;
+		if (bare > 0.0) {
+			float loose = texture(grunge, uv * 0.115 + vec2(box_mark.x, 0.4)).r * 0.74 + fine.g * 0.26;
+			float lip = loose - 1.0 + bare + bare_near + 0.07 * low;
+			whole = 1.0 - smoothstep(0.0, 0.008, lip);
+			// 남은 회벽의 가장자리는 밝게 부서지고, 바로 안쪽의 벽돌에는 그늘이 진다.
+			color *= 1.0 + 0.16 * smoothstep(-0.03, 0.0, lip);
+			vec3 brick = texture(under_map, uv * UNDER_TILE).rgb * vec3(0.62, 0.55, 0.48);
+			brick *= 0.45 + 0.55 * smoothstep(0.0, 0.05, lip);
+			color = mix(brick, color, whole);
+			worn *= whole;
+		}
 #endif
 		color = mix(color, grime * (0.6 + 0.8 * fine.g), clamp(dirt * grime_amount, 0.0, 0.92));
 		color = mix(color, wear * (0.75 + 0.5 * fine.r), clamp(worn * wear_amount, 0.0, 1.0));
@@ -203,8 +243,16 @@ void fragment() {
 		ALBEDO = color;
 		SPECULAR = (0.35 + 0.15 * wet) * light.x;
 		AO = open * (0.55 + 0.45 * corner);
-		EMISSION = color * bounced(light.y, world_position, n);
+		EMISSION = color * bounced(light.y, world_position, n, light.x * snowy);
 		sun_visible = dot(n, sun_back) > 0.0 ? sun_visibility(world_position, n, true) : 0.0;
+#ifndef LOW_GRAPHICS
+		if (snowy * near > 0.0) {
+			// 눈 결정: 보는 자리가 바뀌면 다른 알갱이가 반짝인다.
+			vec3 look = normalize(CAMERA_POSITION_WORLD - world_position);
+			float grain = textureLod(grunge, uv * 5.3 + look.xz * 0.35, 0.0).g;
+			EMISSION += vec3(0.55) * step(0.988, grain) * near * (0.25 + 0.75 * sun_visible) * snowy;
+		}
+#endif
 	}
 }
 
