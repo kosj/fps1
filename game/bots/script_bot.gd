@@ -26,6 +26,8 @@ var wants_rules := ""
 
 var _time := 0.0
 var _tracking_time := 0.0
+## 마지막으로 표를 보낸 때(접속한 뒤의 초).
+var _voted_at := -VOTE_EVERY
 
 
 func _init(p_kind: String = "idle") -> void:
@@ -70,7 +72,9 @@ func speak(next: Dictionary, elapsed: float, vote: Callable, propose: Callable) 
 	# 제안에 표를 던지려는데 올라온 제안이 없으면 그냥 넘긴다.
 	var nothing := wants_vote == NextVote.PROPOSAL and not next.has("proposal")
 	var landed := nothing or int(next["mine"]) == wants_vote
-	if not landed and fmod(elapsed, VOTE_EVERY) < 0.02:
+	# 상태가 온 틱에만 불리므로(두 틱에 한 번) 시계의 정각을 기다리면 영영 어긋날 수 있다.
+	if not landed and elapsed - _voted_at >= VOTE_EVERY:
+		_voted_at = elapsed
 		vote.call(wants_vote)
 	return landed
 

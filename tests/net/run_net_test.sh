@@ -132,7 +132,7 @@ vote)
   # 돌아가며 하는 서버: 첫 판(tdm)에 한 사람이 개인전 규칙을 제안하고 둘 다 준비를 누른다(9번).
   # 둘째 판은 개인전, 그다음은 다시 돌아가는 목록의 셋째 방식(kc)이어야 한다.
   LIMIT=200
-  server --no-countdown --map=depot --mode=rotate --bots=3 --match-seconds=50 --exit-after=145 \
+  server --no-countdown --no-overtime --map=depot --mode=rotate --bots=3 --match-seconds=50 --exit-after=145 \
     --expect-matches=2
   client first --bot=runner --vote=9 --propose="${RULES:-A4C4F6Y}" --exit-after=134
   client second --bot=runner --vote=9 --exit-after=134

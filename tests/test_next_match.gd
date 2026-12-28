@@ -9,6 +9,7 @@ const NextMatch := preload("res://game/net/next_match.gd")
 const NextVote := preload("res://game/match/next_vote.gd")
 const Playlist := preload("res://game/match/playlist.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
+const ScriptBot := preload("res://game/bots/script_bot.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
 const LONG_AGO := 1000.0
 
@@ -188,4 +189,18 @@ func test_proposed_rules_are_tamed() -> String:
 		return "harmless rules should stay"
 	if RulesProposal.bots_for(tame, 0) < 4 or RulesProposal.bots_for(CustomPresets.rules(0), 3) != 3:
 		return "the number of bots is the server's to decide"
+	return ""
+
+
+## 접속 시험의 봇은 상태가 온 틱에만 말한다(두 틱에 한 번). 어느 틱에 걸리든 1초에 한 번은 표를 보낸다.
+func test_the_script_bot_votes_on_any_beat() -> String:
+	for start: int in [1, 2]:
+		var bot := ScriptBot.new("runner")
+		bot.wants_vote = 1
+		var votes: Array = []
+		for tick in range(start, 181, 2):
+			bot.speak({"options": [["depot", "tdm"], ["harbor", "dom"]], "mine": -1}, 50.0 + tick / 60.0,
+				func(choice: int) -> void: votes.append(choice), Callable())
+		if votes.size() < 2 or votes.size() > 4:
+			return "3 s, starting at tick %d: %d votes" % [start, votes.size()]
 	return ""

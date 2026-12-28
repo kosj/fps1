@@ -75,7 +75,10 @@ func test_a_tie_goes_to_overtime_and_the_next_point_wins() -> String:
 	var events := _run(clock, 1.0 + MatchClock.OVERTIME + 0.5, false, true)
 	if events != [MatchClock.WENT_OVERTIME, MatchClock.FINISHED]:
 		return "overtime without a point should end in a draw: %s" % [events]
-	return ""
+	clock.extra = 0.0
+	clock.start(1.0, 0.0)
+	events = _run(clock, 1.2, false, true)
+	return "" if events == [MatchClock.FINISHED] else "no overtime was asked for: %s" % [events]
 
 
 func test_status_tells_the_client_about_the_flow() -> String:

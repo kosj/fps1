@@ -11,7 +11,7 @@ const Roster := preload("res://game/match/roster.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
 
-## 실행 인자(--seed, --match-seconds, --no-countdown). 세션이 읽은 것을 함께 쓴다.
+## 실행 인자(--seed, --match-seconds, --no-countdown, --no-overtime). 세션이 읽은 것을 함께 쓴다.
 var args := {}
 ## 봇의 난이도(커스텀 게임은 규칙이 정한다).
 var difficulty := "normal"
@@ -107,6 +107,7 @@ func _seat_bots(coming := 0) -> void:
 
 ## 새 판의 시계. 생존은 첫 물결 전의 쉬는 시간이 있어 카운트다운이 없다.
 func start_clock() -> void:
+	_clock.extra = 0.0 if args.has("no-overtime") else MatchClock.OVERTIME
 	_clock.start(float(args.get("match-seconds", _rules.custom.value("time"))),
 		0.0 if _rules.survival != null or args.has("no-countdown") else MatchClock.COUNTDOWN)
 
