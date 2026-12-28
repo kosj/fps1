@@ -6,6 +6,7 @@ extends RefCounted
 const MatchRules := preload("res://game/match/match_rules.gd")
 const Survival := preload("res://game/match/survival.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
+const Infection := preload("res://game/match/infection.gd")
 const WeaponPool := preload("res://game/match/weapon_pool.gd")
 ## 비겼을 때의 이긴 팀(winner).
 const NOBODY := -1
@@ -24,6 +25,8 @@ static func team_for(
 		while taken.has(free):
 			free += 1
 		return free
+	if rules.infection != null:
+		return rules.infection.team_for_new()
 	if rules.mode == "surv" or (rules.custom.custom and local):
 		return 0 if kind != "bot" or index < int(rules.custom.value("allies")) else 1
 	var counts := [0, 0]
@@ -32,8 +35,42 @@ static func team_for(
 	return 0 if counts[0] <= counts[1] else 1
 
 
+## 공개 서버에 있어야 할 봇 수. 사람이 없을 때 bots명이 놀고, 첫 사람은 거기 더해지며, 그다음부터는
+## 사람이 들어올 때마다 봇이 하나씩 비켜 준다. 봇이 다 나간 뒤에도 사람이 홀수면 한 명이 남아 짝을 맞춘다.
+static func bots_wanted(bots: int, humans: int) -> int:
+	if bots <= 0 or humans <= 0:
+		return maxi(bots, 0)
+	return maxi(bots + 1 - humans, humans % 2)
+
+
+## 사람에게 자리를 내줄 봇: 인원이 많은 팀에서, 죽어 있는 봇을 먼저, 그다음은 점수가 낮은 봇. 없으면 0.
+static func bot_to_leave(peers: Dictionary) -> int:
+	var counts := {}
+	for id: int in peers:
+		var team := int(peers[id]["team"])
+		counts[team] = int(counts.get(team, 0)) + 1
+	var leaving := 0
+	var lowest := INF
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		if str(entry["kind"]) != "bot":
+			continue
+		var worth := -1000000.0 * int(counts[int(entry["team"])]) + float(entry["kills"])
+		if entry["player"].alive:
+			worth += 10000.0
+		if worth < lowest:
+			lowest = worth
+			leaving = id
+	return leaving
+
+
 ## 새 판의 참가자 기록: 목숨과 건 게임 단계.
 static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> void:
+	if rules.infection != null:
+		entry["team"] = rules.infection.team_for_new()
+		rules.teams_changed = true
+	entry["carrier"] = false
+	entry["held"] = 0.0
 	while team_scores.size() <= int(entry["team"]):
 		team_scores.append(0)
 	entry["lives"] = rules.custom.spare_lives()
@@ -47,13 +84,24 @@ static func arm(rules: MatchRules, entry: Dictionary) -> void:
 	if not entry.has("wanted"):
 		entry["wanted"] = entry["primary"]
 	entry["primary"] = WeaponPool.code_for(rules, entry, int(entry["wanted"]))
+	if rules.infection != null and int(entry["team"]) == Infection.INFECTED:
+		rules.infection.turn(entry)
 
 
 ## 죽은 참가자가 지금 다시 나와도 되는지(기다리는 시간은 이미 지났다). 되면 목숨을 하나 쓰고
 ## 이번 목숨의 무기를 정한다.
-static func may_respawn(rules: MatchRules, entry: Dictionary, index: int) -> bool:
+static func may_respawn(rules: MatchRules, entry: Dictionary) -> bool:
 	if rules.survival != null and int(entry["team"]) == Survival.ENEMIES:
-		return rules.survival.admit(entry, index)
+		return rules.survival.admit(entry)
+	if rules.infection != null:
+		rules.infection.turn(entry)
+		rules.teams_changed = true
+		return true
+	if rules.elimination != null:
+		var ready := rules.elimination.admit(entry)
+		if ready:
+			arm(rules, entry)
+		return ready
 	var lives := int(entry.get("lives", -1))
 	if lives == 0:
 		return false
@@ -67,6 +115,8 @@ static func may_respawn(rules: MatchRules, entry: Dictionary, index: int) -> boo
 static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) -> bool:
 	if rules.survival != null:
 		return rules.survival.cleared >= rules.score_limit() or _humans_out(peers)
+	if rules.infection != null:
+		return rules.infection.is_over(peers)
 	if int(team_scores.max()) >= rules.score_limit():
 		return true
 	if int(rules.custom.value("lives")) == 0:
@@ -74,10 +124,17 @@ static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) ->
 	return peers.size() > 1 and (_standing_teams(peers).size() <= 1 or _humans_out(peers))
 
 
+## 이 팀이 맵 전체에서 태어나는지(모두가 적인 방식, 생존의 적, 감염자).
+static func spawns_anywhere(rules: MatchRules, team: int) -> bool:
+	return rules.custom.is_solo() or (rules.mode in ["surv", "inf"] and team == 1)
+
+
 ## 끝난 판의 이긴 팀. 비겼으면 NOBODY.
 static func winner(rules: MatchRules, peers: Dictionary, team_scores: Array) -> int:
 	if rules.survival != null:
 		return 0 if rules.survival.cleared >= rules.score_limit() else 1
+	if rules.infection != null:
+		return rules.infection.winner(peers)
 	var contenders := range(team_scores.size())
 	if int(rules.custom.value("lives")) > 0:
 		var standing := _standing_teams(peers)
@@ -129,6 +186,15 @@ static func extra_status(
 			extra["winner"] = winner(rules, peers, team_scores)
 	if not entry["player"].alive:
 		extra["respawn"] = snappedf(maxf(float(entry["respawn"]), 0.0), 0.1)
+	if rules.elimination != null:
+		extra["round"] = rules.elimination.status()
+		if not entry["player"].alive:
+			extra["lives"] = 0
+		return extra
+	if rules.infection != null:
+		extra["outbreak"] = ceili(rules.infection.outbreak_left)
+		extra["last"] = rules.infection.last_stand()
+		return extra
 	if not rules.custom.custom:
 		return extra
 	extra["lives"] = int(entry.get("lives", -1))

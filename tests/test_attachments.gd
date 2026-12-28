@@ -5,6 +5,7 @@ extends RefCounted
 const Attachments := preload("res://game/weapons/attachments.gd")
 const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const BotDirector := preload("res://game/bots/bot_director.gd")
 const Authority := preload("res://game/net/authority.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
@@ -144,11 +145,21 @@ func test_player_and_server_record_the_build() -> String:
 	Authority.choose_primary(entry, 99999)
 	if int(entry["primary"]) != Armory.DEFAULT_PRIMARY:
 		return "a broken code should fall back to the default rifle"
-	var carried := {}
-	for index in Armory.PRIMARIES.size() * 2:
-		carried[Attachments.primary_of(Authority.bot_loadout(index))] = true
-	if carried.size() != Armory.PRIMARIES.size():
-		return "bots carry only %s" % [carried.keys()]
+	return ""
+
+
+## 봇은 두 팀에 같은 무기를 하나씩 받고, 주무기를 모두 쓴다(가장 흔한 것은 돌격소총).
+func test_bots_share_every_primary_evenly_between_teams() -> String:
+	var seen := {}
+	for index in range(0, 24, 2):
+		var pair := [BotDirector.loadout(index), BotDirector.loadout(index + 1)]
+		var id := Attachments.primary_of(pair[0])
+		if id != Attachments.primary_of(pair[1]):
+			return "bots %d and %d are on opposite teams but carry different guns" % [index, index + 1]
+		seen[id] = int(seen.get(id, 0)) + 1
+	for id: int in Armory.PRIMARIES:
+		if not seen.has(id) or seen[id] > seen[RIFLE]:
+			return "weapons over 24 bots: %s" % seen
 	return ""
 
 
