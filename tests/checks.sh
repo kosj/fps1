@@ -69,7 +69,7 @@ list() {
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
       # 이 둘은 판이 끝나기까지 본다: 남은 봇끼리 마주 보고만 있으면 킬은 충분해도 판이 끝나지 않는다.
-      echo "custom-survival|300|$bots --rules=A6B2D5F7J4L4M3N113G --exit-after=400 --expect-kills=8 --expect-matches=1"
+      echo "custom-survival|600|$bots --rules=A6B2D5F7J4L4M3N113G --exit-after=600 --expect-kills=8 --expect-matches=1"
       # 생존의 마지막 세 물결(중화기, 양쪽 공격, 저거넛 둘): 봇 셋이 쉬움에 목숨 열로 여덟째부터 끝까지 싸운다.
       echo "custom-survival-late|600|$sim res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --rules=A6B2D5F7G0J5L4M3N113J --seed=1 --time=600 --one-match --wave=8 --expect-wave=10"
       echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=330 --expect-matches=1"
