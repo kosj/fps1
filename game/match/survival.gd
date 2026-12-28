@@ -30,7 +30,7 @@ const WAVES := [
 	["BLADES", 14, 0, ["blade"], 7],
 	["HEAVY GUNNERS", 11, 0, ["heavy", "marksman", "soldier"], 5],
 	["PINCER ATTACK", 15, 0, ["runner", "grenadier", "marksman", "blade"], 6],
-	["FINAL ASSAULT", 16, 2, ["heavy", "runner", "grenadier", "blade", "soldier"], 6],
+	["FINAL ASSAULT", 14, 2, ["heavy", "runner", "grenadier", "blade", "soldier"], 6],
 ]
 ## 열 물결이 넘으면 이 물결부터 되풀이하고, 한 바퀴마다 이만큼 더 나온다.
 const LOOP_FROM := 3
@@ -50,7 +50,7 @@ const KINDS := {
 ## 병과의 체력 배율이 곱해지는 값. 규칙의 체력(health)은 지키는 쪽에만 쓴다: 셋이서 여럿을 막는다.
 const ENEMY_HEALTH := 100.0
 ## 쉬움을 고르면 적의 체력에 이만큼을 곱한다.
-const FRAIL := 0.75
+const FRAIL := 0.65
 const PLAYERS := 0
 const ENEMIES := 1
 const LEVELS := ["easy", "normal", "hard", "veteran"]
