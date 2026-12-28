@@ -29,7 +29,7 @@ trap 'exit 130' INT TERM
 launch() {
   local name="$1"
   shift
-  timeout "${LIMIT:-120}" "$GODOT" --headless -- "$@" > "$OUT/$name.log" 2>&1 &
+  nice -n "${YIELD:-0}" timeout "${LIMIT:-120}" "$GODOT" --headless -- "$@" > "$OUT/$name.log" 2>&1 &
   WAITING+=($!)
   NAMES+=("$name")
 }
@@ -145,6 +145,8 @@ soak)
   export LIMIT
   WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + 20)) \
     --expect-players=12 --expect-kills=3 --max-late=10 --max-tick-ms="${MAX_TICK_MS:-8}"
+  # 실제로는 저마다 다른 기계에 있을 열두 명이 서버의 CPU를 빼앗지 않게 양보시킨다.
+  YIELD=10
   KINDS=(shooter runner strafer thrower)
   for index in $(seq 0 11); do
     stall=0
