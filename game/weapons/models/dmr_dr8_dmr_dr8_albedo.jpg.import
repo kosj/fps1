@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "fad492210c5454e078c0d9cb0f7a368a"
+"md5": "8bc17171ec5b3c7032b1fc0022c7612b"
 }
 
 [deps]
@@ -18,11 +18,11 @@ dest_files=["res://.godot/imported/dmr_dr8_dmr_dr8_albedo.jpg-054029fd0390993bf7
 
 [params]
 
-compress/mode=0
+compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
-compress/rdo_quality_loss=0.0
+compress/rdo_quality_loss=4.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
@@ -39,5 +39,5 @@ process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
-process/size_limit=0
-detect_3d/compress_to=1
+process/size_limit=1024
+detect_3d/compress_to=0
