@@ -110,13 +110,16 @@ static func build(skeleton: Skeleton3D, track_root: String) -> AnimationLibrary:
 		return null
 	var library := AnimationLibrary.new()
 	for kind: String in KINDS:
-		library.add_animation(kind, _clip(skeleton, track_root, POSES[kind]))
+		library.add_animation(kind, make_clip(skeleton, track_root, POSES[kind], LENGTH))
 	return library
 
 
-static func _clip(skeleton: Skeleton3D, track_root: String, keys: Array) -> Animation:
+## 자세표 하나로 동작을 만든다. 키의 여섯째 칸이 있으면 윗몸만 더 돌리는 각도다(도: 앞뒤, 좌우, 옆).
+static func make_clip(
+	skeleton: Skeleton3D, track_root: String, keys: Array, length: float
+) -> Animation:
 	var clip := Animation.new()
-	clip.length = LENGTH
+	clip.length = length
 	var hips := skeleton.find_bone("Hips")
 	var mover := skeleton.get_bone_parent(hips)
 	if mover < 0:
@@ -136,16 +139,20 @@ static func _clip(skeleton: Skeleton3D, track_root: String, keys: Array) -> Anim
 		var place := skeleton.get_bone_rest(mover).origin
 		place.y += float(key[1]) - hips_rest.y
 		clip.position_track_insert_key(move, at, place)
-		var turned := _pose(skeleton, aims, float(key[2]), float(key[3]))
+		var torso: Vector3 = key[5] if key.size() > 5 else Vector3.ZERO
+		var turned := _pose(skeleton, aims, float(key[2]), float(key[3]), torso)
 		for bone: int in turned:
 			clip.rotation_track_insert_key(tracks[bone], at, turned[bone])
 	return clip
 
 
-## 뼈마다 부모 기준 회전. lean은 앞뒤, tilt는 옆으로 몸통 전체가 기운 각도(도).
-static func _pose(skeleton: Skeleton3D, aims: Dictionary, lean: float, tilt: float) -> Dictionary:
+## 뼈마다 부모 기준 회전. lean은 앞뒤, tilt는 옆으로 몸통 전체가 기운 각도(도). torso는 등뼈에만 더하는 회전.
+static func _pose(
+	skeleton: Skeleton3D, aims: Dictionary, lean: float, tilt: float, torso := Vector3.ZERO
+) -> Dictionary:
 	var hips := skeleton.find_bone("Hips")
 	var body := Basis(Vector3.RIGHT, deg_to_rad(lean)) * Basis(Vector3.BACK, deg_to_rad(tilt))
+	var chest := body * Basis.from_euler(torso * (PI / 180.0))
 	var globals := {}
 	var turned := {}
 	for bone in skeleton.get_bone_count():
@@ -158,7 +165,8 @@ static func _pose(skeleton: Skeleton3D, aims: Dictionary, lean: float, tilt: flo
 			made = body * rest
 		elif aims.has(name):
 			var want: Vector3 = (aims[name] as Vector3).normalized()
-			made = body * Basis(Quaternion(rest.y.normalized(), want)) * rest
+			var frame := chest if name.begins_with("Spine") else body
+			made = frame * Basis(Quaternion(rest.y.normalized(), want)) * rest
 		else:
 			made = above * skeleton.get_bone_rest(bone).basis.orthonormalized()
 		globals[bone] = made

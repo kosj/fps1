@@ -201,7 +201,7 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 총기 8종(주무기 6, 권총, 리볼버)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 2K 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀: 모서리 둥글림과 점각·너링 잔결) 베이크(게임은 1K로 읽는다). 공구는 `gunkit.py`, 총마다의 모양은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `blender -b --python tools/asset_pipeline/build_weapons.py -- game/weapons/models` (모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p`) |
 | 무기 아이콘 | 같은 스크립트의 직교 옆모습 렌더(배경 투명) | `... build_weapons.py -- <임시 폴더> --icons <png 폴더>` 뒤 `python3 tools/asset_pipeline/fit_icons.py <png 폴더> game/ui/icons` (투명 여백을 잘라 384x168 안에 맞춘다) |
 | 엄폐물 | Blender 스크립트 모델링(맵에서 쓰는 크기별) | `blender -b --python tools/asset_pipeline/build_props.py -- maps/props` |
-| 병사 | Varco 3D: 이미지 → 3D → 리깅 → 소총 동작 8종 | `merge_character.py`로 동작별 GLB를 하나로 합침 |
+| 병사 | Varco 3D: 이미지 → 3D → 리깅 → 소총 동작 8종 | `merge_character.py`로 동작별 GLB를 하나로 합친 뒤 `python tools/asset_pipeline/dress_soldier.py -- <합친 GLB> game/player/models/soldier.glb`(파이썬 모듈 bpy, scipy): 총을 쥔 장갑 손, 어깨 갑옷, 장비를 더하고 UV를 새로 펴서 부위마다 칠한다(`soldier_paint.py`) |
 | 1인칭 팔 | Blender 스크립트: 메타볼로 빚은 장갑 손(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손)과 주름진 소매 | `blender -b --python tools/asset_pipeline/build_arms.py -- game/weapons/models/arms.glb` |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
@@ -230,7 +230,7 @@ AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼
 
 손 자세 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --script res://tests/shots/grip_views.gd -- --out=/tmp/grip`
 가 총마다 손을 플레이어 시점·옆·아래에서 찍습니다(손 자리는 무기 데이터의 `grip_*`, `support_*`). `--film=reload`(또는 `empty`, `cycle`, `wall`, `equip`)를 주면 그 동작을 여러 장으로 찍습니다.
-다른 플레이어의 모습(겨눈 높이, 움찔하기, 쓰러지기)은 `tests/shots/soldier_shots.gd`가, 조준선·킬 마커·피격 표시는 `tests/shots/fight_shots.tscn`이, 폭발이 퍼지는 순간들과 총구 화염, 재질마다의 탄흔, 거점의 고리는 `tests/shots/fx_shots.tscn`이 찍습니다.
+다른 플레이어의 모습(총마다 쥔 손, 재장전, 달리기, 미끄러지기, 공중, 5·15·40 m, 움찔하기, 쓰러지기)은 `tests/shots/soldier_shots.gd`가, 조준선·킬 마커·피격 표시는 `tests/shots/fight_shots.tscn`이, 폭발이 퍼지는 순간들과 총구 화염, 재질마다의 탄흔, 거점의 고리는 `tests/shots/fx_shots.tscn`이 찍습니다.
 `<out>/params.json`에 `{"0": {"optic": 2, "muzzle": 1, "extended_mag": true}}`처럼 부착물을 넣으면 `side` 사진으로 부착물 자리를 봅니다.
 
 화면 확인: 창이 없는 환경에서도 `xvfb-run godot --rendering-driver opengl3 res://tests/shots/shots.tscn -- --out=build/shots`
