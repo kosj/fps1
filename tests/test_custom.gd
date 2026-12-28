@@ -20,6 +20,8 @@ class FakePlayer:
 	extends RefCounted
 	var alive := true
 	var health := 100.0
+	var max_health := 100.0
+	var frags_per_life := 2
 	var grenades := 0
 	var flashes := 0
 	var speed_scale := 1.0
@@ -143,7 +145,7 @@ func test_lives_decide_the_match() -> String:
 	for id: int in peers:
 		Roster.enlist(rules, peers[id], scores)
 	peers[1001]["player"].alive = false
-	if Roster.may_respawn(rules, peers[1001], 1) or Roster.is_over(rules, peers, scores):
+	if Roster.may_respawn(rules, peers[1001]) or Roster.is_over(rules, peers, scores):
 		return "one of three is out, the match should go on"
 	peers[1000]["player"].alive = false
 	if not Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 0:
@@ -152,7 +154,7 @@ func test_lives_decide_the_match() -> String:
 	var entry := _entry(0)
 	Roster.enlist(spare, entry, [0, 0])
 	var chances := 0
-	while Roster.may_respawn(spare, entry, 0):
+	while Roster.may_respawn(spare, entry):
 		chances += 1
 	return "" if chances == 2 else "three lives gave %d respawns" % chances
 
@@ -212,7 +214,7 @@ func test_survival_waves_grow_and_end() -> String:
 		var standing := 0
 		for index in 4:
 			var entry: Dictionary = peers[1000 + index]
-			if not entry["player"].alive and Roster.may_respawn(rules, entry, index):
+			if not entry["player"].alive and Roster.may_respawn(rules, entry):
 				entry["player"].alive = true
 				bosses += 1 if entry["boss"] else 0
 			elif entry["player"].alive and step % 7 == 0:
@@ -243,20 +245,20 @@ func test_clearing_a_wave_brings_the_team_back() -> String:
 	peers[1]["player"].alive = false
 	peers[1000]["player"].health = 20.0
 	rules.update(0.1, peers, [0, 0], {})
-	if rules.survival.cleared != 1 or not Roster.may_respawn(rules, peers[1], 0):
+	if rules.survival.cleared != 1 or not Roster.may_respawn(rules, peers[1]):
 		return "a cleared wave should bring the fallen back"
 	return "" if peers[1000]["player"].health == 100.0 else "a cleared wave should heal the team"
 
 
 func test_mode_line_tells_the_state() -> String:
-	var wave := ModeLine.text("surv", 10, {"wave": [3, 4.2, 0, false, true], "lives": 0})
-	if not wave.contains("WAVE 3 OF 10") or not wave.contains("STARTS IN 5") \
+	var wave := ModeLine.text("surv", 10, {"wave": [3, 4.2, 0, false, "RUSH"], "lives": 0})
+	if not wave.contains("WAVE 3 OF 10  ·  RUSH") or not wave.contains("STARTS IN 5") \
 			or not wave.contains("LAST LIFE"):
 		return "survival line is %s" % wave
 	var event := ModeLine.event({"tier": 8}, {"tier": 9})
 	if event != "FINAL TIER: %s" % Armory.title(Armory.KNIFE):
 		return "gun game event is %s" % event
-	if ModeLine.event({"wave": [5, 1.0, 0, true, false]}, {"wave": [5, 0.0, 9, true, false]}) \
+	if ModeLine.event({"wave": [5, 1.0, 0, true, "X"]}, {"wave": [5, 0.0, 9, true, "X"]}) \
 			!= "WAVE 5  ·  JUGGERNAUT INCOMING":
 		return "the boss wave should be announced"
 	return "" if ModeLine.event({}, {"tier": 3}).is_empty() else "joining should stay quiet"

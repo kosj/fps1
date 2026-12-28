@@ -3,14 +3,17 @@ extends RefCounted
 ## 화면에 뜨는 "+100 KILL" 같은 알림과 점수판 점수가 어긋나지 않게 한다.
 ## - 킬 100, 거점 점령 200(그 순간 거점 안에 있던 사람 모두), 군번줄 확인 75·거부 50,
 ##   하드포인트 위에서 점수를 얻은 시간 1초에 5.
-## - 목표 칸: 점령전은 점령 수(CAPS), 킬 컨펌드는 주운 군번줄 수(TAGS), 하드포인트는 초(TIME).
+## - 목표 칸: 점령전은 점령 수(CAPS), 킬 컨펌드는 주운 군번줄 수(TAGS), 하드포인트는 초(TIME),
+##   감염은 생존자로 버틴 초(ALIVE).
 ## 판이 바뀌면 모두 0부터 센다(reset).
 
 const Progression := preload("res://game/core/progression.gd")
 const HILL_SCORE_PER_SECOND := 5
 ## 판마다 0으로 되돌리는 참가자 기록.
 const MATCH_STATS := ["kills", "deaths", "captures", "confirms", "denies"]
-const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME"}
+const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE"}
+## 감염에서 생존자로 버틴 시간 1초의 점수.
+const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.
 const PODIUM_SIZE := 3
 
@@ -26,6 +29,7 @@ static func score_of(entry: Dictionary) -> int:
 		+ int(entry.get("confirms", 0)) * Progression.CONFIRM_XP
 		+ int(entry.get("denies", 0)) * Progression.DENY_XP
 		+ int(float(entry.get("hill_time", 0.0)) * HILL_SCORE_PER_SECOND)
+		+ int(float(entry.get("held", 0.0)) * HELD_SCORE_PER_SECOND)
 	)
 
 
@@ -34,6 +38,7 @@ static func objective_of(entry: Dictionary) -> int:
 	return (
 		int(entry.get("captures", 0)) + int(entry.get("confirms", 0))
 		+ int(entry.get("denies", 0)) + int(float(entry.get("hill_time", 0.0)))
+		+ int(float(entry.get("held", 0.0)))
 	)
 
 
@@ -41,6 +46,7 @@ static func reset(entry: Dictionary) -> void:
 	for key: String in MATCH_STATS:
 		entry[key] = 0
 	entry["hill_time"] = 0.0
+	entry["held"] = 0.0
 
 
 ## 점수판의 목표 칸 머리글. 팀 데스매치는 칸이 없다(빈 글자).

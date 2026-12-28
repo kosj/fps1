@@ -1,0 +1,147 @@
+extends RefCounted
+## 서버의 명중 판정: 지난 위치 되감기, 총알, 폭발, 근접. 노드 없이 가짜 몸으로 확인한다.
+
+const Authority := preload("res://game/net/authority.gd")
+const HitMath := preload("res://game/combat/hit_math.gd")
+const Grenades := preload("res://game/combat/grenades.gd")
+const SessionCombat := preload("res://game/net/session_combat.gd")
+
+
+class FakeSession:
+	extends Node
+	static var asked := 0
+
+	func peers() -> Dictionary:
+		asked += 1
+		return {}
+
+
+class FakeWeapon:
+	extends RefCounted
+	## 벽: 이 z를 가로지르는 광선은 막힌다(INF면 벽 없음).
+	var wall_z := INF
+
+	func world_ray(from: Vector3, direction: Vector3, _mask: int) -> Dictionary:
+		if wall_z == INF or absf(direction.z) < 0.0001:
+			return {}
+		var along := (wall_z - from.z) / direction.z
+		return {} if along < 0.0 else {"position": from + direction * along}
+
+
+class FakeBody:
+	extends RefCounted
+	var alive := true
+	var low := false
+	var global_position := Vector3.ZERO
+	var weapon := FakeWeapon.new()
+
+	func is_low() -> bool:
+		return low
+
+
+func _peer(team: int, at: Vector3) -> Dictionary:
+	var body := FakeBody.new()
+	body.global_position = at
+	return {"team": team, "player": body, "protected": 0.0, "history": [[100, at, false]]}
+
+
+func _shoot(peers: Dictionary, tick := 100.0, friendly := false, reach := 100.0) -> Array:
+	return Authority.find_target(peers, 1, Vector3(0.0, 1.0, 0.0), Vector3.FORWARD, reach, tick,
+		friendly)
+
+
+func test_history_is_interpolated_and_clamped() -> String:
+	var history := [[10, Vector3.ZERO, false], [12, Vector3(2.0, 0.0, 0.0), true]]
+	var middle: Array = HitMath.history_at(history, 11.0)
+	if not (middle[0] as Vector3).is_equal_approx(Vector3(1.0, 0.0, 0.0)):
+		return "tick 11 is at %s" % [middle[0]]
+	var early: Array = HitMath.history_at(history, 1.0)
+	var late: Array = HitMath.history_at(history, 50.0)
+	if early[0] != Vector3.ZERO or late[0] != Vector3(2.0, 0.0, 0.0):
+		return "outside the record: %s and %s" % [early, late]
+	return "" if HitMath.history_at([], 5.0).is_empty() else "an empty record gave a position"
+
+
+func test_bullet_hits_where_the_target_was_seen() -> String:
+	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(5.0, 0.0, -10.0))}
+	# 100틱에는 총구 앞에 있었고 106틱에는 옆으로 5m 비켰다.
+	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -10.0), false],
+		[106, Vector3(5.0, 0.0, -10.0), false]]
+	if int(_shoot(peers, 100.0)[0]) != 2:
+		return "missed the target the shooter saw"
+	return "" if int(_shoot(peers, 106.0)[0]) == 0 else "hit a place the target had left"
+
+
+func test_bullet_takes_the_nearest_enemy() -> String:
+	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -20.0)),
+		3: _peer(1, Vector3(0.0, 0.0, -8.0)), 4: _peer(0, Vector3(0.0, 0.0, -4.0))}
+	var hit := _shoot(peers)
+	if int(hit[0]) != 3 or absf(float(hit[1]) - 7.7) > 0.4:
+		return "expected player 3 near 7.7 m, got %s" % [hit]
+	# 아군 사격을 켜면 앞에 선 아군이 맞는다.
+	if int(_shoot(peers, 100.0, true)[0]) != 4:
+		return "friendly fire went through a team mate"
+	# 벽(닿는 거리)보다 뒤에 있으면 맞지 않는다.
+	return "" if int(_shoot(peers, 100.0, false, 5.0)[0]) == 0 else "hit through a wall"
+
+
+func test_dead_and_protected_players_are_not_hit() -> String:
+	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -10.0))}
+	peers[2]["protected"] = 0.5
+	if int(_shoot(peers)[0]) != 0:
+		return "hit a player who had just spawned"
+	peers[2]["protected"] = 0.0
+	(peers[2]["player"] as FakeBody).alive = false
+	return "" if int(_shoot(peers)[0]) == 0 else "hit a dead player"
+
+
+func test_blast_needs_a_clear_line_and_spares_the_team() -> String:
+	var peers := {1: _peer(0, Vector3(0.0, 0.0, 2.0)), 2: _peer(1, Vector3(0.0, 0.0, -2.0)),
+		3: _peer(0, Vector3(1.0, 0.0, 0.0))}
+	var ids := _ids(Authority.blast_hits(peers, 1, Vector3.ZERO))
+	if ids != [1, 2]:
+		return "expected the thrower and the enemy, got %s" % [ids]
+	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO, true, true))
+	if ids != [2, 3]:
+		return "spared thrower with friendly fire: got %s" % [ids]
+	(peers[2]["player"] as FakeBody).weapon.wall_z = -1.0
+	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO))
+	if ids != [1]:
+		return "the blast went through a wall: %s" % [ids]
+	return ""
+
+
+func test_blast_fades_with_distance() -> String:
+	if Grenades.damage_at(0.5) <= Grenades.damage_at(3.0):
+		return "a far blast hurts as much as a near one"
+	return "" if Grenades.damage_at(50.0) <= 0.0 else "a blast 50 m away hurts"
+
+
+func test_melee_reaches_only_what_is_in_front() -> String:
+	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -1.5)),
+		3: _peer(1, Vector3(0.0, 0.0, 1.2))}
+	var eye := Vector3(0.0, 1.6, 0.0)
+	var found := Authority.melee_target(peers, 1, eye, Vector3.FORWARD)
+	if found.is_empty() or int(found[0]) != 2:
+		return "expected to hit player 2 in front, got %s" % [found]
+	(peers[2]["player"] as FakeBody).weapon.wall_z = -0.7
+	if not Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty():
+		return "a knife went through a wall"
+	(peers[2]["player"] as FakeBody).weapon.wall_z = INF
+	(peers[2]["player"] as FakeBody).global_position = Vector3(0.0, 0.0, -4.0)
+	return "" if Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty() \
+		else "a knife reached 4 m"
+
+
+func _ids(hits: Array) -> Array:
+	return hits.map(func(hit: Array) -> int: return int(hit[0]))
+
+
+func test_nobody_is_hurt_after_the_match_is_decided() -> String:
+	var session := FakeSession.new()
+	var combat := SessionCombat.new(session)
+	combat.armed = false
+	# armed가 아니면 세션을 건드리지 않고 돌아온다(가짜 세션에는 참가자가 없어 다르면 오류가 난다).
+	combat.apply_damage(1, 2, 500.0, false, Vector3.ZERO)
+	session.free()
+	return "" if FakeSession.asked == 0 else "damage was handled after the match"

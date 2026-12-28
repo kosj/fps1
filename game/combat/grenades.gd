@@ -81,8 +81,9 @@ static func launch_pitch(distance: float, height: float) -> float:
 func throw(owner_id: int, origin: Vector3, direction: Vector3, kind := "frag") -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = _mesh_for(kind)
+	# 이 노드는 늘 원점에 있다.
+	body.position = origin + direction * HAND_REACH
 	add_child(body)
-	body.global_position = origin + direction * HAND_REACH
 	var fuse := FLASH_FUSE if kind == "flash" else FUSE
 	_live.append([owner_id, body, direction * THROW_SPEED + Vector3.UP * THROW_LIFT, fuse, kind])
 
@@ -115,6 +116,19 @@ func _mesh_for(kind: String) -> Mesh:
 
 func count() -> int:
 	return _live.size()
+
+
+## 날아가던 것을 터뜨리지 않고 치운다(판이나 맵이 바뀔 때).
+func clear() -> void:
+	for item: Array in _live:
+		(item[1] as Node).queue_free()
+	_live.clear()
+
+
+## 날아가거나 구르는 세열 수류탄의 위치와 던진 사람: [[위치, id], ...]. 봇이 피하는 데 쓴다.
+func live() -> Array:
+	var frags := _live.filter(func(item: Array) -> bool: return str(item[4]) == "frag")
+	return frags.map(func(item: Array) -> Array: return [item[1].global_position, item[0]])
 
 
 ## 한 틱 진행한다. 세션이 물리 틱마다 부른다(일시 정지 중에는 부르지 않는다).

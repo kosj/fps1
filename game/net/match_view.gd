@@ -2,7 +2,11 @@ extends RefCounted
 ## 경기 정보를 화면에 그리는 부분(점수판, 거점 표시, 킬 로그, 팀 색).
 ## 경기 진행(game_session.gd)과 분리해, 로컬 대전과 네트워크 클라이언트가 함께 쓴다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
+const Catalog := preload("res://maps/catalog.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
+const MatchStatus := preload("res://game/net/match_status.gd")
+const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
@@ -58,6 +62,8 @@ var _markers: Array = []
 var _killed_by := ""
 ## 지난번에 본 판 상태(아나운서가 바뀐 순간을 알아채는 데 쓴다). 남은 시간이 음수면 아직 못 봤다.
 var _was_over := false
+## 지금 맵의 짧은 이름(다음 맵을 미리 받을 때 쓴다).
+var _map_name := ""
 var _last_time := -1.0
 var _zone_owners: Array = []
 ## 점령전인지(거점 상태를 한 번이라도 받았으면).
@@ -286,6 +292,25 @@ func _leader(team: int) -> int:
 	return best
 
 
+## 받은 상태(match_status.gd)를 화면에 모두 반영한다. 혼자 하는 경기와 접속한 쪽이 함께 쓴다.
+func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: int) -> void:
+	_map_name = Catalog.name_of(map.scene_file_path)
+	own_team = int(status[AT.TEAM])
+	death_info = status[AT.DEATH]
+	last_kill = status[AT.LAST_KILL]
+	extra = status[AT.EXTRA]
+	show_zones(parent, hud, map, status[AT.ZONES])
+	show_hill(parent, hud, map, status[AT.HILL])
+	show_tags(parent, hud, status[AT.TAGS])
+	show_match(hud, [
+		own_team, status[AT.SCORE_A], status[AT.SCORE_B], status[AT.TIME],
+		status[AT.OVER], status[AT.KILLS], status[AT.DEATHS], status[AT.ALIVE],
+	])
+	var out: bool = not status[AT.ALIVE] or status[AT.OVER]
+	show_scores(hud, rows, own_id, out)
+	show_streaks(parent, hud, status[AT.STREAKS])
+
+
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].
 func show_match(hud, status: Array) -> void:
 	var team: int = status[0]
@@ -303,6 +328,9 @@ func show_match(hud, status: Array) -> void:
 		medals.reset()
 	if announcer != null:
 		_announce(bool(status[4]), float(status[3]), own, other)
+	if bool(status[4]) and not _was_over and bool(custom.value("rotate")):
+		# 결과를 보는 동안 다음 맵을 받아 둔다(웹. 다른 빌드는 받을 것이 없다).
+		AssetPack.prefetch(Catalog.next(_map_name))
 	_was_over = bool(status[4])
 	_last_time = float(status[3])
 	if hud == null:

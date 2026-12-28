@@ -6,6 +6,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 같은 브랜치에 새로 올리면 앞의 검사는 그만둔다. main의 배포는 끝까지 간다.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 env:
   GODOT_VERSION: "4.7"
   GODOT_RELEASE: "stable"
@@ -21,7 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -71,135 +76,20 @@ jobs:
           ~/godot/godot --headless --import 2>&1 | tee import.log
           ! grep -q "SCRIPT ERROR" import.log
 
-      - name: Run unit tests
-        run: |
-          timeout 300 ~/godot/godot --headless --script res://tests/run_tests.gd 2>&1 | tee unit.log
-          ! grep -q "SCRIPT ERROR" unit.log
+      # 검사 목록과 통과 조건은 tests/checks.sh에 있다. 내 컴퓨터에서도 같은 명령으로 돌린다.
+      - name: Rules, maps, menus and bot matches
+        run: GODOT=~/godot/godot tests/checks.sh unit maps play bots
 
-      - name: Run gameplay smoke test
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/smoke.tscn 2>&1 | tee smoke.log
-          ! grep -q "SCRIPT ERROR" smoke.log
+      - name: Server and clients over a real connection
+        run: GODOT=~/godot/godot tests/checks.sh net
 
-      - name: Check the Depot map (spawns, navigation links, sightlines)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn 2>&1 | tee map.log
-          ! grep -q "SCRIPT ERROR" map.log
-
-      - name: Check the Compound map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=compound 2>&1 | tee map2.log
-          ! grep -q "SCRIPT ERROR" map2.log
-
-      - name: Check the Outpost map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=outpost 2>&1 | tee map3.log
-          ! grep -q "SCRIPT ERROR" map3.log
-
-      - name: Check the Harbor map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=harbor 2>&1 | tee map4.log
-          ! grep -q "SCRIPT ERROR" map4.log
-
-      - name: Check the Refinery map
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn \
-            -- --map=refinery 2>&1 | tee map5.log
-          ! grep -q "SCRIPT ERROR" map5.log
-
-      - name: Run menu smoke test
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 res://tests/smoke/menu_smoke.tscn 2>&1 | tee menu.log
-          ! grep -q "SCRIPT ERROR" menu.log
-
-      - name: Run bot match (6 bots play team deathmatch for 60 simulated seconds)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --exit-after=60 \
-            --expect-kills=3 --expect-grenades=1 2>&1 | tee botmatch.log
-          ! grep -q "SCRIPT ERROR" botmatch.log
-
-      - name: Run domination bot match (bots must capture zones and use killstreaks)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --exit-after=60 --expect-zone-captures=2 --expect-streaks=1 2>&1 | tee dom.log
-          ! grep -q "SCRIPT ERROR" dom.log
-
-      - name: Run domination bot match on Compound
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=compound --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom2.log
-          ! grep -q "SCRIPT ERROR" dom2.log
-
-      - name: Run kill confirmed bot match (bots must pick up dog tags)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=kc \
-            --exit-after=60 --expect-kills=3 --expect-tags=3 2>&1 | tee kc.log
-          ! grep -q "SCRIPT ERROR" kc.log
-
-      - name: Run hardpoint bot match (bots must hold the moving hill)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=hp \
-            --exit-after=90 --expect-kills=3 --expect-hill-time=8 2>&1 | tee hp.log
-          ! grep -q "SCRIPT ERROR" hp.log
-
-      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다(팀 데스매치 → 점령전 → 킬 컨펌드 → 하드포인트).
-      # 다섯 번째 판이 Refinery다.
-      - name: Run rotating bot matches (public server playlist)
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=rotate \
-            --exit-after=1250 --expect-matches=5 --expect-zone-captures=1 --expect-tags=1 \
-            --expect-hill-time=10 \
-            2>&1 | tee rotate.log
-          ! grep -q "SCRIPT ERROR" rotate.log
-
-      # 거점 A와 C가 막사 안에 있다: 봇이 문으로 드나들며 점령해야 한다.
-      - name: Run domination bot match on Outpost
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=outpost --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom3.log
-          ! grep -q "SCRIPT ERROR" dom3.log
-
-      # 거점 B가 창고 안에 있다: 봇이 셔터 문과 옆문으로 드나들며 점령해야 한다.
-      - name: Run domination bot match on Harbor
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=harbor --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom4.log
-          ! grep -q "SCRIPT ERROR" dom4.log
-
-      # 거점 A는 하역장 앞, C는 저장 탱크 마당 앞이다: 봇이 탱크 사이 틈과 가장자리 길로 돌아 점령해야 한다.
-      - name: Run domination bot match on Refinery
-        run: |
-          timeout 300 ~/godot/godot --headless --fixed-fps 60 -- --spectate --bots=6 --mode=dom \
-            --map=refinery --exit-after=60 --expect-kills=3 --expect-zone-captures=2 2>&1 | tee dom5.log
-          ! grep -q "SCRIPT ERROR" dom5.log
-
-      # 서버가 다른 맵을 돌리면 클라이언트가 따라 바꾸고, 클라이언트가 고른 로드아웃(저격총)을 서버가 받아 준다.
-      # 부착물: 레드 닷 + 소음기 + 확장 탄창(빌드 13)을 보내면, 저격총은 붙박이 조준경이라 서버가 레드 닷을
-      # 빼고(빌드 12) 돌려준다.
-      - name: Client follows the server's map and gets its loadout
-        run: |
-          timeout 60 ~/godot/godot --headless -- --server --port=7790 --map=compound --bots=3 \
-            --exit-after=24 > mapserver.log 2>&1 &
-          sleep 4
-          timeout 60 ~/godot/godot --headless -- --connect=127.0.0.1:7790 --bot=shooter \
-            --primary=3 --expect-primary=3 --build=13 --expect-build=12 --exit-after=14 \
-            2>&1 | tee mapclient.log
-          grep -q "map: compound" mapclient.log
-          grep -q "NETTEST client:shooter ok" mapclient.log
-          ! grep -q "SCRIPT ERROR" mapclient.log
-          wait
-
-      - name: Run network test (server + 2 bot clients, 50 ms delay each way)
-        run: GODOT=~/godot/godot tests/net/run_net_test.sh lagcomp
-
-      - name: Run network test with lag compensation off (must mostly miss)
-        run: GODOT=~/godot/godot PORT=7789 tests/net/run_net_test.sh nolagcomp
-
-      - name: Run prediction test (sprint, slide, jump under 80 ms delay)
-        run: GODOT=~/godot/godot PORT=7790 tests/net/run_net_test.sh prediction
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: check-logs
+          path: build/checks
 
       # 서버 컨테이너 이미지(Dockerfile)가 실제로 떠서 접속을 받는지 확인한다. Render 배포와 같은 이미지다.
       - name: Build and test the server container
@@ -238,12 +128,9 @@ jobs:
           version=$(curl -s "$base/index.html" | grep -oE 'v/[0-9a-f]+' | head -1 || true)
           page=$(curl -s "$base/$version/index.html")
           engine=$(echo "$page" | grep -oE 'engine/[0-9a-f]+' | head -1 || true)
-          assets=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | head -1 || true)
-          light=$(echo "$page" | grep -oE 'assets/light/[0-9a-f]+\.pck' | head -1 || true)
-          echo "live build: $version engine: ${engine:-none} assets: ${assets:-none} light: ${light:-none}"
-          files="$version/index.pck"
-          if [ -n "$engine" ]; then files="$files $engine/index.wasm $engine/index.js $assets $light"
-          else files="$files $version/index.wasm $version/index.js"; fi
+          packs=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | sort -u | tr '\n' ' ' || true)
+          echo "live build: $version engine: ${engine:-none} packs: ${packs:-none}"
+          files="$version/index.pck $engine/index.wasm $engine/index.js $packs"
           for f in $files; do
             curl -s -o /dev/null -D /tmp/headers -H 'Accept-Encoding: gzip, deflate, br' \
               -w "WEBSIZE $f http=%{http_code} sent=%{size_download} type=%{content_type}\n" "$base/$f"
@@ -292,6 +179,22 @@ jobs:
           fi
           GODOT="$HOME/godot/godot" tools/web/build_site.sh build/site "${GITHUB_SHA::7}" /tmp/previous
           test -s "build/site/v/${GITHUB_SHA::7}/index.html"
+
+      # 올리기 전에 휴대폰 크기의 크롬으로 열어 메뉴에서 경기까지 들어가 본다. 실패하면 배포하지 않는다.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Play the web build in a phone browser before publishing
+        run: tests/web/check_build.sh build/site build/web-check
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: web-check
+          path: build/web-check
 
       # main에 병합될 때마다 웹 빌드를 gh-pages 브랜치에 올린다. GitHub Pages가 이 브랜치를 서비스한다.
       # 빌드 파일로 저장소가 커지지 않도록 매번 커밋 하나로 덮어쓴다.

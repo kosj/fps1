@@ -3,7 +3,11 @@ extends RefCounted
 
 const Grenades := preload("res://game/combat/grenades.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
+const BotAim := preload("res://game/bots/bot_aim.gd")
+const BotArm := preload("res://game/bots/bot_arm.gd")
+const BotMemory := preload("res://game/bots/bot_memory.gd")
+const BotSkill := preload("res://game/bots/bot_skill.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const TICK := 1.0 / 60.0
 ## 서서 던질 때 눈과 바닥의 높이 차.
@@ -71,25 +75,46 @@ func test_throw_releases_once_after_the_windup() -> String:
 	return ""
 
 
+## 엄폐물 뒤로 숨은 적에게 포물선으로 던진다. 다 썼으면 던지지 않는다.
 func test_bot_lifts_its_aim_to_lob_the_grenade() -> String:
-	var bot := CombatBot.new(3)
-	bot._grenade_wait = 0.0
-	bot._seen_time = 1.0
-	var eye := Vector3(0.0, 1.6, 0.0)
-	var enemy := Vector3(0.0, 0.0, -24.0)
-	var first := bot.make_cmd(TICK, eye, Vector3.ZERO, 0.0, [enemy], [])
-	if not (first.has(InputCmd.GRENADE) or first.has(InputCmd.TACTICAL)):
-		return "the bot should throw at an enemy 24 m away"
-	var cmd: InputCmd = first
+	var skill := BotSkill.new()
+	skill.throws = 10.0
+	var rng := RandomNumberGenerator.new()
+	var arm := BotArm.new(rng, skill)
+	var aim := BotAim.new(rng, skill)
+	var memory := BotMemory.new(rng, skill)
+	var view := BotView.new()
+	var hidden := Vector3(0.0, 0.0, -24.0)
+	view.now = 10.0
+	view.frags = 1
+	arm._wait = 0.0
+	arm.consider(view, memory, 0, hidden)
+	var pressed := false
+	for tick in 60:
+		var cmd := InputCmd.new()
+		if arm.throwing(view, aim, cmd) and cmd.has(InputCmd.GRENADE):
+			pressed = true
+			break
+	if not pressed:
+		return "the bot should lob a grenade at an enemy hiding 24 m away"
 	for tick in roundi(GrenadeThrow.RELEASE / TICK):
-		cmd = bot.make_cmd(TICK, eye, Vector3.ZERO, 0.0, [enemy], [])
-	var wanted := Grenades.launch_pitch(24.0 * CombatBot.THROW_SHORT, -1.6)
-	if absf(cmd.pitch - wanted) > 0.03:
-		return "at release the bot looks %.3f rad up, the lob needs %.3f" % [cmd.pitch, wanted]
-	bot.throwables = Vector2i.ZERO
-	bot._grenade_wait = 0.0
-	for tick in 40:
-		cmd = bot.make_cmd(TICK, eye, Vector3.ZERO, 0.0, [enemy], [])
-		if cmd.has(InputCmd.GRENADE) or cmd.has(InputCmd.TACTICAL):
-			return "a bot with nothing left should not throw"
-	return ""
+		arm.throwing(view, aim, InputCmd.new())
+	var wanted := Grenades.launch_pitch(24.0 * BotArm.THROW_SHORT, -1.6)
+	if absf(aim.pitch - wanted) > 0.03:
+		return "at release the bot looks %.3f rad up, the lob needs %.3f" % [aim.pitch, wanted]
+	var empty := BotArm.new(rng, skill)
+	empty._wait = 0.0
+	view.frags = 0
+	empty.consider(view, memory, 0, hidden)
+	return "a bot with nothing left should not throw" if empty.throwing(view, aim, InputCmd.new()) \
+		else ""
+
+
+func test_grenades_in_flight_are_cleared_with_the_match() -> String:
+	var grenades := Grenades.new()
+	grenades.throw(1, Vector3.UP, Vector3.FORWARD, "frag")
+	var before := grenades.count()
+	grenades.clear()
+	var after := grenades.count()
+	grenades.free()
+	return "" if before == 1 and after == 0 else "%d in flight, %d after clearing" % [before, after]

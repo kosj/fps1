@@ -23,6 +23,12 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> PackedStringArray:
 	var failures := PackedStringArray()
 	if is_client:
+		if args.has("expect-refused"):
+			# 서버가 이유를 알려 주며 돌려보내야 한다(버전이 다르거나 자리가 찼을 때).
+			var reason := str(stats.get("refused", ""))
+			if not reason.contains(str(args["expect-refused"]).replace("_", " ")):
+				failures.append("wanted to be refused, got '%s'" % reason)
+			return failures
 		if not stats["connected"]:
 			failures.append("never connected")
 		if int(stats["snapshots"]) < 30:
@@ -31,6 +37,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 		if int(stats["score_rows"]) < 1:
 			failures.append("never received the scoreboard")
 	_at_least(failures, args, stats, "expect-players", "peak_players", "players")
+	_at_least(failures, args, stats, "expect-rejected", "rejected_inputs", "rejected inputs")
 	_at_least(failures, args, stats, "expect-kills", "total_kills", "kills")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")

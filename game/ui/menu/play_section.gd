@@ -7,6 +7,7 @@ signal start_requested(options: Dictionary)
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Settings := preload("res://game/core/settings.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
 ## 경기 방식 카드: [값, 이름, 아이콘, 설명, 휴대폰(좁은 화면)용 짧은 설명].
 const MODES := [
@@ -55,6 +56,9 @@ func _init(compact: bool) -> void:
 		maps.add_child(_map_card(names[index], titles[index], names[index] == saved_map))
 	if _maps.get_pressed_button() == null:
 		_maps.get_buttons()[0].button_pressed = true
+	# 고른 맵을 미리 받아 두어 START를 누르면 곧바로 시작하게 한다(웹).
+	_maps.pressed.connect(func(_card: BaseButton) -> void: AssetPack.prefetch(selected_map()))
+	AssetPack.prefetch(selected_map())
 	add_child(_options_row())
 	add_child(UiStyle.spacer(0.0, 2.0))
 	play_button = MenuKit.icon_button("START MATCH", "play", "PrimaryButton")
