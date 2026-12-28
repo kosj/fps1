@@ -21,6 +21,8 @@ const CONTAINER_KINDS := ["container", "container_blue", "container_rust"]
 const CONTAINER := "container"
 ## 2단으로 쌓은 컨테이너(위 칸도 총알을 막는다). 크기와 중심은 아래 칸 것을 적는다.
 const STACK := "stack"
+## 종류 이름이 이렇게 끝나는 상자는 충돌만 있고 보이지 않는다. 겉모양은 맵의 decor가 따로 짓는다(트럭, 바위).
+const UNSEEN := "_unseen"
 ## 구덩이가 있는 맵의 바닥판 두께와, 구덩이 벽에 두르는 판의 두께(m).
 const FLOOR_THICK := 4.0
 const LINING := 0.2
@@ -283,6 +285,9 @@ func _dig_floor(size: Vector2) -> void:
 func add_box(center: Vector3, size: Vector3, kind: String) -> void:
 	layout_boxes.append([center, size, kind])
 	Kit.add_solid(self, center, size)
+	_shadows.append([center, size])
+	if kind.ends_with(UNSEEN):
+		return
 	var model := Surfaces.prop(kind, size)
 	if model != null:
 		model.position = center
@@ -291,7 +296,6 @@ func add_box(center: Vector3, size: Vector3, kind: String) -> void:
 		if not _plain_boxes.has(kind):
 			_plain_boxes[kind] = []
 		_plain_boxes[kind].append([center, size])
-	_shadows.append([center, size])
 
 
 ## 둥근 기둥 구조물. 미니맵에는 바닥 넓이만큼의 사각형으로 보인다.
