@@ -72,6 +72,26 @@ func test_bullet_hits_where_the_target_was_seen() -> String:
 	return "" if int(_shoot(peers, 106.0)[0]) == 0 else "hit a place the target had left"
 
 
+## 어느 쪽에서 쏘아도 몸과 머리의 폭이 같다(예전에는 상자라 비스듬히 보면 1.4배 넓었다).
+func test_a_target_is_as_wide_from_every_direction() -> String:
+	var feet := Vector3(3.0, 0.5, -7.0)
+	for zone: Array in [["body", 0.9, HitMath.BODY_RADIUS], ["head", 1.66, HitMath.HEAD_RADIUS]]:
+		for step in 24:
+			var forward := Vector3.FORWARD.rotated(Vector3.UP, TAU * step / 24.0)
+			var side := forward.cross(Vector3.UP)
+			var eye := feet + Vector3.UP * float(zone[1]) - forward * 12.0
+			for edge: float in [-1.0, 1.0]:
+				var inside := HitMath.player_hit(
+					eye + side * edge * (float(zone[2]) - 0.01), forward, feet, false)
+				var outside := HitMath.player_hit(
+					eye + side * edge * (float(zone[2]) + 0.01), forward, feet, false)
+				if float(inside[0]) < 0.0 or bool(inside[1]) != (zone[0] == "head"):
+					return "%s missed inside its edge at %d degrees" % [zone[0], step * 15]
+				if float(outside[0]) >= 0.0:
+					return "%s was hit beside its edge at %d degrees" % [zone[0], step * 15]
+	return ""
+
+
 func test_bullet_takes_the_nearest_enemy() -> String:
 	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -20.0)),
 		3: _peer(1, Vector3(0.0, 0.0, -8.0)), 4: _peer(0, Vector3(0.0, 0.0, -4.0))}
