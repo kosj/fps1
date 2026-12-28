@@ -3,6 +3,9 @@ extends CanvasLayer
 ## 맵을 바꿀 때 뜬다. 웹에서는 맵 파일을 받는 정도를, 그 밖에는 짓는 동안의 멈춤을 가린다.
 ## 서버를 기다리는 화면(connect_screen.gd)도 이것을 이어받는다.
 
+## BACK을 눌렀다(offer_back으로 단추를 놓았을 때만).
+signal cancelled
+
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
@@ -50,6 +53,7 @@ var _heading: Label
 var _tip: Label
 var _bar: ProgressBar
 var _percent: Label
+var _back: Button
 
 
 ## heading은 맵 이름 위에 보이는 줄(경기 방식). 비워도 된다.
@@ -105,7 +109,25 @@ func setup(map_name: String, heading: String) -> void:
 	progress = progress
 
 
+## 기다리는 동안 그만두고 나갈 수 있게 왼쪽 위에 BACK을 놓는다. Esc와 패드의 B도 같다.
+func offer_back() -> void:
+	_back = MenuKit.icon_button("BACK", "chevron-left")
+	var inset := UiScreen.insets(self)
+	_back.position = Vector2(maxf(inset.x, 16.0) + 4.0, maxf(inset.y, 12.0) + 4.0)
+	_back.pressed.connect(cancelled.emit)
+	MenuKit.first_focus(_back)
+	_root.add_child(_back)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _back != null and _back.visible and visible and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		cancelled.emit()
+
+
 func close() -> void:
+	if _back != null:
+		_back.hide()
 	var tween := create_tween()
 	tween.tween_property(_root, "modulate:a", 0.0, FADE)
 	tween.tween_callback(queue_free)
