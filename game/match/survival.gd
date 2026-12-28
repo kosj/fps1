@@ -4,7 +4,8 @@ extends RefCounted
 ## - 물결마다 성격이 다르다(WAVES): 정찰, 돌격, 저격수, 저거넛, 척탄병, 칼잡이, 중화기, 양쪽 공격,
 ##   그리고 저거넛 둘이 이끄는 마지막 물결. 열 물결이 넘으면 셋째부터 되풀이하며 수가 더 는다.
 ## - 적의 수는 지키는 사람 수에 맞추고, 한 번에 싸우는 수는 적 봇 수까지다.
-## - 물결이 갈수록 봇이 똑똑해진다(쉬움 -> 보통 -> 어려움 -> 베테랑).
+## - 물결이 갈수록 봇이 똑똑해진다(쉬움 -> 보통 -> 어려움 -> 베테랑). 고른 봇 난이도(level)는 이 차례를
+##   통째로 밀어, 쉬움이면 한 단계 늦게, 어려움이면 한 단계 먼저 온다(SHIFT).
 ## - 쉬는 동안 쓰러진 우리 편이 돌아오고 체력과 수류탄이 채워진다.
 ## - 사람이 모두 목숨을 다 쓰면 지고, 정한 수의 물결을 막으면 이긴다.
 ## 점수판의 왼쪽은 막은 물결, 오른쪽은 남은 적이다. 노드와 무관한 계산이라 단위 테스트할 수 있다.
@@ -48,7 +49,13 @@ const KINDS := {
 const ENEMY_HEALTH := 100.0
 const PLAYERS := 0
 const ENEMIES := 1
+const LEVELS := ["easy", "normal", "hard", "veteran"]
+const SHIFT := {"easy": -1, "normal": 0, "hard": 1, "veteran": 2}
+## 섞기를 고르면 들어오는 차례대로 이렇게 민다.
+const MIXED_SHIFT := [0, -1, 1, 0, 2]
 
+## 고른 봇 난이도(custom_rules.gd의 difficulty).
+var level := "normal"
 ## 지금(또는 다음) 물결 번호. 1부터 센다.
 var wave := 1
 ## 막은 물결 수.
@@ -82,12 +89,18 @@ static func is_boss_wave(number: int) -> bool:
 	return int(plan(number)[2]) > 0
 
 
-static func difficulty_for(number: int) -> String:
-	if number <= 3:
-		return "easy"
-	if number <= 6:
-		return "normal"
-	return "hard" if number <= 10 else "veteran"
+## number번째 물결의 적 봇 난이도. chosen은 고른 난이도, turn은 몇 번째로 들어온 적인지(섞기에서만 쓴다).
+static func difficulty_for(number: int, chosen := "normal", turn := 0) -> String:
+	var step := 3
+	if number <= 10:
+		step = 0 if number <= 3 else (1 if number <= 6 else 2)
+	var shift: int = SHIFT[chosen] if SHIFT.has(chosen) \
+		else MIXED_SHIFT[posmod(turn, MIXED_SHIFT.size())]
+	return LEVELS[clampi(step + shift, 0, LEVELS.size() - 1)]
+
+
+func _init(chosen := "normal") -> void:
+	level = chosen
 
 
 func fighting() -> bool:
@@ -169,7 +182,7 @@ func _arm(entry: Dictionary, kind: String) -> void:
 	player.frags_per_life = int(values.get("frags", entry["base_frags"]))
 	if entry["bot"] == null:
 		return
-	entry["bot"].set_difficulty(difficulty_for(wave), true)
+	entry["bot"].set_difficulty(difficulty_for(wave, level, _entered), true)
 	if values.has("throws"):
 		entry["bot"].skill.throws = float(values["throws"])
 
