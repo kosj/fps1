@@ -12,7 +12,7 @@
 | 파일 | 내용 |
 |---|---|
 | shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper, _quiet | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다). quiet는 소음기 |
-| far_rifle, far_smg, far_heavy, far_shotgun, far_pistol | 멀리서 들리는 총소리. 26~48 m 사이에서 가까운 소리와 섞이며 바뀐다 |
+| far_rifle, far_smg, far_heavy, far_shotgun, far_pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
 | tail_auto, tail_smg, tail_heavy | 내 연발이 끝난 뒤에 남는 울림(스테레오) |
 | explosion, flashbang | 수류탄과 공습, 섬광탄 |
 
