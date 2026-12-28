@@ -4,6 +4,7 @@ extends Node
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fight_shots.tscn -- --out=/tmp/fight
+##   ... -- --only=wall,hurt     적은 장만 찍는다(fx_shots도 같다)
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -29,6 +30,10 @@ func _ready() -> void:
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
 	_plan = _make_plan()
+	var only := str(LaunchArgs.parse().get("only", ""))
+	if only != "":
+		_plan = _plan.filter(func(step: Array) -> bool:
+			return not step[1] is String or step[1] in only.split(","))
 
 
 ## 찍을 차례. 다른 장면(fx_shots.gd)은 이것만 바꾼다.
