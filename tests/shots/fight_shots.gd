@@ -69,7 +69,11 @@ func _snap(shot_name: String) -> void:
 
 
 func _start() -> void:
-	_game.call("_on_start_requested", "bots", {"map": "depot", "mode": "tdm", "bots": BOTS})
+	var map := "depot"
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--map="):
+			map = arg.trim_prefix("--map=")
+	_game.call("_on_start_requested", "bots", {"map": map, "mode": "tdm", "bots": BOTS})
 
 
 func _begin() -> void:

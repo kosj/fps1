@@ -4,6 +4,7 @@ extends "res://tests/shots/fight_shots.gd"
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fx_shots.tscn -- --out=/tmp/fx
+##   ... -- --map=refinery --zones --out=/tmp/fx     그 맵의 점령전 거점들에 놓인 고리만
 
 const Effects := preload("res://game/fx/effects.gd")
 const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
@@ -20,6 +21,13 @@ var _zone: Node3D
 func _make_plan() -> Array:
 	var plan := [[5, _start], [40, _begin], [60, _place.bind(0, 0, 9.0)], [70, _clear]]
 	var at := 100
+	if OS.get_cmdline_user_args().has("--zones"):
+		for index in 3:
+			plan.append([at, _look_at_zone.bind(index)])
+			plan.append([at + 30, "zone_%s" % "abc"[index]])
+			at += 40
+		plan.append([at, _quit])
+		return plan
 	for name: String in ["grenade", "bomb"]:
 		plan.append([at, _blast.bind(name)])
 		for after: int in BLAST_AT:
@@ -112,6 +120,21 @@ func _face_sunny_wall() -> void:
 		return
 	_face_wall()
 	_player.global_position += _player.global_basis.z * 0.9
+
+
+## 맵의 거점 하나를 9 m 밖, 6 m 위에서 내려다본다. 고리가 그 자리의 바닥(턱, 수로)을 따라가는지 본다.
+func _look_at_zone(index: int) -> void:
+	if _zone != null:
+		_zone.queue_free()
+	var spot: Array = (_game.get("_map") as Node).call("capture_zones")[index]
+	_zone = ZoneMarker.new(str(spot[0]))
+	_zone.position = spot[1]
+	_game.add_child(_zone)
+	_zone.call("set_state", (_game.get("_view") as Object).call("relative_color", 0) as Color, 0.6)
+	var camera := Camera3D.new()
+	_game.add_child(camera)
+	camera.look_at_from_position(spot[1] + Vector3(6.0, 6.0, 6.5), spot[1])
+	camera.current = true
 
 
 func _show_zone(team: int, progress: float) -> void:
