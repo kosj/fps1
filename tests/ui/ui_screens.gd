@@ -248,7 +248,7 @@ func _show_range(done: bool) -> void:
 		seen.merge({"slide": true, "throw": true})
 	_hud.drill.follow(seen, 0.0)
 	_hud.drill.follow(seen, DrillCard.PRAISE + 0.1)
-	_hud.set_damage_marks([[0.0, 1.0, 1.0]])
+	_hud.crosshair.damage_marks = [[0.0, 1.0, 1.0]]
 
 
 func _show_hud(state: String) -> void:
@@ -257,7 +257,7 @@ func _show_hud(state: String) -> void:
 		_show_range(state == "range_done")
 		return
 	_hud.show_fps = true
-	_hud.set_damage_marks([[0.0, 1.0, 1.0], [1.9, 0.8, 0.4]])
+	_hud.crosshair.damage_marks = [[0.0, 1.0, 1.0], [1.9, 0.8, 0.4]]
 	_hud.set_weapon(3, 0)
 	_hud.set_ammo(4, 30)
 	_hud.set_health(64.0, 100.0)
