@@ -295,8 +295,8 @@ static func _warehouse() -> Array:
 static func _boxcar() -> Array:
 	var y := Vector2(CAR_FLOOR, 3.45)
 	var boxes: Array = [
-		[Vector3(-5.5, CAR_FLOOR - 0.1, 30.0), Vector3(12.0, 0.2, 3.0), "planks"],
-		[Vector3(-5.5, 0.45, 30.0), Vector3(12.0, 0.9, 3.0), BOGIE],
+		[Vector3(-5.5, CAR_FLOOR - 0.1, 30.0), Vector3(12.0, 0.2, 3.1), "planks"],
+		[Vector3(-5.5, 0.45, 30.0), Vector3(12.0, 0.9, 2.7), BOGIE],
 		[Vector3(-5.5, 3.575, 30.0), Vector3(12.0, 0.25, 3.0), "roof"],
 	]
 	boxes.append_array(Walls.wall("x", 28.6, -11.5, 0.5, y, WAGON, [[-9.6, -7.0, 1.0, 3.3]], 0.2))

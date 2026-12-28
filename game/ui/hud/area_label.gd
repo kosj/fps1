@@ -58,6 +58,8 @@ func show_name(found: String) -> void:
 
 
 func _draw() -> void:
+	if text.is_empty() or size.x < 20.0:
+		return
 	draw_rect(Rect2(Vector2.ZERO, size), UiStyle.HUD_PANEL)
 	var font := UiStyle.FONT_BOLD
 	var room := size.x - 12.0

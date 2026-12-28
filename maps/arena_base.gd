@@ -25,7 +25,7 @@ const STACK := "stack"
 const UNSEEN := "_unseen"
 ## 구덩이가 있는 맵의 바닥판 두께와, 구덩이 벽에 두르는 판의 두께(m).
 const FLOOR_THICK := 4.0
-const LINING := 0.2
+const LINING := 0.02
 
 ## 짝을 만드는 방법: false면 180도 돌리고, true면 z = 0 선에 비춘다.
 var reflect := false
@@ -274,8 +274,6 @@ func _dig_floor(size: Vector2) -> void:
 	Kit.add_box_batch(self, parts["ground"], Surfaces.material(pit_kinds[0]))
 	for box: Array in parts["bottom"]:
 		add_box(box[0], box[1], pit_kinds[0])
-	for box: Array in parts["lining"]:
-		Kit.add_solid(self, box[0], box[1])
 	Kit.add_box_batch(self, parts["lining"], Surfaces.material(pit_kinds[1]))
 
 

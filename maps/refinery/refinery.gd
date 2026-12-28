@@ -124,7 +124,8 @@ const HALF_OBJECTS := [
 	[Vector3(4.2, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
 	[Vector3(10.6, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
 	[Vector3(-7.4, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
-	[Vector3(-4.6, FLOOR + 1.1, 0.65), Vector3(0.7, 2.2, 0.8), PUMP],
+	[Vector3(-11.3, FLOOR + 0.55, 1.02), Vector3(2.2, 1.1, 0.12), DECK],
+	[Vector3(-4.6, FLOOR + 1.1, 0.77), Vector3(0.7, 2.2, 0.56), PUMP],
 	# 배관 묶음의 기둥(180도 돌린 짝이 반대편에 선다)
 	[Vector3(7.5, 2.1, 1.5), POST + Vector3(0.0, 1.8, 0.0), STEEL],
 	[Vector3(-7.5, 2.1, 1.5), POST + Vector3(0.0, 1.8, 0.0), STEEL],
@@ -227,7 +228,7 @@ const HILLS := [
 const HALF_NODES := [
 	HOME_ZONE,
 	# 뛰어내리기: 다리에서 거점 B로(1, 2), 배관 길에서 탱크 마당으로(3, 4), 탱크 마당 쪽에서 배수로로(5, 6)
-	Vector3(-0.6, FLOOR, 0.6), Vector3(-1.4, DITCH, 1.5), Vector3(-14.6, FLOOR, 10.2),
+	Vector3(-0.2, FLOOR, 0.5), Vector3(-0.2, DITCH, 1.8), Vector3(-14.6, FLOOR, 10.2),
 	Vector3(-17.0, 0.0, 10.2), Vector3(-12.5, 0.0, 10.2), Vector3(-10.2, DITCH, 10.2),
 ]
 const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]

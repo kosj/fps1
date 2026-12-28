@@ -10,6 +10,7 @@ const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const NavFill := preload("res://tests/smoke/nav_fill.gd")
+const Walker := preload("res://tests/smoke/map_walker.gd")
 const LONGEST := 15.0
 ## 한 번에 놓는 다리 지점 사이의 거리(m).
 const BRIDGE_GAP := 3.0
@@ -48,6 +49,14 @@ func _physics_process(_delta: float) -> void:
 		if _filler == null or not _bridge(kept):
 			break
 		kept = _link(probe)
+	var walker := Walker.new(self)
+	for round_index in 6:
+		if not _drop_stuck(walker, kept):
+			break
+		kept = _link(probe)
+		if _filler != null and _bridge(kept):
+			kept = _link(probe)
+	walker.free_body()
 	var points: Array = _map.call("nav_points")
 	var reached := {}
 	for pair: Array in kept:
@@ -135,6 +144,25 @@ func _link(probe: MapProbe) -> Array:
 		graph.connect_points(pair[1], pair[2])
 		kept.append([pair[1], pair[2]])
 	return kept
+
+
+## 고른 연결을 실제 플레이어 몸으로 달려 보고, 막히는 것(비탈 옆면에 걸리는 길 따위)은 없는 셈 친다.
+## 뺀 것이 있으면 true.
+func _drop_stuck(walker: Walker, kept: Array) -> bool:
+	var points: Array = _map.call("nav_points")
+	var stuck := false
+	for pair: Array in kept:
+		var a: Vector3 = points[pair[0]]
+		var b: Vector3 = points[pair[1]]
+		if walker.run(a, b) == Vector3.INF and walker.run(b, a) == Vector3.INF:
+			continue
+		stuck = true
+		for ends: Array in [[a, b], [_map.call("mirror", a), _map.call("mirror", b)]]:
+			for key: Array in _clear.keys():
+				if key[0].distance_to(ends[0]) + key[1].distance_to(ends[1]) < 0.1 \
+						or key[1].distance_to(ends[0]) + key[0].distance_to(ends[1]) < 0.1:
+					_clear[key] = false
+	return stuck
 
 
 ## 지점마다 상대편 짝의 번호. 가운데 지점의 짝은 가운데 지점이거나 자기 자신이다.
