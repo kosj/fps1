@@ -248,7 +248,7 @@ func _first_keys() -> Control:
 	grid.add_theme_constant_override("v_separation", 8)
 	for item: Array in FIRST_KEYS:
 		var row := UiStyle.row(8)
-		var cap := KeyCap.new(KeyCap.key_of(item[0]))
+		var cap := KeyCap.of_action(item[0])
 		cap.custom_minimum_size.x = 48.0
 		row.add_child(cap)
 		row.add_child(UiStyle.label(item[1], UiStyle.SIZE_S))
@@ -327,7 +327,7 @@ func _actions(side: float, tall: bool) -> Control:
 	scroll.size_flags_horizontal = Control.SIZE_FILL
 	scroll.custom_minimum_size.x = side + 16.0
 	resume_button = MenuKit.icon_button("RESUME", "play", "PrimaryButton")
-	resume_button.custom_minimum_size.y = 50.0 if short else 58.0
+	resume_button.custom_minimum_size.y = UiScreen.tap(50.0 if short else 58.0)
 	resume_button.pressed.connect(resume)
 	MenuKit.first_focus(resume_button)
 	list.add_child(resume_button)

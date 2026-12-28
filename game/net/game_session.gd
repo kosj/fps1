@@ -59,6 +59,7 @@ const CustomCode := preload("res://game/match/custom_code.gd")
 const Roster := preload("res://game/match/roster.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
 const MainMenu := preload("res://game/ui/main_menu.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
@@ -160,6 +161,7 @@ var _difficulty := "normal"
 func _ready() -> void:
 	var window := get_tree().root
 	Settings.apply_ui_scale(window)
+	Options.apply_frame_rate()
 	var rescale := Settings.apply_ui_scale.bind(window)
 	if not window.size_changed.is_connected(rescale):
 		window.size_changed.connect(rescale)

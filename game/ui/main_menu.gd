@@ -211,9 +211,9 @@ func _player_card() -> Control:
 	if not _side_nav:
 		var open := Button.new()
 		open.theme_type_variation = "GhostButton"
-		open.custom_minimum_size = Vector2(48.0, 48.0)
+		open.custom_minimum_size = Vector2.ONE * UiScreen.tap(48.0)
 		open.tooltip_text = "Career"
-		var small := CareerSection.level_badge(44.0)
+		var small := CareerSection.level_badge(UiScreen.tap(48.0) - 4.0)
 		small.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 2)
 		open.add_child(small)
 		open.pressed.connect(show_section.bind("career"))
@@ -266,6 +266,10 @@ func _side_menu(width: float) -> Control:
 		quit_button.text = "QUIT"
 		quit_button.theme_type_variation = "GhostButton"
 		quit_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		# 아래의 빌드 번호와 왼쪽 끝을 맞춘다.
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			quit_button.add_theme_stylebox_override(state,
+				UiStyle.margins(StyleBoxEmpty.new(), 0.0, 6.0))
 		quit_button.custom_minimum_size.y = UiScreen.tap(32.0)
 		quit_button.pressed.connect(func() -> void: get_tree().quit())
 		nav.add_child(quit_button)
@@ -275,10 +279,11 @@ func _side_menu(width: float) -> Control:
 	return nav
 
 
-## 가로 휴대폰과 좁은 창: 게임 이름 옆 한 줄.
+## 가로 휴대폰과 좁은 창: 게임 이름 옆 한 줄. 뒤의 사진이 밝아도 읽히게 짙은 판을 깐다.
 func _tab_menu() -> Control:
+	var plate := _nav_plate()
 	var row := UiStyle.row(0)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plate.add_child(row)
 	for item: Array in SECTIONS:
 		var button := _nav_button(item, "TabButton", item[1])
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -286,12 +291,22 @@ func _tab_menu() -> Control:
 		if _canvas.x < 900.0:
 			MenuKit.tighten(button)
 		row.add_child(button)
-	return row
+	return plate
+
+
+func _nav_plate() -> PanelContainer:
+	var plate := UiStyle.panel(UiStyle.margins(
+		UiStyle.cut_box(UiStyle.NAV_PLATE, 10, UiStyle.LINE, 1), 0, 0))
+	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return plate
 
 
 ## 세로 휴대폰: 엄지가 닿는 아래쪽에 아이콘과 이름.
 func _bottom_menu() -> Control:
+	var plate := _nav_plate()
 	var row := UiStyle.row(0)
+	plate.add_child(row)
 	for item: Array in SECTIONS:
 		var button := _nav_button(item, "TabButton", "")
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -306,7 +321,7 @@ func _bottom_menu() -> Control:
 		column.add_child(text)
 		button.add_child(column)
 		row.add_child(button)
-	return row
+	return plate
 
 
 func _nav_button(item: Array, variation: String, text: String) -> Button:
@@ -328,7 +343,7 @@ func _make(key: String) -> Control:
 		return _sections[key][1]
 	var spec: Array = SECTIONS.filter(func(row: Array) -> bool: return row[0] == key)[0]
 	var body := _body_of(key)
-	var style := UiStyle.cut_box(Color(0.035, 0.04, 0.05, 0.88), 20, UiStyle.LINE, 1)
+	var style := UiStyle.cut_box(UiStyle.NAV_PLATE, 20, UiStyle.LINE, 1)
 	var panel := UiStyle.panel(UiStyle.margins(style, 24, 18) if _side_nav
 		else UiStyle.margins(style, 12, 9))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -357,6 +372,7 @@ func _body_of(key: String) -> Control:
 		"play":
 			var play := PlaySection.new(_canvas, _room)
 			play.start_requested.connect(func(options: Dictionary) -> void: _start("bots", options))
+			play.range_requested.connect(func() -> void: _start("range", {}))
 			return play
 		"custom":
 			var made := CustomSection.new(_canvas, _room)
