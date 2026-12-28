@@ -17,6 +17,13 @@ const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
 const BOT_SIGHT_RANGE := 60.0
 const BOT_NEAR_RANGE := 10.0
+## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
+const KILL_HEIGHT := -3.0
+
+
+## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
+static func fell_out(position: Vector3) -> bool:
+	return position.y < KILL_HEIGHT
 
 
 ## 봇 id가 볼 수 있는 적의 위치 목록. 시야각(가까우면 무시), 거리, 벽 가림을 따진다.
