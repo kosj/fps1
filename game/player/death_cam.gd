@@ -91,6 +91,8 @@ func start(
 	near = 0.05
 	global_transform = eye
 	_skull = _marker(UiStyle.glyph("skull"), UiStyle.FONT_ICONS, 44, color)
+	# 두 표시는 거리와 상관없이 같은 크기라, 해골은 글자 크기만큼(픽셀) 이름 위로 올린다.
+	_skull.offset = Vector2(0.0, 42.0)
 	_name = _marker(title.to_upper(), UiStyle.display_font(), 30, color)
 	_place_markers()
 
@@ -124,7 +126,7 @@ func _target_point() -> Vector3:
 func _place_markers() -> void:
 	var head := _aim + Vector3.UP * (HitMath.STAND_HEIGHT - AIM_HEIGHT + 0.55)
 	# 표시는 top_level이라 position이 곧 월드 위치다(트리 밖 테스트에서도 경고 없이 돈다).
-	_skull.position = head + Vector3.UP * 0.35
+	_skull.position = head
 	_name.position = head
 
 
