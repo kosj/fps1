@@ -13,7 +13,7 @@ const SETTLE_FRAMES := 50
 ## 던지기 버튼을 누른 뒤 찍을 프레임(60 fps 기준: 0.07초 ~ 0.8초).
 const THROW_FRAMES := [4, 9, 14, 18, 21, 25, 30, 38, 48]
 
-## 찍을 무기: 주무기 여섯 가지와 권총(game/weapons/armory.gd 번호).
+## 찍을 무기: 주무기 여섯 가지와 보조 무기 둘(game/weapons/armory.gd 번호).
 var _weapons := [0, 1, 2, 3, 6, 7, 4, 8]
 var _player: CharacterBody3D
 var _out := "build/shots"
@@ -118,7 +118,7 @@ func _throw_shots() -> void:
 func _equip(id: int) -> void:
 	Input.action_release("weapon_1")
 	Input.action_release("weapon_2")
-	if Armory.is_primary(id) or id == Armory.KNIFE:
+	if id != Armory.SIDEARM:
 		_player.call("set_primary", id)
 		Input.action_press("weapon_1")
 	else:
