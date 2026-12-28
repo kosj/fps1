@@ -44,11 +44,14 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 
 | 맵 | 분위기 | 특징 |
 | --- | --- | --- |
-| Depot | 맑은 낮의 컨테이너 야적장 (60 x 80 m) | 넓고 엄폐물이 흩어져 있어 중거리 교전이 많다 |
-| Compound | 해 질 녘의 흙벽 주택 단지 (48 x 64 m) | 가운데 지붕 있는 건물(거점 B)을 두고 가까이 붙는다 |
-| Outpost | 안개 낀 겨울 아침의 산속 전초기지 (56 x 72 m) | 양옆 통나무 막사(거점 A, C), 가운데 광장(B), 막사 바깥 골목까지 세 갈래 길 |
-| Harbor | 흐린 늦은 오후의 항만 컨테이너 부두 (60 x 76 m) | 가운데 철판 창고(거점 B)와 양옆 안벽 통로(A, C)를 2단 컨테이너 줄이 나눈다 |
-| Refinery | 맑은 저녁 햇빛의 정유 공장 (64 x 80 m) | 머리 위 배관 다리 밑 펌프 자리(거점 B), 올라설 수 있는 하역장(A 쪽)과 둥근 저장 탱크 마당(C 쪽), 양쪽 가장자리의 54 m 긴 시야 길 |
+| Depot | 맑은 낮의 컨테이너 야적장 (60 x 80 m) | 노란 갠트리 크레인(거점 B) 밑의 중거리 싸움. 두 창고의 2층을 잇는 다리, 화물차 옆의 긴 철길 |
+| Compound | 해 질 녘의 흙벽 주택 단지 (48 x 64 m) | 가장 작은 근접전 맵. 가운데 집(거점 B)과 두 집의 지붕이 널빤지 다리로 이어지고 천장 구멍으로 뛰어내린다 |
+| Outpost | 안개 낀 겨울 아침의 산속 전초기지 (56 x 72 m) | 바위 언덕과 통나무 막사(거점 A, C)의 다락이 구름다리로 이어진다. 가운데는 무전탑 광장(B) |
+| Harbor | 흐린 늦은 오후의 항만 컨테이너 부두 (60 x 76 m) | 관제탑이 솟은 통관 창고(거점 B)의 위층 통로가 컨테이너 위 하역대로 이어진다. 한쪽은 물가의 긴 길(A, C), 한쪽은 컨테이너 미로 |
+| Refinery | 맑은 저녁 햇빛의 정유 공장 (64 x 80 m) | 가장 큰 맵. 쌍둥이 증류탑(거점 B) 사이를 지나는 배관 다리가 조종실, 옥상, 탱크 마당(A, C) 옆 배관 길을 잇는다 |
+
+맵은 남쪽(주황 띠) 절반만 정의하고 180도 돌려 복사하므로 두 팀의 조건이 같다. 거점 A는 남쪽 진영, C는 북쪽 진영 가까이 있고,
+하드포인트는 맵마다 다섯 자리를 차례로 연다. 벽의 글자(A, B, C, S YARD 같은 구역 이름)로 있는 곳을 안다.
 
 판이 끝나면 다음 맵으로 넘어간다(Depot → Compound → Outpost → Harbor → Refinery → Depot).
 
@@ -204,8 +207,12 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
 가 메뉴·온라인·설정·로드아웃·건스미스를, `--shot=hud --bots=5 --mode=dom`이 경기 화면·점수판·일시 정지·결과를 찍습니다.
 `--phone`과 `--resolution 1688x780`을 주면 가로 휴대폰(터치 조작, UI 150%)처럼 찍습니다.
 
-맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 다섯 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
-맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.43, Compound 0.15, Outpost 0.23, Harbor 0.33, Refinery 0.42).
+맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 일곱 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
+맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.14, Refinery 0.17).
+맵 검사: `godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn -- --map=harbor`가 스폰 시야, 엄폐물, 트인 세로줄,
+오르는 길, 경기장 탈출, 봇이 다니는 모든 길을 실제 플레이어 몸으로 확인합니다. 맵의 지점이나 구조물을 옮기면 먼저
+`res://tests/smoke/nav_bake.tscn -- --map=harbor`로 이동 그래프(`maps/<맵>/<맵>_nav.gd`)를 다시 굽습니다.
+평면도: `map_check.tscn -- --map=harbor --dump=/tmp/harbor.json` 다음 `python3 tools/telemetry/plan.py harbor.png /tmp/harbor.json`.
 3D 해상도별 프레임 비용: `xvfb-run godot --rendering-driver opengl3 --fixed-fps 60 --resolution 1688x780 res://tests/shots/perf_probe.tscn -- --scale=0.6 --bots=5`(같은 기계에서 `--scale=1`과 번갈아 비교).
 
 ## 코드 규칙
