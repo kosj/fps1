@@ -17,7 +17,7 @@ const TABS := {
 		"touch_layout"],
 	"video": [Settings.FOV, Settings.LOW_GRAPHICS, Settings.RENDER_SCALE, "adaptive",
 		Settings.UI_SCALE, "auto_full", "fps_cap", "vsync", Settings.SHOW_FPS],
-	"audio": ["audio/master", "audio/effects", "audio/voice", "audio/music"],
+	"audio": ["audio/master", "audio/effects", "audio/voice", "audio/music", Mixer.SMALL_KEY],
 	"hud": ["crosshair_shape", "crosshair_color", "crosshair_size", "crosshair_width",
 		"crosshair_dot", "palette", "calm_flashes", "camera_shake", "hints"],
 }

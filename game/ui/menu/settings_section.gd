@@ -373,8 +373,16 @@ func _page_audio() -> Control:
 	for volume: Array in VOLUMES:
 		page.add_child(_rows.slider(volume[1], volume[2], Vector3(0.0, 1.0, 0.05),
 			Mixer.volume(volume[0]), OptionRows.percent, _on_volume.bind(volume[0])))
+	page.add_child(_rows.toggle("Small speakers / night",
+		"Louder footsteps, softer guns and explosions. For phones, laptops and quiet rooms.",
+		Mixer.small_speakers(), _on_small_speakers))
 	page.add_child(_reset_row("audio"))
 	return page
+
+
+func _on_small_speakers(on: bool) -> void:
+	Mixer.set_small_speakers(on)
+	_notify(Mixer.SMALL_KEY)
 
 
 func _on_volume(value: float, key: String) -> void:

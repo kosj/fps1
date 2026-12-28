@@ -12,6 +12,8 @@ signal health_changed(health: float)
 signal grenade_thrown(origin: Vector3, direction: Vector3, kind: String, cooked: float)
 ## 근접 공격을 휘둘렀을 때. 맞았는지는 판정 권한이 있는 쪽이 정한다.
 signal melee_swung(origin: Vector3, direction: Vector3)
+## 수류탄의 핀을 뽑았다. 가까운 사람들에게 그 소리가 들린다.
+signal pin_pulled
 
 enum MoveState { NORMAL, SLIDING, MANTLING }
 
@@ -313,6 +315,7 @@ func _tick_throw(cmd: InputCmd, aim: Vector3, delta: float) -> void:
 
 func _start_throw(kind: String) -> void:
 	_throw.start(kind)
+	pin_pulled.emit()
 	if view_model != null:
 		view_model.play_throw(kind, GrenadeThrow.RELEASE)
 	_play("pin")

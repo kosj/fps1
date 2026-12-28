@@ -8,6 +8,7 @@ const FOLDERS := ["res://game", "res://maps"]
 ## play()를 직접 불러도 되는 곳: 소리 플레이어가 아닌 것과 관문 자신.
 const NOT_AUDIO := [
 	"_throw_rig.play(", "_animation.play(", "_audio.play(", "WorldSound.play(", "Mixer.play(",
+	"MedalSound.play(",
 ]
 
 

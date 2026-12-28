@@ -252,6 +252,12 @@ func set_reloading(on: bool) -> void:
 		_hold.reloading(on)
 
 
+## 수류탄의 핀을 뽑았다(서버가 알려 줬다). 소리만 난다.
+func pull_pin() -> void:
+	if _audio != null and _audio.is_inside_tree():
+		_audio.pin()
+
+
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).
 func play_shot(quiet := false) -> void:
 	var ends := _shot_ends
@@ -476,6 +482,8 @@ func _passes_by(to: Vector3, eye: Vector3) -> bool:
 
 
 func _flinch(push_to: Vector3, headshot: bool) -> void:
+	if _audio != null and is_inside_tree():
+		_audio.struck()
 	if _motion != null and alive and is_inside_tree():
 		_motion.flinch(_skeleton.global_transform.basis.inverse() * push_to, headshot)
 

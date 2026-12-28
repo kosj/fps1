@@ -6,7 +6,7 @@ extends RefCounted
 ##   Master ← Effects ← Field ← Own, Blast, Weapons, World, Ambience
 ##                    ← Feel, UI
 ##          ← Voice, Music
-## Field는 게임 세계의 소리다: Own은 내 총, Blast는 폭발, Weapons는 남의 총, World는 발소리와 탄착음 들.
+## Field는 게임 세계의 소리다: Own은 내 총, Blast는 폭발, Weapons는 남의 총과 탄착음, World는 발소리와 몸의 소리.
 ## 섬광탄에 맞으면 이 버스만 먹먹해진다. Feel은 내 몸의 소리다: 맞힘, 킬,
 ## 다침, 심장, 장비(player_audio.gd).
 ##
@@ -36,6 +36,13 @@ const CEILING_DB := -1.0
 ## 말이나 큰 소리에 자리를 내줄 때 줄어들고 돌아오는 빠르기(dB/초).
 const DUCK_DOWN := 80.0
 const DUCK_UP := 12.0
+## 작은 스피커(휴대폰, 노트북)나 밤에 작게 들을 때: 큰 소리와 작은 소리의 차이를 줄인다. 발소리를 올리고 총과
+## 폭발과 말소리를 내린다. 휴대폰에서는 처음부터 켜져 있다.
+const SMALL_KEY := "audio/small_speakers"
+const SMALL := {"World": 5.0, "Own": -2.0, "Blast": -3.0, "Weapons": -2.0, "Ambience": -4.0,
+	"Voice": -2.0, "Music": -3.0}
+
+const SAMPLE_WAIT := 0.25
 
 ## 화면이 없어도 소리를 튼다. 실제 재생을 재는 테스트와 녹음 도구만 켠다.
 static var force := false
@@ -43,6 +50,12 @@ static var force := false
 static var _ready_buses := false
 ## 버스 이름 → [줄일 양(dB), 남은 시간(초), 지금 줄인 양(dB)].
 static var _ducks := {}
+## 버스 이름 → 누가 풀 때까지 붙잡고 줄이는 양(dB). hold()가 매 프레임 바꾼다.
+static var _held := {}
+static var _small := false
+## 방금 바꾼 음량의 설정 키와, 그 소리를 들려주기까지 남은 시간(초).
+static var _sample := ""
+static var _sample_left := 0.0
 static var _filter: AudioEffectLowPassFilter
 
 
@@ -62,6 +75,7 @@ static func play(player: Node, from := 0.0) -> bool:
 ## 버스를 만들고(처음 한 번) 저장된 음량을 옮긴다. 설정이 바뀔 때마다 불러도 된다.
 static func apply() -> void:
 	_build()
+	_small = small_speakers()
 	# 음량 조절이 없는 버스에도 기본 음량(Field의 여유분)이 있다.
 	for row: Array in BUSES:
 		_refresh(row[0])
@@ -76,6 +90,27 @@ static func volume(key: String) -> float:
 static func set_volume(key: String, value: float) -> void:
 	Settings.write(key, clampf(value, 0.0, 1.0))
 	apply()
+	_sample = key
+	_sample_left = SAMPLE_WAIT
+
+
+## 음량을 바꾸고 손을 멈춘 지 SAMPLE_WAIT초가 되면 한 번 그 설정 키를, 아니면 빈 글을 돌려준다.
+## 자동 로드 UiSound가 바뀐 크기를 들려주는 데 쓴다.
+static func sample_due(delta: float) -> String:
+	if _sample_left <= 0.0:
+		return ""
+	_sample_left -= delta
+	return _sample if _sample_left <= 0.0 else ""
+
+
+## 작은 스피커 모드인지. 고른 적이 없으면 휴대폰에서만 켠다.
+static func small_speakers() -> bool:
+	return bool(Settings.read(SMALL_KEY, Settings.is_mobile()))
+
+
+static func set_small_speakers(on: bool) -> void:
+	Settings.write(SMALL_KEY, on)
+	apply()
 
 
 ## 0~1을 dB로. 귀는 비율로 듣기 때문에 제곱해서, 가운데가 절반쯤 크기로 들리게 한다.
@@ -89,15 +124,22 @@ static func duck(bus: String, amount: float, seconds: float) -> void:
 	_ducks[bus] = [maxf(amount, now[0] if now[1] > 0.0 else 0.0), maxf(seconds, now[1]), now[2]]
 
 
+## bus를 다시 부를 때까지 amount dB만큼 줄인 채 둔다. 0이면 푼다. 아나운서가 싸움의 크기를 따라 바꾼다.
+static func hold(bus: String, amount: float) -> void:
+	_held[bus] = amount
+	if amount > 0.0 and not _ducks.has(bus):
+		_ducks[bus] = [0.0, 0.0, 0.0]
+
+
 ## 매 프레임 줄인 음량을 움직인다(자동 로드 UiSound가 부른다).
 static func tick(delta: float) -> void:
 	for bus: String in _ducks.keys():
 		var state: Array = _ducks[bus]
 		state[1] = maxf(state[1] - delta, 0.0)
-		var goal: float = state[0] if state[1] > 0.0 else 0.0
+		var goal: float = maxf(state[0] if state[1] > 0.0 else 0.0, _held.get(bus, 0.0))
 		state[2] = move_toward(state[2], goal, (DUCK_DOWN if goal > state[2] else DUCK_UP) * delta)
 		_refresh(bus)
-		if state[1] <= 0.0 and state[2] <= 0.0:
+		if state[1] <= 0.0 and state[2] <= 0.0 and goal <= 0.0:
 			_ducks.erase(bus)
 
 
@@ -126,6 +168,8 @@ static func _refresh(bus: String) -> void:
 	for key: String in SLIDERS:
 		if SLIDERS[key] == bus:
 			level += slider_db(volume(key))
+	if _small:
+		level += float(SMALL.get(bus, 0.0))
 	if _ducks.has(bus):
 		level -= float(_ducks[bus][2])
 	AudioServer.set_bus_volume_db(index, maxf(level, SILENT_DB))
