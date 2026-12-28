@@ -463,12 +463,13 @@ func _tip_state() -> Dictionary:
 ## 한다). 적의 군복은 밝고 선명한 빨강이라, 어둡고 탁한 색을 반보다 옅게만 깔아 옆에서 드는 적이 묻히지 않게 한다.
 func _damage_vignette() -> TextureRect:
 	var noise := FastNoiseLite.new()
-	noise.frequency = 0.045
-	noise.fractal_octaves = 4
-	var image := Image.create(192, 108, false, Image.FORMAT_RGBA8)
-	for y in 108:
-		for x in 192:
-			var at := Vector2((x + 0.5) / 96.0 - 1.0, (y + 0.5) / 54.0 - 1.0).abs()
+	noise.frequency = 0.08
+	noise.fractal_octaves = 3
+	# 화면에 맞춰 늘린다. 작게 그려야 경기를 여는 시간이 늘지 않는다(10 ms쯤).
+	var image := Image.create(112, 63, false, Image.FORMAT_RGBA8)
+	for y in 63:
+		for x in 112:
+			var at := Vector2((x + 0.5) / 56.0 - 1.0, (y + 0.5) / 31.5 - 1.0).abs()
 			var rough := noise.get_noise_2d(x, y)
 			var out := pow(pow(at.x, 3.0) + pow(at.y, 3.0), 1.0 / 3.0) + rough * 0.24
 			var cover := smoothstep(0.72, 1.12, out) * (0.92 + rough * 0.5)

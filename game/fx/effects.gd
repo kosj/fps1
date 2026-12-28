@@ -17,6 +17,9 @@ const TRAILS := 6
 const TRAIL_PUFFS := 13
 const TRAIL_STEP := 0.030
 const GROUND_LAYER := 1
+## 카메라에서 이 거리(m) 안의 총구는 내 총이다. 시야각이 PLAIN_FOV보다 좁으면 배율 있는 조준경이다.
+const OWN_MUZZLE := 3.0
+const PLAIN_FOV := 45.0
 
 static var _flash_meshes: Array[ArrayMesh] = []
 static var _flash_material: ShaderMaterial
@@ -50,6 +53,10 @@ static func show_flash(flash: Node3D) -> void:
 	if hub == null:
 		return
 	var at := flash.global_position
+	# 배율 높은 조준경으로는 제 총구의 화염도 그만큼 커져 표적을 덮는다. 눈에 보이는 크기를 되돌린다.
+	var eye := flash.get_viewport().get_camera_3d()
+	if eye != null and eye.global_position.distance_to(at) < OWN_MUZZLE:
+		flash.scale *= clampf(eye.fov / PLAIN_FOV, 0.3, 1.0)
 	var ahead := -flash.global_basis.z.normalized()
 	hub.light(at + ahead * 0.3, 4.5, 0.07)
 	# 총구에 잠깐 남는 옅은 연기.
