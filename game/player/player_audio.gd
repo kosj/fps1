@@ -33,6 +33,8 @@ const SOUNDS := {
 	"heart": [["heart"], -13.0, 1, 0.0],
 	"reload": [[], -11.0, 4, 0.02],
 }
+## 저음이 안 나는 작은 스피커에서 반쯤 사라지는 소리를 작은 스피커 모드(mixer.gd)에서 이만큼 키운다.
+const SMALL_LIFT := {"heart": 5.0, "kill": 2.0}
 ## 표면마다 다른 내 발소리의 음량. 적의 발소리보다 작게 들려야 한다.
 const STEP_DB := -21.0
 ## 쏜 뒤 손으로 넘기는 소리(펌프, 노리쇠)를 내기까지의 시간(초).
@@ -41,6 +43,10 @@ const CYCLE_DELAY := 0.24
 const LAND_SPEED := 4.5
 ## 연사가 끝났다고 보는 때: 발사 간격의 이 배만큼 다음 발이 없을 때. 그때 울림이 남는다.
 const TAIL_WAIT := 1.35
+## 울림은 새 발이 앞 발의 것을 끊지 않게 플레이어 여럿이 돌아가며 낸다. 한 플레이어로 겹쳐 틀면, 높낮이를 바꿀 때
+## 나고 있던 울림까지 바뀐다.
+const TAIL_PLAYERS := 4
+const ROOM_PLAYERS := 6
 ## 체력이 이 비율보다 낮으면 심장 소리가 난다. 낮을수록 빠르다.
 const HEART_BELOW := 0.35
 const HEART_SLOW := 1.05
@@ -69,8 +75,9 @@ var _shot_set := ""
 var _gun := ""
 var _shot_db := 0.0
 ## 쏜 뒤의 울림: 바깥의 것과 지붕 아래의 것. 연발총의 바깥 울림은 마지막 발 뒤에 한 번만 난다.
-var _tail: AudioStreamPlayer
-var _room: AudioStreamPlayer
+var _tails: Array[AudioStreamPlayer] = []
+var _rooms: Array[AudioStreamPlayer] = []
+var _echoes := 0
 var _tail_left := 0.0
 var _indoors := false
 var _look_left := 0.0
@@ -90,8 +97,10 @@ var _heart_left := 0.0
 
 
 func _ready() -> void:
-	_tail = _make(null, 0.0, 2, &"Own")
-	_room = _make(null, 0.0, 6, &"Own")
+	for index in TAIL_PLAYERS:
+		_tails.append(_make(null, 0.0, 1, &"Own"))
+	for index in ROOM_PLAYERS:
+		_rooms.append(_make(null, 0.0, 1, &"Own"))
 	_step = _make(null, STEP_DB, 2, &"World")
 	for key: String in SOUNDS:
 		var spec: Array = SOUNDS[key]
@@ -111,7 +120,7 @@ func _process(delta: float) -> void:
 	if _tail_left > 0.0:
 		_tail_left -= delta
 		if _tail_left <= 0.0:
-			Mixer.play(_tail)
+			_ring(_tails, "tail")
 	_watch_body(delta)
 	_watch_aim()
 	_look_left -= delta
@@ -141,6 +150,8 @@ func play(key: String, volume_offset_db := 0.0) -> void:
 		return
 	player.pitch_scale = WorldSound.wobble(SOUNDS[key][3])
 	player.volume_db = float(SOUNDS[key][1]) + volume_offset_db
+	if SMALL_LIFT.has(key) and Mixer.small_speakers():
+		player.volume_db += float(SMALL_LIFT[key])
 	Mixer.play(player)
 
 
@@ -163,10 +174,6 @@ func set_weapon(data: Resource) -> void:
 	for index in int(row["near"]):
 		_shots.append(
 			_make(WorldSound.stream(Table.shot_path(name, index)), _shot_db, 2, &"Own"))
-	_tail.stream = _echo(row["tail"])
-	_tail.volume_db = float(row.get("tail_db", 0.0))
-	_room.stream = _echo(row["room"])
-	_room.volume_db = _shot_db + float(row.get("room_db", 0.0))
 
 
 func shot(data: Resource) -> void:
@@ -177,16 +184,15 @@ func shot(data: Resource) -> void:
 	var player := _shots[WorldSound.next_variant("own_" + _shot_set, _shots.size())]
 	player.pitch_scale = WorldSound.wobble(0.03)
 	player.volume_db = _shot_db + randf_range(-0.8, 0.8)
-	Mixer.play(player)
+	if Mixer.play(player):
+		WorldSound.din.hear(player.volume_db, Time.get_ticks_msec() * 0.001)
 	if _indoors:
 		_tail_left = 0.0
-		if _room.stream != null:
-			Mixer.play(_room)
-	elif _tail.stream != null:
-		if bool(data.get("automatic")):
-			_tail_left = float(data.get("fire_interval")) * TAIL_WAIT
-		else:
-			Mixer.play(_tail)
+		_ring(_rooms, "room")
+	elif bool(data.get("automatic")):
+		_tail_left = float(data.get("fire_interval")) * TAIL_WAIT
+	else:
+		_ring(_tails, "tail")
 	_warn_low_ammo(data)
 	var cycle := data.get("cycle_sound") as AudioStream
 	if cycle != null:
@@ -300,8 +306,20 @@ func _grenade_near(ear: Vector3) -> bool:
 	return false
 
 
-func _echo(file: String) -> AudioStream:
-	return null if file.is_empty() else WorldSound.stream(SFX + file + ".ogg")
+## 쏜 뒤의 울림 한 번: 바깥은 "tail", 지붕 아래는 "room". 다음 플레이어로, 변형과 높낮이와 크기를 조금 바꿔서.
+func _ring(players: Array[AudioStreamPlayer], kind: String) -> void:
+	var row: Dictionary = Table.SHOTS[_shot_set]
+	var file: String = row[kind]
+	if file.is_empty():
+		return
+	var player := players[_echoes % players.size()]
+	_echoes += 1
+	var count := int(Table.ECHOES.get(file, 1))
+	player.stream = WorldSound.stream(Table.path(file, count, WorldSound.next_variant(file, count)))
+	player.pitch_scale = WorldSound.wobble(0.04)
+	player.volume_db = float(row[kind + "_db"]) + randf_range(-1.0, 1.0) \
+		+ (_shot_db if kind == "room" else 0.0)
+	Mixer.play(player)
 
 
 func _play_step() -> void:

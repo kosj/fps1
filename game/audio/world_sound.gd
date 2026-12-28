@@ -9,6 +9,7 @@ const Mixer := preload("res://game/audio/mixer.gd")
 const Table := preload("res://game/audio/sound_table.gd")
 const SurfaceSound := preload("res://game/audio/surface_sound.gd")
 const VoicePool := preload("res://game/audio/voice_pool.gd")
+const Din := preload("res://game/audio/din.gd")
 const WORLD_MASK := 1
 ## 동시에 낼 수 있는 소리 수. 웹은 소리 하나마다 드는 값이 커서 적게 둔다.
 const VOICES := 32
@@ -29,6 +30,9 @@ const REAR_DB := -1.5
 const REAR_HZ := 5000.0
 ## 바로 뒤가 1, 옆이 0일 때 이보다 크면 등 뒤로 본다.
 const REAR_FROM := 0.25
+## 위층과 아래층의 발소리를 이만큼(비율) 높고 낮게 낸다. EAR_HEIGHT는 발밑에서 눈까지(m).
+const HEIGHT_PITCH := 0.08
+const EAR_HEIGHT := 1.6
 ## 이보다 가까우면(m) 가렸는지 보지 않는다.
 const CLOSE := 1.5
 ## 머리 위와 비스듬한 위쪽으로 이만큼(m) 안에 지붕이 있으면 실내로 본다. 셋 가운데 둘.
@@ -49,6 +53,8 @@ const BLAST_DUCK := 5.0
 const BLAST_TIME := 0.35
 
 static var pool: VoicePool
+## 지금 싸움의 크기(아나운서가 본다). 내 총은 player_audio.gd가 알린다.
+static var din := Din.new()
 
 static var _last := {}
 static var _bank := {}
@@ -74,7 +80,23 @@ static func at(from: Node, key: String, point: Vector3, extra_db := 0.0) -> Audi
 			var room: Array = Table.BLAST_ROOM
 			play(from, _pick(room[0], 1), point, row, row["db"] + float(room[1]), room[2],
 				{"rank": Table.RANK_FAR, "kind": "blast_room"})
-	return play(from, _pick(row["file"], row["count"]), point, row, row["db"] + extra_db, pitch, note)
+	var db: float = row["db"] + extra_db
+	if row.has("far"):
+		note["hidden"] = hidden_share(from, point)
+		var mix := _far_share(from, point, Table.BLAST_WALL * float(note["hidden"]),
+			Table.BLAST_CROSSFADE)
+		if mix > 0.02:
+			note["fade"] = linear_to_db(sin(mix * PI * 0.5))
+			var far := play(from, _pick(row["far"][0], row["far"][1]), point, row, db, pitch, note)
+			if mix > 0.98:
+				return far
+		note["fade"] = linear_to_db(cos(mix * PI * 0.5))
+	return play(from, _pick(row["file"], row["count"]), point, row, db, pitch, note)
+
+
+## 먼 소리로 바뀐 정도(0 가까운 소리만, 1 먼 소리만). more는 벽 때문에 더 멀게 치는 거리(m).
+static func _far_share(from: Node, point: Vector3, more: float, fade: Vector2) -> float:
+	return clampf(inverse_lerp(fade.x, fade.y, distance(from, point) + more), 0.0, 1.0)
 
 
 ## 다른 사람의 총소리. 가까우면 날카로운 소리, 멀면 울리는 소리, 그 사이는 섞는다. from은 쏜 사람의
@@ -90,9 +112,7 @@ static func shot(from: Node, name: String, point: Vector3, ally := false) -> voi
 		play(from, _pick_shot(name, row, false), point, Table.QUIET_RANGE, row["db"] + side,
 			wobble(0.03), note)
 		return
-	var real := distance(from, point)
-	var away := real + WALL_DISTANCE * float(note["hidden"])
-	var mix := clampf(inverse_lerp(Table.CROSSFADE.x, Table.CROSSFADE.y, away), 0.0, 1.0)
+	var mix := _far_share(from, point, WALL_DISTANCE * float(note["hidden"]), Table.CROSSFADE)
 	var pitch := wobble(0.03)
 	if mix < 0.98:
 		play(from, _pick_shot(name, row, is_behind(from, point)), point, Table.SHOT_RANGE,
@@ -102,7 +122,7 @@ static func shot(from: Node, name: String, point: Vector3, ally := false) -> voi
 		note["kind"] = "far"
 		play(from, _pick(row["far"], Table.FAR[row["far"]]), point, Table.FAR_RANGE,
 			row["far_db"] + side + linear_to_db(sin(mix * PI * 0.5)), pitch, note)
-	if real < ROOM_REACH and roofed(from, point):
+	if distance(from, point) < ROOM_REACH and roofed(from, point):
 		note["rank"] = Table.RANK_SMALL
 		note["kind"] = "room"
 		play(from, _pick(row["room"], 1), point, Table.SHOT_RANGE,
@@ -124,8 +144,18 @@ static func step(from: Node, point: Vector3, db: float, ally := false) -> void:
 		sound = _pick("back_" + str(Table.STEPS[kind][0]), Table.BACK_STEPS)
 	else:
 		sound = step_stream(kind)
-	play(from, sound, point, Table.STEP_RANGE, Table.STEP_DB + db, wobble(0.04),
+	play(from, sound, point, Table.STEP_RANGE, Table.STEP_DB + db,
+		wobble(0.04) * height_pitch(from, point),
 		{"rank": Table.RANK_ALLY if ally else Table.RANK_BODY, "kind": "step", "hidden": hidden})
+
+
+## 위층의 발소리는 조금 높게, 아래층의 것은 조금 낮게. 스테레오로는 위아래를 알 수 없어서 주는 단서다.
+static func height_pitch(from: Node, point: Vector3) -> float:
+	var camera := from.get_viewport().get_camera_3d()
+	if camera == null:
+		return 1.0
+	var above := point.y + EAR_HEIGHT - camera.global_position.y
+	return 1.0 + HEIGHT_PITCH * signf(above) * smoothstep(1.2, 2.8, absf(above))
 
 
 ## 탄착음. 산탄처럼 한꺼번에 여러 발이 박혀도 IMPACT_LIMIT개만 낸다.
@@ -149,7 +179,7 @@ static func surface(from: Node, point: Vector3, floor_only := false) -> String:
 
 
 ## stream을 point에서 튼다. shape는 unit, max, cap이 있는 표의 줄. note는 rank(중요도), kind(종류),
-## hidden(가린 비율. 넘기면 다시 재지 않는다).
+## hidden(가린 비율. 넘기면 다시 재지 않는다), fade(먼 소리와 섞는 dB. 가까워서 cap에 걸린 소리도 이만큼 준다).
 static func play(
 	from: Node, stream: AudioStream, point: Vector3, shape: Dictionary, db: float, pitch := 1.0,
 	note := {}
@@ -163,6 +193,7 @@ static func play(
 	var unit := float(shape["unit"])
 	var web := OS.has_feature("web")
 	var change := (WEB_WALL_DB if web else BEHIND_WALL_DB) * hidden + rear_db(from, point)
+	change += float(note.get("fade", 0.0))
 	if shape.has("ease"):
 		change += float(shape["ease"]) * maxf(log(away / unit) / log(2.0), 0.0)
 	var cap := float(shape["cap"])
@@ -183,8 +214,14 @@ static func play(
 	voice.attenuation_filter_cutoff_hz = clear * pow(WALL_HZ / clear, hidden)
 	voice.bus = StringName(str(shape.get("bus", "World")))
 	voice.global_position = point
-	Mixer.play(voice)
+	if Mixer.play(voice) and voice.bus != &"World":
+		din.hear(heard, Time.get_ticks_msec() * 0.001,
+			Din.BLAST_HOLD if voice.bus == &"Blast" else Din.HOLD)
 	return voice
+
+
+static func din_level() -> float:
+	return din.level(Time.get_ticks_msec() * 0.001)
 
 
 ## 듣는 자리(카메라)에서 point까지의 거리.

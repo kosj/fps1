@@ -891,6 +891,13 @@ func _rpc_grenade(item: Array) -> void:
 	_grenades.callv("throw", item)
 
 
+## 가까운 누가 핀을 뽑았다. 몸의 상태(스냅샷)에 자리가 없어 따로 온다.
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_pin(id: int) -> void:
+	if _client != null and _client.avatars.has(id):
+		_client.avatars[id].pull_pin()
+
+
 @rpc("authority", "call_remote", "reliable")
 func _rpc_flashed(amount: float) -> void:
 	if _local != null:

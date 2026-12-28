@@ -9,6 +9,9 @@ const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
+const SoundTable := preload("res://game/audio/sound_table.gd")
+
+const PIN_REACH := float(SoundTable.WORLD["pin"]["max"])
 
 ## 이번 입력을 만든 사람이 화면에서 보던 틱. 세션이 참가자마다 움직이기 전에 정한다.
 var view_tick := 0.0
@@ -31,6 +34,7 @@ func attach(player, id: int) -> void:
 	player.weapon.shot_resolved.connect(_on_shot_resolved.bind(id))
 	player.grenade_thrown.connect(_on_grenade_thrown.bind(id))
 	player.melee_swung.connect(_on_melee.bind(id))
+	player.pin_pulled.connect(_on_pin_pulled.bind(id))
 
 
 ## 탄 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
@@ -219,6 +223,16 @@ func _on_grenade_thrown(
 ) -> void:
 	_session.stats["grenades"] += 1
 	_session.throw_grenade(id, origin, direction, kind, cooked)
+
+
+## 핀을 뽑는 소리는 들릴 만큼 가까운 사람에게만 알린다(벽 뒤의 먼 적을 알려 주지 않는다).
+func _on_pin_pulled(id: int) -> void:
+	var peers: Dictionary = _session.peers()
+	var at: Vector3 = peers[id]["player"].global_position
+	for other: int in peers:
+		if other != id and str(peers[other]["kind"]) == "peer" \
+				and at.distance_to(peers[other]["player"].global_position) < PIN_REACH:
+			_session.send_to(other, &"_rpc_pin", [id])
 
 
 func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:

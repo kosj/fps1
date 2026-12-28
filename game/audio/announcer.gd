@@ -1,13 +1,15 @@
 extends Node
 ## 아나운서 음성, 판 결과 음악, 마지막 1분의 긴장감 있는 음악.
 ## 경기 화면(game/net/match_view.gd)이 판의 흐름을 announce()와 follow()로 넘기면, 한 번에 한
-## 마디씩 급한 것부터 말한다. 말하는 동안 총소리와 음악을 조금 낮춘다.
+## 마디씩 급한 것부터 말한다. 말하는 동안 지금의 싸움에 맞춰 총소리와 음악을 조금 낮춘다(din.gd).
 
 const Settings := preload("res://game/core/settings.gd")
 const Mixer := preload("res://game/audio/mixer.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
 const LoopPlayer := preload("res://game/audio/loop_player.gd")
 const Callouts := preload("res://game/audio/callouts.gd")
+const Din := preload("res://game/audio/din.gd")
+const MedalSound := preload("res://game/audio/medal_sound.gd")
 const VOICE := "res://game/audio/voice/"
 const TENSION := "res://game/audio/music/tension.ogg"
 const HORN := "res://game/audio/sfx/wave_horn.ogg"
@@ -22,18 +24,22 @@ const STINGERS := {
 }
 ## 판이 끝나는 음악. 이때 긴장 음악을 멈춘다.
 const RESULTS := ["victory", "defeat", "draw"]
-## 음성 파일은 모두 -17 LUFS(모노)다. 두 귀에 나면 3 dB 커지므로 듣는 자리에서 -14 LUFS가 된다.
-const VOICE_DB := 0.0
 const STINGER_DB := -4.0
 const HORN_DB := -9.0
-## 말하는 동안 버스마다 줄이는 양(dB). 말소리가 싸움 소리보다 300~4000 Hz에서 6 dB 넘게 크도록 잰 값이다
-## (tools/audio/check_levels.py). 말을 가리는 내 총과 폭발을 가장 많이 줄이고, 적의 발소리는 가장 덜 줄인다.
-const DUCKS := {"Own": 9.0, "Blast": 9.0, "Weapons": 7.0, "World": 3.0, "Ambience": 4.0,
-	"Feel": 8.0, "Music": 6.0}
+## 음성 파일은 모두 -17 LUFS(모노)다. 두 귀에 나면 3 dB 커지고, 여기에 Din.voice_db(-3~-1)가 더해진다.
+## 말하는 동안 버스마다 줄이는 양은 지금의 싸움에 맞춘 양(Din.duck)에 이 비율을 곱한 것이다. 말을 가리는 내 총과
+## 폭발을 가장 많이 줄이고, 적의 발소리는 가장 덜 줄인다.
+const DUCKS := {"Own": 1.0, "Blast": 1.0, "Weapons": 0.8, "World": 0.3, "Feel": 0.8}
+## 싸움과 상관없이 줄이는 양(dB).
+const STEADY := {"Ambience": 3.0, "Music": 5.0}
+## 목소리의 크기가 바뀌는 빠르기(dB/초).
+const VOICE_SPEED := 10.0
 ## 밀려 있는 말이 이만큼이면 급하지 않은 말은 버린다.
 const MAX_QUEUE := 2
 ## 급하지 않은 말은 이만큼(초) 기다리다 버린다. 이미 지난 일을 뒤늦게 말하지 않게.
 const PATIENCE := 4.0
+## 메달은 바로 말하지 못하면 버린다.
+const MEDAL_PATIENCE := 1.2
 ## 같은 말은 이만큼(초) 안에 다시 하지 않는다.
 const REPEAT_GAP := 6.0
 ## 급한 정도(_rank): ALERTS는 3, URGENT는 2(버리지 않고 순서를 앞지른다), 적히지 않은 것은 1, MINOR는 0.
@@ -41,6 +47,7 @@ const URGENT := [
 	"start", "victory", "defeat", "draw", "one_minute", "thirty_seconds", "ten_seconds", "overtime",
 	"match_point", "enemy_match_point", "last_life", "wave_final", "wave_boss",
 	"round_won", "round_lost", "round_draw", "infected", "last_survivor",
+	"bomb_planted", "bomb_defused", "attack", "defend",
 ]
 ## 하던 말을 끊고 바로 하는 말. 늦으면 쓸모가 없으므로 이만큼(초) 안에 못 하면 버린다.
 const ALERTS := ["grenade"]
@@ -50,13 +57,17 @@ const TAKES := [
 	"grenade", "zone_a_taken", "zone_b_taken", "zone_c_taken", "zone_a_lost", "zone_b_lost",
 	"zone_c_lost", "hill_taken", "hill_lost", "tag_confirmed", "tag_denied", "lead_taken", "lead_lost",
 	"uav_ready", "uav_friendly", "uav_enemy", "airstrike_enemy", "wave_start", "wave_cleared",
-	"round_won", "round_lost",
+	"round_won", "round_lost", "victory", "defeat", "match_point", "enemy_match_point", "overtime",
+	"one_minute", "thirty_seconds", "ten_seconds",
 ]
 const MINOR := ["zone_taken", "zone_lost", "tag_confirmed", "tag_denied", "lead_taken", "lead_lost"]
 ## 긴장 음악: 이 시간(초)이 남으면 시작해서 끝날 때까지 커진다.
 const TENSION_TIME := 60.0
 const TENSION_FROM_DB := -20.0
 const TENSION_TO_DB := -9.0
+
+## 말마다 지금까지 한 수(TAKES를 번갈아 고른다). 한 판에 한 번 하는 말도 판마다 바뀌게 판이 끝나도 잊지 않는다.
+static var _turns := {}
 
 ## 점령전이면 시작할 때 "거점을 확보하라"고 말한다. 경기 화면이 거점을 보면 켠다.
 var domination := false
@@ -70,15 +81,14 @@ var _mode := ""
 ## 할 말: [일, 파일 이름, 넣은 시각].
 var _queue: Array = []
 var _said := {}
-## 말마다 지금까지 한 수(TAKES를 번갈아 고른다)와, 지금 하는 말.
-var _turns := {}
 var _speaking := ""
+var _ducking := false
 var _clock := 0.0
 
 
 func _ready() -> void:
 	add_to_group(&"announcer")
-	_voice = _player(VOICE_DB, &"Voice")
+	_voice = _player(Din.CALM_DB, &"Voice")
 	_stinger = _player(STINGER_DB, &"Music")
 	_horn = _player(HORN_DB, &"UI")
 
@@ -86,7 +96,10 @@ func _ready() -> void:
 ## event: "start", "victory", "defeat", "draw", "zone_taken", "zone_lost", "one_minute"이나 Callouts가
 ## 돌려준 이름. zone은 거점의 차례(0, 1, 2 = A, B, C). "start"는 실제로 말할 때 방식을 보고 고른다.
 func announce(event: String, zone := -1) -> void:
-	if _queue.size() >= MAX_QUEUE and _rank(event) < 2:
+	if event.begins_with(MedalSound.LINE):
+		_announce_medal(event)
+		return
+	if _rank(event) < 2 and _queue.filter(_is_other).size() >= MAX_QUEUE:
 		return
 	if event in RESULTS:
 		_stop_tension()
@@ -98,6 +111,19 @@ func announce(event: String, zone := -1) -> void:
 	if zone >= 0 and zone < 3:
 		file = event.replace("zone_", "zone_%s_" % "abc"[zone])
 	_queue.append([event, file, _clock])
+
+
+## 메달. 기다리는 메달은 하나뿐이고 더 드문 것이 남는다. 다른 말의 자리를 빼앗지 않는다.
+func _announce_medal(event: String) -> void:
+	for row: Array in _queue:
+		if not _is_other(row) and MedalSound.rarity(row[0]) > MedalSound.rarity(event):
+			return
+	_queue = _queue.filter(_is_other)
+	_queue.append([event, event, _clock])
+
+
+static func _is_other(row: Array) -> bool:
+	return not str(row[0]).begins_with(MedalSound.LINE)
 
 
 ## 화면이 받은 상태(match_status.gd)를 그대로 넘겨받는다.
@@ -128,6 +154,7 @@ static func music_enabled() -> bool:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	_make_room(delta)
 	if _queue.is_empty():
 		return
 	var next := next_index(_queue)
@@ -144,15 +171,41 @@ func _process(delta: float) -> void:
 	if line == null or not Mixer.audible():
 		return
 	_voice.stream = line
+	_voice.volume_db = Din.voice_db(WorldSound.din_level())
 	Mixer.play(_voice)
+	_make_room(0.0)
+
+
+## 말하는 동안 지금 나는 소리의 크기에 맞춰 게임 소리를 낮추고 목소리를 키운다.
+func _make_room(delta: float) -> void:
+	if not _voice.playing:
+		if _ducking:
+			_ducking = false
+			for bus: String in DUCKS.keys() + STEADY.keys():
+				Mixer.hold(bus, 0.0)
+		return
+	_ducking = true
+	var loud := WorldSound.din_level()
+	var amount := Din.duck(loud)
 	for bus: String in DUCKS:
-		Mixer.duck(bus, DUCKS[bus], line.get_length())
+		Mixer.hold(bus, amount * float(DUCKS[bus]))
+	for bus: String in STEADY:
+		Mixer.hold(bus, STEADY[bus])
+	_voice.volume_db = move_toward(_voice.volume_db, Din.voice_db(loud), VOICE_SPEED * delta)
+
+
+func _exit_tree() -> void:
+	if _ducking:
+		for bus: String in DUCKS.keys() + STEADY.keys():
+			Mixer.hold(bus, 0.0)
 
 
 ## 이 말을 할 때까지 기다리는 가장 긴 시간(초).
 static func patience(event: String) -> float:
 	if event in ALERTS:
 		return ALERT_PATIENCE
+	if event.begins_with(MedalSound.LINE):
+		return MEDAL_PATIENCE
 	return INF if event in URGENT else PATIENCE
 
 

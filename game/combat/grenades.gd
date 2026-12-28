@@ -107,6 +107,8 @@ func throw(
 	var fuse := FLASH_FUSE if kind == "flash" else FUSE - cooked
 	var velocity := direction * THROW_SPEED + Vector3.UP * THROW_LIFT
 	_live.append([owner_id, body, velocity, fuse, kind, team])
+	if owner_id != viewer_id:
+		WorldSound.at(self, "throw", origin)
 
 
 ## at에 있는 화면 주인을 다치게 할 수 있는 가까운 세열 수류탄: [[위치, 터지기까지 남은 시간], ...].
