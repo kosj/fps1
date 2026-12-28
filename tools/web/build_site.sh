@@ -13,6 +13,8 @@ version=${2:-local}
 previous=${3:-}
 
 mkdir -p build/web
+# 이전 빌드가 남긴 그림(build/site/assets/*.jpg)을 에셋으로 알고 다시 싣지 않게 한다.
+touch build/.gdignore
 "$godot" --headless --export-release "Web" build/web/index.html
 test -s build/web/index.pck
 rm -rf build/packs && mkdir -p build/packs
