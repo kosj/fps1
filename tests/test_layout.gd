@@ -153,7 +153,11 @@ func test_front_spawns_open_after_the_start_and_close_under_pressure() -> String
 	var early := _picks(arena, far, [], false)
 	var later := _picks(arena, far, [], true)
 	var pushed := _picks(arena, [Vector3(20.0, 0.0, 2.0), Vector3(24.0, 0.0, -2.0)], [], true)
+	# 한 명이 24 m 앞에 있으면 뒤쪽 스폰(38 m 넘게 떨어짐)이 늘 낫다.
+	var lone := _picks(arena, [Vector3(24.0, 0.0, -4.0)], [], true)
 	arena.free()
+	if lone[2] != 0:
+		return "one enemy 24 m from the side lane should close it, got %s" % [lone]
 	if early[2] != 0:
 		return "nobody should start the match in the side lane, %d of 40 did" % early[2]
 	if later[2] < 4:

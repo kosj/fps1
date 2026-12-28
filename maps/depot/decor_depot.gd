@@ -62,7 +62,7 @@ const HALF := [
 	["wall_lamp", Vector3(19.0, 3.4, 5.75), 180.0],
 	["wall_lamp", Vector3(27.6, 3.4, 5.75), 180.0],
 	["power_box", Vector3(16.0, 0.0, 5.55), 180.0],
-	["gas_bottles", Vector3(13.2, 0.0, 5.5), 180.0],
+	["gas_bottles", Vector3(13.2, 0.0, 5.62), 180.0],
 	["wall_lamp", Vector3(15.5, 3.2, 26.25), 0.0],
 	# 배차 사무실 안팎
 	["wall_lamp", Vector3(21.4, 2.7, 33.22), 0.0],
@@ -70,7 +70,6 @@ const HALF := [
 	["gas_bottles", Vector3(18.36, 0.0, 31.6), -90.0],
 	["crates_small", Vector3(23.6, 0.0, 26.24), 0.0],
 	["hose_box", Vector3(29.94, 1.25, 28.6), -90.0, Color(0.95, 0.5, 0.45)],
-	["cartons", Vector3(25.4, 1.2, 30.2), 10.0],
 	# 창고 안
 	["hose_box", Vector3(29.55, 1.25, 16.4), -90.0, Color(0.95, 0.5, 0.45)],
 	["wall_pipes", Vector3(29.58, 0.0, 9.0), -90.0],

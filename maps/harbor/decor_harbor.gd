@@ -80,7 +80,6 @@ const HALF := [
 	["boards_lean", Vector3(-24.78, 0.0, 6.6), 90.0],
 	["crates_small", Vector3(-9.24, 0.0, 6.6), -90.0],
 	["hose_box", Vector3(-24.78, 1.25, 4.8), 90.0, Color(0.95, 0.5, 0.45)],
-	["cartons", Vector3(-14.2, 1.2, 3.2), 6.0],
 	["cartons", Vector3(-24.4, 3.2, 8.0), 90.0],
 	# 진영
 	["pallet_lean", Vector3(-15.6, 0.0, 37.98), 180.0],

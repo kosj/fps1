@@ -35,6 +35,9 @@ const PRESSURE_PENALTY := 11.0
 ## 판을 시작하고 이만큼(초)은 앞쪽 스폰을 쓰지 않는다. 두 팀이 같은 거리에서 출발하게 한다.
 const FRONT_DELAY := 15.0
 const FRONT_PENALTY := 200.0
+## 앞쪽 스폰은 등 뒤가 진영이 아니므로 더 까다롭다: 적이 이 거리 안에 있으면 가까울수록 더 깎는다.
+const FRONT_NEAR := 27.0
+const FRONT_RISK := 70.0
 ## 목표에 가까운 자리에 더하는 점수: GOAL_NEAR m보다 가까우면(그 위에 서서 태어나면) 주지 않고,
 ## GOAL_FAR m까지 멀어지며 줄어든다.
 const GOAL_NEAR := 9.0
@@ -97,8 +100,8 @@ func choose(
 		var place: Transform3D = spot[0]
 		var score := float(spot[1]) + randf() * LUCK + _rate(place.origin, enemies, allies)
 		score += _pull(place.origin, aims) - _pressure(place, enemies)
-		if bool(spot[2]) and _clock < FRONT_DELAY:
-			score -= FRONT_PENALTY
+		if bool(spot[2]):
+			score -= FRONT_PENALTY if _clock < FRONT_DELAY else _front_risk(place.origin, enemies)
 		if score <= best_score:
 			continue
 		score -= SIGHT_PENALTY * _watchers(map, place.origin, enemies)
@@ -147,6 +150,14 @@ static func _pressure(place: Transform3D, enemies: Array) -> float:
 		if exit.distance_to(enemy) < PRESSURE_RANGE:
 			count += 1
 	return PRESSURE_PENALTY * mini(count, 3)
+
+
+## 앞쪽 스폰에서 태어나기에 적이 너무 가까운 만큼 깎는 점수.
+static func _front_risk(at: Vector3, enemies: Array) -> float:
+	var nearest := FRONT_NEAR
+	for enemy: Vector3 in enemies:
+		nearest = minf(nearest, at.distance_to(enemy))
+	return FRONT_RISK * (1.0 - nearest / FRONT_NEAR)
 
 
 ## 거리로 정해지는 점수(시야는 광선을 쏴야 해서 따로 잰다).

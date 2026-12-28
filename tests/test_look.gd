@@ -68,7 +68,7 @@ static func _map(map_name: String) -> Node3D:
 	return (load("res://maps/%s/%s.gd" % [map_name, map_name]) as Script).new()
 
 
-## 맵의 상자(180도 돌린 짝 포함)를 AABB로.
+## 맵의 상자(짝 포함)를 AABB로.
 static func _boxes(map: Node3D) -> Array:
 	var all: Array = []
 	for box: Array in map.half_boxes:
@@ -78,7 +78,7 @@ static func _boxes(map: Node3D) -> Array:
 			at.y += size.y * 0.5
 			size.y *= 2.0
 		all.append(AABB(at - size * 0.5, size))
-		all.append(AABB(Vector3(-at.x, at.y, -at.z) - size * 0.5, size))
+		all.append(AABB((map.mirror(at) as Vector3) - size * 0.5, size))
 	for box: Array in map.center_boxes:
 		all.append(AABB((box[0] as Vector3) - (box[1] as Vector3) * 0.5, box[1]))
 	return all
@@ -88,7 +88,11 @@ static func _items(map_name: String, list: String) -> Array:
 	var path := "res://maps/%s/decor_%s.gd" % [map_name, map_name]
 	if not ResourceLoader.exists(path):
 		return []
-	return Props.mirrored((load(path) as Script).get_script_constant_map().get(list, []))
+	var items: Array = (load(path) as Script).get_script_constant_map().get(list, [])
+	var map := _map(map_name)
+	var flat: bool = map.reflect
+	map.free()
+	return Props.mirrored(items, flat)
 
 
 static func _solid(at: Vector3, boxes: Array, arena: Vector2) -> bool:
