@@ -8,6 +8,7 @@ extends RefCounted
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
+const AreaLabel := preload("res://game/ui/hud/area_label.gd")
 const EDGE := 22.0
 const TOUCH_EDGE := 14.0
 const MINIMAP_SIDE := 176.0
@@ -75,7 +76,7 @@ static func arrange(
 		top += NOTICE_TOP + NOTICE_HEIGHT
 	place(parts["minimap"], Control.PRESET_TOP_LEFT, Vector2(left, top))
 	place(parts["feed"], Control.PRESET_TOP_LEFT,
-		Vector2(left + side + 8.0, top) if tall else Vector2(left, top + side + 8.0))
+		Vector2(left + side + 8.0, top) if tall else Vector2(left, top + side + AreaLabel.HEIGHT + 8.0))
 
 
 ## 체력과 탄약을 작은 띠로 보이는 화면인지.

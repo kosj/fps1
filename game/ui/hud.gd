@@ -17,6 +17,7 @@ const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const Minimap := preload("res://game/ui/hud/minimap.gd")
+const AreaLabel := preload("res://game/ui/hud/area_label.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const MatchBanner := preload("res://game/ui/hud/match_banner.gd")
 const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
@@ -140,6 +141,7 @@ func _ready() -> void:
 	}
 	for part: Control in _parts.values():
 		_root.add_child(part)
+	_root.add_child(AreaLabel.new(minimap))
 	_parts["notices"] = _notices
 	streaks.changed.connect(func(states: Dictionary) -> void:
 		if _touch != null:

@@ -10,6 +10,8 @@ const RADIUS := 0.35
 const CELL := 0.5
 const OUTSIDE := 3.0
 const TOP := 24.0
+## 구덩이 바닥보다 낮은 높이(m). 여기까지 훑는다.
+const BELOW := -3.5
 const STEEPEST := 0.7
 const VAULT := 1.5
 ## 뛰어서 건너기: 미끄러지며 뛸 때의 속도(m/s), 뛰는 속도, 중력(player.gd, move_math.gd).
@@ -55,7 +57,7 @@ func floors(x: float, z: float) -> Array:
 	var found: Array = []
 	var top := TOP
 	for layer in 12:
-		var hit := ray(Vector3(x, top, z), Vector3(x, -1.0, z))
+		var hit := ray(Vector3(x, top, z), Vector3(x, BELOW, z))
 		if hit.is_empty():
 			break
 		var at: Vector3 = hit["position"]
@@ -110,12 +112,14 @@ func spots(step: float) -> Array:
 
 
 ## 이 스폰이 상대 쪽 바닥(가운데 선에서 8 m 넘어온 곳까지)의 몇 할에서 보이는지.
-func exposure(spawn: Vector3, all_spots: Array) -> float:
+## own이면 우리 쪽 바닥(8 m부터 진영 앞 near까지)에서: 적이 우리 마당까지 들어왔을 때다.
+func exposure(spawn: Vector3, all_spots: Array, own := false, near := 28.0) -> float:
 	var side := signf(spawn.z)
 	var seen := 0
 	var total := 0
 	for spot: Vector3 in all_spots:
-		if spot.z * side > 8.0:
+		var depth := spot.z * side
+		if depth > (near if own else 8.0) or own and depth < 8.0:
 			continue
 		total += 1
 		if sees(spawn, spot):
@@ -203,6 +207,6 @@ func _leap(from: Vector3, direction: Vector2, seen: Dictionary, queue: Array) ->
 				if y <= at.y + 0.1 and y >= next.y:
 					_visit(Vector3(x, y, z), seen, queue)
 					return
-		if next.y < -1.0:
+		if next.y < BELOW:
 			return
 		at = next

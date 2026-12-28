@@ -28,11 +28,14 @@ var _indices := PackedInt32Array()
 var _place := Transform3D.IDENTITY
 ## 법선에 곱하는 것. 눌러 편 자리(눈더미)에서도 법선이 면에 곧게 선다.
 var _tilt := Basis.IDENTITY
+## 자리가 비춘 것(거울상)이면 삼각형의 앞뒤가 바뀐다.
+var _flipped := false
 
 
 func at(place: Transform3D) -> void:
 	_place = place
 	_tilt = place.basis.inverse().transposed()
+	_flipped = place.basis.determinant() < 0.0
 
 
 func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
@@ -198,4 +201,4 @@ func _quad(a: int, b: int, c: int, d: int) -> void:
 
 ## 고도는 시계 방향이 앞면이다. 적은 순서는 바깥에서 봤을 때 반시계 방향이라 뒤집는다.
 func _triangle(a: int, b: int, c: int) -> void:
-	_indices.append_array([a, c, b])
+	_indices.append_array([a, b, c] if _flipped else [a, c, b])

@@ -1,8 +1,10 @@
 extends RefCounted
 ## 하드포인트 규칙(Call of Duty). 맵이 정한 자리(hill_zones, 다섯 곳) 가운데 한 곳만 "하드포인트"로 열리고
 ## 정해진 순서로 옮겨 간다. 자리를 따로 정하지 않은 맵은 거점 A·B·C를 쓴다.
+## - 가운데에서 시작한 뒤 어느 팀 쪽 자리가 먼저 열리는지는 판마다 다르다(turned). 늘 같으면 한 팀이
+##   두 번째 자리를 집 앞에서 받는 이득을 매 판 가져간다.
 ## - 판이 시작하고 START_DELAY(5초) 뒤 첫 하드포인트가 열린다.
-## - 하드포인트는 HILL_TIME(60초) 동안 열려 있다가 다음 자리로 옮긴다. 옮기기 REVEAL_TIME(10초) 전에
+## - 하드포인트는 HILL_TIME(45초) 동안 열려 있다가 다음 자리로 옮긴다. 옮기기 REVEAL_TIME(10초) 전에
 ##   다음 자리를 미리 알린다(원작의 "10초 전 예고").
 ## - 한 팀만 안에 있으면 그 팀이 초당 1점(인원 수와 무관, 한 명이면 된다).
 ##   두 팀이 함께 있으면 경합: 아무도 점수를 얻지 못한다.
@@ -12,13 +14,14 @@ extends RefCounted
 
 const RADIUS := 4.0
 const HEIGHT_TOLERANCE := 3.0
-const HILL_TIME := 60.0
+## 다섯 자리를 모두 여는 데 230초. 한 판(4~6분) 안에 적어도 한 바퀴를 돈다.
+const HILL_TIME := 45.0
 const START_DELAY := 5.0
 const REVEAL_TIME := 10.0
 const SCORE_LIMIT := 100
 const NEUTRAL := -1
 ## 거점 세 곳을 쓸 때 열리는 순서(번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 자리가 그보다 많으면
-## 맵이 적은 차례대로 연다. 매 판 같은 순서라 미리 움직일 수 있다.
+## 맵이 적은 차례대로 연다. 순서는 뒤집히기만 하므로 미리 움직일 수 있다.
 const ORDER := [1, 0, 2]
 
 var names: Array = []
@@ -33,8 +36,10 @@ var scores := [0.0, 0.0]
 ## 열린 하드포인트 수와 양 팀이 점수를 얻은 시간의 합(자동 테스트 통계).
 var activations := 0
 var held_time := 0.0
-## 옮겨 가는 속도의 배율(커스텀 규칙). 2면 30초마다 옮긴다.
+## 옮겨 가는 속도의 배율(커스텀 규칙). 2면 22.5초마다 옮긴다.
 var pace := 1.0
+## 이 판의 순서를 상대 쪽 자리부터 도는지. 판을 시작할 때마다 새로 정한다.
+var turned := false
 var _step := -1
 
 
@@ -53,6 +58,7 @@ func reset() -> void:
 	holder = NEUTRAL
 	contested = false
 	scores = [0.0, 0.0]
+	turned = randf() < 0.5
 
 
 ## 다음에 열릴 하드포인트 번호.
@@ -104,9 +110,20 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 
 
 func next_zone_at(step: int) -> int:
-	if centers.size() > ORDER.size():
-		return step % centers.size()
-	return int(ORDER[step % ORDER.size()]) % centers.size()
+	var index := step % centers.size()
+	if centers.size() <= ORDER.size():
+		index = int(ORDER[step % ORDER.size()]) % centers.size()
+	return twin_of(index) if turned else index
+
+
+## 맵 반대편의 같은 자리(두 팀에게 서로 바뀐 자리). 짝이 없으면 자기 자신.
+func twin_of(index: int) -> int:
+	var at: Vector3 = centers[index]
+	for other in centers.size():
+		var spot: Vector3 = centers[other]
+		if is_equal_approx(spot.z, -at.z) and is_equal_approx(absf(spot.x), absf(at.x)):
+			return other
+	return index
 
 
 ## 맵의 하드포인트 자리 [이름, 중심] 목록.

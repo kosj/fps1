@@ -1,5 +1,5 @@
 extends RefCounted
-## 하드포인트: 첫 하드포인트 지연, 혼자 잡으면 초당 1점, 경합, 60초마다 옮김과 10초 전 예고,
+## 하드포인트: 첫 하드포인트 지연, 혼자 잡으면 초당 1점, 경합, 45초마다 옮김과 10초 전 예고,
 ## 경기 규칙 연결, 화면이 방식 바뀜을 따라가는지.
 
 const Hardpoint := preload("res://game/match/hardpoint.gd")
@@ -70,8 +70,9 @@ func test_contested_hill_scores_nobody() -> String:
 	return ""
 
 
-func test_hill_moves_every_minute_with_a_warning() -> String:
+func test_hill_moves_on_with_a_warning() -> String:
 	var hill := Hardpoint.new(ZONES)
+	hill.turned = false
 	var scores := [0, 0]
 	_run(hill, {}, Hardpoint.START_DELAY + 0.1, scores)
 	var order := [hill.active]
