@@ -165,6 +165,8 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 	if floor_hit.is_empty():
 		return
 	at.y = (floor_hit["position"] as Vector3).y
+	if not _has_floor_between(center, at):
+		return
 	var low := 0
 	var tall := 0
 	for index in DIRECTIONS:
@@ -175,6 +177,16 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 				tall |= 1 << index
 	if low != 0:
 		spots.append([at, low, tall])
+
+
+## 지점에서 자리까지 걸어갈 바닥이 이어지는지(갑판 끝이나 다리 사이의 틈을 건너는 자리는 버린다).
+func _has_floor_between(from: Vector3, to: Vector3) -> bool:
+	var steps := floori(from.distance_to(to) / 1.5)
+	for step in range(1, steps + 1):
+		var at := from.lerp(to, float(step) / (steps + 1))
+		if _ray(at + Vector3.UP * 0.6, at + Vector3.DOWN * 0.8).is_empty():
+			return false
+	return true
 
 
 static func _octant(way: Vector3) -> int:
