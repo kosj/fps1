@@ -4,8 +4,8 @@ extends Node3D
 ## - 스폰, 이동 지점, 거점이 바닥 위에 있고 구조물 속이 아닌지, 양 팀 진영이 그래프로 이어져 있는지
 ## - 어느 스폰에서도 상대 스폰이 보이지 않고, 상대 쪽 바닥에서 거의 안 보이는지
 ## - 남북으로 끝까지 트인 시야가 적은지, 거점마다 낮은 엄폐물과 높은 엄폐물이 있는지
-## - 높은 자리로 올라가는 길이 있는지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
-## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(점령전처럼 진짜 경기 장면에서 확인)
+## - 높은 자리마다 올라가는 길이 둘 이상인지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
+## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(진짜 경기 장면에서 확인)
 ## 실행: godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn [-- --map=compound]
 ##   --dump=<파일>: 배치를 JSON으로 저장한다(tools/telemetry/plan.py가 평면도를 그린다).
 
@@ -15,6 +15,7 @@ const NavGraph := preload("res://game/bots/nav_graph.gd")
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
+const MatchScene := preload("res://game/main.tscn")
 const MIN_SPAWNS := 8
 const SPAWN_SPACING := 2.0
 ## 스폰이 상대 쪽 바닥에서 보여도 되는 비율.
@@ -25,8 +26,15 @@ const MAX_COLUMNS := 6
 const RAISED := 2.0
 const MIN_RAISED_AREA := 40.0
 const MIN_RAMPS := 4
+## 진짜 경기를 띄우고 자리잡기까지, 떨어뜨린 뒤 쓰러지기까지, 다시 태어나기까지 기다리는 틱 수.
+const MATCH_WARMUP := 30
+const FALL_TIME := 90
+const RESPAWN_TIME := 900
 
 var _map: Node3D
+var _map_name := "depot"
+var _match: Node
+var _fell_at := -1
 var _probe: MapProbe
 var _tick := 0
 var _failures := PackedStringArray()
@@ -34,15 +42,21 @@ var _notes := PackedStringArray()
 
 
 func _ready() -> void:
-	var map_name := str(LaunchArgs.parse().get("map", "depot"))
-	_map = (load(Catalog.path(map_name)) as PackedScene).instantiate()
+	_map_name = str(LaunchArgs.parse().get("map", _map_name))
+	_map = (load(Catalog.path(_map_name)) as PackedScene).instantiate()
 	add_child(_map)
 
 
 func _physics_process(_delta: float) -> void:
 	_tick += 1
-	if _tick != 3:
-		return
+	if _match != null:
+		_check_fall()
+	elif _tick == 3:
+		_check_layout()
+		_start_match()
+
+
+func _check_layout() -> void:
 	_probe = MapProbe.new(_map)
 	var graph: Dictionary = _map.call("nav_graph")
 	_check_places(graph)
@@ -51,14 +65,61 @@ func _physics_process(_delta: float) -> void:
 	_check_zones()
 	_check_heights()
 	_check_routes(graph)
+	_check_two_ways_up(graph)
+	_notes.append("%d nav points, %d links" % [graph["points"].size(), graph["edges"].size()])
 	if LaunchArgs.parse().has("dump"):
 		_dump(str(LaunchArgs.parse()["dump"]), graph)
+
+
+## 같은 맵으로 진짜 경기를 띄운다(혼자, 봇 하나).
+func _start_match() -> void:
+	remove_child(_map)
+	_match = MatchScene.instantiate()
+	add_child(_match)
+	if _match.call("menu") != null:
+		_match.call("menu").start_requested.emit(
+			"bots", {"map": _map_name, "mode": "tdm", "bots": 1}
+		)
+	_tick = 0
+
+
+## 맵 밖으로 떨어진 사람이 쓰러지고, 자기 진영에서 다시 태어나는지 본다.
+func _check_fall() -> void:
+	var player: Node3D = _match.call("local_player")
+	if _tick < MATCH_WARMUP:
+		return
+	if _tick == MATCH_WARMUP:
+		# 창에 마우스가 잡히지 않아도 멈추지 않게 한다.
+		player.set("require_mouse_capture", false)
+		player.global_position = Vector3(200.0, 0.5, 0.0)
+		return
+	var alive := bool(player.get("alive"))
+	if _fell_at < 0 and not alive:
+		_fell_at = _tick
+	elif _fell_at < 0 and _tick > MATCH_WARMUP + FALL_TIME:
+		_fail("a player who fell out of the map is still alive at %s" % player.global_position)
+		_report()
+	elif _fell_at > 0 and alive:
+		var at := player.global_position
+		var size: Vector2 = _map.get("arena_size")
+		if at.y < -0.5 or absf(at.x) > size.x * 0.5 or absf(at.z) > size.y * 0.5:
+			_fail("a player who fell came back outside the arena at %s" % at)
+		_notes.append("a player who falls out dies and comes back at %s" % at)
+		_report()
+	elif _tick > MATCH_WARMUP + RESPAWN_TIME:
+		_fail("a player who fell out of the map never came back")
+		_report()
+
+
+func _report() -> void:
+	_match.queue_free()
+	_match = null
+	_map.queue_free()
 	for note in _notes:
 		print("  ", note)
 	for failure in _failures:
 		printerr("MAP CHECK FAIL ", failure)
-	var summary := [graph["points"].size(), graph["edges"].size(), _failures.size()]
-	print("map check: %d points, %d links, %d failures" % summary)
+	print("map check: %s, %d failures" % [_map_name, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 
 
@@ -188,6 +249,32 @@ func _check_routes(graph: Dictionary) -> void:
 		for goal: Vector3 in points:
 			if navigator.path(home.origin, goal).size() < 2:
 				_fail("no route from team %d to %s" % [team, goal])
+
+
+## 높은 자리로 이어진 바닥마다 내려가지 않고 갈 수 있는 계단이 둘 이상인지(막다른 자리가 없는지) 본다.
+func _check_two_ways_up(graph: Dictionary) -> void:
+	var points: Array = graph["points"]
+	var high := func(index: int) -> bool: return (points[index] as Vector3).y > RAISED - 0.1
+	var seen := {}
+	for start in points.size():
+		if seen.has(start) or not high.call(start):
+			continue
+		var queue: Array = [start]
+		var ways := 0
+		seen[start] = true
+		while not queue.is_empty():
+			var at: int = queue.pop_back()
+			for edge: Array in graph["edges"]:
+				if not edge.has(at):
+					continue
+				var other: int = edge[1] if int(edge[0]) == at else edge[0]
+				if not high.call(other):
+					ways += 1
+				elif not seen.has(other):
+					seen[other] = true
+					queue.append(other)
+		if ways < 2:
+			_fail("the raised floor at %s has only %d way up" % [points[start], ways])
 
 
 func _dump(path: String, graph: Dictionary) -> void:
