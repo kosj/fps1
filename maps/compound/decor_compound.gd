@@ -99,11 +99,11 @@ const RUGS := [
 	[Vector3(5.9, 1.55, 6.21), Vector2(1.4, 2.0), 0.0, INDIGO, OCHRE],
 	[Vector3(4.79, 1.55, 18.0), Vector2(1.2, 2.0), -90.0, WINE, CREAM],
 ]
-## 좌판(maps/compound/compound.gd의 나무 상자) 위에 까는 얇은 쟁반: [가운데, 좌판의 크기].
+## 좌판(maps/compound/compound.gd의 나무 상자) 위에 까는 얇은 쟁반: [가운데, 좌판의 크기, (선택) 돌린 각도].
 const STALLS := [
 	[Vector3(-16.2, 1.1, 14.0), Vector2(3.0, 1.2)],
 	[Vector3(-13.0, 1.1, 5.4), Vector2(3.0, 1.2)],
-	[Vector3(-14.4, 1.1, 18.2), Vector2(1.2, 3.0)],
+	[Vector3(-14.4, 1.1, 18.2), Vector2(1.2, 3.0), 20.0],
 	[Vector3(-3.4, 1.1, 16.4), Vector2(1.2, 3.0)],
 ]
 const PALMS := [
@@ -176,13 +176,13 @@ static func build(map: Node3D) -> void:
 		return
 	var work := Sculpt.new()
 	for turn: float in [0.0, PI]:
-		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
+		var half := Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
+		work.at(half)
 		_walls(work)
 		_market(work)
 		Vehicles.truck(work, Vector3(2.5, 0.0, 13.6), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
-		Vehicles.truck(
-			work, Vector3(-22.4, 0.0, 4.6), Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2)
-		)
+		work.at(half * Transform3D(Basis(Vector3.UP, deg_to_rad(-14.0)), Vector3(-22.2, 0.0, 4.6)))
+		Vehicles.truck(work, Vector3.ZERO, Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2))
 	work.at(Transform3D.IDENTITY)
 	_minaret(work, Vector3(-9.6, 0.0, 17.6))
 	_water_tower(work, Vector3(9.6, 0.0, -17.6))
@@ -314,20 +314,22 @@ static func _rug(work: Sculpt, item: Array) -> void:
 static func _market(work: Sculpt) -> void:
 	var goods := [OCHRE, CLAY, Color(0.36, 0.42, 0.22), CREAM, WINE]
 	for stall: Array in STALLS:
-		var center: Vector3 = stall[0]
 		var size: Vector2 = stall[1]
+		var turn := Basis(Vector3.UP, deg_to_rad(stall[2] if stall.size() > 2 else 0.0))
+		var place := Transform3D(turn, stall[0])
 		var long := size.x > size.y
 		for index in 4:
 			var along := (index - 1.5) * 0.7
-			var spot := center + (Vector3(along, 0.03, 0.0) if long else Vector3(0.0, 0.03, along))
+			var spot := place * (Vector3(along, 0.03, 0.0) if long else Vector3(0.0, 0.03, along))
 			var tray := Vector3(0.6, 0.06, 0.9) if long else Vector3(0.9, 0.06, 0.6)
-			work.box(spot, tray, PALE_WOOD)
-			work.box(spot + Vector3.UP * 0.02, tray * Vector3(0.88, 1.0, 0.9), goods[(index * 2) % 5])
+			work.box(spot, tray, PALE_WOOD, turn)
+			var filling := tray * Vector3(0.88, 1.0, 0.9)
+			work.box(spot + Vector3.UP * 0.02, filling, goods[(index * 2) % 5], turn)
 		for side: float in [-1.0, 1.0]:
 			var out := side * ((size.y if long else size.x) * 0.5 + 0.012)
-			var hang := center + (Vector3(0, -0.2, out) if long else Vector3(out, -0.2, 0))
+			var hang := place * (Vector3(0, -0.2, out) if long else Vector3(out, -0.2, 0))
 			var cloth := Vector3(2.9, 0.42, 0.02) if long else Vector3(0.02, 0.42, 2.9)
-			work.box(hang, cloth, [WINE, INDIGO, OCHRE][int(absf(center.z)) % 3])
+			work.box(hang, cloth, [WINE, INDIGO, OCHRE][int(absf(place.origin.z)) % 3], turn)
 	for pot: Array in [
 		[Vector3(-7.0, 0.0, 13.3), 0.24], [Vector3(-6.95, 0.0, 13.85), 0.18],
 		[Vector3(-0.4, 0.0, 6.5), 0.22], [Vector3(0.1, 0.0, 6.45), 0.16],
