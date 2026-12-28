@@ -132,6 +132,8 @@ reconnect)
   client strafer --map=$MAP --bot=strafer --net-delay-ms=50 --exit-after=31
   client shooter --map=$MAP --bot=shooter --net-delay-ms=50 --exit-after=28 --cut-at=14 \
     --expect-connects=2 --expect-hits=5 --expect-remote-moving
+  # 둘이 다른 편이 된 다음에 온다. 먼저 오면 쏘는 사람이 움직이는 사람과 한편이 되어 쏠 적이 없다.
+  until_said server "joined (2 players)"
   timeout 60 "$GODOT" --headless --script res://tests/net/leave.gd -- --connect="127.0.0.1:$PORT" \
     --print=test --map=$MAP --bot=thrower > "$OUT/leaver.log" 2>&1
   verify() {
