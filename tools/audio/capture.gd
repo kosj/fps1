@@ -26,7 +26,8 @@ func _run() -> void:
 	_folder = args[0] if not args.is_empty() else "user://capture"
 	DirAccess.make_dir_recursive_absolute(_folder)
 	Mixer.force = true
-	Mixer.apply()
+	# 저장된 설정(작은 스피커 모드)과 상관없이 늘 같은 크기로 잰다.
+	Mixer.set_small_speakers(false)
 	AudioServer.set_bus_effect_enabled(0, 0, false)
 	_capture = AudioEffectCapture.new()
 	_capture.buffer_length = 9.0
