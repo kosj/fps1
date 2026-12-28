@@ -4,6 +4,8 @@ extends "res://tests/shots/fight_shots.gd"
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fx_shots.tscn -- --out=/tmp/fx
+##   ... -- --gear --out=/tmp/fx                    고르는 장비와 저격 조준경의 반짝임만: 연막(밖, 가장자리,
+##                                                 속, 걷힐 때), 붙은 점착 폭탄, 겨누는 저격수
 ##   ... -- --map=refinery --zones --out=/tmp/fx     그 맵의 점령전 거점들에 놓인 고리만
 
 const Effects := preload("res://game/fx/effects.gd")
@@ -28,6 +30,8 @@ func _make_plan() -> Array:
 			at += 40
 		plan.append([at, _quit])
 		return plan
+	if OS.get_cmdline_user_args().has("--gear"):
+		return plan + _gear_plan(at)
 	for name: String in ["grenade", "bomb"]:
 		plan.append([at, _blast.bind(name)])
 		for after: int in BLAST_AT:
@@ -52,6 +56,40 @@ func _make_plan() -> Array:
 		at += 20
 	plan.append([at + 20, _quit])
 	return plan
+
+
+## 연막은 SmokeField의 시간표(피어나기 0.9초, 9초부터 걷힘)에 맞춰 찍는다.
+func _gear_plan(at: int) -> Array:
+	return [
+		[at, _smoke.bind(11.0)], [at + 20, "smoke_020"], [at + 60, "smoke_060"],
+		[at + 300, "smoke_300"], [at + 570, "smoke_570"],
+		[at + 640, _smoke.bind(5.2)], [at + 760, "smoke_edge"],
+		[at + 1300, _smoke.bind(0.5)], [at + 1420, "smoke_inside"],
+		[at + 2000, _stick], [at + 2012, "sticky"],
+		[at + 2100, _aim_at_me], [at + 2150, "glint"], [at + 2160, _quit],
+	]
+
+
+func _smoke(away: float) -> void:
+	(_game.get("_grenades") as Object).call("add_smoke", _ahead(away) + Vector3.UP * 0.1)
+
+
+## 앞의 벽에 붙은 점착 폭탄(1.5 m 앞).
+func _stick() -> void:
+	_face_sunny_wall()
+	var eye: Vector3 = _player.call("eye_position")
+	(_game.get("_grenades") as Object).callv(
+		"throw", [1, eye - _player.global_basis.z * 0.4, -_player.global_basis.z, "sticky", 0.0, 0])
+
+
+## 30 m 앞에서 저격총으로 나를 겨누는 적.
+func _aim_at_me() -> void:
+	_face(true)
+	var peer: Dictionary = _game.call("peers")[FIRST_BOT]
+	var foe: Node3D = peer["player"]
+	foe.call("set_primary", 3)
+	_spots[FIRST_BOT] = _ahead(30.0)
+	foe.rotation.y = _player.rotation.y + PI
 
 
 func _clear() -> void:

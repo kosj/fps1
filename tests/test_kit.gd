@@ -14,6 +14,7 @@ const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
 const BotDirector := preload("res://game/bots/bot_director.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
+const KitPage := preload("res://game/ui/menu/kit_page.gd")
 const Sway := preload("res://game/weapons/sway.gd")
 const EYE := Vector3(0.0, 1.6, 0.0)
 
@@ -104,6 +105,33 @@ func test_choosing_a_streak_swaps_one_of_the_three() -> String:
 	if FieldKit.lethal_of(other) != "sticky" or FieldKit.tactical_of(other) != "smoke" \
 			or FieldKit.streaks_of(other) != FieldKit.streaks_of(kit):
 		return "changing the grenades should leave the streaks alone"
+	return ""
+
+
+func test_the_equipment_page_always_leaves_three_streaks() -> String:
+	var page := KitPage.new(0, false)
+	var heard := []
+	page.picked.connect(func(kit: int) -> void: heard.append(kit))
+	# 뺄 것을 누르고 넣을 것을 누른다.
+	page.press_streak("uav")
+	if not heard.is_empty():
+		page.queue_free()
+		return "marking a streak should not change anything yet"
+	page.press_streak("carpet")
+	var first := FieldKit.streaks_of(page.kit)
+	# 표시 없이 누르면 값이 비슷한 것과 바꾼다(보급 5킬은 카운터 UAV 4킬 자리에).
+	page.press_streak("resupply")
+	var second := FieldKit.streaks_of(page.kit)
+	page.choose(0, 1)
+	page.choose(1, 1)
+	var kit: int = page.kit
+	page.queue_free()
+	if first != ["counter_uav", "airstrike", "carpet"] \
+			or second != ["resupply", "airstrike", "carpet"]:
+		return "the page left %s, then %s" % [first, second]
+	if FieldKit.lethal_of(kit) != "sticky" or FieldKit.tactical_of(kit) != "smoke" \
+			or heard.size() != 4:
+		return "the grenades were not taken (%d, heard %s)" % [kit, heard]
 	return ""
 
 

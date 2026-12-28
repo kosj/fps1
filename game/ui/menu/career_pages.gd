@@ -17,8 +17,8 @@ const KINDS := {
 	"weapon": ["Weapon", "gun"], "part": ["Attachment", "crosshairs"],
 	"charm": ["Charm", "star"], "title": ["Title", "ranking-star"],
 }
-## 부착물 칸(조준기, 총구, 탄창)의 아이콘.
-const PART_ICONS := ["crosshairs", "burst", "table-list"]
+## 부착물 칸(조준기, 총구, 탄창, 보조 무기, 개머리판)의 아이콘.
+const PART_ICONS := ["crosshairs", "burst", "table-list", "right-left", "person-rifle"]
 ## 장식의 아이콘(없으면 별).
 const CHARM_ICONS := {
 	"dog_tag": "tags", "bullet": "location-crosshairs", "dice": "dice", "anchor": "anchor",
