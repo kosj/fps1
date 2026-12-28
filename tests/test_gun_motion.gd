@@ -166,6 +166,34 @@ func test_shake_fades_and_follows_distance() -> String:
 	return "" if shake.update(TICK) == Vector3.ZERO else "still shaking after 1.5 s"
 
 
+## 총에 맞으면 화면이 맞은 쪽 반대로 0.4~0.65도 꺾였다가 0.5초 안에 돌아온다(조준은 그대로다).
+func test_a_bullet_hit_kicks_the_view_away_from_the_shooter() -> String:
+	for row: Array in [[Vector2(0.0, -1.0), 28.0], [Vector2(-1.0, 0.0), 28.0],
+			[Vector2(1.0, 0.0), 95.0]]:
+		var shake := CameraShake.new()
+		shake.punch(row[0], row[1])
+		var peak := Vector3.ZERO
+		for frame in 30:
+			var turn := shake.update(TICK)
+			if turn.length() > peak.length():
+				peak = turn
+		var degrees := rad_to_deg(peak.length())
+		if degrees < 0.38 or degrees > 0.7:
+			return "a hit for %.0f turned the view %.2f degrees" % [row[1], degrees]
+		if rad_to_deg(shake.update(TICK).length()) > 0.05:
+			return "the view is still turned half a second later"
+		# 오른쪽에서 맞으면(탄은 왼쪽으로) 왼쪽으로 돌고, 앞에서 맞으면 고개가 들린다.
+		if signf(peak.y) != -signf((row[0] as Vector2).x) or peak.x <= 0.0:
+			return "a bullet flying %s turned the view by %s" % [row[0], peak]
+	var many := CameraShake.new()
+	var most := 0.0
+	for frame in 60:
+		if frame % 4 == 0:
+			many.punch(Vector2(0.0, -1.0), 30.0)
+		most = maxf(most, rad_to_deg(many.update(TICK).length()))
+	return "" if most < 1.6 else "a burst turned the view %.1f degrees" % most
+
+
 func test_bullets_passing_the_ear_are_noticed() -> String:
 	var ear := Vector3(0.0, 1.6, 0.0)
 	var near: Array = HitMath.closest_pass(Vector3(1.0, 1.6, -20.0), Vector3(1.0, 1.6, 20.0), ear)

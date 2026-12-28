@@ -485,7 +485,7 @@ func add_visual_offset(world_offset: Vector3) -> void:
 func show_damage_from(from: Vector3, lost := 30.0) -> void:
 	if not is_local:
 		return
-	feedback.hurt(lost)
+	feedback.hurt(from, lost)
 	hud.flash_damage(lost)
 	_play("hurt")
 	_damage_sources.append([from, DAMAGE_MARK_TIME, clampf(lost / 60.0, 0.35, 1.0)])
