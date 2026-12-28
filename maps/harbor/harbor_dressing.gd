@@ -10,9 +10,9 @@ const QUAY_EDGE := 48.0
 const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
 ## 비바람에 삭은 짙은 붉은 칠: 바탕, 빛 받는 판, 그늘진 복판. 안개가 붉은색을 분홍으로 띄우므로 어둡게 둔다.
-const CRANE_RED := Color(0.40, 0.17, 0.12)
-const CRANE_LIT := Color(0.52, 0.23, 0.15)
-const CRANE_SHADE := Color(0.20, 0.12, 0.10)
+const CRANE_RED := Color(0.32, 0.125, 0.085)
+const CRANE_LIT := Color(0.44, 0.18, 0.11)
+const CRANE_SHADE := Color(0.15, 0.09, 0.075)
 const CRANE_YELLOW := Color(0.66, 0.50, 0.16)
 ## 크레인 다리 사이의 폭, 다리 위 끝의 높이, 들어 올린 붐의 각도.
 const CRANE_SPAN := 14.0

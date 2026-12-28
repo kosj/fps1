@@ -81,7 +81,7 @@ const HALF := [
 	["pipe_stack", Vector3(20.0, 5.0, 20.4), 90.0],
 	["cartons", Vector3(14.4, 5.0, 7.4), 80.0],
 	["tarp_pile", Vector3(28.6, 2.5, 13.4), 90.0],
-	["cable_reel", Vector3(2.8, 2.5, 20.4), 10.0],
+	["pipe_stack", Vector3(2.8, 2.5, 19.6), 90.0],
 	# 창고 지붕
 	["air_unit", Vector3(-5.6, 7.3, 4.6), 0.0],
 	["air_unit", Vector3(-4.4, 7.3, 4.6), 0.0],
