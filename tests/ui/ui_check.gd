@@ -6,7 +6,7 @@ extends Node
 ##   ... -- --snap=/tmp/ui --only=hud              화면이 있으면(xvfb-run) 그림도 저장한다
 ##
 ## 창 크기(논리 픽셀)와 UI 크기로 실제 게임과 같은 캔버스 크기를 구해 그 크기의 SubViewport에 띄운다.
-## 화면 목록과 상태는 ui_screens.gd에 있다. 3D 장면 없이 돌아 빠르고, 바꾼 설정은 끝날 때 되돌린다.
+## 화면 목록과 상태는 ui_screens.gd에 있다. 3D 장면 없이 돌아 빠르고, 내 설정이 아니라 따로 둔 파일(STORE)을 쓴다.
 
 const Settings := preload("res://game/core/settings.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -32,9 +32,9 @@ const SIZES := [
 ]
 ## 화면을 띄우고 배치가 자리 잡기를 기다리는 프레임 수.
 const SETTLE := 5
+const STORE := "user://ui_check.cfg"
 
 var _args := {}
-var _saved := {}
 var _failures := 0
 var _checked := 0
 
@@ -42,8 +42,8 @@ var _checked := 0
 func _ready() -> void:
 	_args = LaunchArgs.parse()
 	OnlineSection.probe = false
-	for key: String in Screens.TOUCHED:
-		_saved[key] = Settings.read(key, null)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
+	Settings.path = STORE
 	_run()
 
 
@@ -60,11 +60,6 @@ func _run() -> void:
 			if _args.has("only") and not screen.contains(str(_args["only"])):
 				continue
 			await _check(screen, size, "%s@%.1f" % [tag, size[2]])
-	for key: String in _saved:
-		if _saved[key] == null:
-			Settings.forget(key)
-		else:
-			Settings.write(key, _saved[key])
 	print("ui check: %d screens, %d problems" % [_checked, _failures])
 	get_tree().quit(1 if _failures > 0 or _checked == 0 else 0)
 

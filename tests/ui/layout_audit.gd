@@ -103,7 +103,7 @@ func _check_button(button: Button, name: String) -> void:
 	if button.text.is_empty():
 		return
 	var style := button.get_theme_stylebox("normal")
-	var wide := button.get_theme_font("font").get_string_size(button.text,
+	var wide := button.get_theme_font("font").get_multiline_string_size(button.text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, button.get_theme_font_size("font_size")).x
 	if wide + style.get_minimum_size().x > button.size.x + SLACK:
 		_report("%s is cut: needs %d, has %d" % [name, wide + style.get_minimum_size().x,

@@ -306,7 +306,10 @@ func _rule_row(field: Array) -> Control:
 	var row := UiStyle.row(4)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	plate.add_child(row)
-	var title := MenuKit.trimmed(UiStyle.label(str(field[3]), UiStyle.SIZE_S, UiStyle.TEXT))
+	var title := UiStyle.label(str(field[3]), UiStyle.SIZE_S, UiStyle.TEXT)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_constant_override("line_spacing", -3)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(title)
 	var before := _arrow("chevron-left", key, -1)

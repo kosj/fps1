@@ -24,11 +24,6 @@ const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const ConnectScreen := preload("res://game/ui/connect_screen.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
-## 검사가 바꾸는 설정(끝나면 되돌린다).
-const TOUCHED := [
-	"input/touch", "ui/scale", "video/low", "progress/xp", "custom/last", "hud/hints_seen",
-	"career/title",
-]
 const MENU := [
 	"menu_play", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
 	"menu_loadout_locked", "menu_career", "menu_career_goals", "menu_career_record",
@@ -125,7 +120,8 @@ func extra_problems(canvas: Vector2) -> PackedStringArray:
 		for other in index:
 			var shared := rect.intersection(rects[names[other]])
 			if shared.size.x > 1.5 and shared.size.y > 1.5:
-				found.append("hud %s overlaps %s" % [names[index], names[other]])
+				found.append("hud %s overlaps %s by %s" % [names[index], names[other],
+					shared.size.ceil()])
 		if rect.intersects(Rect2(canvas * 0.5 - Vector2(40, 40), Vector2(80, 80))) \
 				and not str(names[index]) in ["scoreboard", "banner", "notices"]:
 			found.append("hud %s covers the crosshair" % names[index])
@@ -242,7 +238,7 @@ func _show_hud(state: String) -> void:
 		_hud.hill.visible = true
 	match state:
 		"tdm":
-			_hud.show_notice("Counter-UAV ready  ·  press 4", "")
+			_hud.show_notice(_hud.streaks.ready_text(1), "")
 			_award()
 		"dom":
 			_hud.show_notice("Sniper rifle unlocked", "Level 3")

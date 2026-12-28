@@ -16,7 +16,8 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const StatBar := preload("res://game/ui/menu/stat_bar.gd")
 const Progression := preload("res://game/core/progression.gd")
-const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED"]
+## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
+const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
 
 ## 지금 든 주무기.
 var selected := Armory.DEFAULT_PRIMARY
@@ -169,7 +170,7 @@ func _weapon_head(build: int) -> Control:
 	var now := Armory.stats(_shown, build)
 	var plain := Armory.stats(_shown)
 	var texts := _facts(build)
-	for index in STAT_NAMES.size():
+	for index in mini(STAT_NAMES.size(), now.size()):
 		stats.add_child(StatBar.new(STAT_NAMES[index], float(now[index]), float(plain[index]),
 			texts[index]))
 	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
@@ -188,6 +189,7 @@ func _facts(build: int) -> Array:
 		"%d RPM" % roundi(60.0 / float(data.get("fire_interval"))),
 		"%d M" % roundi(float(data.get("falloff_start"))),
 		"%d MS" % roundi(float(data.get("ads_time")) * 1000.0),
+		"",
 	]
 
 
@@ -215,12 +217,13 @@ func _slot_row(slot: int, current: int) -> Control:
 		var needed := Progression.part_level(slot, choice)
 		chip.text = part
 		if _level < needed:
-			chip.text = "%s  LV %d" % [part if _wide else Attachments.SHORT.get(part, part), needed]
+			chip.text = "%s\nLEVEL %d" % [Attachments.SHORT.get(part, part), needed]
+			chip.add_theme_constant_override("line_spacing", -2)
 			chip.tooltip_text = "Unlocks at level %d" % needed
 			chip.disabled = true
 		chip.button_pressed = choice == current
 		chip.clip_text = true
-		if not _wide:
+		if not _wide or chip.disabled:
 			chip.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
 		chip.custom_minimum_size.y = UiScreen.row_height() - 6.0
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL

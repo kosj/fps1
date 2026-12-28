@@ -11,15 +11,16 @@ const POP_TIME := 0.16
 const MAX_AWARDS := 3
 const MAX_AWARDS_SHORT := 2
 const SHORT_HEIGHT := 600.0
-## 조준선에서 떨어진 거리: 아래(낮은 화면은 가까이), 옆.
+## 조준선에서 떨어진 거리: 아래(낮은 화면은 가까이), 위, 옆.
 const BELOW := 84.0
 const BELOW_LOW := 56.0
+const ABOVE := 52.0
 const ASIDE := 64.0
 ## 메달과 레벨 업 소리(VARCO Sound).
 const MEDAL_SOUND := preload("res://game/audio/sfx/medal.ogg")
 const LEVEL_SOUND := preload("res://game/audio/sfx/level_up.ogg")
 
-## 뜨는 곳(hud.gd가 정한다): "below", "left", "right".
+## 뜨는 곳(hud.gd가 정한다): "below", "above", "left", "right".
 var spot := "below":
 	set(value):
 		spot = value
@@ -46,11 +47,14 @@ func _ready() -> void:
 func _place() -> void:
 	var at := Vector2(0.0, BELOW_LOW if get_viewport_rect().size.y < 420.0 else BELOW)
 	var side := 0
-	if spot != "below":
+	if spot == "above":
+		at.y = -ABOVE
+	elif spot != "below":
 		side = -1 if spot == "left" else 1
 		at = Vector2(ASIDE * side, 12.0)
 	HudLayout.place(_awards, Control.PRESET_CENTER, at, side)
-	_awards.grow_vertical = Control.GROW_DIRECTION_END
+	_awards.grow_vertical = Control.GROW_DIRECTION_BEGIN if spot == "above" \
+		else Control.GROW_DIRECTION_END
 
 
 ## text는 "+100  KILL" 모양(점수와 이유를 두 칸 띄어 쓴다). medal이면 메달 표시를 붙이고
@@ -77,7 +81,7 @@ func show_award(text: String, medal := false) -> void:
 	_awards.add_child(row)
 	row.pivot_offset = Vector2(row.get_combined_minimum_size().x * 0.5, 14.0)
 	row.scale = Vector2(1.35, 1.35)
-	var limit := MAX_AWARDS_SHORT if _short() else MAX_AWARDS
+	var limit := MAX_AWARDS_SHORT if _short() or spot == "above" else MAX_AWARDS
 	while _awards.get_child_count() > limit:
 		var oldest := _awards.get_child(0)
 		_awards.remove_child(oldest)

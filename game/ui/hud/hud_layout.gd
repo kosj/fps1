@@ -67,11 +67,12 @@ static func arrange(
 		parts["notices"].room = canvas.x - 2.0 * (left + side + 12.0)
 		parts["tip"].room = canvas.x - 2.0 * (right + 6.0
 			+ parts["streaks"].get_combined_minimum_size().x)
-	# 세로 화면은 위가 좁고 아래로 길어 미니맵을 점수판과 알림 밑에 둔다.
+	# 세로 화면은 위가 좁고 아래로 길어 미니맵을 점수판과 알림 밑에, 킬 기록을 그 옆에 둔다.
 	if tall:
 		top += NOTICE_TOP + NOTICE_HEIGHT
 	place(parts["minimap"], Control.PRESET_TOP_LEFT, Vector2(left, top))
-	place(parts["feed"], Control.PRESET_TOP_LEFT, Vector2(left, top + side + 8.0))
+	place(parts["feed"], Control.PRESET_TOP_LEFT,
+		Vector2(left + side + 8.0, top) if tall else Vector2(left, top + side + 8.0))
 
 
 ## 체력과 탄약을 작은 띠로 보이는 화면인지.

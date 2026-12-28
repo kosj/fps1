@@ -50,6 +50,12 @@ const SHOW_FPS := "video/show_fps"
 
 ## 값을 쓰거나 지울 때마다 오르는 번호. 매 프레임 그리는 화면이 다시 읽을 때를 안다.
 static var revision := 0
+## 저장하는 파일. 화면을 띄워 보는 검사는 내 설정을 건드리지 않게 다른 파일로 바꾼다(tests/ui).
+static var path := PATH:
+	set(value):
+		path = value
+		_config = null
+		revision += 1
 static var _mobile := -1
 ## 읽은 파일을 기억해 둔다(화면을 그리는 동안에도 값을 묻기 때문이다). 쓸 때는 다시 읽고 고쳐,
 ## 다른 창(브라우저 탭)이 그사이 저장한 값을 지우지 않는다.
@@ -68,7 +74,7 @@ static func write(key: String, value: Variant) -> void:
 	_config = null
 	var parts := key.split("/")
 	_file().set_value(parts[0], parts[1], value)
-	_file().save(PATH)
+	_file().save(path)
 	revision += 1
 
 
@@ -78,14 +84,14 @@ static func forget(key: String) -> void:
 	var parts := key.split("/")
 	if _file().has_section_key(parts[0], parts[1]):
 		_file().erase_section_key(parts[0], parts[1])
-		_file().save(PATH)
+		_file().save(path)
 		revision += 1
 
 
 static func _file() -> ConfigFile:
 	if _config == null:
 		_config = ConfigFile.new()
-		_config.load(PATH)
+		_config.load(path)
 	return _config
 
 

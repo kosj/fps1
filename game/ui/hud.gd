@@ -181,10 +181,12 @@ func _arrange() -> void:
 	HudLayout.arrange(_parts, canvas, UiScreen.insets(self), buttons)
 
 
-## 경험치 알림이 뜨는 곳: 조준선 아래, 가로로 든 휴대폰은 단추 반대쪽 옆.
+## 경험치 알림이 뜨는 곳: 조준선 아래. 휴대폰은 단추를 피해, 가로로 들면 단추 반대쪽 옆, 세로로 들면 위.
 func _award_spot(canvas: Vector2) -> String:
-	if _touch == null or canvas.y > canvas.x:
+	if _touch == null:
 		return "below"
+	if canvas.y > canvas.x:
+		return "above"
 	return "right" if Options.on("touch_left") else "left"
 
 
