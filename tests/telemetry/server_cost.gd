@@ -9,11 +9,14 @@ extends Node
 ## bots는 서버의 BOTS와 같다(사람이 들어오면 비켜 준다). COST 줄의 share는 60Hz로 돌 때 코어 하나에서
 ## 차지하는 비율(소켓과 엔진이 기다리는 비용 1~2 %는 빠진다), units는 같은 자리에서 잰 고정된 일
 ## (game/core/cpu_clock.gd의 reference_work)의 몇 배인지다. 컴퓨터가 달라도 units는 비슷해서, CI의 예산은
-## 이것으로 정한다(--max-units를 넘으면 실패).
+## 이것으로 정한다(--max-units를 넘으면 실패). 끝의 late 줄은 CPU를 그만큼만 받는 서버에서 늦어질 틱의
+## 비율이다(cpu_quota.gd). 5 %를 넘으면 서버가 봇을 줄인다(game/net/server_load.gd).
 
 const Session := preload("res://tests/telemetry/fake_people_session.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const CpuClock := preload("res://game/core/cpu_clock.gd")
+const CpuQuota := preload("res://tests/telemetry/cpu_quota.gd")
+const QUOTAS := [0.1, 0.15, 0.25, 0.5]
 const WARM_UP := 300
 ## 고정된 일을 재는 간격(틱)과 한 번에 되풀이하는 수. 경기를 재는 사이사이에 재어 같은 형편에서 견준다.
 const CHECK_TICKS := 300
@@ -27,6 +30,9 @@ var _begin := 0.0
 var _spent := 0.0
 var _reference := 0.0
 var _checks := 0
+## 틱마다 든 CPU 시간(ms). 앞 틱의 끝에서 이 틱의 끝까지다.
+var _costs := PackedFloat32Array()
+var _last := 0.0
 
 
 func _ready() -> void:
@@ -45,7 +51,13 @@ func _physics_process(_delta: float) -> void:
 		_session.parts.clear()
 		_session.bytes = 0
 		_begin = CpuClock.thread_ms()
-	if _tick <= WARM_UP or (_tick - WARM_UP) % CHECK_TICKS != 0:
+		_last = _begin
+	if _tick <= WARM_UP:
+		return
+	var here := CpuClock.thread_ms()
+	_costs.append(here - _last)
+	_last = here
+	if (_tick - WARM_UP) % CHECK_TICKS != 0:
 		return
 	var middle := CpuClock.thread_ms()
 	for index in REPEATS:
@@ -61,6 +73,7 @@ func _begin_again(middle: float) -> void:
 	_reference += (now - middle) / REPEATS
 	_checks += 1
 	_begin = now
+	_last = now
 
 
 func _report(ticks: float) -> void:
@@ -70,6 +83,10 @@ func _report(ticks: float) -> void:
 		_spent / ticks * 6.0, units, _session.bytes / 1000.0 / (ticks / 60.0) / maxi(_session.people, 1)])
 	for part: String in _session.parts:
 		print("COST   %-9s %6.0f us per tick" % [part, _session.parts[part] / ticks])
+	var late := PackedStringArray()
+	for quota: float in QUOTAS:
+		late.append("%.2f core %.1f %%" % [quota, CpuQuota.late_share(_costs, quota)])
+	print("COST   late       %s" % ", ".join(late))
 	var limit := float(_args.get("max-units", "0"))
 	var over := limit > 0.0 and units > limit
 	if over:

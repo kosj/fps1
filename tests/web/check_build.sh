@@ -35,7 +35,9 @@ python3 tools/web/stage_site.py --export build/web --packs "$out/packs" --versio
 rm -rf "$out/packs"
 
 ln -sfn "$site" "$out/live"
-python3 tests/web/pages_server.py "$out/live" "$port" > "$out/requests.log" 2>&1 &
+: > "$out/requests.log"
+# >>: 배포한 때를 적는 줄(BEFORE_TAPS)과 서버가 같은 파일에 이어 쓴다.
+python3 tests/web/pages_server.py "$out/live" "$port" >> "$out/requests.log" 2>&1 &
 server=$!
 trap 'kill $server; rm -rf "$out/next" "$out/live"' EXIT
 sleep 1

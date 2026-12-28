@@ -5,6 +5,7 @@ extends RefCounted
 const Protocol := preload("res://game/net/net_protocol.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Authority := preload("res://game/net/authority.gd")
+const LaunchArgs := preload("res://game/core/launch_args.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
 const PeerLink := preload("res://game/net/peer_link.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
@@ -37,6 +38,8 @@ func listen(port: int) -> bool:
 	if error != OK:
 		printerr("could not listen on port %d (error %d)" % [port, error])
 		return false
+	_door.seats = clampi(int(LaunchArgs.parse().get("max-people", str(ServerDoor.MAX_HUMANS))),
+		1, ServerDoor.MAX_HUMANS)
 	var multiplayer := _session.multiplayer as SceneMultiplayer
 	# 접속한 사람끼리 서버를 거쳐 직접 주고받지 못하게 한다.
 	multiplayer.server_relay = false

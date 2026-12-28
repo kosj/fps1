@@ -27,6 +27,17 @@ func test_only_the_right_version_gets_in() -> String:
 	return "" if not door.is_leaving(7) else "someone who left is still being turned away"
 
 
+func test_a_weak_server_opens_fewer_seats() -> String:
+	var door := Door.new()
+	door.seats = 6
+	door.arrive(5)
+	if not door.hello(5, 2, 2, 5).is_empty():
+		return "the sixth player was turned away from a server for six"
+	door.arrive(6)
+	var answer := door.hello(6, 2, 2, 6)
+	return "" if answer.contains("6 players") else "a server for six told the seventh '%s'" % answer
+
+
 func test_silent_connections_are_dropped_once() -> String:
 	# 쫓겨나는 사람은 이유를 듣는 0.5초 동안에도 목록에 있다. 그동안 다시 쫓아내면 안 된다.
 	var door := Door.new()

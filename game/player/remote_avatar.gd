@@ -105,6 +105,7 @@ var _gun_from := Transform3D.IDENTITY
 
 
 func _ready() -> void:
+	add_to_group(&"late_assets")
 	build()
 
 

@@ -3,6 +3,7 @@ extends RefCounted
 
 const ServerLoad := preload("res://game/net/server_load.gd")
 const TestLine := preload("res://game/net/test_line.gd")
+const CpuQuota := preload("res://tests/telemetry/cpu_quota.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
 
 
@@ -83,3 +84,17 @@ func _load(asked: Array) -> ServerLoad:
 	load_log.peers = {1: {"link": RefCounted.new()}, 1000: {"link": null}}
 	load_log.bots_should_change.connect(func(by: int) -> void: asked.append(by))
 	return load_log
+
+
+func test_a_tenth_of_a_core_holds_small_matches_only() -> String:
+	# 0.1초에 틱이 여섯 번. 1.2ms짜리는 몫(9.25ms) 안에 들고, 3ms짜리는 늘 넘친다.
+	var light := PackedFloat32Array()
+	light.resize(3600)
+	light.fill(1.2)
+	var heavy := light.duplicate()
+	heavy.fill(3.0)
+	if CpuQuota.late_share(light, 0.1) > 0.0:
+		return "a tick well inside its share came late"
+	if CpuQuota.late_share(heavy, 0.1) < 5.0:
+		return "twice the share is late only %.1f %% of the time" % CpuQuota.late_share(heavy, 0.1)
+	return "" if CpuQuota.late_share(heavy, 0.25) == 0.0 else "3 ms ticks do not fit a quarter core"

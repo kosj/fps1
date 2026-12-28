@@ -49,6 +49,11 @@ list() {
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
       # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
       echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --seed=1 --check"
+      # 서버의 한 틱에 드는 CPU: 자리가 찬 판과, 한 사람이 봇 다섯과 하는 판. 고정된 일의 몇 배인지로 견주므로
+      # 러너의 빠르기와 상관없다. 한도는 한가할 때와 부하 30일 때 잰 값(5.3~7.1, 2.5~3.5) 가운데 큰 값의 1.5배쯤이다.
+      local cost="$sim res://tests/telemetry/server_cost.tscn -- --server --map=depot --mode=dom --seed=1 --no-countdown --time=30"
+      echo "server-cost-full|300|$cost --port=7831 --people=12 --bots=5 --max-units=10.5"
+      echo "server-cost-one|300|$cost --port=7832 --people=1 --bots=5 --max-units=5.5"
       # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
       local rotate="$bots --mode=rotate --match-seconds=50 --exit-after=240 --expect-matches=3"
       echo "bots-rotate-a|600|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"

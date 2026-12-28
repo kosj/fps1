@@ -13,6 +13,9 @@ const FULL := "The server is full (%d players). Try again later."
 const OLD_CLIENT := "This page is out of date. Reload to get the new version."
 const NO_HELLO := "The server did not understand this client. Reload the page."
 
+## 받을 사람 수. 약한 서버는 --max-people로 줄인다(docs/server.md의 표).
+var seats := MAX_HUMANS
+
 ## 접속했지만 아직 인사하지 않은 사람(id -> 남은 시간).
 var _waiting := {}
 ## 나가라고 했지만 아직 끊기지 않은 사람.
@@ -39,8 +42,8 @@ func hello(id: int, version: int, wanted_version: int, humans: int) -> String:
 		reason = NO_HELLO
 	elif version != wanted_version:
 		reason = OLD_CLIENT
-	elif humans >= MAX_HUMANS:
-		reason = FULL % MAX_HUMANS
+	elif humans >= seats:
+		reason = FULL % seats
 	_waiting.erase(id)
 	if not reason.is_empty():
 		_leaving[id] = true
