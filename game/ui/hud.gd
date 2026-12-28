@@ -401,7 +401,7 @@ func _uncover() -> void:
 	_markers.spots = [] if board or _dead else minimap.zones()
 	if _touch != null:
 		_touch.set("covered", board or over or _dead or counting)
-		_touch.set("asleep", over)
+		_touch.set("asleep", over or behind_menu)
 	for popup in get_tree().get_nodes_in_group(&"hud_popups"):
 		if popup is CanvasItem and is_ancestor_of(popup):
 			(popup as CanvasItem).visible = not (board or over or _dead)

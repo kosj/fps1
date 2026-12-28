@@ -55,7 +55,7 @@ func _init(canvas: Vector2, room: float) -> void:
 		top.add_child(row)
 	if not short:
 		top.add_child(UiStyle.caption("Maps in rotation"))
-		top.add_child(_map_strip(room))
+	top.add_child(_map_strip(room, 74.0 if short else 108.0))
 	var more := Button.new()
 	more.theme_type_variation = "GhostButton"
 	more.text = "OTHER SERVER"
@@ -154,7 +154,7 @@ func _status_line() -> Control:
 
 
 ## 돌아가며 나오는 맵의 사진.
-func _map_strip(room: float) -> Control:
+func _map_strip(room: float, tall: float) -> Control:
 	var grid := GridContainer.new()
 	var names := Catalog.names()
 	var titles := Catalog.titles()
@@ -164,7 +164,7 @@ func _map_strip(room: float) -> Control:
 	for index in names.size():
 		var path := THUMBS % names[index]
 		var texture: Texture2D = load(path) if ResourceLoader.exists(path) else null
-		var picture := MenuKit.picture(texture, Vector2(0.0, 108.0), true)
+		var picture := MenuKit.picture(texture, Vector2(0.0, tall), true)
 		picture.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ink := UiStyle.box(Color(0.02, 0.025, 0.03, 0.8), Color(), 0, 0)
 		var band := UiStyle.panel(UiStyle.margins(ink, 9, 3))
