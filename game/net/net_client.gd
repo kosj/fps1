@@ -100,7 +100,7 @@ func _send_input(local, view, delta: float) -> void:
 	if view.is_frozen() or bool(_session.call("is_loading")):
 		# 서버가 움직임을 막는 동안(카운트다운, 결과 화면)은 예측도 멈춘다.
 		cmd.move = Vector2.ZERO
-		cmd.buttons = 0
+		cmd.buttons = InputCmd.READY if local.hud.wants_next else 0
 	_seq += 1
 	cmd.seq = _seq
 	cmd.view_tick = _render_tick

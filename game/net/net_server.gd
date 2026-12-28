@@ -101,6 +101,7 @@ func simulate(entry: Dictionary, delta: float, frozen: bool, combat) -> void:
 		var cmd: InputCmd = (entry["queue"] as Array).pop_front()
 		entry["last_seq"] = cmd.seq
 		combat.view_tick = ServerDoor.fair_view_tick(entry, cmd.view_tick, now)
+		entry["ready"] = frozen and cmd.has(InputCmd.READY)
 		if frozen:
 			cmd.move = Vector2.ZERO
 			cmd.buttons = 0
