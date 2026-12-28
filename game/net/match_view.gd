@@ -293,19 +293,16 @@ func avatar_distance(origin: Vector3, direction: Vector3) -> float:
 	return nearest
 
 
-## 내가 쏜 탄이 화면의 몸(at)에 닿았다: 서버의 답을 기다리지 않고 피가 튀고 움찔한다. from은 쏜 사람의 위치.
-func show_early_hit(parent: Node, at: Vector3, from: Vector3) -> void:
-	if _echo.show(at, Time.get_ticks_msec() * 0.001):
+## 내가 쏜 탄이 맞았다. 화면의 몸(at)에 닿은 순간(confirmed가 false)에는 서버의 답을 기다리지 않고 피가 튀고
+## 움찔한다. 서버가 확인해 주면(true) 미리 보인 것은 되풀이하지 않는다. 헤드샷은 이제야 알았으므로 고개를 젖힌다.
+func show_own_hit(
+	parent: Node, at: Vector3, from: Vector3, headshot: bool, confirmed: bool
+) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var fresh := not _echo.confirm(at, now) if confirmed else _echo.show(at, now)
+	if fresh:
 		Effects.hit_puff(parent, at)
-		_flinch_at(at, from, false)
-
-
-## 서버가 맞았다고 알려 왔다. 미리 보인 명중이면 되풀이하지 않는다(헤드샷은 이제야 알았으므로 고개를 젖힌다).
-func show_confirmed_hit(parent: Node, at: Vector3, from: Vector3, headshot: bool) -> void:
-	var shown := _echo.confirm(at, Time.get_ticks_msec() * 0.001)
-	if not shown:
-		Effects.hit_puff(parent, at)
-	if headshot or not shown:
+	if fresh or headshot:
 		_flinch_at(at, from, headshot)
 
 

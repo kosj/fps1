@@ -805,7 +805,7 @@ func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
 	var reach := _view.avatar_distance(origin, direction)
 	if _local.weapon.resolve_visual_only(origin, direction, reach):
-		_view.show_early_hit(self, origin + direction * reach, _local.global_position)
+		_view.show_own_hit(self, origin + direction * reach, _local.global_position, false, false)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -822,7 +822,7 @@ func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
 	if killed:
 		stats["kills"] += 1
 	_local.show_hit(headshot, killed)
-	_view.show_confirmed_hit(self, at, _local.global_position, headshot)
+	_view.show_own_hit(self, at, _local.global_position, headshot, true)
 
 
 @rpc("authority", "call_remote", "reliable")
