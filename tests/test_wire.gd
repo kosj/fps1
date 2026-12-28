@@ -9,8 +9,8 @@ const InputCmd := preload("res://game/player/input_cmd.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 ## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 3
-const PRINT := 3924273748
+const VERSION := 4
+const PRINT := 1476949031
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:
@@ -120,7 +120,7 @@ func _status() -> Array:
 func _own(at: Vector3, mantle: float) -> Array:
 	var from := Vector3(0.5, 0.25, 0.125) if mantle > 0.0 else Vector3.ZERO
 	return [at, Vector3(0.5, -0.25, 6.5), 1, true, 0.25, from, from * 2.0,
-		Vector2(mantle, 0.0).x, 37, 1.25, 1.5, true]
+		Vector2(mantle, 0.0).x, 37, 1.25, 1.5, true, 0.5, 0.125]
 
 
 func _rpc_names() -> Array:

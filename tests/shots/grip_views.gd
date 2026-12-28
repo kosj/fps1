@@ -1,5 +1,5 @@
 extends SceneTree
-## 1인칭 총과 팔(손 자세)을 확인하는 화면 캡처: 무기 5종을 플레이어 시점(지향, 정조준),
+## 1인칭 총과 팔(손 자세)을 확인하는 화면 캡처: 총마다 플레이어 시점(지향, 정조준),
 ## 오른쪽, 왼쪽 아래에서 찍는다. 맵 없이 중립 조명이라 빠르다(30초 안팎).
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 \
 ##     --script res://tests/shots/grip_views.gd -- --out=/tmp/grip
@@ -8,15 +8,21 @@ extends SceneTree
 ##   {"all": {"support_roll": 190}, "4": {"grip_point": [0.03, -0.1, 0.12]}}
 ## GRIP_HIDE=right(또는 left) 환경 변수로 한쪽 팔을 숨긴다.
 ## --map=res://maps/depot/depot.tscn을 주면 그 맵의 조명(해, 하늘)으로 지향·정조준만 찍는다.
-## --weapons=0,4처럼 찍을 무기를 고를 수 있다.
+## --weapons=0,4처럼 찍을 무기를 고를 수 있다(주무기는 부착물을 더한 로드아웃 번호도 된다).
+## --aim이면 정조준 화면만 찍는다.
+## --film=reload|empty|cycle|wall|wall_ads|equip를 주면 그 동작을 플레이어 시점에서 여러 장으로 찍는다:
+##   <out>/w<무기 번호>_<동작>_<걸린 시간의 백분율>.png
 const ViewModel := preload("res://game/weapons/view_model.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const WeaponState := preload("res://game/weapons/weapon_state.gd")
 ## params.json의 이 값들은 무기 데이터에 바로 넣지 않고 게임처럼 Attachments.apply로 단다.
 const ATTACHMENT_FIELDS := ["optic", "muzzle", "extended_mag"]
 var frames := 0
 var cam: Camera3D
 var side_cam: Camera3D
+## 동작을 찍을 때 지금까지 흐른 시간(초).
+var clock := 0.0
 var vm
 var holder: Node3D
 var out := "/tmp/grip"
@@ -24,7 +30,9 @@ var weapon := 0
 var step := 0
 var views := []
 var map_path := ""
-var weapons: Array = [0, 1, 2, 3, 4]
+var weapons: Array = [0, 1, 2, 3, 4, 6, 7]
+## 찍을 동작. 비어 있으면 자세만 찍는다.
+var film := ""
 
 
 func _initialize() -> void:
@@ -33,6 +41,8 @@ func _initialize() -> void:
 			out = arg.split("=")[1]
 		if arg.begins_with("--map="):
 			map_path = arg.split("=")[1]
+		if arg.begins_with("--film="):
+			film = arg.split("=")[1]
 		if arg.begins_with("--weapons="):
 			weapons = Array(arg.split("=")[1].split(",")).map(func(v: String) -> int: return int(v))
 	weapon = int(weapons[0])
@@ -73,11 +83,20 @@ func _initialize() -> void:
 	]
 	if map_path != "":
 		views = views.slice(0, 2)
+	if OS.get_cmdline_user_args().has("--aim"):
+		views = [["ads", null]]
+	if film != "":
+		views = []
+		for percent in [8, 18, 28, 40, 52, 62, 72, 80, 88, 96]:
+			views.append(["%s_%02d" % [film, percent], percent * 0.01])
 	_set_weapon()
 
 
 func _set_weapon() -> void:
-	var data: Resource = Armory.loadout(weapon)[0] if weapon < 4 else Armory.loadout(0)[1]
+	var id := Attachments.primary_of(weapon)
+	var data: Resource = Armory.WEAPONS[weapon % Armory.WEAPONS.size()]
+	if Armory.is_primary(id):
+		data = Armory.loadout(id, Attachments.build_of(weapon))[0]
 	var params: Variant = JSON.parse_string(FileAccess.get_file_as_string(out + "/params.json"))
 	var fitted := [0, 0, 0]
 	if params is Dictionary:
@@ -92,10 +111,35 @@ func _set_weapon() -> void:
 	if fitted != [0, 0, 0]:
 		data = Attachments.apply(data, Attachments.build_code(fitted[0], fitted[1], fitted[2]))
 	vm.set_weapon(data)
+	clock = 0.0
 	if OS.get_environment("GRIP_HIDE") == "right":
 		vm._arm_right.scale = Vector3(0.001, 0.001, 0.001)
 	if OS.get_environment("GRIP_HIDE") == "left":
 		vm._left_active.scale = Vector3(0.001, 0.001, 0.001)
+
+
+## 동작을 처음부터 share(0~1)만큼 진행한 모습으로 만든다. 화면 프레임과 상관없이 1/60초씩 나아간다.
+func _play_film(share: float) -> void:
+	# 트리에 들어간 뒤에 꺼야 스스로 움직이지 않는다.
+	vm.set_process(false)
+	var data: Resource = vm._data
+	var total := {
+		"reload": WeaponState.reload_duration(data, 1 if not data.loads_shells() else 3),
+		"empty": WeaponState.reload_duration(data, 0),
+		"cycle": data.fire_interval, "wall": 0.6, "wall_ads": 0.6, "equip": data.swap_time,
+	}.get(film, 1.0) as float
+	if clock == 0.0:
+		vm.aim_blend = 1.0 if film == "wall_ads" else 0.0
+		if film in ["reload", "empty"]:
+			vm.play_reload(total, film == "empty")
+		elif film == "cycle":
+			vm.kick(data.recoil_pattern[0])
+		elif film == "equip":
+			vm.play_equip(total)
+	vm.wall_push = 1.0 if film.begins_with("wall") else 0.0
+	while clock < total * share:
+		vm._process(1.0 / 60.0)
+		clock += 1.0 / 60.0
 
 
 func _process(_delta: float) -> bool:
@@ -103,11 +147,16 @@ func _process(_delta: float) -> bool:
 	if frames % 4 != 0:
 		return false
 	var view: Array = views[step]
-	if step == 0:
+	if film != "" and frames % 8 != 0:
+		_play_film(view[1])
+		return false
+	if film == "" and views[step][0] == "view":
 		vm.aim_blend = 0.0
 		cam.current = true
-	elif step == 1:
+	if film == "" and views[step][0] == "ads":
 		vm.aim_blend = 1.0
+	# 정조준하면 게임처럼 시야각을 좁힌다.
+	cam.fov = lerpf(80.0, vm._data.ads_fov, vm.aim_blend)
 	if frames % 8 == 0:
 		root.get_texture().get_image().save_png("%s/w%d_%s.png" % [out, weapon, view[0]])
 		step += 1
@@ -120,7 +169,7 @@ func _process(_delta: float) -> bool:
 			_set_weapon()
 		else:
 			var next: Array = views[step]
-			if next[1] != null:
+			if next[1] is Transform3D:
 				vm.aim_blend = 0.0
 				if side_cam == null:
 					side_cam = Camera3D.new()

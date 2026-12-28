@@ -1,0 +1,171 @@
+extends Node
+## 봇 대전 안의 총격 검사: 내 탄이 벽에 자국을 남기는지(발마다 신호 하나), 코앞의 산탄
+## 한 번에 쓰러지는지, 달리다 쏘면 총을 고쳐 드는 만큼 늦는지, 상대가 쓰러지는 동작을 하는지 본다.
+## 사격 연습장(smoke.gd)과 달리 판정이 서버와 같은 코드(session_combat.gd)를 지난다.
+##
+##   godot --headless --fixed-fps 60 res://tests/smoke/combat_smoke.tscn
+
+const MAIN_SCENE := preload("res://game/main.tscn")
+const RIFLE := 0
+const SHOTGUN := 2
+const SHOTS := 10
+const BOT := 1000
+## 상대를 세워 둘 거리(m).
+const RANGE := 4.0
+## 그 거리의 가슴을 겨누는 각도(라디안).
+const CHEST_PITCH := -0.1
+
+var _game: Node
+var _player: Node3D
+var _tick := 0
+var _failures: Array[String] = []
+var _impacts := 0
+var _first_shot := 0
+var _pressed_at := 0
+var _hold_enemy := false
+
+
+func _ready() -> void:
+	_game = MAIN_SCENE.instantiate()
+	add_child(_game)
+
+
+func _physics_process(_delta: float) -> void:
+	_tick += 1
+	if _hold_enemy:
+		_place_enemy()
+	match _tick:
+		5:
+			_game.call("_on_start_requested", "bots", {"map": "depot", "mode": "tdm", "bots": 1})
+		40:
+			_begin()
+		60:
+			# 판이 시작되며 다시 태어나 시선이 처음으로 돌아가 있다.
+			_aim(-0.6)
+			Input.action_press("fire")
+		200:
+			_check_wall_shots()
+		210:
+			_start_sprint()
+		240:
+			_pressed_at = _tick
+			_first_shot = 0
+			Input.action_press("fire")
+		270:
+			_check_sprint_shot()
+		280:
+			_player.call("set_primary", SHOTGUN)
+			_face_open_space()
+			_hold_enemy = true
+		340:
+			_aim(CHEST_PITCH)
+			Input.action_press("fire")
+		342:
+			Input.action_release("fire")
+		350:
+			_check_blast()
+			_finish()
+
+
+func _begin() -> void:
+	_player = _game.call("local_player")
+	_player.set("require_mouse_capture", false)
+	(_game.get("_clock") as Object).call("start", 600.0, 0.0)
+	_player.call("set_primary", RIFLE)
+	var weapon: Node = _player.get("weapon")
+	weapon.connect("impact", _on_impact)
+	weapon.connect("fired", _on_fired)
+
+
+## 위아래로 pitch(라디안)를 겨눈다.
+func _aim(pitch: float) -> void:
+	_player.call("add_view_rotation", 0.0, pitch - float(_player.get("view_pitch")))
+
+
+func _on_impact(_point: Vector3, _normal: Vector3) -> void:
+	_impacts += 1
+
+
+func _on_fired(_kick: Vector2) -> void:
+	if _first_shot == 0:
+		_first_shot = _tick
+	if not _hold_enemy and int(_player.get("weapon").get("shots_fired")) >= SHOTS:
+		Input.action_release("fire")
+
+
+func _check_wall_shots() -> void:
+	var shots := int(_player.get("weapon").get("shots_fired"))
+	_expect(shots == SHOTS, "fired %d shots, wanted %d" % [shots, SHOTS])
+	_expect(_impacts == shots, "%d shots at the ground left %d impacts" % [shots, _impacts])
+
+
+func _start_sprint() -> void:
+	_aim(0.0)
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+
+
+func _check_sprint_shot() -> void:
+	Input.action_release("fire")
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	var wanted := float(_player.get("weapon").get("data").get("sprint_out")) * 60.0
+	var waited := float(_first_shot - _pressed_at)
+	_expect(_first_shot > 0 and absf(waited - wanted) <= 3.0,
+		"out of a sprint the first shot took %.0f ticks, wanted %.0f" % [waited, wanted])
+
+
+## 상대를 세울 자리가 벽에 가리지 않게 가장 트인 쪽을 본다.
+func _face_open_space() -> void:
+	_aim(0.0)
+	var widest := 0.0
+	var best := 0.0
+	for step in 16:
+		var yaw := TAU * step / 16.0
+		var toward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
+		var wall: Dictionary = _player.get("weapon").call(
+			"world_ray", _player.call("eye_position"), toward, 1)
+		var room := 60.0
+		if not wall.is_empty():
+			room = _player.global_position.distance_to(wall["position"])
+		if room > widest:
+			widest = room
+			best = yaw
+	_player.rotation.y = best
+
+
+## 상대를 코앞에 세워 두고 가만히 있게 한다.
+func _place_enemy() -> void:
+	var peers: Dictionary = _game.call("peers")
+	if not peers.has(BOT) or _player == null:
+		return
+	peers[BOT]["protected"] = 0.0
+	# 상대가 쏘는 총에 내가 먼저 쓰러지지 않게 한다.
+	_player.set("health", 100.0)
+	var enemy: Node3D = peers[BOT]["player"]
+	if bool(enemy.get("alive")):
+		enemy.global_position = _player.global_position - _player.global_basis.z * RANGE
+		enemy.set("velocity", Vector3.ZERO)
+
+
+func _check_blast() -> void:
+	var peers: Dictionary = _game.call("peers")
+	var enemy: Node = peers[BOT]["player"]
+	_expect(not enemy.get("alive"), "a point-blank blast left %.0f health" % enemy.get("health"))
+	var landed := int(_game.get("stats").get("server_hits", 0))
+	_expect(landed >= 5, "only %d pellets landed at %.0f m" % [landed, RANGE])
+	var body: Node = peers[BOT]["avatar"]
+	_expect(str(body.get("_animation").get("current_animation")).begins_with("fall/"),
+		"the enemy did not play a fall")
+
+
+func _finish() -> void:
+	for failure in _failures:
+		printerr("COMBAT SMOKE FAIL ", failure)
+	print("combat smoke: %d failures" % _failures.size())
+	get_tree().quit(1 if _failures.size() > 0 else 0)
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append("tick %d: %s" % [_tick, message])

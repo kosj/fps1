@@ -16,6 +16,8 @@ var lag_comp := true
 var armed := true
 
 var _session: Node
+## 지금 쏘는 한 번에 맞은 사람들: id -> [피해 합, 헤드샷, 맞은 자리]. 산탄 여러 알을 한 번으로 묶는다.
+var _shot_hits := {}
 
 
 func _init(session: Node) -> void:
@@ -25,12 +27,14 @@ func _init(session: Node) -> void:
 ## 참가자의 무기와 장비가 여기로 판정을 맡기게 한다.
 func attach(player, id: int) -> void:
 	player.weapon.resolve_shot = resolve_shot.bind(id)
+	player.weapon.shot_resolved.connect(_on_shot_resolved.bind(id))
 	player.grenade_thrown.connect(_on_grenade_thrown.bind(id))
 	player.melee_swung.connect(_on_melee.bind(id))
 
 
 ## 탄 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
 ## 되감는 양에는 상한을 두어, 지연이 큰 사용자가 한참 전 위치를 맞히지 못하게 한다.
+## 피해는 모아 두었다가 이번 발의 탄이 모두 지나간 뒤(_on_shot_resolved) 한 번에 준다.
 func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	var peers: Dictionary = _session.peers()
 	if not peers.has(shooter_id):
@@ -51,12 +55,40 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	var best_id: int = found[0]
 	var distance: float = found[1]
 	var headshot: bool = found[2]
+	_show_shot(peers[shooter_id], origin, direction, wall, distance if best_id != 0 else -1.0)
 	if best_id == 0 or (bool(custom.value("headshots")) and not headshot):
 		return
 	stats["server_hits"] += 1
-	var amount: float = WeaponState.damage_at(shooter.weapon.data, distance, headshot)
-	apply_damage(shooter_id, best_id, amount * float(custom.value("damage")), headshot,
-		origin + direction * distance)
+	var amount: float = WeaponState.damage_at(shooter.weapon.data, distance, headshot, found[3])
+	var hit: Array = _shot_hits.get(best_id, [0.0, false, Vector3.ZERO])
+	hit[0] = float(hit[0]) + amount * float(custom.value("damage"))
+	hit[1] = bool(hit[1]) or headshot
+	hit[2] = origin + direction * distance
+	_shot_hits[best_id] = hit
+
+
+## 한 번 쏜 탄이 모두 지나갔다. 맞은 사람마다 피해와 맞힘 알림을 한 번씩만 준다.
+func _on_shot_resolved(shooter_id: int) -> void:
+	var hits := _shot_hits
+	_shot_hits = {}
+	for id: int in hits:
+		var hit: Array = hits[id]
+		apply_damage(shooter_id, id, hit[0], hit[1], hit[2])
+
+
+## 이 화면에 보이는 사람이 쏜 탄의 줄과 탄착. body_distance는 사람에 맞은 거리(아니면 -1).
+func _show_shot(
+	entry: Dictionary, origin: Vector3, direction: Vector3, wall: Dictionary, body_distance: float
+) -> void:
+	if str(entry["kind"]) == "local":
+		entry["player"].weapon.show_shot(origin, direction, wall, body_distance)
+	elif entry["avatar"] != null:
+		if body_distance >= 0.0:
+			entry["avatar"].add_shot_end(origin + direction * body_distance)
+		elif wall.is_empty():
+			entry["avatar"].add_shot_end(origin + direction * entry["player"].weapon.OPEN_TRACE)
+		else:
+			entry["avatar"].add_shot_end(wall["position"], wall["normal"])
 
 
 ## 피해를 주고, 죽으면 점수와 킬 알림까지 처리한다. 총과 수류탄이 함께 쓴다.
@@ -75,12 +107,15 @@ func apply_damage(
 	target_entry["since_damage"] = 0.0
 	target_entry["hurt_by"] = shooter_id
 	var killed: bool = target.health <= 0.0
+	if target_entry["avatar"] != null:
+		var push: Vector3 = target.global_position - shooter.global_position
+		target_entry["avatar"].hit_from(push, headshot, killed)
 	if killed:
 		_on_killed(peers, shooter_id, target_id, headshot, cause)
 	if str(target_entry["kind"]) == "peer":
-		_session.send_to(target_id, "_rpc_damaged", [shooter.global_position])
+		_session.send_to(target_id, "_rpc_damaged", [shooter.global_position, amount])
 	elif str(target_entry["kind"]) == "local":
-		target.show_damage_from(shooter.global_position)
+		target.show_damage_from(shooter.global_position, amount)
 	if shooter_id == target_id:
 		return
 	_drain(shooter_entry, target_entry, amount)
@@ -145,7 +180,8 @@ func _on_killed(
 		_reward(shooter_entry, rules.custom)
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else {}, target_entry)
-	_session.announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
+	var how := [cause, int(shooter_entry["player"].weapon.weapon_id())]
+	_session.announce_kill([shooter_id, target_id, int(shooter_entry["team"]), headshot, how])
 
 
 ## 흡혈 규칙: 준 피해의 일부만큼 회복한다.
@@ -167,9 +203,11 @@ func _reward(entry: Dictionary, custom) -> void:
 
 
 ## 수류탄과 섬광탄: 던진 사실을 모두에게 알린다. 터지면 explode로 온다.
-func _on_grenade_thrown(origin: Vector3, direction: Vector3, kind: String, id: int) -> void:
+func _on_grenade_thrown(
+	origin: Vector3, direction: Vector3, kind: String, cooked: float, id: int
+) -> void:
 	_session.stats["grenades"] += 1
-	_session.throw_grenade(id, origin, direction, kind)
+	_session.throw_grenade(id, origin, direction, kind, cooked)
 
 
 func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:

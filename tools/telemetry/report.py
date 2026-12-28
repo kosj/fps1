@@ -15,7 +15,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-WEAPONS = ["VK-7", "Kestrel-9", "M90", "LR-12", "P9"]
+# game/weapons/armory.gd의 번호 순서.
+WEAPONS = ["VK-7", "Kestrel-9", "M90", "LR-12", "P-9", "K7 Knife", "DR-8", "L75"]
 SCALE = 7  # 픽셀/m
 
 
@@ -75,6 +76,8 @@ def main():
              "|---|---|---|---|---|---|---|---|---|---|"]
     weapon_rows = Counter()
     weapon_distance = defaultdict(list)
+    # 주무기로 고른 총마다의 킬과 데스(권총·수류탄 킬도 그 사람의 주무기에 센다).
+    carried_kills, carried_deaths = Counter(), Counter()
     for name, runs in sorted(maps.items()):
         arena, boxes = runs[0]["arena"], runs[0]["boxes"]
         kills = [k for r in runs for k in r["kills"]]
@@ -88,6 +91,9 @@ def main():
             key = WEAPONS[k["weapon"]] if k["cause"] == "gun" else k["cause"]
             weapon_rows[key] += 1
             weapon_distance[key].append(k["distance"])
+            if k.get("killer") != k.get("victim") and "killer_primary" in k:
+                carried_kills[WEAPONS[k["killer_primary"]]] += 1
+                carried_deaths[WEAPONS[k["victim_primary"]]] += 1
         dist = sorted(k["distance"] for k in guns) or [0]
         lines.append("| %s | %.0f | %.1f | %.2f | %.1f | %.0f%% | %d | %d | %.0f%% | %.0f%% |" % (
             name, minutes, len(kills) / minutes, st.median([k["ttk"] for k in guns] or [0]),
@@ -107,10 +113,17 @@ def main():
         sheet.paste(right, (left.width + 10, 0))
         sheet.save(out / f"heat_{name}.png")
     lines += ["", "| weapon | kills | share | median distance m |", "|---|---|---|---|"]
-    total = sum(weapon_rows.values())
+    total = max(sum(weapon_rows.values()), 1)
     for key, count in weapon_rows.most_common():
         lines.append("| %s | %d | %.0f%% | %d |" % (
             key, count, 100 * count / total, st.median(weapon_distance[key])))
+    if carried_kills:
+        lines += ["", "| carried primary | kills | share | deaths | K/D |", "|---|---|---|---|---|"]
+        total = sum(carried_kills.values())
+        for key, count in carried_kills.most_common():
+            deaths = carried_deaths[key]
+            lines.append("| %s | %d | %.0f%% | %d | %.2f |" % (
+                key, count, 100 * count / total, deaths, count / max(deaths, 1)))
     (out / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 

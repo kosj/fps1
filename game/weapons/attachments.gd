@@ -27,8 +27,8 @@ const NOTES := {
 	"RED DOT": "Clean dot, slight zoom  ·  slower aim",
 	"HOLOGRAPHIC": "Ring reticle, more zoom  ·  slower aim",
 	"NONE": "Loud, shows you on the enemy minimap",
-	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  less range, slower aim",
-	"COMPENSATOR": "Less recoil, mostly vertical  ·  slower aim",
+	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  a quarter less range, slowest aim",
+	"COMPENSATOR": "A quarter less climb  ·  loud, slower aim",
 	"STANDARD": "Fast reload",
 	"EXTENDED": "A third more ammo  ·  slower reload and aim",
 }
@@ -48,10 +48,10 @@ const COMPENSATOR := 2
 const OPTIC_ADS_TIME := [0.0, 0.015, 0.025]
 const OPTIC_ZOOM := [1.0, 0.95, 0.9]
 ## 소음기: 피해가 줄기 시작하는 거리와 최소 피해 거리에 곱한다.
-const SUPPRESSOR_RANGE := 0.85
-const MUZZLE_ADS_TIME := [0.0, 0.02, 0.015]
+const SUPPRESSOR_RANGE := 0.75
+const MUZZLE_ADS_TIME := [0.0, 0.035, 0.015]
 ## 보정기: 반동 패턴의 좌우와 상승에 곱한다.
-const COMPENSATOR_RECOIL := Vector2(0.9, 0.8)
+const COMPENSATOR_RECOIL := Vector2(0.9, 0.75)
 ## 확장 탄창: 탄 수 × 4/3(반올림), 재장전 시간에 곱하고, 정조준 시간을 더한다.
 const EXTENDED_RATIO := 4.0 / 3.0
 const EXTENDED_RELOAD := 1.15
@@ -146,6 +146,7 @@ static func apply(data: Resource, build: int) -> Resource:
 	made.set("ads_fov", float(data.get("ads_fov")) * float(OPTIC_ZOOM[optic]))
 	if optic != NO_OPTIC:
 		made.set("sight_height", optic_center(data, optic))
+		made.set("aim_tilt", 0.0)
 	if muzzle == SUPPRESSOR:
 		made.set("falloff_start", float(data.get("falloff_start")) * SUPPRESSOR_RANGE)
 		made.set("falloff_end", float(data.get("falloff_end")) * SUPPRESSOR_RANGE)
@@ -171,7 +172,7 @@ static func extended_size(size: int) -> int:
 ## (가늠자가 창을 가리지 않는다. 정조준하면 총이 그만큼 아래로 내려가 앞이 더 잘 보인다).
 static func optic_center(data: Resource, optic: int) -> float:
 	var raise := 0.02 if optic == RED_DOT else 0.022
-	return float(data.get("sight_height")) + raise
+	return float(data.get("optic_base")) + raise
 
 
 ## 카드에 보여 줄 짧은 부착물 목록. 아무것도 없으면 빈 문자열.

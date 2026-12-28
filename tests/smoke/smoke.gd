@@ -94,6 +94,8 @@ func _physics_process(_delta: float) -> void:
 			_expect(pellets > 1, "choosing the shotgun as primary did not arm it")
 			_shots_before = weapon.get("shots_fired")
 			_hits_before = weapon.get("hits_landed")
+			# 앞에서 맞은 만큼 깎여 있으면 첫 알에 쓰러져 나머지 알을 셀 수 없다.
+			_dummy.set("health", TargetDummy.MAX_HEALTH)
 			Input.action_press("fire")
 		552:
 			Input.action_release("fire")

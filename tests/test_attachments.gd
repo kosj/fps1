@@ -17,6 +17,7 @@ const SNIPER := 3
 ## 스냅샷 줄을 만드는 데 필요한 부분만 흉내 낸 플레이어.
 class FakeWeapon:
 	var data: Resource
+	var aim_blend := 0.0
 
 	func weapon_id() -> int:
 		return Armory.id_of(data)
@@ -168,8 +169,8 @@ func test_suppressed_shots_are_flagged_in_snapshots() -> String:
 	var quiet := FakeBody.new()
 	quiet.weapon.data = Attachments.apply(Armory.WEAPONS[1], Attachments.build_code(0, 1, 0))
 	var peers := {
-		1: {"player": loud, "fired": true, "team": 0},
-		2: {"player": quiet, "fired": true, "team": 1},
+		1: {"player": loud, "fired": true, "team": 0, "since_damage": 0.0},
+		2: {"player": quiet, "fired": true, "team": 1, "since_damage": 9.0},
 	}
 	var rows := Authority.snapshot_rows(peers)
 	var loud_flags := int(rows[0][3])
@@ -177,9 +178,12 @@ func test_suppressed_shots_are_flagged_in_snapshots() -> String:
 	var loud_flagged := (loud_flags & Protocol.FLAG_SUPPRESSED) != 0
 	if loud_flagged or (quiet_flags & Protocol.FLAG_SUPPRESSED) == 0:
 		return "only the suppressed weapon should carry the flag"
-	# 예전 클라이언트가 읽는 무기 번호는 그대로다.
 	if ((quiet_flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK) != 1:
 		return "the suppressor flag broke the weapon id"
+	if ((quiet_flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK) != quiet.weapon.data.build:
+		return "the attachments did not reach the other players"
+	if (loud_flags & Protocol.FLAG_HURT) == 0 or (quiet_flags & Protocol.FLAG_HURT) != 0:
+		return "only the player who was just hit should flinch"
 	return ""
 
 
