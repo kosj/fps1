@@ -22,13 +22,13 @@ const PER_CARRIER := 6
 const ALPHA_HEALTH := 1.3
 const SWARM_HEALTH := 0.35
 ## 마지막 감염 뒤 1초마다 더해지는 체력 배율과 그 끝.
-const HUNGER := 1.0 / 28.0
+const HUNGER := 1.0 / 45.0
 const MAX_HUNGER := 2.5
 const CARRIER_WEAPON := 2
 ## 감염이 알맞은 빠르기보다 앞선 만큼(ahead) 깎는 체력 배율과, 그 아래위 끝.
 const PACE := 1.8
 ## 판이 끝날 때 감염되어 있으면 알맞은 비율. 열둘이면 한둘이 남아 버틴다.
-const LAST_SHARE := 0.75
+const LAST_SHARE := 0.65
 const LEAST_PACE := 0.4
 const MOST_PACE := 2.2
 ## 앞선 만큼 다시 나올 때까지 더 기다리는 시간(초)과 그 아래위 끝. 뒤처지면 그만큼 일찍 나온다.
