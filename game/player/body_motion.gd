@@ -19,6 +19,8 @@ const CHEEK_RATE := 7.0
 ## 위(+)·아래(-)로 겨눈 각도(라디안).
 var pitch := 0.0
 var aiming := false
+## 살아 있어서 얼굴을 겨눈 쪽으로 돌리는지. 쓰러지는 몸은 동작 그대로 둔다.
+var facing := true
 ## 뼈 자세를 모두 고친 뒤 부른다(손에 맞춰 총을 놓을 때 쓴다).
 var after_pose: Callable
 
@@ -77,7 +79,8 @@ func _process_modification_with_delta(delta: float) -> void:
 		if _head_hit and pushed > 0.0:
 			_turn(skeleton, int(_bones["Head"]), Basis(_flinch_axis, HEAD_SNAP * pushed))
 	_cheek = move_toward(_cheek, 1.0 if aiming else 0.0, delta * CHEEK_RATE)
-	_face_forward(skeleton, int(_bones["Head"]), pushed)
+	if facing:
+		_face_forward(skeleton, int(_bones["Head"]), pushed)
 	if after_pose.is_valid():
 		after_pose.call()
 

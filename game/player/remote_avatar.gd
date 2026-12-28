@@ -492,6 +492,8 @@ func _fall() -> void:
 		_gun_from = _rifle.transform
 	if _motion != null:
 		_motion.pitch = 0.0
+		_motion.facing = false
+		_hold.let_go()
 
 
 ## 쓰러지는 동작의 이름. push는 밀리는 쪽(아바타 기준, 정면은 -Z).
@@ -536,4 +538,6 @@ func _stand_up() -> void:
 	_model.rotation.y = PI
 	_model.position = _model_rest
 	_last_hit = [Vector3.ZERO, false]
+	if _motion != null:
+		_motion.facing = true
 	_play("idle", 1.0)

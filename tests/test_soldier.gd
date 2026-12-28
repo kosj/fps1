@@ -138,6 +138,36 @@ func test_reloading_moves_the_left_hand_and_the_magazine() -> String:
 	return ""
 
 
+## 장전하다 쓰러지면 탄창이 끼워진 총을 놓치고, 고개를 억지로 앞으로 돌리지 않는다. 다시 서면 돌아온다.
+func test_dying_mid_reload_drops_a_whole_gun() -> String:
+	for gun: int in [0, 2, PISTOL, 7]:
+		var avatar := _soldier(gun)
+		var hold: GunHold = avatar._hold
+		hold.reloading(true)
+		var moved := false
+		for tick in roundi(avatar._data.reload_time * 0.5 / TICK):
+			hold.advance(TICK)
+			_hold_at(avatar, "idle", 0.0)
+			moved = moved or hold.reload_weight() > 0.5
+		avatar._fall()
+		var whole: bool = hold._mag == null or (
+			hold._mag.visible and hold._mag.transform.is_equal_approx(Transform3D.IDENTITY))
+		var closed: bool = hold._cover == null or hold._cover.transform.is_equal_approx(
+			Transform3D.IDENTITY)
+		var limp: bool = not avatar._motion.facing
+		avatar._stand_up()
+		var alert: bool = avatar._motion.facing
+		var name: String = avatar._data.display_name
+		avatar.free()
+		if not moved:
+			return "%s never started to reload" % name
+		if not whole or not closed:
+			return "%s fell with loose parts" % name
+		if not limp or not alert:
+			return "%s: the head follows the aim at the wrong time" % name
+	return ""
+
+
 ## 미끄러지는 몸은 낮은 자세의 판정 상자 높이를 넘지 않고, 공중의 발은 판정 상자의 바닥 근처에 있다.
 func test_slide_and_air_poses_match_the_hitbox() -> String:
 	var avatar := _soldier(0)

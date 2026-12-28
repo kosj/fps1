@@ -264,6 +264,15 @@ func reloading(on: bool) -> void:
 		_reload_time = -1.0
 
 
+## 총을 놓친다(쓰러질 때): 하던 재장전을 그만두고 탄창과 부품을 제자리에 끼운 채로 떨어뜨린다.
+func let_go() -> void:
+	_reload_time = -1.0
+	_reload = 0.0
+	_cycle_time = 100.0
+	_move_parts()
+	_show_mag(true, Transform3D.IDENTITY)
+
+
 ## 재장전 자세를 따르는 정도(0~1).
 func reload_weight() -> float:
 	return _reload * _track.gun
