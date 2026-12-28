@@ -6,6 +6,7 @@ extends Node3D
 ## - 앞쪽 스폰 무리가 옆길에 있고, 진영을 겨누는 적에게서 떨어져 있는지
 ## - 남북으로 끝까지 트인 시야가 적은지, 거점마다 낮은 엄폐물과 높은 엄폐물이 있는지
 ## - 높은 자리마다 올라가는 길이 둘 이상인지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
+## - 소품과 자국이 벽과 바닥에 붙어 있는지(뜨거나 묻히지 않았는지)
 ## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(진짜 경기 장면에서 확인)
 ## 실행: godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn [-- --map=compound]
 ##   --dump=<파일>: 배치를 JSON으로 저장한다(tools/telemetry/plan.py가 평면도를 그린다).
@@ -15,6 +16,7 @@ const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
+const DecorCheck := preload("res://tests/smoke/decor_check.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
 const MatchScene := preload("res://game/main.tscn")
@@ -84,6 +86,8 @@ func _check_layout() -> void:
 	_check_zones()
 	_check_heights()
 	_check_two_ways_up(graph)
+	for line in DecorCheck.problems(_map):
+		_fail("decor: " + line)
 	if only != "layout":
 		_check_routes(graph)
 		_check_light()
