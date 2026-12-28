@@ -85,7 +85,6 @@ func _ready() -> void:
 	var map := (load(Catalog.path(_map_name)) as PackedScene).instantiate()
 	add_child(map)
 	Settings.apply_quality(map, get_viewport())
-	Settings.forget(Settings.LOW_GRAPHICS)
 	_environment = (map.get_node("WorldEnvironment") as WorldEnvironment).environment
 	# 마지막 장은 하늘 사진 속 해를 바라본다: 해와 그림자 방향이 맞는지 확인한다.
 	var sun_uv: Vector2 = map.get_script().get_script_constant_map().get("SKY_SUN", Vector2.ZERO)
@@ -102,6 +101,8 @@ func _ready() -> void:
 		var soldier := RemoteAvatar.new()
 		add_child(soldier)
 		soldier.position = spot
+	# 군인도 저사양 모습으로 만들어진 뒤에 설정을 되돌린다.
+	Settings.forget(Settings.LOW_GRAPHICS)
 	_cam = Camera3D.new()
 	_cam.fov = MENU_FOV if for_menu else 75.0
 	add_child(_cam)
