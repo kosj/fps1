@@ -27,11 +27,6 @@ const PlayerAudio := preload("res://game/player/player_audio.gd")
 const Effects := preload("res://game/fx/effects.gd")
 ## ElevenLabs로 만든 효과음. 맞음/처치 알림음은 짧은 합성음을 그대로 쓴다.
 ## 탄착음(콘크리트) 변형. 맞은 자리에서 하나를 골라 낸다.
-const IMPACT_SOUNDS := [
-	preload("res://game/audio/sfx/impact_1.ogg"),
-	preload("res://game/audio/sfx/impact_2.ogg"),
-	preload("res://game/audio/sfx/impact_3.ogg"),
-]
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
@@ -462,12 +457,12 @@ func show_hit(headshot: bool, killed: bool) -> void:
 	if not is_local:
 		return
 	hud.show_hit(headshot, killed)
+	if headshot:
+		_play("headshot")
+	elif not killed:
+		_play("hit")
 	if killed:
 		_play("kill")
-	elif headshot:
-		_play("headshot")
-	else:
-		_play("hit")
 
 
 func _input(event: InputEvent) -> void:
@@ -756,15 +751,7 @@ func _on_fired(kick_deg: Vector2) -> void:
 
 func _on_impact(point: Vector3, normal: Vector3) -> void:
 	Effects.tracer(get_parent(), view_model.muzzle_global(), point)
-	var mark := Effects.impact(get_parent(), point, normal)
-	# 탄착음은 맞은 자리에서 난다. 탄흔이 사라질 때 함께 정리된다.
-	var sound := AudioStreamPlayer3D.new()
-	sound.stream = IMPACT_SOUNDS.pick_random()
-	sound.unit_size = 6.0
-	sound.max_distance = 60.0
-	sound.pitch_scale = randf_range(0.9, 1.15)
-	mark.add_child(sound)
-	sound.play()
+	Effects.impact(get_parent(), point, normal)
 
 
 func _on_weapon_changed(data: Resource) -> void:

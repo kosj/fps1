@@ -3,6 +3,7 @@ extends Control
 ## 톡 튀어나왔다가 사라진다. 가로로 든 휴대폰에서는 단추와 점수판을 피해 조준선 옆에 뜬다.
 ## 레벨이 오르면 점수판 아래 알림 자리(notice_stack.gd)에 새로 풀린 것과 함께 알린다.
 
+const Mixer := preload("res://game/audio/mixer.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const HudLayout := preload("res://game/ui/hud/hud_layout.gd")
 const AWARD_TIME := 1.7
@@ -35,8 +36,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# hud가 점수판·사망·결과 화면을 띄우는 동안 이 알림을 숨긴다.
 	add_to_group(&"hud_popups")
-	_medal_sound = _sound(MEDAL_SOUND, -9.0)
-	_level_sound = _sound(LEVEL_SOUND, -7.0)
+	_medal_sound = _sound(MEDAL_SOUND, -11.0)
+	_level_sound = _sound(LEVEL_SOUND, -6.0)
 	_awards = UiStyle.column(0)
 	add_child(_awards)
 	_place()
@@ -61,7 +62,7 @@ func show_award(text: String, medal := false) -> void:
 		spot, BoxContainer.ALIGNMENT_CENTER)
 	if medal:
 		row.add_child(_medal_badge())
-		_medal_sound.play()
+		Mixer.play(_medal_sound)
 	var amount := UiStyle.label(parts[0], UiStyle.SIZE_L + 2, UiStyle.ACCENT, UiStyle.FONT_DISPLAY)
 	row.add_child(_outline(amount))
 	if parts.size() > 1:
@@ -85,7 +86,7 @@ func show_award(text: String, medal := false) -> void:
 
 ## names는 이 레벨에서 풀린 것들의 이름.
 func show_level_up(level: int, names: Array) -> void:
-	_level_sound.play()
+	Mixer.play(_level_sound)
 	var text := "Level up"
 	if not names.is_empty():
 		text = "%s unlocked" % ", ".join(PackedStringArray(names))
@@ -128,5 +129,6 @@ func _sound(stream: AudioStream, volume_db: float) -> AudioStreamPlayer:
 	player.stream = stream
 	player.volume_db = volume_db
 	player.max_polyphony = 2
+	player.bus = &"UI"
 	add_child(player)
 	return player

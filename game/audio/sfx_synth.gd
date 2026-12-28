@@ -1,26 +1,7 @@
 extends RefCounted
-## 코드로 합성하는 소리. 대부분은 ElevenLabs·VARCO 생성음으로 바뀌었고, 남은 것은
-## 섬광탄 뒤의 귀울림(순음이 맞는 소리)과, 발사음이 없는 무기를 위한 예비 총성뿐이다.
+## 코드로 합성하는 소리. 섬광탄 뒤의 귀울림(순음이 맞는 소리)만 남아 있다.
 
 const MIX_RATE := 22050
-
-## 총성: 날카로운 초기 노이즈 + 저역 몸통 + 짧은 저주파 타격.
-static func gunshot() -> AudioStreamWAV:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var count := int(MIX_RATE * 0.22)
-	var samples := PackedFloat32Array()
-	samples.resize(count)
-	var low := 0.0
-	for i in count:
-		var t := float(i) / MIX_RATE
-		var noise := rng.randf_range(-1.0, 1.0)
-		low = lerpf(low, noise, 0.3)
-		var crack := noise * exp(-t * 90.0) * 0.8
-		var body := low * exp(-t * 22.0) * 0.9
-		var thump := sin(TAU * 70.0 * t) * exp(-t * 30.0) * 0.7
-		samples[i] = crack + body + thump
-	return _to_stream(samples)
 
 
 ## 섬광탄을 맞은 뒤의 귀울림: 사인음 두 개가 살짝 어긋나 맥놀이를 만든다.

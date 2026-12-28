@@ -26,6 +26,7 @@ const GAP := 14.0
 const PAD := Vector2(12.0, 6.0)
 const CAPTION := 26.0
 const LABEL := 20.0
+const Mixer := preload("res://game/audio/mixer.gd")
 
 ## 터치 조작이면 키 안내 대신 "TAP"이라고 쓴다.
 var touch_mode := false
@@ -52,6 +53,8 @@ func _init() -> void:
 		var player := AudioStreamPlayer.new()
 		player.stream = CUES[cue][0]
 		player.volume_db = CUES[cue][1]
+		player.max_polyphony = 2
+		player.bus = &"UI"
 		add_child(player)
 		_cues[cue] = player
 
@@ -94,7 +97,7 @@ func ready_text(index: int) -> String:
 
 func cue(cue_name: String) -> void:
 	if _cues.has(cue_name):
-		(_cues[cue_name] as AudioStreamPlayer).play()
+		Mixer.play(_cues[cue_name])
 
 
 ## 그 킬스트릭까지 남은 킬 수(연속 킬은 6킬마다 한 바퀴를 돈다).

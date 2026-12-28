@@ -26,7 +26,7 @@ const DeathCam := preload("res://game/player/death_cam.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
-	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
+	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
 	[5, "COUNTER-UAV ONLINE", "jam"], [4, "ENEMY COUNTER-UAV", "jam"],
 ]
 ## 판이 시작하고 이 시간(초) 안이면 막 시작한 판으로 본다.
@@ -167,9 +167,9 @@ func _announce_zones(states: Array) -> void:
 			if owners[index] == _zone_owners[index]:
 				continue
 			if int(owners[index]) == own_team:
-				announcer.announce("zone_taken")
+				announcer.announce("zone_taken", index)
 			elif int(_zone_owners[index]) == own_team:
-				announcer.announce("zone_lost")
+				announcer.announce("zone_lost", index)
 	_zone_owners = owners
 
 
@@ -308,6 +308,8 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	var out: bool = not status[AT.ALIVE] or status[AT.OVER]
 	show_scores(hud, rows, own_id, out)
 	show_streaks(parent, hud, status[AT.STREAKS])
+	if announcer != null:
+		announcer.present(status, extra, _current_mode(_kill_confirmed))
 	if hud != null:
 		hud.follow(_hud_info(status))
 
@@ -436,6 +438,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		avatar.set_meta("team", int(row[4]))
 		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
 		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK)
+		avatar.set_reloading((flags & Protocol.FLAG_RELOADING) != 0)
 		if (flags & Protocol.FLAG_FIRED) != 0:
 			# 소음기는 작은 소리만 나고 미니맵에 뜨지 않는다.
 			var quiet := (flags & Protocol.FLAG_SUPPRESSED) != 0

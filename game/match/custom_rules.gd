@@ -99,21 +99,24 @@ const REGEN := {
 	"off": [1.0e9, 0.0], "slow": [8.0, 15.0], "normal": [5.0, 25.0], "fast": [2.0, 50.0],
 }
 
+## 이름 -> FIELDS의 줄. 규칙은 틱마다 여러 번 읽으므로 목록을 훑지 않는다.
+static var _rows := {}
+
 ## 이 규칙이 커스텀 게임에서 왔는지. 공개 경기(기본값)는 꺼져 있고, 서버는 켜진 것만 알린다.
 var custom := false
 var _index := {}
 
 
 func _init() -> void:
-	for field: Array in FIELDS:
-		_index[field[0]] = int(field[6])
+	for item: Array in FIELDS:
+		_index[item[0]] = int(item[6])
 
 
 static func field(key: String) -> Array:
-	for item: Array in FIELDS:
-		if item[0] == key:
-			return item
-	return []
+	if _rows.is_empty():
+		for item: Array in FIELDS:
+			_rows[item[0]] = item
+	return _rows.get(key, [])
 
 
 static func fields_in(group: String) -> Array:

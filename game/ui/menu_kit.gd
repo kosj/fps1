@@ -30,6 +30,9 @@ static func icon_button(text: String, icon_name: String, variation := "") -> But
 	node.add_child(row)
 	# 화면에 붙기 전에는 글자 칸의 크기를 알 수 없으므로 글꼴로 잰다.
 	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	# 글자를 따로 붙이므로 소리(game/audio/ui_sound.gd)가 뒤로 가는 단추를 알아보게 적어 둔다.
+	if text.get_slice(" ", 0) in ["BACK", "LEAVE", "MENU", "CANCEL"]:
+		node.set_meta(&"sound", "back")
 	node.custom_minimum_size.x = ceilf(wide) + UiStyle.SIZE_M * 1.3 + 10.0 + 34.0
 	return node
 

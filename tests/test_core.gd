@@ -5,6 +5,7 @@ const Recoil := preload("res://game/weapons/recoil.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const OldSave := preload("res://game/core/old_save.gd")
 const PerfLog := preload("res://game/core/perf_log.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
@@ -208,3 +209,21 @@ func test_frame_summary_reports_the_slow_tail() -> String:
 	frames.append_array([40.0, 50.0])
 	var text := PerfLog.summary(frames, 1.07)
 	return "" if text == "93.5 fps | frame p50 10.0 p95 10.0 p99 50.0 ms | slow 2.0 %" else text
+
+
+func test_the_save_file_follows_the_new_game_name() -> String:
+	var root := OS.get_cache_dir().path_join("rename_test_%d" % Time.get_ticks_usec())
+	var old := root.path_join(OldSave.OLD_NAMES[0])
+	var new := root.path_join("NEW")
+	DirAccess.make_dir_recursive_absolute(old)
+	FileAccess.open(old.path_join(OldSave.FILE), FileAccess.WRITE).store_string("xp=1200")
+	var moved := OldSave.bring(new)
+	var text := FileAccess.get_file_as_string(new.path_join(OldSave.FILE))
+	FileAccess.open(new.path_join(OldSave.FILE), FileAccess.WRITE).store_string("xp=1500")
+	var again := OldSave.bring(new)
+	var kept := FileAccess.get_file_as_string(new.path_join(OldSave.FILE))
+	for file: String in [old.path_join(OldSave.FILE), new.path_join(OldSave.FILE), old, new, root]:
+		DirAccess.remove_absolute(file)
+	if not moved or text != "xp=1200":
+		return "the old save was not brought over: '%s'" % text
+	return "a newer save was overwritten" if again or kept != "xp=1500" else ""

@@ -26,7 +26,7 @@ const VOLUMES := [
 	["audio/voice", "Announcer", "Match calls and killstreak voices."],
 	["audio/music", "Music", "Menu theme and the end of match stinger."],
 ]
-const MIXER := "res://game/audio/mixer.gd"
+const Mixer := preload("res://game/audio/mixer.gd")
 const HELP_WIDTH := 250.0
 
 ## 설정 줄이 이보다 넓은 화면에서만 오른쪽 설명 칸을 만든다.
@@ -300,27 +300,14 @@ static func toggle_fullscreen() -> void:
 func _page_audio() -> Control:
 	var page := _page()
 	for volume: Array in VOLUMES:
-		page.add_child(_rows.slider(volume[1], volume[2], Vector3(0.0, 1.0, 0.05), volume_of(volume[0]),
-			OptionRows.percent, _on_volume.bind(volume[0])))
+		page.add_child(_rows.slider(volume[1], volume[2], Vector3(0.0, 1.0, 0.05),
+			Mixer.volume(volume[0]), OptionRows.percent, _on_volume.bind(volume[0])))
 	return page
 
 
-## 저장된 음량(0~1). 예전에는 음악이 켜고 끄는 값이었으므로 참·거짓도 받는다.
-static func volume_of(key: String) -> float:
-	return clampf(float(Settings.read(key, 1.0)), 0.0, 1.0)
-
-
 func _on_volume(value: float, key: String) -> void:
-	_save(value, key)
-	apply_volumes()
-
-
-## 소리 담당 스크립트가 있으면 음량을 바로 옮긴다. 없으면 전체 음량만 여기서 바꾼다.
-static func apply_volumes() -> void:
-	if ResourceLoader.exists(MIXER):
-		(load(MIXER) as Script).call("apply")
-		return
-	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume_of("audio/master"), 0.0001)))
+	Mixer.set_volume(key, value)
+	_notify(key)
 
 
 func _page_hud() -> Control:
