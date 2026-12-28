@@ -3,7 +3,7 @@ extends RefCounted
 ## 아무 규칙이나 뽑으면 놀 수 없는 판(칼만 드는데 헤드샷만 인정 등)이 되므로, 서로 어울리는 묶음에서 고른다.
 
 const CustomRules := preload("res://game/match/custom_rules.gd")
-const MODES := ["tdm", "tdm", "dom", "kc", "hp", "ffa", "ffa", "gun", "surv"]
+const MODES := ["tdm", "tdm", "dom", "kc", "hp", "ffa", "ffa", "gun", "surv", "elim", "inf"]
 ## 하나만 뽑는 변화 묶음. 각 항목은 규칙 이름 -> 값.
 const TWISTS := [
 	# 무기
@@ -47,6 +47,9 @@ static func _attempt(rng: RandomNumberGenerator) -> CustomRules:
 			# 목숨이 끝없으면 생존은 끝나지 않는다.
 			made.set_value("lives", 3)
 			made.set_value("time", 1200)
+		"inf":
+			made.set_value("enemies", 9 + rng.randi() % 3)
+			made.set_value("time", 180)
 		_:
 			var side := 3 + rng.randi() % 3
 			made.set_value("allies", side - 1)

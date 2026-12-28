@@ -16,9 +16,9 @@ const ONE_ROW_WIDTH := 960.0
 const ACTIONS := {
 	"fire": [Vector2(120.0, 130.0), 66.0], "aim": [Vector2(250.0, 75.0), 44.0],
 	"jump": [Vector2(75.0, 265.0), 44.0], "crouch": [Vector2(225.0, 205.0), 42.0],
-	"reload": [Vector2(345.0, 62.0), 38.0], "weapon": [Vector2(178.0, 300.0), 38.0],
+	"reload": [Vector2(350.0, 58.0), 38.0], "weapon": [Vector2(178.0, 300.0), 38.0],
 	"grenade": [Vector2(320.0, 158.0), 38.0], "tactical": [Vector2(405.0, 132.0), 34.0],
-	"melee": [Vector2(290.0, 254.0), 36.0],
+	"melee": [Vector2(300.0, 262.0), 36.0],
 }
 ## 세로로 든 화면: 두 엄지가 가까우므로 오른쪽 절반에 위아래로 길게 놓는다.
 const ACTIONS_TALL := {
@@ -49,7 +49,7 @@ static func compute(
 	var layout := {}
 	var rows := _add_top(layout, area, shrink)
 	var table := ACTIONS_TALL if tall else ACTIONS
-	var spread := 1.0 + (button_size - 1.0) * 0.35
+	var spread := 1.0 + (button_size - 1.0) * 0.42
 	# 가장 높은 단추가 위쪽 줄에 닿으면 전체를 그만큼 줄인다.
 	var highest := 0.0
 	for button: String in table:
