@@ -2,8 +2,10 @@ extends RefCounted
 ## 리스폰 위치 선택. 후보마다 점수를 매겨 가장 좋은 곳을 고른다.
 ## - 가까운 적, 적에게 보이는 자리, 방금 누가 죽은 자리, 팀원이 서 있거나 방금 쓴 자리를 피한다.
 ## - 팀이 있는 방식은 자기 진영을 쓰되, 진영이 뚫려 모두 위험하면 상대 진영의 빈 곳으로 뒤집힌다.
-## - 진영은 뒤쪽 스폰과 앞쪽 옆길의 스폰(맵이 알려 준다) 두 무리다. 앞쪽은 판이 자리를 잡은 뒤에만,
-##   적이 나가는 길목에 붙어 있지 않을 때 쓴다. 한 무리의 앞이 막히면 다른 무리에서 나온다.
+## - 진영은 뒤쪽 스폰과 서로 다른 옆길에 있는 앞쪽 스폰 무리들(맵이 번호를 매긴다)이다. 앞쪽은 판이 자리를
+##   잡은 뒤에만, 적이 나가는 길목에 붙어 있지 않을 때 쓴다. 한 무리의 앞이 막히면 다른 무리에서 나온다.
+## - 어디서 나올지 외워서 기다리지 못하게, 앞쪽 무리는 쓸 때마다 점수가 깎이고 몫도 정해져 있다: 팀의
+##   최근 리스폰 BIRTHS번 가운데 GROUP_SHARE번까지만 한 무리에서 나온다.
 ## - 목표가 있는 방식은 우리가 가진 거점이나 다음 하드포인트로 가는 길목에 가까운 자리를 더 쳐준다.
 ## - 개인전과 생존의 적은 맵 전체(스폰 자리와 이동 그래프 지점)에서 고른다.
 ## 판을 시작할 때도 같은 점수를 쓰므로 팀원이 한 점에 겹쳐 서지 않는다.
@@ -38,6 +40,13 @@ const FRONT_PENALTY := 200.0
 ## 앞쪽 스폰은 등 뒤가 진영이 아니므로 더 까다롭다: 적이 이 거리 안에 있으면 가까울수록 더 깎는다.
 const FRONT_NEAR := 27.0
 const FRONT_RISK := 70.0
+## 그런 적이 없으면 앞쪽을 조금 더 쳐준다: 다시 걸어오는 길이 짧고, 팀이 여러 길로 나뉜다.
+const FRONT_DRAW := 6.0
+## 팀마다 기억하는 최근 리스폰 수, 앞쪽 한 무리가 그 안에서 가질 수 있는 몫, 쓸 때마다 깎는 점수.
+const BIRTHS := 10
+const GROUP_SHARE := 4
+const GROUP_TIRED := 4.0
+const GROUP_FULL := 120.0
 ## 목표에 가까운 자리에 더하는 점수: GOAL_NEAR m보다 가까우면(그 위에 서서 태어나면) 주지 않고,
 ## GOAL_FAR m까지 멀어지며 줄어든다.
 const GOAL_NEAR := 9.0
@@ -49,6 +58,8 @@ var _clock := 0.0
 ## 방금 쓴 자리와 죽은 자리: [위치, 시각].
 var _used: Array = []
 var _deaths: Array = []
+## 팀 → 최근에 태어난 무리의 번호들(0은 뒤쪽 스폰).
+var _births := {}
 
 
 func tick(delta: float) -> void:
@@ -58,6 +69,7 @@ func tick(delta: float) -> void:
 func reset() -> void:
 	_used.clear()
 	_deaths.clear()
+	_births.clear()
 	_clock = 0.0
 
 
@@ -96,39 +108,60 @@ func choose(
 		list.append(peers[other]["player"].global_position)
 	var best := Transform3D.IDENTITY
 	var best_score := -INF
+	var best_group := 0
 	for spot: Array in _candidates(map, team, open):
 		var place: Transform3D = spot[0]
 		var score := float(spot[1]) + randf() * LUCK + _rate(place.origin, enemies, allies)
 		score += _pull(place.origin, aims) - _pressure(place, enemies)
-		if bool(spot[2]):
-			score -= FRONT_PENALTY if _clock < FRONT_DELAY else _front_risk(place.origin, enemies)
+		var group: int = spot[2]
+		if group > 0:
+			score += FRONT_DRAW - _front_risk(place.origin, enemies)
+			score -= FRONT_PENALTY if _clock < FRONT_DELAY else 0.0
+			score -= 0.0 if open else _tired(team, group)
 		if score <= best_score:
 			continue
 		score -= SIGHT_PENALTY * _watchers(map, place.origin, enemies)
 		if score > best_score:
 			best = place
 			best_score = score
+			best_group = group
+	if not open:
+		_note_birth(team, best_group)
 	_used.append([best.origin, _clock])
 	if _used.size() > 16:
 		_used.pop_front()
 	return best
 
 
-## 후보: [자리, 처음 점수, 앞쪽 스폰인지].
+func _note_birth(team: int, group: int) -> void:
+	var births: Array = _births.get_or_add(team, [])
+	births.append(group)
+	if births.size() > BIRTHS:
+		births.pop_front()
+
+
+## 이 팀이 방금까지 앞쪽 무리 group을 쓴 만큼 깎는 점수. 몫을 다 쓰면 다른 길이 정말 없을 때만 나온다.
+func _tired(team: int, group: int) -> float:
+	var count: int = _births.get(team, []).count(group)
+	return GROUP_FULL if count >= GROUP_SHARE else GROUP_TIRED * count
+
+
+## 후보: [자리, 처음 점수, 무리의 번호(0은 뒤쪽, 상대 진영의 앞쪽 무리는 10을 더한다)].
 static func _candidates(map: Node3D, team: int, open: bool) -> Array:
 	var own: Array = range(int(map.call("spawn_count")))
 	if not open and map.has_method("spawn_indices_for"):
 		own = map.call("spawn_indices_for", team)
 	var spots: Array = []
 	for index in int(map.call("spawn_count")):
-		var front: bool = map.has_method("spawn_is_front") and map.call("spawn_is_front", index)
-		var start := 0.0 if own.has(index) else -AWAY_PENALTY
-		spots.append([map.call("spawn_point", index), start, front])
+		var group: int = map.call("spawn_group", index) if map.has_method("spawn_group") else 0
+		var away := not own.has(index)
+		group += 10 if away and group > 0 else 0
+		spots.append([map.call("spawn_point", index), -AWAY_PENALTY if away else 0.0, group])
 	if open and map.has_method("nav_points"):
 		for point: Vector3 in map.call("nav_points"):
 			# 맵 가운데를 보고 선다.
 			var yaw := atan2(point.x, point.z) if Vector2(point.x, point.z).length() > 1.0 else 0.0
-			spots.append([Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), point), 0.0, false])
+			spots.append([Transform3D(Basis.from_euler(Vector3(0.0, yaw, 0.0)), point), 0.0, 0])
 	return spots
 
 
