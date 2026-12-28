@@ -176,7 +176,7 @@ func _on_killed(
 	if earned:
 		shooter_entry["last_kill"] = target_entry["death"]
 		shooter_entry["kills"] = int(shooter_entry["kills"]) + 1
-		_session.score_kill(shooter_entry, target_entry, target.global_position, cause)
+		_session.flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
 		_reward(shooter_entry, rules.custom)
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else {}, target_entry)
