@@ -1,18 +1,23 @@
 extends RefCounted
 ## 맵에서 몸을 숨길 자리와 전망 좋은 자리를 찾아 둔다. 맵마다 따로 적지 않고, 이동 그래프의 지점 둘레를
 ## 물리 광선으로 더듬어 벽이나 상자에 붙은 빈자리를 모은다. 그래서 맵을 고쳐도 저절로 맞는다.
-## 광선이 많아(지점당 수백 개) 맵을 연 뒤 여러 틱에 나눠 만든다(build_step).
+## 광선이 많아(맵 하나에 수만 개) 맵을 연 뒤 여러 틱에 나눠 만든다(build_step, 시작 신호 전에 끝난다).
 ## 자리마다 여덟 방향으로 "앉으면 가려짐"과 "서도 가려짐"을 비트로 적어 두어 찾을 때는 계산이 가볍다.
 
 const WORLD_MASK := 1
-const RINGS := [1.6, 3.2, 4.8]
-const RING_STEPS := 10
+## 지점에서 사방으로 뻗는 광선 수와 길이(m). 벽에 닿으면 그 앞 GAP m에 자리를 잡는다.
+const FEELERS := 28
+const FEELER_REACH := 9.0
+const GAP := 0.6
+## 한 틱에 뻗는 광선 수.
+const PER_STEP := 7
 const DIRECTIONS := 8
 ## 이만큼(m) 안에 벽이 있으면 붙어 선 것으로 본다.
 const LEAN := 1.15
 const LOW_HEIGHT := 0.7
 const TALL_HEIGHT := 1.5
-const BODY := 0.36
+## 숨을 자리를 찾을 때 광선으로 확인해 보는 수.
+const TRIES := 9
 ## 자리끼리 이보다 가까우면 하나만 남긴다(m).
 const SPACING := 1.4
 ## 지점 사이 전망(서로 보이는지)을 재는 가장 먼 거리(m).
@@ -27,6 +32,7 @@ var vistas: Array = []
 var _space: PhysicsDirectSpaceState3D
 var _query := PhysicsRayQueryParameters3D.new()
 var _next := 0
+var _feeler := 0
 
 
 func _init(nav_points: Array = [], space: PhysicsDirectSpaceState3D = null) -> void:
@@ -41,15 +47,17 @@ func is_ready() -> bool:
 	return _space == null or _next >= points.size()
 
 
-## 지점 하나의 둘레를 더듬는다. 다 끝났으면 true.
+## 지점 하나의 둘레를 조금 더듬는다. 맵 전체가 끝났으면 true.
 func build_step() -> bool:
 	if is_ready():
 		return true
 	var center: Vector3 = points[_next]
-	for ring: float in RINGS:
-		for step in RING_STEPS:
-			var way := Vector3.FORWARD.rotated(Vector3.UP, TAU * (step + ring) / RING_STEPS)
-			_try_spot(center, way, ring)
+	for step in PER_STEP:
+		_try_spot(center, Vector3.FORWARD.rotated(Vector3.UP, TAU * (_feeler + step) / FEELERS))
+	_feeler += PER_STEP
+	if _feeler < FEELERS:
+		return false
+	_feeler = 0
 	for other in range(_next + 1, points.size()):
 		var at: Vector3 = points[other]
 		if center.distance_to(at) <= VISTA and _open(center, at, 1.5):
@@ -69,13 +77,13 @@ func find(feet: Vector3, threat: Vector3, reach: float, sees: Callable) -> Array
 		if distance > reach or absf(at.y - feet.y) > 1.5:
 			continue
 		var bit := 1 << _octant(threat - at)
-		if (int(spot[1]) & bit) == 0:
-			continue
-		# 적에게 다가가야 하는 자리는 덜 좋다.
+		# 적에게 다가가야 하는 자리와, 적 쪽에 붙은 벽이 없는 자리(모퉁이 너머)는 덜 좋다.
 		var toward := maxf(feet.distance_to(threat) - at.distance_to(threat), 0.0)
-		found.append([distance + toward * 1.5, at, (int(spot[2]) & bit) == 0])
+		var walled := (int(spot[1]) & bit) != 0
+		var low := walled and (int(spot[2]) & bit) == 0
+		found.append([distance + toward * 1.5 + (0.0 if walled else 4.0), at, low])
 	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	for choice: Array in found.slice(0, 5):
+	for choice: Array in found.slice(0, TRIES):
 		var height := 0.8 if choice[2] else 1.5
 		var hidden := not bool(sees.call(threat + Vector3.UP * 1.6, choice[1] + Vector3.UP * height))
 		if hidden and bool(sees.call(feet + Vector3.UP * 0.6, choice[1] + Vector3.UP * 0.6)):
@@ -132,12 +140,17 @@ func nearest(at: Vector3) -> int:
 	return best
 
 
-func _try_spot(center: Vector3, way: Vector3, ring: float) -> void:
-	var at := center + way * ring
+func _try_spot(center: Vector3, way: Vector3) -> void:
+	var lift := Vector3.UP * 0.5
+	var wall := _ray(center + lift, center + lift + way * FEELER_REACH)
+	if wall.is_empty():
+		return
+	var at := (wall["position"] as Vector3) - lift + (wall["normal"] as Vector3) * GAP
+	at.y = center.y
 	for spot: Array in spots:
 		if at.distance_squared_to(spot[0]) < SPACING * SPACING:
 			return
-	if not _open(center, at + way * BODY, 0.4) or not _open(center, at + way * BODY, 1.2):
+	if not _open(center, at, 0.5) or not _open(center, at, 1.2):
 		return
 	var floor_hit := _ray(at + Vector3.UP * 0.6, at + Vector3.DOWN * 0.8)
 	if floor_hit.is_empty():

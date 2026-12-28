@@ -67,7 +67,7 @@ static func reset_match_stats(entry: Dictionary) -> void:
 	MatchScore.reset(entry)
 
 
-## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀]. 발사 표시는 읽으면서 지운다.
+## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀, 고개 각도]. 발사 표시는 읽으면서 지운다.
 static func snapshot_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -83,7 +83,8 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 		flags |= (int(player.weapon.weapon_id()) & Protocol.SLOT_MASK) << Protocol.SLOT_SHIFT
 		if player.weapon.data.suppressed:
 			flags |= Protocol.FLAG_SUPPRESSED
-		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"]])
+		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"],
+			player.view_pitch])
 	return rows
 
 
@@ -275,6 +276,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	player.move_state = 0
 	player.crouching = false
 	player.set_primary(int(entry["primary"]))
+	player.weapon.spread_seed = randi() & 0xFFFFFF
 	player.weapon.reset()
 	player.grenades = player.frags_per_life
 	player.flashes = player.flashes_per_life

@@ -39,7 +39,7 @@ func pull(
 	_burst_left -= delta
 	if _burst_left <= 0.0:
 		release()
-		_wait = _rng.randf_range(0.14, 0.3) * (1.0 + clampf(distance / 40.0, 0.0, 1.0))
+		_wait = _rng.randf_range(0.14, 0.3) * (1.0 + clampf(distance / 25.0, 0.0, 2.0))
 		return false
 	return true
 

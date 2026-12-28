@@ -7,7 +7,7 @@ const BotView := preload("res://game/bots/bot_view.gd")
 const BotSkill := preload("res://game/bots/bot_skill.gd")
 ## 알아보는 데 걸리는 시간(초): 코앞과 FAR_SIGHT m.
 const NOTICE_NEAR := 0.04
-const NOTICE_FAR := 0.75
+const NOTICE_FAR := 1.3
 const FAR_SIGHT := 50.0
 ## 사라진 적을 잊는 시간(초)과, 이보다 짧게 가려졌으면 다시 봐도 반응 시간이 들지 않는 시간.
 const FORGET_TIME := 9.0
@@ -134,7 +134,8 @@ func _see(view: BotView, row: Array) -> void:
 ## 이 적을 알아보는 데 걸리는 시간. 멀수록, 가만히 앉아 있을수록 길고 쏘거나 뛰면 짧다.
 func _notice_time(view: BotView, row: Array) -> float:
 	var distance := view.feet.distance_to(row[1])
-	var time := lerpf(NOTICE_NEAR, NOTICE_FAR, clampf((distance - 6.0) / FAR_SIGHT, 0.0, 1.0))
+	var far := pow(clampf((distance - 6.0) / FAR_SIGHT, 0.0, 1.0), 1.5)
+	var time := lerpf(NOTICE_NEAR, NOTICE_FAR, far)
 	var speed := (row[2] as Vector3).length()
 	if speed > 6.0:
 		time *= 0.6

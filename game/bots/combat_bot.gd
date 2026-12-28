@@ -253,20 +253,25 @@ func _uses_blade(view: BotView) -> bool:
 
 ## 칼을 들고 달려든다. 나를 보고 있는 먼 적에게는 벽을 끼고 돌아간다.
 func _charge(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
-	var feet: Vector3 = record["feet"]
-	var goal := feet
-	if distance > 9.0 and bool(record["facing"]) and _would_hide:
-		goal = _flank_toward(view, feet)
-	legs.go(cmd, view, goal, aim.yaw, true)
-	if goal != feet:
-		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
-	_sprint_in(cmd, view, distance)
-	if distance > 5.0 and distance < 11.0:
-		# 곧장 달려오면 맞히기 쉽다. 좌우로 흔들며 붙는다.
-		_step_dodge(view, 1.0)
-		cmd.move.x = clampf(cmd.move.x + _dodge * 0.55, -1.0, 1.0)
+	_close_in(cmd, view, record, distance)
 	if distance < 2.3 + 0.2 and aim.off_target < 0.5:
 		cmd.buttons |= InputCmd.MELEE
+
+
+## 붙어야 이기는 무기로 다가간다. 나를 보고 있는 먼 적에게는 안 보이는 길로 돌아가고,
+## 돌아갈 길이 없으면 좌우로 흔들며 달린다(곧장 달려오면 맞히기 쉽다).
+func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
+	var feet: Vector3 = record["feet"]
+	var goal := feet
+	if distance > 9.0 and bool(record["facing"]):
+		goal = _flank_toward(view, feet)
+	legs.go(cmd, view, goal, aim.yaw, true)
+	if goal != feet and legs.heading != Vector3.ZERO:
+		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
+	_sprint_in(cmd, view, distance)
+	if goal == feet and distance > 5.0:
+		_step_dodge(view, 1.0)
+		cmd.move.x = clampf(cmd.move.x + _dodge * 0.55, -1.0, 1.0)
 
 
 ## 거리에 맞춰 움직인다: 멀면 다가가고, 가까우면 물러나고, 알맞으면 좌우로 피한다.
@@ -278,11 +283,11 @@ func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		legs.go(cmd, view, view.spot, aim.yaw, false)
 		return
 	var planted := _crouches or _sense.holds_angles()
+	if not held and _sense.wants_close() and distance > _sense.reach:
+		_close_in(cmd, view, record, distance)
+		return
 	if not held and distance > _sense.far * 1.12 and not planted:
-		var rushes := _sense.wants_close() or distance > _sense.far * 1.7
 		legs.go(cmd, view, feet, aim.yaw, false)
-		if rushes and distance > _sense.reach:
-			_sprint_in(cmd, view, distance)
 		_step_dodge(view, skill.dodge)
 		cmd.move.x = clampf(cmd.move.x + _dodge * 0.6, -1.0, 1.0)
 		return

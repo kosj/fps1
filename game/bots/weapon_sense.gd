@@ -63,7 +63,7 @@ func burst_rounds(distance: float) -> int:
 	if distance <= near + (far - near) * 0.25:
 		return 40
 	var body := rad_to_deg(atan(0.9 / maxf(distance, 1.0)))
-	var rounds := 2.0 + 5.0 * body / maxf(climb, 0.15)
+	var rounds := (2.0 + 5.0 * body / maxf(climb, 0.15)) * clampf(far / distance, 0.4, 1.0)
 	if style == Style.SUPPORT:
 		rounds *= 1.8
 	return clampi(roundi(rounds), 3, 30)

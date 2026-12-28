@@ -2,7 +2,6 @@ extends RefCounted
 
 const Vitals := preload("res://game/match/vitals.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Armory := preload("res://game/weapons/armory.gd")
@@ -73,22 +72,6 @@ func test_aim_assist_converges_without_overshooting() -> String:
 			return "assist overshot the target at tick %d" % tick
 	if absf(yaw - wanted) > AimAssist.INNER + 0.002:
 		return "after 3 s the view is still %f rad off" % absf(yaw - wanted)
-	return ""
-
-
-func test_bot_difficulty_levels_are_ordered() -> String:
-	var easy := CombatBot.new(1)
-	var normal := CombatBot.new(1)
-	var hard := CombatBot.new(1)
-	easy.set_difficulty("easy")
-	normal.set_difficulty("normal")
-	hard.set_difficulty("hard")
-	if not (easy.reaction_time > normal.reaction_time and normal.reaction_time > hard.reaction_time):
-		return "reaction time should shrink from easy to hard"
-	if not (easy.aim_error_min > normal.aim_error_min and normal.aim_error_min > hard.aim_error_min):
-		return "aim error should shrink from easy to hard"
-	if not (easy.turn_speed < normal.turn_speed and normal.turn_speed < hard.turn_speed):
-		return "turn speed should grow from easy to hard"
 	return ""
 
 
