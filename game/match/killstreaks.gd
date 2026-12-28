@@ -25,6 +25,10 @@ const WORLD_MASK := 1
 
 ## 끄면 연속 킬은 세지만 킬스트릭을 주지 않는다(커스텀 규칙).
 var enabled := true
+## 모두에게 더하는 킬 수(커스텀 규칙. 음수면 빨리 얻는다)와, 미니맵의 적: "uav"(UAV가 있을 때만),
+## "always"(늘), "never"(UAV를 써도 안 보임).
+var extra_cost := 0
+var radar := "uav"
 ## 팀별 UAV 남은 시간(초). 개인전은 한 사람이 한 팀이라 참가자 수만큼 늘어난다.
 var uav_left := [0.0, 0.0]
 ## 팀별 미니맵 방해 남은 시간(초). 상대가 카운터 UAV를 쓰면 켜진다.
@@ -48,16 +52,23 @@ func on_kill(killer: Dictionary, victim: Dictionary) -> void:
 	if not enabled:
 		return
 	for kind: String in KINDS:
-		if lap_kills(streak) != int(COST[kind]):
+		if lap_kills(streak, extra_cost) != int(COST[kind]) + extra_cost:
 			continue
 		var ready := ready_list(killer)
 		if not ready.has(kind):
 			ready.append(kind)
 
 
-## 킬스트릭 한 바퀴(6킬) 안에서 몇 번째 킬인지. 6킬 다음은 다시 1부터.
-static func lap_kills(streak: int) -> int:
-	return (streak - 1) % int(COST["airstrike"]) + 1 if streak > 0 else 0
+## 커스텀 규칙에서 켜고 끄기, 필요한 킬 수, 미니맵을 읽는다.
+func use_rules(custom) -> void:
+	enabled = bool(custom.value("streaks"))
+	extra_cost = int(custom.value("streak_cost"))
+	radar = str(custom.value("radar"))
+
+
+## 킬스트릭 한 바퀴(보통 6킬) 안에서 몇 번째 킬인지. 바퀴가 끝나면 다시 1부터.
+static func lap_kills(streak: int, extra := 0) -> int:
+	return (streak - 1) % (int(COST["airstrike"]) + extra) + 1 if streak > 0 else 0
 
 
 ## 한 틱: 효과 시간을 줄이고, 플레이어가 누른 킬스트릭 버튼(player.streak_request)과 봇의 킬스트릭을
@@ -151,9 +162,11 @@ func status_for(entry: Dictionary) -> Array:
 	var strike_rows: Array = []
 	for strike: Array in strikes:
 		strike_rows.append([strike[0], strike[2], strike[3], snappedf(float(strike[4]), 0.02)])
+	var own_uav := DURATION if radar == "always" else float(uav_left[team])
 	return [
 		int(entry.get("streak", 0)), mask,
-		snappedf(uav_left[team], 0.1), snappedf(_others(uav_left, team), 0.1),
+		0.0 if radar == "never" else snappedf(own_uav, 0.1),
+		snappedf(_others(uav_left, team), 0.1),
 		snappedf(jam_left[team], 0.1), snappedf(counter_left[team], 0.1), strike_rows,
 	]
 

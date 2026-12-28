@@ -51,7 +51,7 @@ const Names := preload("res://game/core/names.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
+const BotDirector := preload("res://game/bots/bot_director.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
@@ -69,10 +69,11 @@ const DIRECT_START_ARGS := [
 	"server", "connect", "range", "spectate", "bots", "bot", "exit-after", "rules",
 ]
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
-const NavGraph := preload("res://game/bots/nav_graph.gd")
 const DEFAULT_MAP := "res://maps/depot/depot.tscn"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
+## 봇의 번호는 여기서부터. 접속한 사람의 번호는 훨씬 크다.
+const BOT_ID := 1000
 const LOCAL_ID := 1
 ## 화면 글자를 다시 그리는 간격(틱). 체력처럼 눈에 띄는 칸이 바뀌면 기다리지 않는다.
 const HUD_INTERVAL := 6
@@ -135,9 +136,10 @@ var _local = null
 #        history, respawn, kills, deaths}
 var _peers := {}
 var _team_scores: Array = [0, 0]
+## 서버를 연 사람이 정한 봇 수(사람이 들어오면 그만큼 비켜 준다).
+var _bots := 0
 var _clock := MatchClock.new()
-var _nav_points: Array = []
-var _navigator: NavGraph
+var _director := BotDirector.new()
 ## 서버에 접속한 쪽의 예측과 보간. 접속했을 때만 있다.
 var _client: NetClient
 ## 접속을 받는 쪽의 통신. 서버일 때만 있다.
@@ -197,10 +199,7 @@ func _load_map(path: String) -> void:
 		_map.queue_free()
 	_map = load(path).instantiate()
 	add_child(_map)
-	_nav_points = _map.call("nav_points")
-	_navigator = null
-	if _map.has_method("nav_graph"):
-		_navigator = NavGraph.new(_map.call("nav_graph"), _map.get_world_3d())
+	_director.use_map(_map)
 
 
 ## 맵을 바꾼다(판 사이의 맵 순환, 서버가 알려 준 맵). 같은 맵이면 아무것도 하지 않는다.
@@ -218,9 +217,6 @@ func _change_map(map_name: String, heading := "") -> void:
 	_apply_quality()
 	_view.clear_zones()
 	_rules.change_map(_map)
-	for id: int in _peers:
-		if _peers[id]["bot"] != null:
-			_peers[id]["bot"].use_navigator(_navigator)
 
 
 ## 불러오는 화면을 띄우고 맵 파일을 기다린다. 그사이 다른 맵으로 바뀌었거나 받지 못했으면 false.
@@ -255,7 +251,7 @@ func is_loading() -> bool:
 func _use_rules(custom: CustomRules) -> void:
 	_rules.custom = custom
 	_view.custom = custom
-	_streaks.enabled = bool(custom.value("streaks"))
+	_streaks.use_rules(custom)
 	if _local != null:
 		_local.apply_rules(custom)
 
@@ -266,10 +262,6 @@ func is_started() -> bool:
 
 func local_player():
 	return _local
-
-
-func participant_count() -> int:
-	return _peers.size()
 
 
 func menu() -> MainMenu:
@@ -484,26 +476,42 @@ func _rpc_1_refused(reason: String) -> void:
 
 
 func _add_bots(count: int) -> void:
+	_bots = count
 	for index in count:
-		var id := 1000 + index
-		var entry := add_participant(id, "bot")
-		var bot_seed := (id + int(_args.get("seed", "0"))) * 7919
-		var bot := CombatBot.new(bot_seed, entry["player"].rotation.y)
-		# 봇은 소총, 기관단총, 산탄총을 든다(저격총은 봇의 조준 방식과 맞지 않아 뺀다).
-		# 팀이 번갈아 배정되므로 둘씩 같은 무기를 줘서 양 팀의 무기 구성을 맞춘다.
-		Authority.choose_primary(entry, Authority.bot_loadout(index), _rules)
-		bot.navigator = _navigator
-		bot.set_difficulty(
-			_rules.custom.bot_difficulty(index) if _rules.custom.custom else _difficulty
-		)
-		entry["bot"] = bot
+		_add_bot(index)
 	_rules.players = _peers.size()
 	_rules.begin(_peers)
 
 
+func _add_bot(index: int) -> void:
+	var id := BOT_ID + index
+	var entry := add_participant(id, "bot")
+	var level := _difficulty
+	if _rules.custom.custom:
+		level = _rules.custom.bot_difficulty(index, int(entry["team"]) == 0)
+	_director.add_bot(id, entry, (id + int(_args.get("seed", "0"))) * 7919, level)
+	Authority.choose_primary(entry, BotDirector.loadout(index), _rules)
+
+
+## 사람이 드나들 때 봇 수를 맞춘다(서버). coming은 곧 들어올 사람 수. 커스텀 게임은 정한 봇을 그대로 둔다.
+func fill_with_bots(coming := 0) -> void:
+	if _rules.custom.custom:
+		return
+	var bots := _peers.keys().filter(
+		func(id: int) -> bool: return str(_peers[id]["kind"]) == "bot").size()
+	var wanted := Roster.bots_wanted(_bots, _peers.size() - bots + coming)
+	for extra in bots - wanted:
+		remove_participant(Roster.bot_to_leave(_peers))
+	for missing in wanted - bots:
+		var index := 0
+		while _peers.has(BOT_ID + index):
+			index += 1
+		_add_bot(index)
+
+
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
 func add_participant(id: int, kind: String) -> Dictionary:
-	var team := Roster.team_for(_rules, kind, id - 1000, _peers, mode == Mode.LOCAL_MATCH)
+	var team := Roster.team_for(_rules, kind, id - BOT_ID, _peers, mode == Mode.LOCAL_MATCH)
 	var player = _spawn_player(kind == "local", 0)
 	if kind != "local":
 		player.view_from_cmd = true
@@ -531,6 +539,7 @@ func remove_participant(id: int) -> bool:
 		return false
 	_peers[id]["player"].queue_free()
 	_peers.erase(id)
+	_director.remove_bot(id)
 	return true
 
 
@@ -553,10 +562,9 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 		entry["avatar"].play_shot(quiet)
 
 
-## 태어날 자리. 개인전과 생존의 적은 맵 전체에서 고른다.
+## 태어날 자리. 개인전, 생존의 적, 감염자는 맵 전체에서 고른다.
 func _pick_spawn(team: int, id: int) -> Transform3D:
-	var open: bool = _rules.custom.is_solo() or (_rules.survival != null and team == 1)
-	return _spawns.choose(_map, _peers, id, team, open)
+	return _spawns.choose(_map, _peers, id, team, Roster.spawns_anywhere(_rules, team))
 
 
 func _recolor_avatars() -> void:
@@ -579,16 +587,20 @@ func _rpc_input(data: Array) -> void:
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
 	_update_match(delta)
+	if _rules.teams_changed:
+		_rules.teams_changed = false
+		_recolor_avatars()
 	_spawns.tick(delta)
 	for bomb: Array in _streaks.tick(_peers, delta):
 		_on_grenade_exploded(bomb[0], bomb[1], "airstrike")
+	_director.tick(_peers, _rules, _grenades, _streaks, delta)
 	var frozen := _clock.frozen()
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		var player = entry["player"]
-		if not player.alive and not frozen:
+		if not player.alive and (not frozen or _rules.elimination != null):
 			entry["respawn"] = float(entry["respawn"]) - delta
-			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry, id - 1000):
+			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry):
 				_respawn(id, entry)
 		player.health = Vitals.regenerate(player.health, Authority.max_health(entry),
 			float(entry["since_damage"]), delta, _rules.custom.regen())
@@ -599,7 +611,7 @@ func _tick_authority(delta: float) -> void:
 				_combat.view_tick = float(_tick)
 				var cmd := InputCmd.new()
 				if not frozen and player.alive:
-					cmd = Authority.bot_cmd(_peers, id, _rules.objective(), _nav_points, delta)
+					cmd = _director.command(_peers, id, _rules, delta)
 				player.simulate(cmd, delta)
 			_:
 				_combat.view_tick = float(_tick)
@@ -620,6 +632,8 @@ func _tick_authority(delta: float) -> void:
 func _update_match(delta: float) -> void:
 	if _clock.scoring():
 		_rules.update(delta, _peers, _team_scores, stats)
+		_clock.hold(_rules.hold_time)
+		_rules.hold_time = 0.0
 	var decided := _clock.scoring() and Roster.is_over(_rules, _peers, _team_scores)
 	match _clock.tick(delta, decided, Roster.is_tied(_rules, _peers, _team_scores)):
 		MatchClock.FINISHED:
@@ -635,6 +649,7 @@ func _start_new_match() -> void:
 	_grenades.clear()
 	_rules.reset()
 	_streaks.reset(_peers)
+	_director.reset()
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)과 "같은 맵" 규칙은 그대로 둔다.
 	var following := Catalog.name_of(_map.scene_file_path)
 	if bool(_rules.custom.value("rotate")):

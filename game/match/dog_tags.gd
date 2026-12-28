@@ -7,8 +7,6 @@ extends RefCounted
 const PICKUP_RADIUS := 1.5
 const PICKUP_HEIGHT := 2.2
 const LIFETIME := 30.0
-## 봇은 이 거리 안의 군번줄을 주우러 간다(m).
-const BOT_REACH := 18.0
 
 ## 바닥의 군번줄. 각 항목은 [번호, 위치, 쓰러진 사람의 팀, 남은 시간].
 var tags: Array = []
@@ -45,24 +43,6 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 			taker["denies"] = int(taker.get("denies", 0)) + 1
 			denied += 1
 	tags = kept
-
-
-## 봇의 목표: BOT_REACH 안에 군번줄이 있으면 가장 가까운 것, 없으면 빈 목록(평소처럼 돌아다닌다).
-## 점령전의 Domination과 같은 모양이라 Authority.bot_cmd가 함께 쓴다.
-func objectives_for(_team: int, position: Vector3) -> Array:
-	var best: Array = []
-	var best_distance := BOT_REACH
-	for tag: Array in tags:
-		var at: Vector3 = tag[1]
-		var distance := Vector2(at.x - position.x, at.z - position.z).length()
-		if distance < best_distance:
-			best = [at]
-			best_distance = distance
-	return best
-
-
-func hold_zone_for(_team: int, _position: Vector3) -> int:
-	return -1
 
 
 ## 한 참가자에게 보낼 상태: [군번줄들([번호, 위치, 쓰러진 사람의 팀]), 내 확인 수, 내 거부 수].
