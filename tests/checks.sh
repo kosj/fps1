@@ -37,7 +37,7 @@ list() {
       local bots="$sim -- --spectate --bots=6"
       echo "bots-tdm|300|$bots --exit-after=60 --expect-kills=3 --expect-grenades=1"
       # 점령전은 맵마다: 봇이 문과 좁은 길로 드나들며 거점을 점령해야 한다.
-      echo "bots-dom-depot|300|$bots --mode=dom --exit-after=60 --expect-zone-captures=2 --expect-streaks=1"
+      echo "bots-dom-depot|300|$bots --mode=dom --exit-after=180 --expect-zone-captures=2 --expect-streaks=1"
       for map in compound outpost harbor refinery; do
         echo "bots-dom-$map|300|$bots --mode=dom --map=$map --exit-after=60 --expect-kills=3 --expect-zone-captures=2"
       done

@@ -6,9 +6,10 @@
   python3 tools/audio/check_levels.py --table               파일마다 잰 값을 표로 출력
 
 파일: 트루 피크, 음량(K 가중 400 ms 최대, LUFS), 소리가 솟는 데 걸리는 시간, 반복음의 이음매,
-연발총의 박자(발과 발 사이가 얼마나 비는지)를 본다. 녹음: 듣는 자리의 음량과 봉우리를 상황마다 정한
+연발총의 박자(발과 발 사이가 얼마나 비는지), 총소리가 멀수록 작아지는지를 본다. 녹음: 듣는 자리의 음량과 봉우리를 상황마다 정한
 범위와 비교한다. 필요한 것: numpy, scipy, soundfile.
 """
+import re
 import sys
 from pathlib import Path
 
@@ -56,8 +57,13 @@ HEARD = {
     "voice_ten_seconds": (-24, -18), "medal": (-32, -24), "level_up": (-26, -18),
     "music_victory": (-24, -15), "ambience_harbor": (-52, -41), "ambience_refinery": (-52, -43),
     "ambience_wind": (-52, -42), "ambience_yard": (-52, -43), "ambience_desert": (-52, -41),
-    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 9)},
+    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 7)},
+    # 마지막 둘은 아나운서가 말하는 동안이다. 그동안 게임 소리를 5 dB 낮춘다(announcer.gd의 DUCK_DB).
+    "fight_7": (-23, -8), "fight_8": (-23, -8),
 }
+# 총소리가 이 거리(m)를 지날 때마다 적어도 이만큼(dB)은 작아져야 한다.
+STEPS = (5, 10, 14, 18, 24, 30, 38, 50, 60, 90)
+STEP_DOWN = 0.4
 # 거리를 귀로 알 수 있으려면 이 차례로 작아져야 한다.
 ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["own_auto_rifle", "enemy_auto_rifle_10"],
@@ -127,7 +133,51 @@ def check_files(table):
         print("%s: %d variants, pulse depth %.1f dB" % (gun, len(shots), depth))
         if depth < PULSE_DEPTH:
             problems.append("%s: pulse depth %.1f dB, wanted %.1f" % (gun, depth, PULSE_DEPTH))
+    print("shots of others at %s m" % ", ".join(map(str, STEPS)))
+    for gun, curve in shot_curves().items():
+        print("%-8s %s LUFS" % (gun, " ".join("%6.1f" % level for level in curve)))
+        for index in range(1, len(curve)):
+            if curve[index] > curve[index - 1] - STEP_DOWN:
+                problems.append("%s: at %d m not clearly quieter than at %d m" % (
+                    gun, STEPS[index], STEPS[index - 1]))
     return problems
+
+
+def shot_curves():
+    """sound_table.gd의 값으로 셈한, 다른 사람의 총소리가 거리마다 들리는 크기(LUFS)."""
+    table = (ROOT / "sound_table.gd").read_text()
+
+    def number(name, text):
+        return float(re.search(r'"%s": (-?[\d.]+)' % name, text)[1])
+
+    def shape(name):
+        text = re.search(r"const %s := \{(.*?)\}" % name, table)[1]
+        return {key: number(key, text) for key in ("unit", "cap", "ease")}
+
+    def files(name):
+        paths = [p for p in (ROOT / "sfx").glob(name + "*.ogg") if re.fullmatch(name + r"(_\d)?", p.stem)]
+        return float(np.mean([loudness(read(p)) for p in paths]))
+
+    def gain(db, form, away):
+        ease = form["ease"] * max(np.log2(away / form["unit"]), 0.0)
+        return min(db + 20 * np.log10(form["unit"] / away), form["cap"]) + ease
+
+    near_shape, far_shape = shape("SHOT_RANGE"), shape("FAR_RANGE")
+    fade = [float(v) for v in re.search(r"CROSSFADE := Vector2\(([\d.]+), ([\d.]+)\)", table).groups()]
+    curves = {}
+    for gun, text in re.findall(r'^\t"(\w+)": (\{"near".*?\})', table, re.S | re.M):
+        far = re.search(r'"far": "(\w*)"', text)[1]
+        if not far:
+            continue
+        near_file, far_file = files("shot_" + gun), files(far)
+        curves[gun] = []
+        for away in STEPS:
+            mix = min(max((away - fade[0]) / (fade[1] - fade[0]), 0.0), 1.0) * np.pi / 2
+            near = near_file + gain(number("db", text), near_shape, away)
+            distant = far_file + gain(number("far_db", text), far_shape, away)
+            power = 10 ** (near / 10) * np.cos(mix) ** 2 + 10 ** (distant / 10) * np.sin(mix) ** 2
+            curves[gun].append(float(10 * np.log10(power)))
+    return curves
 
 
 def heard(path):

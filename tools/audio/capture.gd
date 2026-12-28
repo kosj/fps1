@@ -126,8 +126,9 @@ func _own_guns() -> void:
 func _other_guns() -> void:
 	var chest := Vector3(0.0, 1.3, 0.0)
 	for away in [5, 10, 20, 30, 39, 41, 60, 90]:
-		await _grab("enemy_rifle_%d" % away,
-			func() -> void: WorldSound.shot(_scene, "rifle", Vector3(0.0, 0.0, -away) + chest), 1.4)
+		# 한 발의 크기는 변형마다 1 dB쯤 흔들린다. 네 발 가운데 큰 것으로 거리를 견준다.
+		await _grab("enemy_rifle_%d" % away, func() -> void: _repeat(4, 1.2,
+			func() -> void: WorldSound.shot(_scene, "rifle", Vector3(0.0, 0.0, -away) + chest)), 5.0)
 	for away in [5, 10, 20]:
 		await _grab("enemy_quiet_%d" % away,
 			func() -> void: WorldSound.shot(_scene, "quiet", Vector3(0.0, 0.0, -away) + chest))
