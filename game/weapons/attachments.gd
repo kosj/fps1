@@ -3,9 +3,10 @@ extends RefCounted
 ## - 조준경: 가늠자(기본) / 레드 닷 / 홀로그래픽. 조준점이 깔끔하고 살짝 더 당겨 보이지만
 ##   정조준이 조금 느려진다. 저격총은 붙박이 조준경이라 고를 수 없다.
 ## - 총구: 없음 / 소음기(쏴도 적 미니맵에 안 뜨고 소리가 작다. 사거리가 줄고 정조준이 느려진다) /
-##   보정기(반동, 특히 위로 튀는 반동이 준다. 정조준이 조금 느려진다).
+##   보정기(위로 튀는 반동이 준다. 좌우로는 더 튀고, 앞이 무거워 겨눈 채로는 느리게 걷는다).
 ## - 탄창: 기본 / 확장(탄이 1/3 많다. 재장전과 정조준이 느려진다).
-## 모든 부착물이 정조준을 늦춰서, 다 다는 것이 늘 좋지는 않다(건스미스의 주고받기).
+## 정조준이 늦어지는 양은 총의 정조준 시간에 대한 비율이라, 무거운 총일수록 크게 늦어진다. 한 부착물이
+## 적어도 두 틱(33 ms)은 늦춰야 손에 느껴지므로, 다 다는 것이 늘 좋지는 않다(건스미스의 주고받기).
 ##
 ## 세 칸은 정수 하나(빌드 코드: 조준경 + 총구 × 3 + 탄창 × 9, 0~17)로 주고받고,
 ## 네트워크와 설정에서는 주무기 번호와 합친 로드아웃 코드(주무기 + 빌드 × 16)를 쓴다.
@@ -28,7 +29,7 @@ const NOTES := {
 	"HOLOGRAPHIC": "Ring reticle, more zoom  ·  slower aim",
 	"NONE": "Loud, shows you on the enemy minimap",
 	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  a quarter less range, slowest aim",
-	"COMPENSATOR": "A quarter less climb  ·  loud, slower aim",
+	"COMPENSATOR": "A quarter less climb  ·  more side kick, slower steps while aiming",
 	"STANDARD": "Fast reload",
 	"EXTENDED": "A third more ammo  ·  slower reload and aim",
 }
@@ -44,18 +45,19 @@ const HOLO := 2
 const SUPPRESSOR := 1
 const COMPENSATOR := 2
 
-## 조준경: 정조준 시간(초)을 더하고, 정조준 시야각에 곱한다.
-const OPTIC_ADS_TIME := [0.0, 0.015, 0.025]
+## 조준경: 정조준 시간을 이 비율만큼 늘리고, 정조준 시야각에 곱한다.
+const OPTIC_ADS_COST := [0.0, 0.16, 0.22]
 const OPTIC_ZOOM := [1.0, 0.95, 0.9]
 ## 소음기: 피해가 줄기 시작하는 거리와 최소 피해 거리에 곱한다.
 const SUPPRESSOR_RANGE := 0.75
-const MUZZLE_ADS_TIME := [0.0, 0.035, 0.015]
-## 보정기: 반동 패턴의 좌우와 상승에 곱한다.
-const COMPENSATOR_RECOIL := Vector2(0.9, 0.75)
-## 확장 탄창: 탄 수 × 4/3(반올림), 재장전 시간에 곱하고, 정조준 시간을 더한다.
+const MUZZLE_ADS_COST := [0.0, 0.18, 0.06]
+## 보정기: 반동 패턴의 좌우와 상승에 곱하고, 정조준한 채 걷는 속도에 곱한다.
+const COMPENSATOR_RECOIL := Vector2(1.25, 0.75)
+const COMPENSATOR_ADS_MOVE := 0.88
+## 확장 탄창: 탄 수 × 4/3(반올림), 재장전 시간에 곱하고, 정조준 시간을 이 비율만큼 늘린다.
 const EXTENDED_RATIO := 4.0 / 3.0
 const EXTENDED_RELOAD := 1.15
-const EXTENDED_ADS_TIME := 0.025
+const EXTENDED_ADS_COST := 0.12
 ## 고른 부착물을 저장하는 설정 이름(주무기마다). game/core/settings.gd와 같은 "섹션/이름" 형식.
 const SETTING := "loadout/build_%d"
 
@@ -142,7 +144,7 @@ static func apply(data: Resource, build: int) -> Resource:
 	made.set("muzzle", muzzle)
 	made.set("extended_mag", extended)
 	made.set("suppressed", muzzle == SUPPRESSOR)
-	var ads_time: float = float(data.get("ads_time")) + OPTIC_ADS_TIME[optic] + MUZZLE_ADS_TIME[muzzle]
+	var ads_cost: float = 1.0 + OPTIC_ADS_COST[optic] + MUZZLE_ADS_COST[muzzle]
 	made.set("ads_fov", float(data.get("ads_fov")) * float(OPTIC_ZOOM[optic]))
 	if optic != NO_OPTIC:
 		made.set("sight_height", optic_center(data, optic))
@@ -155,11 +157,12 @@ static func apply(data: Resource, build: int) -> Resource:
 		for kick: Vector2 in data.get("recoil_pattern"):
 			pattern.append(kick * COMPENSATOR_RECOIL)
 		made.set("recoil_pattern", pattern)
+		made.set("ads_move_scale", float(data.get("ads_move_scale")) * COMPENSATOR_ADS_MOVE)
 	if extended:
 		made.set("magazine_size", extended_size(int(data.get("magazine_size"))))
 		made.set("reload_time", float(data.get("reload_time")) * EXTENDED_RELOAD)
-		ads_time += EXTENDED_ADS_TIME
-	made.set("ads_time", ads_time)
+		ads_cost += EXTENDED_ADS_COST
+	made.set("ads_time", float(data.get("ads_time")) * ads_cost)
 	_cache[key] = made
 	return made
 

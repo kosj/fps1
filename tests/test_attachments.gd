@@ -106,6 +106,45 @@ func test_muzzles_optics_and_card_stats() -> String:
 	return ""
 
 
+## 어느 부착물이든 손에 느껴지는 값을 치른다: 정조준이 두 틱 넘게 늦거나, 겨눈 채 걷는 것이 10 % 넘게 느리다.
+func test_every_attachment_costs_something_you_can_feel() -> String:
+	for id: int in Armory.PRIMARIES:
+		var plain: Resource = Armory.WEAPONS[id]
+		for slot in Attachments.SLOT_COUNTS.size():
+			for choice in range(1, Attachments.choices(plain, slot)):
+				var fitted: Resource = Attachments.apply(plain, Attachments.with_part(0, slot, choice))
+				var later: float = fitted.ads_time - plain.ads_time
+				var slower: float = 1.0 - fitted.ads_move_scale / plain.ads_move_scale
+				var reload: float = fitted.reload_time / plain.reload_time - 1.0
+				# 기관단총은 정조준이 0.14초라 한 틱 남짓이면 이미 6분의 1이 늦은 것이다.
+				if later < 0.02 and slower < 0.1 and reload < 0.1:
+					return "%s on the %s costs %.0f ms and %.0f %% of its pace" % [
+						Attachments.choice_name(slot, choice), plain.display_name,
+						later * 1000.0, slower * 100.0]
+	var comp: Resource = Attachments.apply(Armory.WEAPONS[RIFLE],
+		Attachments.build_code(0, Attachments.COMPENSATOR, 0))
+	if absf(comp.recoil_pattern[5].x) <= absf(Armory.WEAPONS[RIFLE].recoil_pattern[5].x):
+		return "a compensator should trade climb for side kick"
+	return ""
+
+
+## 소음기의 짧아진 사거리는 어느 총에서든 지도 안의 거리(65 m까지)에서 드러난다. 저격총도 마찬가지다.
+func test_a_suppressor_costs_range_on_every_gun() -> String:
+	for id: int in Armory.PRIMARIES:
+		var plain: Resource = Armory.WEAPONS[id]
+		if not Attachments.choices(plain, 1) > Attachments.SUPPRESSOR:
+			continue
+		var quiet: Resource = Attachments.apply(
+			plain, Attachments.build_code(0, Attachments.SUPPRESSOR, 0))
+		var weaker := false
+		for distance in range(5, 66, 5):
+			weaker = weaker or (WeaponState.damage_at(quiet, distance, false, true)
+				< WeaponState.damage_at(plain, distance, false, true) - 1.0)
+		if not weaker:
+			return "a suppressed %s hits as hard as a loud one out to 65 m" % plain.display_name
+	return ""
+
+
 func test_the_sniper_keeps_its_scope() -> String:
 	var sniper: Resource = Armory.WEAPONS[SNIPER]
 	if Attachments.choices(sniper, 0) != 1 or Attachments.choices(sniper, 1) != 3:
