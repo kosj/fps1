@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """봇 경기 텔레메트리(tests/telemetry)의 JSON을 읽어 히트맵 PNG와 표를 만든다.
 
-  python3 tools/telemetry/report.py <출력 폴더> <telemetry.json> [...]
+  python3 tools/telemetry/report.py <출력 폴더> <telemetry.json> [...] [--plans=<폴더>]
 
 맵마다 heat_<맵>.png(왼쪽: 다닌 자리, 오른쪽: 쓰러진 자리와 쏜 자리)와 report.md를 쓴다.
-같은 맵의 파일이 여러 개면 합친다.
+같은 맵의 파일이 여러 개면 합친다. --plans에 map_check의 --dump로 만든 <맵>.json들이 있으면
+이름 붙은 구역마다의 시간과 킬, 높은 바닥과 30 m 밖 킬의 비율도 적는다.
 """
 import json
 import statistics as st
@@ -63,11 +64,58 @@ def heat(base, arena, points, color, sigma=1.1):
     return Image.fromarray(out.astype(np.uint8))
 
 
+def area_name(plan, x, y, z):
+    """그 자리의 구역 이름(maps/arena_base.gd의 callout_at). 짝끼리는 한 이름으로 묶는다."""
+    def inside(center, size):
+        return all(abs(a - c) <= s / 2 for a, c, s in zip((x, y, z), center, size))
+    for name, center, size in plan["center_areas"]:
+        if inside(center, size):
+            return name
+    for south, north, center, size in plan["half_areas"]:
+        cx, cy, cz = center
+        twin = [cx if plan.get("reflect") else -cx, cy, -cz]
+        if inside(center, size) or inside(twin, size):
+            return "%s / %s" % (south, north)
+    return "-"
+
+
+def area_table(name, plan, runs):
+    """구역마다 머문 시간의 몫, 거기서 잡은 수, 거기서 쓰러진 수."""
+    time, killed, died = Counter(), Counter(), Counter()
+    kills = [k for r in runs for k in r["kills"] if k["cause"] == "gun"]
+    total = 0
+    for r in runs:
+        for sample in r["samples"]:
+            time[area_name(plan, sample[1], sample[3], sample[2])] += 1
+            total += 1
+    for k in kills:
+        killed[area_name(plan, k["from"][0], k["from_height"], k["from"][1])] += 1
+        died[area_name(plan, k["at"][0], k["height"], k["at"][1])] += 1
+    lines = ["", "### %s" % name, "", "| area | time | kills | deaths |", "|---|---|---|---|"]
+    for key, count in time.most_common():
+        lines.append("| %s | %.1f%% | %d | %d |" % (
+            key, 100 * count / max(total, 1), killed[key], died[key]))
+    return lines
+
+
+def height_row(name, runs):
+    """높은 바닥(2 m 위)에서 보낸 시간, 거기서 잡은 수와 쓰러진 수, 30 m 밖에서 잡은 몫."""
+    kills = [k for r in runs for k in r["kills"] if k["cause"] == "gun"]
+    heights = [s[3] for r in runs for s in r["samples"]]
+    up = sum(k["from_height"] > 2 for k in kills)
+    down = sum(k["height"] > 2 for k in kills)
+    far = sum(k["distance"] >= 30 for k in kills)
+    return "| %s | %.0f%% | %d | %d | %.2f | %.0f%% |" % (
+        name, 100 * sum(h > 2 for h in heights) / max(len(heights), 1), up, down,
+        up / max(down, 1), 100 * far / max(len(kills), 1))
+
+
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
+    plans = [Path(a.split("=", 1)[1]) for a in sys.argv[2:] if a.startswith("--plans=")]
     maps = defaultdict(list)
-    for path in sys.argv[2:]:
+    for path in [a for a in sys.argv[2:] if not a.startswith("--")]:
         run = json.loads(Path(path).read_text())
         maps[run["map"]].append(run)
     lines = ["# Bot match telemetry", "",
@@ -126,6 +174,13 @@ def main():
             deaths = carried_deaths[key]
             lines.append("| %s | %d | %.0f%% | %d | %.2f |" % (
                 key, count, 100 * count / total, deaths, count / max(deaths, 1)))
+    lines += ["", "| map | time above 2 m | kills from there | deaths there | K/D | kills at 30 m+ |",
+              "|---|---|---|---|---|---|"]
+    lines += [height_row(name, runs) for name, runs in sorted(maps.items())]
+    for folder in plans:
+        for name, runs in sorted(maps.items()):
+            if (folder / f"{name}.json").exists():
+                lines += area_table(name, json.loads((folder / f"{name}.json").read_text()), runs)
     (out / "report.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
