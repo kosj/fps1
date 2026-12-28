@@ -88,6 +88,10 @@ func show_award(text: String, medal := false) -> void:
 		oldest.queue_free()
 
 
+func has_awards() -> bool:
+	return _awards.get_child_count() > 0
+
+
 ## names는 이 레벨에서 풀린 것들의 이름.
 func show_level_up(level: int, names: Array) -> void:
 	Mixer.play(_level_sound)

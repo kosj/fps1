@@ -374,8 +374,8 @@ func _process(delta: float) -> void:
 	_tip_left -= delta
 	if _tip_left <= 0.0:
 		_tip_left = TIP_EVERY
-		_tip.yields = _touch != null and (_dead or _tip.get_parent() == _top
-			and not _notices.current().is_empty())
+		_tip.yields = _touch != null and (_dead or _awards_shown()
+			or _tip.get_parent() == _top and not _notices.current().is_empty())
 		_tip.tick(TIP_EVERY, _tip_state(), str(match_info.get("mode", "tdm")))
 
 
@@ -409,6 +409,14 @@ func _uncover() -> void:
 
 func _is_board_open() -> bool:
 	return _scoreboard != null and _scoreboard.visible
+
+
+## 경험치 알림이 떠 있는지. 휴대폰에서는 팁과 자리가 겹쳐 팁이 비켜 준다.
+func _awards_shown() -> bool:
+	for popup in get_tree().get_nodes_in_group(&"hud_popups"):
+		if is_ancestor_of(popup) and popup.call("has_awards"):
+			return true
+	return false
 
 
 ## 팁을 고르는 데 쓰는 내 상태(hint_rules.gd).
