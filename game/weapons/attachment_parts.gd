@@ -3,6 +3,8 @@ extends RefCounted
 ## 조준경 몸통·소음기·보정기는 Blender로 만든 models/attachments.glb의 메시를 쓰고
 ## (tools/asset_pipeline/guns/attachments.py), 조준경의 유리와 조준점은 여기서 만든다.
 ## 확장 탄창은 총 모델마다 들어 있는 mag_ext 메시(더 긴 탄창)로 바꿔 낀다.
+## 기계식 조준기(sight_rear, sight_front)는 경첩에 원점이 있는 따로 된 부품이다. 조준경을 달면 앞뒤로 눕혀
+## 창을 가리지 않게 한다.
 ## 총 모델 좌표: -Z가 총구 쪽, +Y가 위, 원점은 총열 축(tools/asset_pipeline/build_weapons.py).
 ## 조준경의 창 가운데는 무기 데이터의 sight_height 높이, x = 0에 둔다. 정조준하면 화면 한가운데에 온다.
 ## 조준점은 진짜 조준경처럼 멀리 있는 빛이다(reticle.gdshader): 총이 흔들려도 늘 탄이 가는 곳을
@@ -32,6 +34,12 @@ const CLAMP_DEPTH := 0.0065
 ## 조준점의 반지름과 홀로그래픽 고리의 반지름(도, 시선 기준).
 const DOT_DEG := 0.14
 const RING_DEG := 1.25
+## 조준경을 달았을 때 기계식 조준기를 눕히는 각도(라디안). 가늠자는 앞으로, 가늠쇠는 눈 쪽으로 눕는다.
+const FOLDED := {"sight_rear": -PI * 0.5, "sight_front": PI * 0.5}
+## 남이 든 총의 잔 부품(기계식 조준기, 리볼버의 팔과 탄)은 이 거리(m) 밖에서 그리지 않는다.
+## 몇 픽셀도 안 되는데 그리기 횟수만 늘린다.
+const SMALL_PARTS := ["sight_rear", "sight_front", "crane", "rounds", "hammer"]
+const SMALL_SEEN := 9.0
 const LENS := preload("res://game/weapons/reticle.gdshader")
 
 static var _materials := {}
@@ -43,7 +51,9 @@ static var _meshes := {}
 static func attach(model: Node3D, data: Resource, muzzle_at: Vector3, own := true) -> Vector3:
 	var id := Armory.id_of(data)
 	var optic := int(data.get("optic"))
-	if optic != Attachments.NO_OPTIC and MOUNTS.has(id):
+	var fitted := optic != Attachments.NO_OPTIC and MOUNTS.has(id)
+	_iron_sights(model, fitted)
+	if fitted:
 		_optic(model, optic, id, float(data.get("sight_height")), own)
 	var bore := float(BORE.get(id, 0.0125))
 	match int(data.get("muzzle")):
@@ -54,6 +64,7 @@ static func attach(model: Node3D, data: Resource, muzzle_at: Vector3, own := tru
 			muzzle_at = _muzzle_device(model, "compensator", muzzle_at,
 				(bore + 0.0015) / COMPENSATOR_RADIUS, COMPENSATOR_LENGTH - COMPENSATOR_OVERLAP)
 	_magazine(model, bool(data.get("extended_mag")))
+	_small_parts(model, own)
 	return muzzle_at
 
 
@@ -72,6 +83,20 @@ static func part_mesh(part: String) -> Mesh:
 			_meshes[str(node.name)] = (node as MeshInstance3D).mesh
 		scene.free()
 	return _meshes.get(part) as Mesh
+
+
+## 기계식 조준기를 세우거나(조준경이 없을 때) 눕힌다. 경기관총의 가늠자는 덮개를 따라 들린다.
+static func _iron_sights(model: Node3D, folded: bool) -> void:
+	var cover := model.find_child("cover", true, false)
+	for part: String in FOLDED:
+		var sight := model.find_child(part, true, false) as MeshInstance3D
+		if sight == null:
+			continue
+		sight.rotation.x = float(FOLDED[part]) if folded else 0.0
+		if cover != null and part == "sight_rear" and sight.get_parent() != cover:
+			sight.get_parent().remove_child(sight)
+			sight.owner = null
+			cover.add_child(sight)
 
 
 ## 레드 닷(둥근 관, 점 하나) 또는 홀로그래픽(넓은 네모 창, 고리와 점). center는 창 가운데의 높이.
@@ -136,6 +161,19 @@ static func _magazine(model: Node3D, extended: bool) -> void:
 		mag.mesh = longer.mesh
 	longer.get_parent().remove_child(longer)
 	longer.free()
+
+
+## 재장전 때만 보이는 리볼버의 장전기를 감추고, 남이 든 총이면 멀리서 잔 부품을 그리지 않게 한다.
+static func _small_parts(model: Node3D, own: bool) -> void:
+	var loader := model.find_child("loader", true, false) as Node3D
+	if loader != null:
+		loader.visible = false
+	if own:
+		return
+	for part: String in SMALL_PARTS:
+		var mesh := model.find_child(part, true, false) as MeshInstance3D
+		if mesh != null:
+			mesh.visibility_range_end = SMALL_SEEN
 
 
 static func _mesh(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:

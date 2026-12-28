@@ -43,13 +43,13 @@ MANIFEST = {
     "impact_3": ([("bullet_impact_1 (1).wav", 1.03, 1.6, 0.0)], {"peak": -3, "fade": 120}),
     # 움직임
     "land": ([("soldier_jump_1.wav", 0.0, 0.42, 0.0)], {"peak": -3, "fade": 80}),
-    "slide": ([("soldier_slide_3.wav", 0.3, 1.5, 0.0)], {"peak": -4, "fade": 250}),
+    "slide_1": ([("soldier_slide_3.wav", 0.3, 1.5, 0.0)], {"peak": -4, "fade": 250}),
     "vault": ([("soldier_vault_3.wav", 0.12, 0.62, 0.0),
                ("soldier_vault_3.wav", 1.05, 1.25, 0.36)], {"peak": -4}),
     # 수류탄·근접
     "pin": ([("grenade_pull_1.wav", 1.22, 1.45, 0.0)], {"peak": -4}),
     "throw": ([("cloth_whoosh_3.wav", 0.02, 0.3, 0.0)], {"peak": -4, "fade": 60}),
-    "bounce": ([("grenade_bounce_2.wav", 0.05, 0.24, 0.0)], {"peak": -3}),
+    "bounce_1": ([("grenade_bounce_2.wav", 0.05, 0.24, 0.0)], {"peak": -3}),
     # 킬스트릭·메달·메뉴
     "streak_ready": ([("radio_alert_2.wav", 0.07, 0.5, 0.0)], {"peak": -4, "fade": 60}),
     "uav": ([("sonar_ping_3.wav", 0.02, 2.0, 0.0)], {"peak": -4, "fade": 600}),

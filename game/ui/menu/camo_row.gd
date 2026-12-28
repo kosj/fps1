@@ -51,7 +51,7 @@ func _chip(camo: String, level: int, on: bool) -> Button:
 	chip.theme_type_variation = "SegmentButton"
 	chip.toggle_mode = true
 	chip.button_pressed = on
-	chip.custom_minimum_size = Vector2(CHIP_WIDTH, UiScreen.row_height() - 6.0)
+	chip.custom_minimum_size = Vector2(UiScreen.tap(CHIP_WIDTH), UiScreen.cell_height())
 	var needed := 0 if camo == WeaponMastery.PLAIN else int(WeaponMastery.CAMOS[camo][1])
 	chip.tooltip_text = "Plain" if needed == 0 else str(WeaponMastery.CAMOS[camo][0]).capitalize()
 	if camo == WeaponMastery.PLAIN:
@@ -81,5 +81,7 @@ func _swatch(camo: String, open: bool) -> ColorRect:
 	made.shader = SWATCH
 	GunLook.paint(made, camo)
 	made.set_shader_parameter("shade", 1.0 if open else 0.3)
+	# 무늬는 셰이더가 그리므로 위의 글자(LV)가 놓이는 가장 밝은 바탕을 알려 준다(tests/ui).
+	patch.set_meta("backs", Color.WHITE if open else Color(0.3, 0.3, 0.3))
 	patch.material = made
 	return patch

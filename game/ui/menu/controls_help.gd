@@ -10,17 +10,39 @@ const InputSetup := preload("res://game/core/input_setup.gd")
 const TOUCH := [
 	["LEFT THUMB", "Move. Push all the way to sprint"], ["RIGHT THUMB", "Drag to look"],
 	["FIRE", "Hold to shoot, drag while firing to aim"], ["AIM", "Look down the sights"],
-	["SLIDE", "Crouch, or slide while sprinting"], ["JUMP", "Jump, or climb a ledge"],
-	["SWAP", "Primary or pistol"], ["FRAG, FLASH", "Throw. The badge counts what is left"],
-	["TOP RIGHT", "Killstreaks light up when you earn them"],
+	["CROUCH", "Tap to crouch or stand, slides while sprinting"], ["JUMP", "Jump, or climb a ledge"],
+	["SWAP", "Primary or sidearm"],
+	["FRAG, FLASH", "Tap to throw, or hold to cook and drag to aim it"],
+	["TOP RIGHT", "Killstreaks light up when ready. Hold the airstrike to aim it"],
 ]
 const PAD_STICKS := [["LS", "Move"], ["RS", "Look"]]
 const STREAKS := "Killstreaks: UAV at 3 kills, counter-UAV at 4, airstrike at 6 (where you look)."
 
 
+var _canvas := Vector2.ZERO
+var _room := 0.0
+var _touch := false
+
+
 func _init(canvas: Vector2, room: float, touch: bool) -> void:
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
+	_canvas = canvas
+	_room = room
+	_touch = touch
+	_build()
+
+
+## 키보드와 패드를 바꿔 쥐면 그 장치의 단추 이름으로 다시 짠다.
+func _ready() -> void:
+	InputSetup.follow_device(self, _build)
+
+
+func _build() -> void:
+	MenuKit.clear(self)
+	var canvas := _canvas
+	var room := _room
+	var touch := _touch
 	var parts := MenuKit.scroll_column(8 if UiScreen.is_short(canvas) else 12)
 	add_child(parts[0])
 	var page: VBoxContainer = parts[1]

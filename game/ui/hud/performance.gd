@@ -1,13 +1,22 @@
 extends PanelContainer
-## 결과 화면의 내 성적: 순위, 점수·킬·데스·목표·메달, 이번 판 경험치와 레벨 진행, 다음에 풀리는 것.
-## 자리가 넉넉하면 세로 카드, 낮은 화면에서는 한두 줄 띠다.
+## 결과 화면의 내 성적: 순위, 점수·킬·데스·목표·메달, 이번 판 경험치와 어디서 얻었는지, 레벨 진행,
+## 이번 판에 풀린 것과 끝낸 과제, 다음에 풀리는 것.
+## 자리가 넉넉하면 세로 카드, 낮거나 좁은 화면에서는 가로 띠다. 띠도 같은 것을 모두 보여 준다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
+const Progression := preload("res://game/core/progression.gd")
 const CARD_WIDTH := 316.0
 const MAX_CHALLENGES := 2
+## 경험치 내역의 묶음과 거기 드는 이유(xp_tracker.gd). 어디에도 없는 이유는 메달이다.
+const XP_GROUPS := {
+	"MATCH": ["VICTORY", "MATCH"], "KILLS": ["KILL", "HEADSHOT", "ASSIST"],
+	"OBJECTIVE": ["CAPTURE", "HARDPOINT", "KILL CONFIRMED", "KILL DENIED", "WAVE CLEARED",
+		"ROUND WON", "NEXT TIER", "SURVIVED"],
+	"CHALLENGES": ["CHALLENGE"], "MEDALS": [],
+}
 
 var strip := false
 var room := 600.0
@@ -59,9 +68,26 @@ static func stats(info: Dictionary) -> Array:
 	return found
 
 
+## 경험치 내역을 몇 묶음으로 줄인다: [[묶음 이름, 경험치], ...]. 0인 묶음은 뺀다.
+## sources는 xp_tracker.gd의 report가 준 [이유, 횟수, 경험치]의 목록.
+static func xp_split(sources: Array) -> Array:
+	var sums := {}
+	for source: Array in sources:
+		var home := "MEDALS"
+		for group: String in XP_GROUPS:
+			if source[0] in XP_GROUPS[group]:
+				home = group
+		sums[home] = int(sums.get(home, 0)) + int(source[2])
+	var found: Array = []
+	for group: String in XP_GROUPS:
+		if int(sums.get(group, 0)) > 0:
+			found.append([group, sums[group]])
+	return found
+
+
 func _build_card(info: Dictionary, career: Dictionary) -> void:
 	custom_minimum_size.x = CARD_WIDTH
-	var column := UiStyle.column(12)
+	var column := UiStyle.column(9)
 	add_child(column)
 	column.add_child(_rank(info, career, 52))
 	if not str(career.get("title", "")).is_empty():
@@ -77,24 +103,36 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 	column.add_child(grid)
 	if career.is_empty():
 		return
+	var split := xp_split(career.get("sources", []))
+	if not split.is_empty():
+		var list := GridContainer.new()
+		list.columns = 2
+		list.add_theme_constant_override("h_separation", 20)
+		list.add_theme_constant_override("v_separation", 0)
+		list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(list)
+		for part: Array in split:
+			var line := _xp_part(part)
+			line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			list.add_child(line)
 	column.add_child(_progress(career))
+	var gains := _gains(career)
+	for gain in gains:
+		column.add_child(gain)
+	# 얻은 것이 많으면 카드가 화면을 넘지 않게 다음 것은 뺀다(CAREER에 늘 있다).
 	var next: Dictionary = career.get("next", {})
-	if not next.is_empty():
+	if not next.is_empty() and gains.size() < 2:
 		column.add_child(_next(next))
-	for done: Array in (career.get("challenges", []) as Array).slice(-MAX_CHALLENGES):
-		var line := UiStyle.row(8)
-		line.add_child(UiStyle.icon("check", UiStyle.SIZE_S, UiStyle.GOOD))
-		line.add_child(MenuKit.trimmed(UiStyle.label(str(done[0]), UiStyle.SIZE_S), true))
-		line.add_child(UiStyle.label("+%d" % int(done[1]), UiStyle.SIZE_S, UiStyle.ACCENT,
-			UiStyle.FONT_BOLD))
-		column.add_child(line)
 
 
 func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	custom_minimum_size.x = 0.0
 	var split := room < 580.0
-	var holder: BoxContainer = UiStyle.column(4) if split else UiStyle.row(14)
-	add_child(holder)
+	var rows := UiStyle.column(5)
+	add_child(rows)
+	var holder: BoxContainer = UiStyle.column(4) if split else UiStyle.row(18)
+	rows.add_child(holder)
 	var line := UiStyle.row(10 if room < 700.0 else 20)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.add_child(line)
@@ -108,6 +146,61 @@ func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	var side := _progress(career)
 	side.custom_minimum_size.x = 0.0 if split else minf(room * 0.23, 260.0)
 	holder.add_child(side)
+	# 아랫줄: 경험치 내역, 그리고 풀린 것과 끝낸 과제. 둘 다 없을 때만 다음에 풀리는 것을 쓴다.
+	var below: BoxContainer = UiStyle.column(4) if split else UiStyle.row(18)
+	rows.add_child(below)
+	var parts := HFlowContainer.new()
+	parts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parts.add_theme_constant_override("h_separation", 14)
+	for part: Array in xp_split(career.get("sources", [])):
+		parts.add_child(_xp_part(part))
+	if parts.get_child_count() > 0:
+		below.add_child(parts)
+	else:
+		parts.free()
+	var gains := _gains(career)
+	var next: Dictionary = career.get("next", {})
+	if gains.is_empty() and not next.is_empty():
+		gains.append(MenuKit.trimmed(UiStyle.label("Next: %s, %d XP to go" % [next["title"],
+			next["xp_left"]], UiStyle.SIZE_XS, UiStyle.TEXT, UiStyle.FONT_BOLD), true))
+	if gains.is_empty():
+		return
+	var news := UiStyle.column(2)
+	news.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	below.add_child(news)
+	for gain in gains:
+		news.add_child(gain)
+
+
+## 경험치 내역 한 칸: 묶음 이름과 얻은 양.
+static func _xp_part(part: Array) -> HBoxContainer:
+	var line := UiStyle.row(6)
+	line.add_child(UiStyle.caption(part[0], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
+	line.add_child(UiStyle.label("+%d" % int(part[1]), UiStyle.SIZE_XS, UiStyle.ACCENT,
+		UiStyle.FONT_BOLD))
+	return line
+
+
+## 이번 판에 풀린 것과 끝낸 과제의 줄들.
+static func _gains(career: Dictionary) -> Array[Control]:
+	var lines: Array[Control] = []
+	var opened: Array = (career.get("unlocked", []) as Array).map(Progression.reward_title)
+	if not opened.is_empty():
+		lines.append(_gain("Unlocked: " + ", ".join(PackedStringArray(opened)), ""))
+	for done: Array in (career.get("challenges", []) as Array).slice(-MAX_CHALLENGES):
+		lines.append(_gain(str(done[0]), "+%d" % int(done[1])))
+	return lines
+
+
+static func _gain(text: String, amount: String) -> Control:
+	var line := UiStyle.row(8)
+	line.add_child(UiStyle.icon("check", UiStyle.SIZE_S, UiStyle.GOOD))
+	line.add_child(MenuKit.trimmed(UiStyle.label(text, UiStyle.SIZE_S, Color.WHITE,
+		UiStyle.FONT_BOLD), true))
+	if not amount.is_empty():
+		line.add_child(UiStyle.label(amount, UiStyle.SIZE_S, UiStyle.ACCENT, UiStyle.FONT_BOLD))
+	return line
 
 
 ## 순위와 이번 판 경험치.

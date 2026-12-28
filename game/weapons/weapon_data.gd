@@ -28,7 +28,7 @@ extends Resource
 @export var cycle_sound: AudioStream
 
 @export_group("Model")
-## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "shells", "bolt", "belt".
+## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "revolver", "shells", "bolt", "belt".
 @export var reload_style := "mag"
 ## 1인칭 모델(GLB). body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
 @export var model: PackedScene
@@ -66,7 +66,8 @@ extends Resource
 @export var damage := 28.0
 @export var min_damage := 18.0
 @export var headshot_multiplier := 1.5
-## 가슴 위쪽(어깨 높이)을 맞혔을 때 곱한다. 저격총이 가슴 위로 한 발, 지정사수 소총이 두 발에 잡게 한다.
+## 가슴 위쪽(명치부터 어깨)을 맞혔을 때 곱한다. 저격총은 가슴이나 머리라야 한 발에, 지정사수 소총은 두 발 가운데
+## 하나가 가슴이나 머리라야 두 발에 잡는다(배와 다리만 맞히면 한 발씩 더 든다).
 @export var chest_multiplier := 1.0
 ## 이 거리(m)부터 피해가 줄기 시작한다.
 @export var falloff_start := 25.0
@@ -77,6 +78,9 @@ extends Resource
 @export_group("Handling")
 ## 발사 간격(초). 0.085초는 분당 약 705발.
 @export var fire_interval := 0.085
+## 아직 쏠 수 없을 때(연사 간격, 재장전 끝) 짧게 누른 방아쇠를 기억하는 시간(초). 쏠 수 있는 첫 틱에 나간다.
+## 간격이 긴 총일수록 일찍 누르므로 길게 둔다.
+@export var fire_buffer := 0.12
 @export var magazine_size := 30
 @export var reload_time := 1.9
 ## 탄창이 다 비었을 때 재장전에 곱한다(노리쇠를 당기는 동작이 더 붙는다).
@@ -108,6 +112,8 @@ extends Resource
 ## 발사 순서별 반동(도). x: 좌우(오른쪽이 +), y: 상승.
 ## 무작위가 아닌 고정 패턴이라 연습으로 제어할 수 있다.
 @export var recoil_pattern := PackedVector2Array()
+## 패턴을 다 쓴 뒤 되풀이할 마지막 발수. 좌우의 합이 0에 가까운 구간이라야 한쪽으로 흐르지 않는다.
+@export var recoil_loop := 1
 ## 쏘기를 멈춘 뒤 시점이 돌아오는 빠르기(1/초). 10이면 0.3초쯤 걸린다.
 @export var recoil_recovery := 10.0
 ## 이 시간(초) 동안 쏘지 않으면 패턴이 처음으로 돌아간다.

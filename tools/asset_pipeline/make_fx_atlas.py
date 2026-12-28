@@ -66,18 +66,21 @@ def muzzle_front(cell, seed):
     local = np.random.default_rng(seed)
     r = np.hypot(x, y)
     angle = np.arctan2(y, x)
-    points = local.integers(5, 8)
+    # 가스가 새는 갈래 서너 개: 길이와 굵기가 제각각이고 끝으로 갈수록 흐려진다.
+    points = local.integers(3, 6)
     rays = np.zeros_like(r)
+    bend = (cloud(CELL, 4, 2.6, seed + 40)[1] - 0.5) * 0.9
     for k in range(points):
-        at = (k + local.uniform(-0.25, 0.25)) / points * 2 * np.pi
-        reach = local.uniform(0.45, 0.98)
-        wide = local.uniform(0.10, 0.22)
-        away = np.angle(np.exp(1j * (angle - at)))
-        beam = np.exp(-(away / (wide * (1.15 - r / reach * 0.8).clip(0.08))) ** 2)
-        rays = np.maximum(rays, beam * smooth(reach, reach * 0.15, r))
-    rough = cloud(CELL, 4, 1.6, seed + 50)[1]
-    core = np.exp(-(r / 0.24) ** 2)
-    heat = np.clip(core * 1.5 + rays * (0.55 + 0.6 * rough), 0, 1)
+        at = (k + local.uniform(-0.35, 0.35)) / points * 2 * np.pi
+        reach = local.uniform(0.40, 1.0)
+        wide = local.uniform(0.16, 0.34)
+        away = np.angle(np.exp(1j * (angle + bend * r - at)))
+        beam = np.exp(-(away / (wide * (1.2 - r / reach * 0.75).clip(0.10))) ** 2)
+        rays = np.maximum(rays, beam * smooth(reach, 0.0, r) ** 1.3)
+    rough = cloud(CELL, 4, 1.8, seed + 50)[1]
+    puff = smooth(0.62, 0.05, r + (rough - 0.5) * 0.55) * 0.55
+    core = np.exp(-(r / 0.20) ** 2)
+    heat = np.clip(core * 1.2 + np.maximum(rays * (0.45 + 0.75 * rough), puff * (0.4 + 0.8 * rough)), 0, 1)
     put(cell, heat, heat, heat * 0.35)
 
 
@@ -176,17 +179,18 @@ def holes():
     # 32, 33 콘크리트: 넓게 떨어져 나간 밝은 자리와 어두운 구멍, 실금.
     for k in range(2):
         n = cloud(CELL, 4, 1.4, 400 + k)[0]
-        chip = smooth(0.70, 0.55, r + wobble(410 + k, 0.10, 6) + (n - 0.5) * 0.35)
-        pit = smooth(0.24, 0.14, r + wobble(420 + k, 0.03, 4))
+        chip = smooth(0.66, 0.38, r + wobble(410 + k, 0.08, 6) + (n - 0.5) * 0.35)
+        pit = smooth(0.30, 0.19, r + wobble(420 + k, 0.03, 4))
         cracks = np.zeros_like(r)
         local = np.random.default_rng(430 + k)
         for _ in range(4):
             at = local.uniform(0, 6.28)
             away = np.angle(np.exp(1j * (angle - at - 0.4 * (r - 0.4))))
             cracks = np.maximum(cracks, np.exp(-(away * r / 0.018) ** 2) * smooth(0.95, 0.4, r))
-        bowl = 0.62 + 0.5 * (y * 0.7 + x * 0.25) / 0.7 + (n - 0.5) * 0.5
+        # 옴폭 패인 자리: 아래쪽 비탈이 빛을 받고 위쪽 비탈은 그늘진다.
+        bowl = 0.62 + 0.34 * (y * 0.7 + x * 0.25) / 0.7 + (n - 0.5) * 0.4
         lit = bowl * (1 - pit) * (1 - cracks * 0.8)
-        put(32 + k, lit, zero, np.clip(np.maximum(np.maximum(chip * 0.9, pit), cracks * 0.7), 0, 1))
+        put(32 + k, lit, zero, np.clip(np.maximum(np.maximum(chip * 0.8, pit), cracks * 0.55), 0, 1))
     # 34, 35 철판: 또렷한 구멍, 말려 올라간 밝은 테, 벗겨진 칠.
     for k in range(2):
         n = cloud(CELL, 4, 1.3, 440 + k)[0]
@@ -200,7 +204,7 @@ def holes():
     for k in range(2):
         grainy = cloud(CELL, 4, 1.2, 460 + k)[0]
         long = np.hypot(x * 1.9 + (grainy - 0.5) * 0.35, y * 0.95)
-        chip = smooth(0.68, 0.45, long)
+        chip = smooth(0.68, 0.36, long)
         pit = smooth(0.22, 0.13, np.hypot(x * 1.15, y * 0.9))
         lit = (0.75 + 0.4 * np.sin(x * 60 + grainy * 5) * 0.5 + (grainy - 0.5) * 0.4) * (1 - pit)
         put(36 + k, lit, zero, np.clip(np.maximum(chip * 0.9, pit), 0, 1))
@@ -211,8 +215,8 @@ def holes():
     put(38, np.clip(0.35 + lip * 0.65 + 0.3 * y, 0, 1), zero, np.clip(dent * 0.85 + lip * 0.5, 0, 1))
     # 39 벽돌·회벽: 크게 떨어져 나간 자리
     n = cloud(CELL, 4, 1.5, 481)[0]
-    chip = smooth(0.86, 0.76, r + wobble(482, 0.12, 7) + (n - 0.5) * 0.45)
-    pit = smooth(0.20, 0.10, r)
+    chip = smooth(0.84, 0.62, r + wobble(482, 0.12, 7) + (n - 0.5) * 0.45)
+    pit = smooth(0.26, 0.15, r)
     lit = (0.72 + 0.35 * y + (n - 0.5) * 0.4) * (1 - pit)
     put(39, lit, zero, np.clip(np.maximum(chip * 0.92, pit), 0, 1))
 

@@ -125,7 +125,7 @@ func _row(action: String, title: String) -> Control:
 		var button := Button.new()
 		button.theme_type_variation = "SegmentButton"
 		button.toggle_mode = true
-		button.custom_minimum_size = Vector2(_slot_width(), UiScreen.row_height() - 6.0)
+		button.custom_minimum_size = Vector2(_slot_width(), UiScreen.cell_height())
 		button.clip_text = true
 		button.set_meta("action", action)
 		button.set_meta("kind", kind)

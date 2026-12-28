@@ -55,8 +55,8 @@ func _chip(charm: String, needed: int, level: int, on: bool) -> Button:
 	chip.theme_type_variation = "SegmentButton"
 	chip.toggle_mode = true
 	chip.button_pressed = on
-	chip.custom_minimum_size = Vector2(
-		CHIP_WIDTH if level < Progression.CORE_LEVEL else CHIP_NARROW, UiScreen.row_height() - 6.0)
+	var width := CHIP_WIDTH if level < Progression.CORE_LEVEL else CHIP_NARROW
+	chip.custom_minimum_size = Vector2(UiScreen.tap(width), UiScreen.cell_height())
 	chip.pressed.connect(func() -> void: picked.emit(charm), CONNECT_DEFERRED)
 	if charm == Charm.NONE:
 		chip.text = "NONE"

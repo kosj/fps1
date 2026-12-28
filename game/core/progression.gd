@@ -1,5 +1,5 @@
 extends RefCounted
-## 성장 규칙: 경험치(XP)로 레벨이 오르고, 레벨마다 하나씩(REWARDS) 주무기, 부착물, 장식, 칭호가 풀린다.
+## 성장 규칙: 경험치(XP)로 레벨이 오르고, 레벨마다 하나나 둘씩(REWARDS) 무기, 부착물, 장식, 칭호가 풀린다.
 ## 무기마다의 레벨과 위장 무늬는 weapon_mastery.gd, 도전 과제는 game/match/challenges.gd에 있다.
 ## 계정이 없으므로 기기마다 따로 쌓이고 설정 파일에 저장한다. 서버는 검사하지 않는다.
 
@@ -36,7 +36,7 @@ const REWARDS := [
 	[2, "weapon", 1], [3, "part", [0, 1]], [4, "weapon", 2], [5, "part", [1, 1]],
 	[6, "weapon", 6], [7, "charm", "dog_tag"], [8, "part", [2, 1]], [9, "weapon", 3],
 	[10, "part", [0, 2]], [11, "title", "SHARPSHOOTER"], [12, "weapon", 7],
-	[13, "charm", "bullet"], [14, "part", [1, 2]], [15, "title", "VETERAN"],
+	[13, "weapon", 8], [13, "charm", "bullet"], [14, "part", [1, 2]], [15, "title", "VETERAN"],
 	[16, "charm", "dice"], [17, "charm", "anchor"], [18, "title", "BREACHER"],
 	[19, "charm", "compass"], [20, "title", "ELITE"], [21, "charm", "gear"],
 	[22, "charm", "flame"], [23, "title", "GHOST"], [24, "charm", "skull"],
@@ -110,8 +110,10 @@ static func rewards_at(level: int) -> Array:
 			and (reward[1] != "weapon" or int(reward[2]) < Armory.WEAPONS.size()))
 
 
-## 부착물(칸, 선택지)이 풀리는 레벨. 목록에 없으면 1.
+## 부착물(칸, 선택지)이 풀리는 레벨. 목록에 없으면 1. 보조 무기는 그 무기가 풀리는 레벨이다.
 static func part_level(slot: int, choice: int) -> int:
+	if slot == Attachments.SIDEARM_SLOT:
+		return unlock_level(Armory.SIDEARMS[choice])
 	return _level_of("part", [slot, choice])
 
 
@@ -154,11 +156,11 @@ static func allowed_build(build: int, level: int) -> int:
 	for slot in chosen.size():
 		if level < part_level(slot, int(chosen[slot])):
 			chosen[slot] = 0
-	return Attachments.build_code(chosen[0], chosen[1], chosen[2])
+	return Attachments.build_code(chosen[0], chosen[1], chosen[2], chosen[3])
 
 
 static func _part_name(part: Array) -> String:
-	return str([Attachments.OPTICS, Attachments.MUZZLES, Attachments.MAGAZINES][part[0]][part[1]])
+	return Attachments.choice_name(part[0], part[1])
 
 
 static func _level_of(kind: String, what: Variant) -> int:

@@ -70,7 +70,8 @@ static func reward_track(_room: float, short: bool) -> Control:
 		if next == 0 and at > level:
 			next = at
 		before += 1 if next == 0 else 0
-		row.add_child(_reward_tile(found[0], tile, at <= level, at == next))
+		for reward: Array in found:
+			row.add_child(_reward_tile(reward, tile, at <= level, at == next))
 	var offset := maxf((before - 1) * (tile.x + 6.0), 0.0)
 	scroll.ready.connect(func() -> void:
 		await scroll.get_tree().process_frame
@@ -103,14 +104,14 @@ static func _reward_tile(reward: Array, size: Vector2, earned: bool, next: bool)
 		var ink := UiStyle.TEXT
 		var glyph: String = KINDS[kind][1]
 		if kind == "charm":
-			ink = (Progression.CHARMS[reward[2]][1] as Color).lightened(0.15)
+			ink = (Progression.CHARMS[reward[2]][1] as Color).lightened(0.4)
 			glyph = CHARM_ICONS.get(reward[2], glyph)
 		elif kind == "part":
 			glyph = PART_ICONS[reward[2][0]]
 		picture = UiStyle.icon(glyph, 26, ink)
 		(picture as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	picture.modulate.a = 1.0 if earned or next else 0.45
+	picture.modulate.a = 1.0 if earned or next else 0.65
 	column.add_child(picture)
 	var title := CareerData.reward_name(reward)
 	column.add_child(MenuKit.trimmed(UiStyle.label(title, UiStyle.SIZE_XS,
@@ -282,7 +283,7 @@ static func weapons(page: VBoxContainer, room: float, data: Dictionary) -> void:
 		seen[int(row["id"])] = true
 		page.add_child(_weapon(row, room))
 	for id in Armory.WEAPONS.size():
-		if not seen.has(id) and (id in Armory.PRIMARIES or id == Armory.SIDEARM):
+		if not seen.has(id) and (id in Armory.PRIMARIES or id in Armory.SIDEARMS):
 			page.add_child(_weapon({"id": id, "title": Armory.title(id), "kills": 0, "headshots": 0,
 				"longest": 0, "level": 1, "progress": WeaponMastery.progress(0)}, room))
 

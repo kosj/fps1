@@ -119,7 +119,8 @@ func _card(choice: int, title: String, about: String, map_name: String) -> Butto
 	text.add_child(MenuKit.trimmed(UiStyle.label(title, UiStyle.SIZE_XS if _short
 		else UiStyle.SIZE_M, Color.WHITE, UiStyle.display_font()), true))
 	text.add_child(MenuKit.trimmed(UiStyle.label(about, UiStyle.SIZE_XS,
-		UiStyle.ACCENT if choice == NextVote.PROPOSAL else UiStyle.TEXT_DIM), true))
+		UiStyle.ACCENT if choice == NextVote.PROPOSAL else UiStyle.TEXT_DIM.lightened(0.2)),
+		true))
 	var count := UiStyle.label("", UiStyle.SIZE_M if _short else UiStyle.SIZE_L, Color.WHITE,
 		UiStyle.FONT_BOLD)
 	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER

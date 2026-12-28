@@ -17,13 +17,15 @@ const FONT_ICONS := preload("res://game/ui/fonts/icons.ttf")
 const INK := Color(0.035, 0.04, 0.05)
 const PANEL := Color(0.055, 0.065, 0.08, 0.88)
 const PANEL_SOFT := Color(0.055, 0.065, 0.08, 0.66)
-## 경기 화면 위의 판. 눈밭이나 하늘 위에서도 글자가 4.5:1을 넘게 읽히는 진하기다.
-const HUD_PANEL := Color(0.02, 0.025, 0.03, 0.78)
+## 경기 화면 위의 판. 눈밭이나 하늘 위에서도 글자(적 색까지)가 4.5:1을 넘게 읽히는 진하기다.
+const HUD_PANEL := Color(0.02, 0.025, 0.03, 0.85)
+## 배경 사진 위에 바로 놓는 메뉴 줄의 판. 사진이 아무리 밝아도 흐린 글자가 4.5:1을 넘는다.
+const NAV_PLATE := Color(0.035, 0.04, 0.05, 0.88)
 const LINE := Color(1.0, 1.0, 1.0, 0.1)
 const LINE_STRONG := Color(1.0, 1.0, 1.0, 0.24)
 const TEXT := Color(0.93, 0.94, 0.95)
 const TEXT_DIM := Color(0.64, 0.68, 0.73)
-const TEXT_FAINT := Color(0.5, 0.54, 0.59)
+const TEXT_FAINT := Color(0.56, 0.6, 0.65)
 const ACCENT := Color(0.96, 0.71, 0.24)
 const ACCENT_DARK := Color(0.1, 0.075, 0.02)
 const ALLY := Color(0.3, 0.64, 1.0)

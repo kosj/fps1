@@ -72,8 +72,8 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.3, 1.0);
 	SPECULAR = 0.3 * light.x * baked.r;
 	AO = light.x * baked.r;
-	EMISSION = color * bounced(light.y * baked.r, world_position, n);
 	sun_visible = sun_visibility(world_position, n, false) * smoothstep(0.05, 0.45, baked.r);
+	EMISSION = color * held_glow(light.y, world_position, n, NORMAL, sun_visible) * baked.r;
 }
 
 void light() {

@@ -3,9 +3,12 @@ extends Control
 ##
 ## - 화면 왼쪽을 누른 자리에 가상 스틱이 생긴다. 끝까지 앞으로 밀면 달린다.
 ## - 화면 오른쪽을 끌면 시선이 돈다. 발사 버튼을 누른 채 끌어도 시선이 돈다.
-## - 버튼: 발사, 정조준(설정에 따라 누를 때마다 켜고 끄거나 누르는 동안), 점프, 앉기(누르는 동안), 재장전,
-##   무기 교체, 수류탄, 섬광탄, 근접 공격, 일시 정지, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은
-##   "scoreboard" 동작을 누른다), 킬스트릭 세 칸(모으는 중에는 진행 막대, 준비되면 호박색).
+## - 버튼: 발사, 정조준과 앉기(설정에 따라 누를 때마다 켜고 끄거나 누르는 동안), 점프, 재장전, 무기 교체,
+##   수류탄과 섬광탄(누르고 있으면 신관을 태우고 떼면 던진다. 누른 채 끌어 던질 곳을 겨눈다), 근접 공격,
+##   일시 정지, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다), 킬스트릭 세 칸
+##   (모으는 중에는 진행 막대, 준비되면 호박색. 공습은 누르고 있는 동안 떨어질 자리를 보여 준다).
+## - 켜 둔 앉기는 다시 누르거나, 뛰어오르거나, 스틱을 끝까지 밀어 달리면 풀린다. 달리는 중에 누르면 미끄러진다.
+## - 자동 발사(설정, 처음에는 꺼짐): 조준선이 보이는 적의 몸 위에 있으면 발사 단추를 대신 누른다.
 ## - 자리와 크기는 touch_layout.gd가 정한다(왼손잡이, 크기, 플레이어가 옮긴 자리, 노치를 피한 안전 영역).
 ## - 죽었거나 점수판·결과가 떠 있으면(covered) 전투 버튼을 아예 그리지 않고 새로 눌리지도 않는다.
 ##
@@ -22,6 +25,7 @@ const Settings := preload("res://game/core/settings.gd")
 const Options := preload("res://game/core/options.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
+const AimAssist := preload("res://game/player/aim_assist.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
@@ -30,7 +34,7 @@ const ICONS := {
 }
 ## 첫 경기에서 버튼 아래에 붙는 이름표.
 const NAMES := {
-	"fire": "FIRE", "aim": "AIM", "jump": "JUMP", "crouch": "SLIDE", "reload": "RELOAD",
+	"fire": "FIRE", "aim": "AIM", "jump": "JUMP", "crouch": "CROUCH", "reload": "RELOAD",
 	"weapon": "SWAP", "grenade": "FRAG", "tactical": "FLASH", "melee": "MELEE", "score": "SCORES",
 }
 const STICK_RADIUS := 80.0
@@ -38,6 +42,20 @@ const STICK_RADIUS := 80.0
 const ALWAYS := ["pause", "score"]
 const SPRINT_THRESHOLD := 0.92
 const TAP_HOLD_TIME := 0.12
+## 짧게 눌러도 한 틱 넘게 이어지고, 누르고 있으면 그대로 눌린 채인 버튼과 그 비트.
+const HOLDS := {
+	"jump": InputCmd.JUMP, "crouch": InputCmd.CROUCH, "grenade": InputCmd.GRENADE,
+	"tactical": InputCmd.TACTICAL, "streak_3": InputCmd.STREAK_3,
+}
+## 누른 순간만 뜻이 있는 버튼.
+const TAPS := {
+	"reload": InputCmd.RELOAD, "melee": InputCmd.MELEE, "streak_1": InputCmd.STREAK_1,
+	"streak_2": InputCmd.STREAK_2,
+}
+## 누른 채 끌면 시선도 도는 버튼.
+const DRAG_LOOKS := ["look", "fire", "grenade", "tactical", "streak_3"]
+## 자동 발사가 적을 알아보고 쏘기까지의 틱 수(약 0.1초).
+const AUTO_WAIT := 6
 
 ## 가상 스틱의 값. x: 좌우, y: 전후(전진이 -1).
 var move := Vector2.ZERO
@@ -64,12 +82,17 @@ var _places := {}
 var _places_for := Vector3.ZERO
 var _left_handed := false
 var _hold_aim := false
+var _hold_crouch := false
+var _auto_fire := false
+## 조준선이 적 위에 머문 틱 수.
+var _on_target := 0
 var _stick_index := -1
 var _stick_origin := Vector2.ZERO
 ## 터치 번호 -> 역할("stick", "look", 또는 버튼 이름).
 var _roles := {}
 var _held := {}
 var _aim_on := false
+var _crouch_on := false
 var _tap_left := {}
 var _weapon_steps := 0
 
@@ -118,27 +141,32 @@ func buttons() -> int:
 		bits |= InputCmd.FIRE
 	if _is_aiming():
 		bits |= InputCmd.AIM
-	if _held.has("crouch") or _tap_left.has("crouch"):
+	if _crouch_on:
 		bits |= InputCmd.CROUCH
-	if _held.has("jump") or _tap_left.has("jump"):
-		bits |= InputCmd.JUMP
-	if _tap_left.has("reload"):
-		bits |= InputCmd.RELOAD
-	if _tap_left.has("grenade"):
-		bits |= InputCmd.GRENADE
-	if _tap_left.has("tactical"):
-		bits |= InputCmd.TACTICAL
-	if _tap_left.has("melee"):
-		bits |= InputCmd.MELEE
-	if _tap_left.has("streak_1"):
-		bits |= InputCmd.STREAK_1
-	if _tap_left.has("streak_2"):
-		bits |= InputCmd.STREAK_2
-	if _tap_left.has("streak_3"):
-		bits |= InputCmd.STREAK_3
-	if move.y < -SPRINT_THRESHOLD:
+	for button: String in HOLDS:
+		if _held.has(button) or _tap_left.has(button):
+			bits |= int(HOLDS[button])
+	for button: String in TAPS:
+		if _tap_left.has(button):
+			bits |= int(TAPS[button])
+	if _is_sprinting():
 		bits |= InputCmd.SPRINT
 	return bits
+
+
+## 자동 발사가 이번 틱에 발사 단추를 누를지. 켜 두지 않았으면 언제나 false다.
+## targets는 지금 보이는 적들의 가슴 위치(Player.assist_targets), weapon은 weapon_controller.gd.
+## 한 발씩 나가는 총은 한 틱 걸러 떼었다 눌러야 다음 발이 나간다.
+func auto_shot(eye: Vector3, yaw: float, pitch: float, targets: Array, weapon: Object) -> bool:
+	if not _auto_fire or bool(weapon.data.blade) or _held.has("grenade") or _held.has("tactical"):
+		_on_target = 0
+		return false
+	var reach := AimAssist.AIM_REACH if _is_aiming() else AimAssist.HIP_REACH
+	if not AimAssist.on_body(eye, yaw, pitch, targets, reach):
+		_on_target = 0
+		return false
+	_on_target += 1
+	return _on_target > AUTO_WAIT and (bool(weapon.data.automatic) or _on_target % 2 == 0)
 
 
 ## 무기 교체 버튼이 눌린 횟수를 돌려주고 0으로 되돌린다.
@@ -156,6 +184,8 @@ func release_all() -> void:
 	_held.clear()
 	_tap_left.clear()
 	_aim_on = false
+	_crouch_on = false
+	_on_target = 0
 	_stick_index = -1
 	move = Vector2.ZERO
 
@@ -187,8 +217,11 @@ func handle_touch(index: int, at: Vector2, pressed: bool) -> void:
 func handle_drag(index: int, at: Vector2, relative: Vector2) -> void:
 	var role: String = _roles.get(index, "")
 	if role == "stick":
+		var ran := _is_sprinting()
 		move = ((at - _stick_origin) / STICK_RADIUS).limit_length(1.0)
-	elif role == "look" or role == "fire" or (role == "aim" and _hold_aim):
+		if _is_sprinting() and not ran:
+			_crouch_on = false
+	elif role in DRAG_LOOKS or (role == "aim" and _hold_aim):
 		look.emit(relative)
 
 
@@ -204,14 +237,32 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
-		"reload", "grenade", "tactical", "melee", "streak_1", "streak_2", "streak_3":
+		"reload", "melee", "streak_1", "streak_2":
 			_tap_left[button] = TAP_HOLD_TIME
-		"jump", "crouch":
+		"jump", "grenade", "tactical", "streak_3":
 			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다.
 			_tap_left[button] = TAP_HOLD_TIME
 			_held[button] = true
+			if button == "jump":
+				_crouch_on = false
+		"crouch":
+			_press_crouch()
 		_:
 			_held[button] = true
+
+
+## 앉기: 달리는 중이면 미끄러지기만 하고, 아니면 앉은 채로 두거나 일으켜 세운다.
+func _press_crouch() -> void:
+	if _hold_crouch or _is_sprinting():
+		_tap_left["crouch"] = TAP_HOLD_TIME
+		_held["crouch"] = true
+		return
+	_crouch_on = not _crouch_on
+
+
+## 스틱을 끝까지 앞으로 밀었는지.
+func _is_sprinting() -> bool:
+	return move.y < -SPRINT_THRESHOLD
 
 
 func _area() -> Vector2:
@@ -236,20 +287,27 @@ func _layout() -> Dictionary:
 		_places = TouchLayout.current(area)
 		_left_handed = Options.on("touch_left")
 		_hold_aim = str(Options.value("touch_aim")) == "hold"
+		_hold_crouch = str(Options.value("touch_crouch")) == "hold"
+		_auto_fire = Options.on("touch_autofire")
 		self_modulate.a = Settings.touch_opacity()
 	return _places
 
 
+## 손가락이 닿은 단추. 누르는 범위는 보이는 것보다 조금 넓어서, 둘에 걸치면 가까운 쪽을 고른다.
 func _button_at(at: Vector2) -> String:
 	var layout := _layout()
+	var best := ""
+	var closest := 1.15
 	for button: String in layout:
 		if covered and not button in ALWAYS:
 			continue
 		var spec: Array = layout[button]
 		var center: Vector2 = spec[0]
-		if at.distance_to(center) <= float(spec[1]) * 1.15:
-			return button
-	return ""
+		var reach := at.distance_to(center) / float(spec[1])
+		if reach <= closest:
+			closest = reach
+			best = button
+	return best
 
 
 func _draw() -> void:
@@ -260,7 +318,11 @@ func _draw() -> void:
 		if covered and not button in ALWAYS:
 			continue
 		var spec: Array = layout[button]
-		var active := _is_aiming() if button == "aim" else _held.has(button)
+		var active := _held.has(button)
+		if button == "aim":
+			active = _is_aiming()
+		elif button == "crouch":
+			active = active or _crouch_on
 		_draw_button(button, spec[0], spec[1], active)
 	if covered:
 		return

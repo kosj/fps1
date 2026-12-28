@@ -32,7 +32,7 @@ const LINES := {
 		"Drag the right side to look. AIM, then hold FIRE."],
 	"reload": [["reload"], "Reload before the magazine runs dry.",
 		"RELOAD before the magazine runs dry."],
-	"slide": [["crouch"], "Press while sprinting to slide.", "Press SLIDE while sprinting."],
+	"slide": [["crouch"], "Press while sprinting to slide.", "Tap CROUCH while sprinting."],
 	"grenade": [["grenade", "tactical"], "Throw a frag or a flashbang.",
 		"FRAG kills around corners. FLASH blinds."],
 	"scores": [["scoreboard", "pause"], "Hold for scores. Pause to change your loadout.",

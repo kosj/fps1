@@ -26,7 +26,12 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
-	_plan = [
+	_plan = _make_plan()
+
+
+## 찍을 차례. 다른 장면(fx_shots.gd)은 이것만 바꾼다.
+func _make_plan() -> Array:
+	return [
 		[5, _start], [40, _begin], [80, _place.bind(0, 0, 9.0)], [110, "hip_rifle"],
 		[112, _press.bind("fire")], [122, "firing"], [123, _release.bind("fire")],
 		[140, _place.bind(0, 2, 9.0)], [180, "hip_shotgun"],
@@ -102,11 +107,14 @@ func _face(open: bool) -> void:
 	for step in 24:
 		var yaw := TAU * step / 24.0
 		var toward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
-		var wall: Dictionary = _player.get("weapon").call(
-			"world_ray", _player.call("eye_position"), toward, 1)
+		var eye: Vector3 = _player.call("eye_position")
+		var aside := toward.cross(Vector3.UP)
 		var room := 60.0
-		if not wall.is_empty():
-			room = _player.global_position.distance_to(wall["position"])
+		# 트인 쪽은 1.5 m 너비로 잰다: 한 줄만 재면 모서리를 스치는 쪽을 트였다고 본다.
+		for offset: Vector3 in ([Vector3.ZERO, aside * 1.5, -aside * 1.5] if open else [Vector3.ZERO]):
+			var wall: Dictionary = _player.get("weapon").call("world_ray", eye + offset, toward, 1)
+			if not wall.is_empty():
+				room = minf(room, (eye + offset).distance_to(wall["position"]))
 		var score := room if open else 100.0 - room
 		if score > best:
 			best = score

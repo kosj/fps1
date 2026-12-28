@@ -3,6 +3,7 @@ extends RefCounted
 ## 키와 조준 방식, 조준선, 색처럼 매번 설정에서 읽는 것은 할 일이 없다.
 
 const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 
 
@@ -12,6 +13,8 @@ static func apply(node: Node, player, key: String) -> void:
 			Settings.apply_ui_scale(node.get_tree().root)
 		Settings.RENDER_SCALE, Settings.LOW_GRAPHICS:
 			Settings.apply_render_scale(node.get_viewport())
+		"fps_cap", "vsync":
+			Options.apply_frame_rate()
 	if player == null:
 		return
 	match key:

@@ -197,6 +197,12 @@ func test_weapon_rules_pick_the_weapon() -> String:
 	var snipers := _rules({"mode": "tdm", "weapons": "sniper"})
 	if WeaponPool.code_for(snipers, _entry(0), wanted) != wanted:
 		return "your own sniper build should be kept"
+	# 권총만 쓰는 규칙에서는 고른 보조 무기를 든다.
+	var pistols := _rules({"mode": "tdm", "weapons": "pistol"})
+	for choice in Armory.SIDEARMS.size():
+		var picked := Attachments.pack(0, Attachments.build_code(1, 0, 0, choice))
+		if WeaponPool.code_for(pistols, _entry(0), picked) != Armory.SIDEARMS[choice]:
+			return "pistols only should give the sidearm you picked (%d)" % choice
 	var lottery := _rules({"mode": "tdm", "weapons": "random"})
 	var kinds := {}
 	for attempt in 60:
@@ -291,3 +297,14 @@ func test_streaks_come_round_again_and_can_be_off() -> String:
 	for kill in 6:
 		streaks.on_kill(me, {})
 	return "" if Killstreaks.ready_list(me).is_empty() else "killstreaks were off"
+
+
+## 건 게임을 끝까지 하면 게임에 있는 무기를 모두 한 번은 든다.
+func test_the_gun_game_ladder_has_every_weapon() -> String:
+	var held := {}
+	for tier in GunGame.size():
+		held[Attachments.primary_of(GunGame.code(tier))] = true
+	for id in Armory.WEAPONS.size():
+		if not held.has(id):
+			return "%s is not in the ladder" % Armory.title(id)
+	return ""

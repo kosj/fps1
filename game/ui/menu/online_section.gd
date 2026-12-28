@@ -72,7 +72,7 @@ func _init(canvas: Vector2, room: float) -> void:
 	var footer: BoxContainer = UiStyle.column(8) if stacked else UiStyle.row(10)
 	add_child(footer)
 	join_button = MenuKit.icon_button("PLAY ONLINE", "wifi", "PrimaryButton")
-	join_button.custom_minimum_size.y = 50.0 if short else 58.0
+	join_button.custom_minimum_size.y = UiScreen.tap(50.0 if short else 58.0)
 	join_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join_button.pressed.connect(_join.bind(DEFAULT_ADDRESS))
 	footer.add_child(join_button)

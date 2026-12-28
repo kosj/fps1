@@ -327,8 +327,11 @@ static func info(changes: Dictionary) -> Dictionary:
 		"other": 97, "over": false, "time": 251.0, "zones": [], "team": 0,
 		"row": [1, 0, 21, 8, false, "SilverFalcon77", 2450, 5, 9, 410], "rank": 1, "players": 12,
 		"objective": "CAPS", "medals": 6, "custom": false, "extra": {},
-		"career": {"xp": 2700, "earned": 2950, "level": 3, "progress": [700, 1200],
+		"career": {"xp": 2700, "earned": 4650, "level": 3, "progress": [700, 1200],
 			"next": CareerData.next_unlock(1000),
+			"sources": [["KILL", 21, 2100], ["CHALLENGE", 1, 700], ["VICTORY", 1, 500],
+				["HEADSHOT", 5, 250], ["CAPTURE", 5, 1000], ["DOUBLE KILL", 2, 100]],
+			"unlocked": CareerData.Progression.rewards_at(3),
 			"challenges": [["Capture 4 zones in Domination", 700]]},
 	}
 	data.merge(changes, true)
