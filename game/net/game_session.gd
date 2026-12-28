@@ -202,7 +202,7 @@ func _change_map(map_name: String) -> void:
 func _use_rules(custom: CustomRules) -> void:
 	_rules.custom = custom
 	_view.custom = custom
-	_streaks.enabled = bool(custom.value("streaks"))
+	_streaks.use_rules(custom)
 	if _local != null:
 		_local.apply_rules(custom)
 
@@ -475,7 +475,9 @@ func _add_bots(count: int) -> void:
 	for index in count:
 		var id := 1000 + index
 		var entry := _add_participant(id, "bot")
-		var level: String = _rules.custom.bot_difficulty(index) if _rules.custom.custom else _difficulty
+		var level := _difficulty
+		if _rules.custom.custom:
+			level = _rules.custom.bot_difficulty(index, int(entry["team"]) == 0)
 		_director.add_bot(id, entry, (id + int(_args.get("seed", "0"))) * 7919, level)
 		Authority.choose_primary(entry, BotDirector.loadout(index), _rules)
 	_rules.players = _peers.size()
@@ -521,10 +523,9 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 		entry["avatar"].play_shot(quiet)
 
 
-## 태어날 자리. 개인전과 생존의 적은 맵 전체에서 고른다.
+## 태어날 자리. 개인전, 생존의 적, 감염자는 맵 전체에서 고른다.
 func _pick_spawn(team: int, id: int) -> Transform3D:
-	var open: bool = _rules.custom.is_solo() or (_rules.survival != null and team == 1)
-	return _spawns.choose(_map, _peers, id, team, open)
+	return _spawns.choose(_map, _peers, id, team, Roster.spawns_anywhere(_rules, team))
 
 
 func _recolor_avatars() -> void:
@@ -559,6 +560,9 @@ func _rpc_input(data: Array) -> void:
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
 	_update_match(delta)
+	if _rules.teams_changed:
+		_rules.teams_changed = false
+		_recolor_avatars()
 	_spawns.tick(delta)
 	for bomb: Array in _streaks.tick(_peers, delta):
 		_on_grenade_exploded(bomb[0], bomb[1], "airstrike")
@@ -567,9 +571,9 @@ func _tick_authority(delta: float) -> void:
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		var player = entry["player"]
-		if not player.alive and not frozen:
+		if not player.alive and (not frozen or _rules.elimination != null):
 			entry["respawn"] = float(entry["respawn"]) - delta
-			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry, id - 1000):
+			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry):
 				_respawn(id, entry)
 		player.health = Vitals.regenerate(player.health, Authority.max_health(entry),
 			float(entry["since_damage"]), delta, _rules.custom.regen())
@@ -618,6 +622,8 @@ func _simulate_peer(entry: Dictionary, delta: float, frozen: bool) -> void:
 func _update_match(delta: float) -> void:
 	if _clock.scoring():
 		_rules.update(delta, _peers, _team_scores, stats)
+		_clock.hold(_rules.hold_time)
+		_rules.hold_time = 0.0
 	var decided := _clock.scoring() and Roster.is_over(_rules, _peers, _team_scores)
 	match _clock.tick(delta, decided, Roster.is_tied(_rules, _peers, _team_scores)):
 		MatchClock.FINISHED:

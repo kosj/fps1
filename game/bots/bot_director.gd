@@ -9,6 +9,7 @@ const InputCmd := preload("res://game/player/input_cmd.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const BotOrders := preload("res://game/bots/bot_orders.gd")
+const BotSkill := preload("res://game/bots/bot_skill.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
@@ -81,7 +82,7 @@ func use_map(map: Node3D) -> void:
 ## 봇을 만들어 참가자 기록에 붙인다.
 func add_bot(id: int, entry: Dictionary, p_seed: int, level: String) -> CombatBot:
 	var bot := CombatBot.new(p_seed, entry["player"].rotation.y)
-	bot.set_difficulty(level, true)
+	bot.set_difficulty(BotSkill.mixed(id) if level == "mixed" else level, true)
 	entry["bot"] = bot
 	entry["player"].weapon.fired.connect(bot.on_fired)
 	var view := BotView.new()

@@ -12,6 +12,7 @@ const BotRoam := preload("res://game/bots/bot_roam.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
+const Infection := preload("res://game/match/infection.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 ## 거점 안에서 서는 자리(가운데에서의 거리)와, 둘레를 지키는 자리의 거리.
 const RING := 2.2
@@ -26,16 +27,19 @@ var roam := BotRoam.new()
 var _cover: CoverMap
 ## 봇 id -> [맡은 일(글자), 거점이나 군번줄 번호]. 일을 자꾸 바꾸지 않게 기억한다.
 var _jobs := {}
+var _fort := Vector3.INF
 
 
 func use_map(map: Node3D, cover: CoverMap) -> void:
 	_cover = cover
+	_fort = Vector3.INF
 	roam.use_map(map, cover)
 	_jobs.clear()
 
 
 func reset() -> void:
 	_jobs.clear()
+	_fort = Vector3.INF
 	roam.reset()
 
 
@@ -88,6 +92,16 @@ func _assign(
 				_guard_people(peers, views, team, ids, now)
 			else:
 				_attack_wave(peers, views, ids, now)
+		"inf":
+			if team == Infection.SURVIVORS:
+				_guard_people(peers, views, team, ids, now)
+			else:
+				_attack_wave(peers, views, ids, now)
+		"elim":
+			if rules.elimination.hunting():
+				_attack_wave(peers, views, ids, now)
+			else:
+				_team_fight(peers, views, team, ids, now)
 		_:
 			_team_fight(peers, views, team, ids, now)
 
@@ -219,11 +233,12 @@ func _team_fight(
 		_keep_roaming(peers, views, id, now)
 
 
-## 생존의 우리 편: 사람(없으면 자기들끼리) 둘레의 엄폐물에서 버틴다.
+## 생존의 우리 편과 감염의 생존자: 사람 둘레의 엄폐물에서 버틴다. 사람이 없으면 맵에서 가장 구석진
+## 자리 하나를 골라 함께 버틴다.
 func _guard_people(
 	peers: Dictionary, views: Dictionary, team: int, ids: Array, _now: float
 ) -> void:
-	var center := _middle_of(peers, ids)
+	var center := _stronghold(_middle_of(peers, ids))
 	for id: int in peers:
 		if not views.has(id) and int(peers[id]["team"]) == team and peers[id]["player"].alive:
 			center = peers[id]["player"].global_position
@@ -236,6 +251,21 @@ func _guard_people(
 			continue
 		_job(id, "guard", 0)
 		_give(peers, views, id, BotView.Order.HOLD, _free_post(views, id, center, 3.0, 10.0), 9.0)
+
+
+## 버틸 자리: 숨을 곳이 많고 멀리서 보이지 않는 지점. 판마다 하나를 골라 끝까지 쓴다.
+func _stronghold(near: Vector3) -> Vector3:
+	if _fort != Vector3.INF or _cover == null or not _cover.is_ready() or _cover.points.is_empty():
+		return _fort if _fort != Vector3.INF else near
+	var best := -INF
+	for index in _cover.points.size():
+		var at: Vector3 = _cover.points[index]
+		var value := mini(_cover.posts(at, 0.0, 8.0).size(), 12) * 2.0 - _cover.exposure(index) \
+			- near.distance_to(at) * 0.25 + randf() * 10.0
+		if value > best:
+			best = value
+			_fort = at
+	return _fort
 
 
 ## 생존의 적: 가장 가까운 사람에게 몰려간다. 멀리 보는 총은 전망 좋은 자리에서 쏜다.

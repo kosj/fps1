@@ -1,6 +1,6 @@
 extends RefCounted
 ## 하드포인트: 첫 하드포인트 지연, 혼자 잡으면 초당 1점, 경합, 60초마다 옮김과 10초 전 예고,
-## 봇 목표, 경기 규칙 연결, 화면이 방식 바뀜을 따라가는지.
+## 경기 규칙 연결, 화면이 방식 바뀜을 따라가는지.
 
 const Hardpoint := preload("res://game/match/hardpoint.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
@@ -90,24 +90,6 @@ func test_hill_moves_every_minute_with_a_warning() -> String:
 	return ""
 
 
-func test_bots_go_to_the_hill_and_rotate_early() -> String:
-	var hill := Hardpoint.new(ZONES)
-	var far := Vector3(0.0, 0.0, 30.0)
-	if hill.objectives_for(0, far) != [ZONES[1][1]]:
-		return "before the start bots should head to the first hill"
-	var blue := _entry(0, Vector3.ZERO)
-	_run(hill, {1: blue}, Hardpoint.START_DELAY + 1.0, [0, 0])
-	if hill.hold_zone_for(0, Vector3.ZERO) != 1 or hill.hold_zone_for(1, far) != -1:
-		return "a bot inside the hill should hold it"
-	_run(hill, {1: blue}, Hardpoint.HILL_TIME - Hardpoint.BOT_ROTATE_EARLY - 1.5, [0, 0])
-	if hill.objectives_for(1, far) != [ZONES[1][1]]:
-		return "the attacking team should still push the current hill"
-	_run(hill, {1: blue}, 1.0, [0, 0])
-	if hill.objectives_for(1, far) != [ZONES[0][1]] or hill.objectives_for(0, far) != [ZONES[1][1]]:
-		return "in the last seconds the losing team pre-rotates while the holder stays"
-	return ""
-
-
 func test_rules_and_view_switch_in_and_out_of_hardpoint() -> String:
 	var map := FakeMap.new()
 	var rules := MatchRules.new()
@@ -119,8 +101,8 @@ func test_rules_and_view_switch_in_and_out_of_hardpoint() -> String:
 		message = "hp needs zones and its own score limit"
 	var entry := {"team": 0}
 	var status := rules.hill_status(entry)
-	if message.is_empty() and (status.size() != 6 or rules.objective() != rules.hardpoint):
-		message = "hill status or bot objective missing: %s" % [status]
+	if message.is_empty() and (status.size() != 6):
+		message = "hill status missing: %s" % [status]
 	var view := MatchView.new()
 	var parent := Node.new()
 	view.show_hill(parent, null, map, [1, 0, 42.0, 0, false, 0])

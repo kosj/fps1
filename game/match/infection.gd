@@ -1,0 +1,127 @@
+extends RefCounted
+## 감염(Call of Duty의 Infected). 모두 생존자(0팀)로 시작하고, OUTBREAK초 뒤 몇 명이 감염자(1팀)가 된다.
+## - 생존자가 쓰러지면(자폭과 추락도) 감염자로 다시 나온다. 감염자는 칼만 들고 끝없이 나온다.
+## - 첫 감염자는 산탄총을 든다. 둘째 감염자가 생기면 다음 목숨부터 칼로 바뀐다(원작과 같다).
+## - 시간이 다 될 때까지 생존자가 한 명이라도 남으면 생존자가, 모두 감염되면 감염자가 이긴다.
+## - 마지막 생존자는 체력이 늘고 탄이 가득 찬다(혼자 남은 사람의 마지막 싸움).
+## - 늦게 들어온 사람은 감염자로 시작한다.
+## 점수판의 왼쪽은 남은 생존자, 오른쪽은 감염자 수다. 판정 권한이 있는 쪽에서만 돈다.
+
+const Armory := preload("res://game/weapons/armory.gd")
+const SURVIVORS := 0
+const INFECTED := 1
+const OUTBREAK := 12.0
+## 참가자 이만큼마다 첫 감염자 한 명.
+const PER_CARRIER := 7
+const CARRIER_WEAPON := 2
+const LAST_STAND_HEALTH := 200.0
+## 감염자를 쓰러뜨리거나 감염시켰을 때 점수판 목표 칸이 아니라 킬로 센다. 버틴 시간은 이만큼마다 한 칸.
+const HOLD_SECONDS := 10.0
+
+## 첫 감염까지 남은 시간(초). 0이면 이미 퍼졌다.
+var outbreak_left := OUTBREAK
+## 지금까지 감염된 수(첫 감염자 포함).
+var turned := 0
+var _carriers := 0
+var _last_stand := false
+var _rng := RandomNumberGenerator.new()
+
+
+func reset() -> void:
+	outbreak_left = OUTBREAK
+	turned = 0
+	_carriers = 0
+	_last_stand = false
+
+
+func spreading() -> bool:
+	return outbreak_left <= 0.0
+
+
+## 새로 들어온 참가자의 팀.
+func team_for_new() -> int:
+	return INFECTED if spreading() else SURVIVORS
+
+
+## 한 틱. 첫 감염자를 고르고, 남은 사람 수를 점수판에 적는다. 팀이 바뀐 사람이 있으면 true.
+func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
+	var changed := false
+	if outbreak_left > 0.0:
+		outbreak_left = maxf(outbreak_left - delta, 0.0)
+		if outbreak_left <= 0.0:
+			_break_out(peers)
+			changed = true
+	var alive := survivors(peers)
+	for id: int in peers:
+		var entry: Dictionary = peers[id]
+		if int(entry["team"]) == INFECTED:
+			# 감염자는 수류탄을 던지지 못한다. 섬광탄 하나로 버티는 곳을 연다.
+			entry["player"].grenades = 0
+		elif entry["player"].alive and spreading():
+			entry["held"] = float(entry.get("held", 0.0)) + delta
+	if spreading() and alive.size() == 1 and not _last_stand:
+		_last_stand = true
+		_brace(peers[alive[0]])
+	team_scores[SURVIVORS] = alive.size()
+	team_scores[INFECTED] = peers.size() - alive.size()
+	return changed
+
+
+## 아직 감염되지 않고 살아 있는 사람들의 id.
+func survivors(peers: Dictionary) -> Array:
+	var found: Array = []
+	for id: int in peers:
+		if int(peers[id]["team"]) == SURVIVORS and peers[id]["player"].alive:
+			found.append(id)
+	return found
+
+
+func is_over(peers: Dictionary) -> bool:
+	return spreading() and peers.size() > 1 and survivors(peers).is_empty()
+
+
+func winner(peers: Dictionary) -> int:
+	return INFECTED if survivors(peers).is_empty() else SURVIVORS
+
+
+## 쓰러진 사람이 다시 나올 때: 생존자였으면 감염자가 된다. 무기를 정한다.
+func turn(entry: Dictionary) -> void:
+	if not spreading():
+		return
+	if int(entry["team"]) == SURVIVORS:
+		entry["team"] = INFECTED
+		turned += 1
+	entry["max_health"] = 0.0
+	var armed: bool = entry.get("carrier", false) and turned <= _carriers
+	entry["primary"] = CARRIER_WEAPON if armed else Armory.KNIFE
+
+
+## 마지막 한 명이 남았는지(화면과 봇이 읽는다).
+func last_stand() -> bool:
+	return _last_stand
+
+
+## 첫 감염자: 봇이 있으면 봇 가운데서 고른다(혼자 하는 사람이 시작하자마자 감염되면 심심하다).
+func _break_out(peers: Dictionary) -> void:
+	var pool := peers.keys().filter(
+		func(id: int) -> bool: return str(peers[id]["kind"]) == "bot")
+	if pool.is_empty():
+		pool = peers.keys()
+	for number in clampi(roundi(float(peers.size()) / PER_CARRIER), 1, pool.size()):
+		var id: int = pool[_rng.randi_range(0, pool.size() - 1)]
+		pool.erase(id)
+		var entry: Dictionary = peers[id]
+		_carriers += 1
+		entry["carrier"] = true
+		entry["team"] = INFECTED
+		turned += 1
+		entry["primary"] = CARRIER_WEAPON
+		entry["player"].alive = false
+		entry["respawn"] = 0.0
+
+
+func _brace(entry: Dictionary) -> void:
+	entry["max_health"] = LAST_STAND_HEALTH
+	entry["player"].health = LAST_STAND_HEALTH
+	entry["player"].weapon.reset()
+	entry["player"].grenades = maxi(entry["player"].grenades, 1)

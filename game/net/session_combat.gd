@@ -79,6 +79,7 @@ func apply_damage(
 		target.show_damage_from(shooter.global_position)
 	if shooter_id == target_id:
 		return
+	_drain(shooter_entry, target_entry, amount)
 	if str(shooter_entry["kind"]) == "peer":
 		_session.send_to(shooter_id, "_rpc_hit", [headshot, killed, at])
 	elif str(shooter_entry["kind"]) == "local":
@@ -134,6 +135,15 @@ func _on_killed(
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else {}, target_entry)
 	_session.announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
+
+
+## 흡혈 규칙: 준 피해의 일부만큼 회복한다.
+func _drain(entry: Dictionary, target_entry: Dictionary, amount: float) -> void:
+	var share := float(_session.rules().custom.value("drain"))
+	var player = entry["player"]
+	if share > 0.0 and player.alive and int(entry["team"]) != int(target_entry["team"]):
+		var gained := minf(amount, 100.0) * share
+		player.health = minf(player.health + gained, Authority.max_health(entry))
 
 
 func _reward(entry: Dictionary, custom) -> void:
