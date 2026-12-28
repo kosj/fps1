@@ -6,6 +6,7 @@ extends Node
 ##   (tools/web/stage_site.py).
 ## 데스크톱과 서버 빌드는 에셋이 본 팩에 들어 있어서 할 일이 없다.
 
+const OldSave := preload("res://game/core/old_save.gd")
 const BOOT := ["heavy", "light"]
 ## 받기에 실패하면 이만큼 쉬고 다시 받는다(초).
 const RETRY := 3.0
@@ -19,6 +20,8 @@ static var _maps := {}
 
 
 func _init() -> void:
+	# 다른 자동 로드가 설정을 읽기 전에 해야 해서 여기서 부른다.
+	OldSave.bring(OS.get_user_data_dir())
 	if not OS.has_feature("web"):
 		return
 	mounted = true

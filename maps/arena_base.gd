@@ -10,6 +10,7 @@ extends Node3D
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const Ambience := preload("res://game/audio/ambience.gd")
 const Kit := preload("res://maps/arena_kit.gd")
 const CONTAINER_KINDS := ["container", "container_blue", "container_rust"]
 const CONTAINER := "container"
@@ -258,12 +259,6 @@ func add_buildings(items: Array, kind: String) -> void:
 		Dressing.add_building(self, item[0], item[1], kind)
 
 
-## 반복 재생되는 배경음.
-func play_ambience(stream: AudioStream, volume_db: float) -> void:
-	var ambience := AudioStreamPlayer.new()
-	var loop := stream as AudioStreamOggVorbis
-	loop.loop = true
-	ambience.stream = loop
-	ambience.volume_db = volume_db
-	ambience.autoplay = true
-	add_child(ambience)
+## 배경음: 바탕 소리와 자리에서 나는 소리(game/audio/ambience.gd의 표).
+func play_ambience(stream: AudioStream, _volume_db: float) -> void:
+	Ambience.start(self, stream)

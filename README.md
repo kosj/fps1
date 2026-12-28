@@ -1,4 +1,4 @@
-# FPS1
+# IRONYARD
 
 Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다. Godot 4.7로 개발합니다.
 
@@ -36,7 +36,7 @@ Windows와 웹에서 서비스하는 6v6 멀티플레이 1인칭 슈터입니다
 | 점수판 | Tab을 누르는 동안(터치는 오른쪽 위 표 아이콘), 죽었을 때, 판이 끝났을 때. 점수 순: 킬 100, 점령 200, 군번줄 확인 75·거부 50, 하드포인트 1초 5. 방식별 목표 칸(점령전 CAPS, 킬 컨펌드 TAGS, 하드포인트 TIME). 판이 끝나면 상위 3명과 MVP. 봇은 이름 옆에 BOT |
 | 킬스트릭 | 죽지 않고 3킬이면 UAV, 4킬이면 카운터 UAV, 6킬이면 정밀 공습을 얻는다(Modern Warfare 2 구성). 3, 4, 5로 쓴다(터치는 오른쪽 위 세 칸). UAV는 30초 동안 우리 팀 미니맵에 3초마다 적 전원을, 카운터 UAV는 30초 동안 상대 미니맵을 막는다. 정밀 공습은 조준한 곳을 가운데로 바라보는 방향을 따라 3초 뒤 폭탄 다섯 발(제트기 두 대가 지나간다, 부른 사람과 아군은 무사, 미니맵에 폭격 줄). 얻은 것은 죽어도 남고 판이 끝나면 사라진다. 봇은 얻자마자 쓴다(카운터 UAV는 상대 UAV가 떴을 때) |
 | 미니맵 | 왼쪽 위. 내가 가운데에서 위를 보도록 지도가 돈다. 아군은 파란 화살표(죽은 자리엔 잠깐 X), 적은 총을 쏠 때만 그 자리에 빨간 점이 잠깐 뜬다. 점령전 거점은 팀 색 원으로, 범위 밖이면 가장자리에 붙는다 |
-| 소리 | 시작 화면 음악(SETTINGS의 Menu music으로 끄고 켠다), 아나운서(경기 시작, 1분 남음, 승리/패배, 거점 확보/상실), 판 결과 음악 |
+| 소리 | 시작 화면 음악(SETTINGS의 Menu music으로 끄고 켠다), 아나운서(시작, 남은 시간, 결과, 거점 글자, 역전, 킬스트릭의 아군·적군, 물결과 라운드), 마지막 1분의 긴장 음악, 판 결과 음악. 발소리와 탄착은 재질마다 다르고, 벽 뒤의 소리는 먹먹하다. 총알이 귀 옆을 스치면 들린다 |
 | 마우스 감도 | - 낮추기, = 높이기 (자동 저장) |
 | 설정 | 시작 화면의 SETTINGS와 일시 정지 화면의 SETTINGS 탭: 감도, 정조준 감도(ADS sensitivity), 시야각(Field of view), 3D 해상도(3D resolution), UI 크기, 터치 조작과 버튼 투명도, FPS 표시. 바로 적용되고 기기에 저장된다 |
 | 마우스 잠금 | 화면 클릭 |
@@ -67,9 +67,9 @@ godot --headless -- --server --port=7777 --mode=rotate
 godot -- --connect=127.0.0.1:7777
 ```
 
-- 내보낸 Windows 빌드는 `fps1.exe -- --connect=호스트:포트`로 접속합니다.
+- 내보낸 Windows 빌드는 `ironyard.exe -- --connect=호스트:포트`로 접속합니다.
 - 웹 빌드는 주소 뒤에 `?connect=호스트:포트`를 붙입니다. HTTPS 페이지에서는 `?connect=wss://주소` 형식의 TLS 서버가 필요합니다.
-- Linux 서버 빌드(`fps1-linux-server`)는 인자 없이 실행해도 서버로 동작합니다.
+- Linux 서버 빌드(`ironyard-linux-server`)는 인자 없이 실행해도 서버로 동작합니다.
 - 인자 없이 실행하면 시작 화면이 나옵니다. `--bots=7`을 붙이면 메뉴 없이 봇 7명과 바로 대전합니다.
 - `--range`를 붙이면 더미를 쏘는 사격 연습장입니다.
 - 서버에 `--bots=5`를 붙이면 빈자리를 봇으로 채웁니다. 첫 사람까지 6명(3대3)이 되고, 사람이 더 들어오면 봇이 하나씩 비켜 줍니다.
@@ -132,9 +132,9 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 
 | 프리셋 | 렌더러 | 산출물 |
 | --- | --- | --- |
-| Windows Desktop | Forward+ | `fps1-windows` |
-| Web | Compatibility (WebGL 2) | `fps1-web` |
-| Linux Server | 헤드리스 | `fps1-linux-server` |
+| Windows Desktop | Forward+ | `ironyard-windows` |
+| Web | Compatibility (WebGL 2) | `ironyard-web` |
+| Linux Server | 헤드리스 | `ironyard-linux-server` |
 
 웹 빌드는 HTTPS 또는 localhost에서 열어야 합니다.
 
@@ -147,14 +147,14 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 서로소가 아니면 맵 한 바퀴마다 한 칸 더 밀어, 맵마다 모든 방식을 한 번씩). 서버 이미지의 `GAME_MODE`(기본 `rotate`, 또는 `tdm`/`dom`/`kc`/`hp`)와
 `BOTS`로 바꿉니다.
 
-휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 27 MB를 받고,
+휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 31 MB를 받고,
 맵은 고를 때 받습니다(하나에 7~10 MB, 여러 맵이 함께 쓰는 재질은 한 번만).
 
 | 덩어리 | 크기(전송) | 받는 때 | 다시 받는 때 |
 | --- | --- | --- | --- |
 | 엔진 `engine/<해시>/index.wasm` | 약 10 MB(gzip) | 시작 | Godot 버전을 바꿀 때 |
-| `heavy` 팩: 총·캐릭터 모델, 음악 | 약 15 MB | 시작 | 모델이 바뀔 때 |
-| `light` 팩: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 1.3 MB | 시작 | 소리나 UI 에셋을 더할 때 |
+| `heavy` 팩: 총·캐릭터 모델, 음악 | 약 16 MB | 시작 | 모델이 바뀔 때 |
+| `light` 팩: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 4.2 MB | 시작 | 소리나 UI 에셋을 더할 때 |
 | 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 0.5 MB | 시작 | 빌드마다 |
 | `map_*` 팩: 하늘과 재질(같은 맵들이 쓰는 것끼리 묶음) | 0.4~4.7 MB | 맵을 고를 때 | 그 재질이 바뀔 때 |
 
@@ -196,8 +196,11 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 1인칭 팔 | Blender 스크립트: 메타볼로 빚은 장갑 손(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손)과 주름진 소매 | `blender -b --python tools/asset_pipeline/build_arms.py -- game/weapons/models/arms.glb` |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
-| 바람 소리(Outpost) | numpy로 합성한 이음매 없는 20초 반복 | `python3 tools/audio/compose_wind.py game/audio/sfx/ambience_wind.ogg` |
-| 효과음 | ElevenLabs·VARCO Sound 효과음 생성 후 쓸 구간을 잘라 음량 맞춤(VARCO 배경음은 looping으로 이음매를 맞춘 반복음) | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |
+| 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리를 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx` |
+| 발소리, 탄착, 배경음, 결과 음악 | VARCO Sound 생성 후 쓸 구간을 잘라 음량 맞춤(원본 ID는 `tools/audio/SOURCES.md`) | `python3 tools/audio/make_world.py <VARCO 원본 폴더> game/audio` |
+| 아나운서 | VARCO Sound 음성 합성(목소리 David)을 줄마다 자르고 무전기 처리 | `python3 tools/audio/make_voice.py <VARCO 원본 폴더> game/audio/voice` |
+| 소리 크기 검사 | 파일의 음량·봉우리·시작·이음매, 게임이 실제로 낸 소리의 음량 | `python3 tools/audio/check_levels.py`, `tools/audio/capture.gd` |
+| 장전·장비·알림 효과음 | VARCO Sound(빈 총 소리만 ElevenLabs) 생성 후 쓸 구간을 잘라 음량 맞춤 | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |
 | 메뉴 음악 | VARCO Sound 음악 생성(약 3분)에서 92초를 골라 이음매 없이 반복 | `python3 tools/audio/loop_music.py <원본.mp3> game/audio/music/menu_loop.ogg 36.05 128.15` |
 | UI 글꼴 | Anton(제목), Roboto Condensed(본문, 가변 글꼴에서 폭 75로 고정) — SIL OFL | `python3 tools/ui/make_fonts.py ...` (`game/ui/fonts/README.md`) |
 | UI 아이콘 | Font Awesome Free Solid에서 쓰는 50개만 남긴 글꼴 — CC BY 4.0 | 같은 스크립트 |
