@@ -266,6 +266,7 @@ func tick(_delta: float) -> void:
 		send_scores()
 	var peers: Dictionary = _session.peers()
 	var sees_all: Callable = _session.streaks().sees_all
+	_sight.look(peers, now)
 	var rows := SnapshotCodec.encode_rows(Authority.snapshot_rows(peers))
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
@@ -276,7 +277,7 @@ func tick(_delta: float) -> void:
 		var whole := now % Protocol.FULL_STATUS_INTERVAL == 0
 		var changes := MatchStatus.diff([] if whole else link.sent, status)
 		link.sent = status.duplicate(true)
-		var shown := _sight.shown_to(id, peers, now, sees_all)
+		var shown := _sight.shown_to(id, peers, sees_all)
 		var data := SnapshotCodec.pack_rows(now, link.last_seq, link.coasted,
 			entry["player"].capture_state(), SnapshotCodec.pick_rows(rows, shown), shown.size())
 		_load.sent_bytes += data.size() + changes.size() * CHANGE_BYTES

@@ -124,7 +124,8 @@ func _run(sight: Sight, peers: Dictionary, from: int, to: int) -> void:
 
 
 func _seen(sight: Sight, peers: Dictionary, now: int, uav_team := -1) -> Array:
-	return Array(sight.shown_to(1, peers, now, func(team: int) -> bool: return team == uav_team))
+	sight.look(peers, now)
+	return Array(sight.shown_to(1, peers, func(team: int) -> bool: return team == uav_team))
 
 
 ## x가 0보다 작은 쪽을 가로막는 높은 벽(z = 0)만 있는 세계.

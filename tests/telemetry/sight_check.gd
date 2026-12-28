@@ -35,6 +35,7 @@ var _sent: Array = []
 var _views := {}
 var _late := {}
 var _nearest := INF
+var _last_sent := {}
 var _rows := [0, 0, 0]
 var _query := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
 var _spent := 0
@@ -58,12 +59,20 @@ func _physics_process(_delta: float) -> void:
 	var now := _session.tick_number()
 	var from := Time.get_ticks_usec()
 	_sight.tick(peers, now, space)
-	var sent := {}
-	for id: int in peers:
-		sent[id] = _sight.shown_to(id, peers, now, _session.streaks().sees_all)
+	# 서버처럼 스냅샷을 만드는 틱에만 정한다. 그 사이의 틱에는 앞의 스냅샷이 마지막으로 받은 것이다.
+	if now % Protocol.SNAPSHOT_INTERVAL == 0:
+		_last_sent = {}
+		_sight.look(peers, now)
+		for id: int in peers:
+			_last_sent[id] = _sight.shown_to(id, peers, _session.streaks().sees_all)
 	_spent += Time.get_ticks_usec() - from
+	if now % Protocol.SNAPSHOT_INTERVAL == 0:
+		for id: int in peers:
+			peers[id]["fired"] = false
+	var sent := _last_sent
 	for id: int in peers:
-		peers[id]["fired"] = false
+		if not sent.has(id):
+			return
 	_remember(peers, sent)
 	if _tick < WARM_UP:
 		_sight.rays = 0
