@@ -31,6 +31,8 @@ var _shown := Armory.DEFAULT_PRIMARY
 var _level := 1
 var _wide := true
 var _roomy := false
+## 두 칸을 한 줄에 놓되 단추가 좁아 작은 글자를 쓰는 너비인지(일시 정지 화면).
+var _tight := false
 var _short := false
 var _cards := {}
 var _group := ButtonGroup.new()
@@ -41,6 +43,7 @@ func _init(canvas: Vector2, room: float, primary: int) -> void:
 	_short = UiScreen.is_short(canvas)
 	_wide = room >= 640.0
 	_roomy = room >= 840.0
+	_tight = _roomy and room < 900.0
 	_level = Progression.saved_level()
 	selected = Armory.valid_primary(primary)
 	_shown = selected
@@ -258,7 +261,7 @@ func _slot_row(slot: int, current: int) -> Control:
 			chip.disabled = true
 		chip.button_pressed = choice == current
 		chip.clip_text = true
-		if not _wide or chip.disabled:
+		if not _wide or _tight or chip.disabled:
 			chip.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
 		chip.custom_minimum_size.y = UiScreen.row_height() - 6.0
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
