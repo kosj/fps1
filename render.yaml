@@ -13,3 +13,6 @@ services:
         value: "5"
       - key: GAME_MODE
         value: rotate
+      # 무료 요금제(CPU 0.1)가 늦지 않고 돌릴 수 있는 수(docs/server.md의 표). 요금제를 올리면 이것도 올린다.
+      - key: MAX_PEOPLE
+        value: "6"
