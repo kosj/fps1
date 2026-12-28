@@ -79,7 +79,7 @@ const HALF_OBJECTS := [
 	[Vector3(-6.4, 1.5, 15.3), Vector3(0.5, 3.0, 4.6), WALL],
 	# 가운데 골목
 	[Vector3(-3.4, 0.55, 16.4), Vector3(1.2, 1.1, 3.0), WOOD],
-	[Vector3(1.6, 1.25, 13.4), Vector3(2.0, 2.5, 3.4), "shed_unseen"],
+	[Vector3(2.5, 1.25, 13.6), Vector3(2.0, 2.5, 3.4), "shed_unseen"],
 	[Vector3(3.4, 0.6, 18.0), Vector3(2.0, 1.2, 2.0), "crate"],
 	# 동쪽 마당(상대 장터의 끝)과 옆 골목
 	[Vector3(14.0, 1.4, 3.8), Vector3(3.0, 2.8, 0.5), WALL],

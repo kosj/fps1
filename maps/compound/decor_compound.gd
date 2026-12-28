@@ -147,7 +147,7 @@ const EARTH := Color(0.80, 0.68, 0.50, 0.8)
 const HALF_MARKS := [
 	["dirt", Vector3(-4.0, 0.0, 8.2), 20.0, Vector2(4.2, 4.2), EARTH],
 	["dirt", Vector3(-14.6, 0.0, 10.8), 80.0, Vector2(5.0, 5.0), EARTH],
-	["dirt", Vector3(3.4, 0.0, 15.2), 200.0, Vector2(3.6, 3.6), EARTH],
+	["dirt", Vector3(0.6, 0.0, 15.0), 200.0, Vector2(3.6, 3.6), EARTH],
 	["dirt", Vector3(-7.2, 0.0, 25.6), 90.0, Vector2(3.2, 3.0), EARTH],
 	["gravel", Vector3(-18.0, 0.0, 6.4), 40.0, Vector2(2.6, 2.6)],
 	["gravel", Vector3(-5.2, 0.0, 18.4), 160.0, Vector2(2.2, 2.2)],
@@ -179,7 +179,7 @@ static func build(map: Node3D) -> void:
 		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 		_walls(work)
 		_market(work)
-		Vehicles.truck(work, Vector3(1.6, 0.0, 13.4), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
+		Vehicles.truck(work, Vector3(2.5, 0.0, 13.6), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
 		Vehicles.truck(
 			work, Vector3(-22.4, 0.0, 4.6), Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2)
 		)
