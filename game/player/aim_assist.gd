@@ -11,6 +11,12 @@ const INNER := 0.012
 const MAX_RANGE := 45.0
 const SLOWDOWN := 0.5
 const PULL_SPEED := 0.9
+## 자동 발사가 "조준선이 적 위에 있다"고 보는 몸통의 반 너비와 가슴에서 위아래로 잰 높이(m).
+const BODY_WIDE := 0.28
+const BODY_TALL := 0.45
+## 자동 발사가 쏘는 거리(m): 지향 사격과 정조준.
+const HIP_REACH := 18.0
+const AIM_REACH := 60.0
 
 
 ## [시선 감도 배율, yaw 당김 속도(rad/s), pitch 당김 속도(rad/s)]를 돌려준다.
@@ -41,3 +47,19 @@ static func evaluate(eye: Vector3, yaw: float, pitch: float, targets: Array) -> 
 		return [slow, 0.0, 0.0]
 	var pull := PULL_SPEED * closeness
 	return [slow, clampf(best_yaw * 4.0, -pull, pull), clampf(best_pitch * 4.0, -pull, pull)]
+
+
+## 조준선이 보이는 적의 몸통 위에 있는지(자동 발사). 당김과 달리 정말로 겹쳐야 참이다.
+static func on_body(eye: Vector3, yaw: float, pitch: float, targets: Array, reach: float) -> bool:
+	for target: Vector3 in targets:
+		var offset := target - eye
+		var distance := offset.length()
+		if distance > reach or distance < 0.5:
+			continue
+		var flat := Vector2(offset.x, offset.z).length()
+		var yaw_error := angle_difference(yaw, atan2(-offset.x, -offset.z))
+		var pitch_error := atan2(offset.y, flat) - pitch
+		if absf(tan(yaw_error)) * flat < BODY_WIDE and absf(yaw_error) < 1.0 \
+				and absf(tan(pitch_error)) * distance < BODY_TALL and absf(pitch_error) < 1.0:
+			return true
+	return false

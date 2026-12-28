@@ -30,8 +30,10 @@ const ACTIONS_TALL := {
 }
 ## 위쪽 줄: 이름 -> 오른쪽 끝에서의 순서.
 const TOP := {"pause": 0, "score": 1, "streak_3": 2, "streak_2": 3, "streak_1": 4}
-const TOP_RADIUS := 26.0
-const TOP_STEP := 60.0
+const TOP_RADIUS := 28.0
+const TOP_STEP := 62.0
+## 노치 때문에 화면이 조금 낮아져도 위쪽 단추는 이 반지름(CSS 44 px의 절반)을 지킨다.
+const TOP_LEAST := 27.5
 const TOP_EDGE := Vector2(38.0, 36.0)
 
 
@@ -75,6 +77,7 @@ static func shrink_for(area: Vector2) -> float:
 ## 위쪽 줄(일시 정지, 점수판, 킬스트릭)을 넣고 그 줄의 아래 끝을 돌려준다.
 static func _add_top(layout: Dictionary, area: Vector2, shrink: float) -> float:
 	var one_row := area.x >= ONE_ROW_WIDTH * shrink and area.x > area.y
+	var radius := maxf(TOP_RADIUS * shrink, minf(TOP_LEAST, TOP_STEP * shrink * 0.5 - 1.5))
 	for button: String in TOP:
 		var place := int(TOP[button])
 		var line := 0
@@ -85,8 +88,8 @@ static func _add_top(layout: Dictionary, area: Vector2, shrink: float) -> float:
 			place -= 2
 			line = 1
 		var reach := Vector2(TOP_EDGE.x + TOP_STEP * place, TOP_EDGE.y + TOP_STEP * line) * shrink
-		layout[button] = [Vector2(area.x - reach.x, reach.y), TOP_RADIUS * shrink]
-	return (TOP_EDGE.y + (0.0 if one_row else TOP_STEP) + TOP_RADIUS) * shrink
+		layout[button] = [Vector2(area.x - reach.x, reach.y), radius]
+	return (TOP_EDGE.y + (0.0 if one_row else TOP_STEP)) * shrink + radius
 
 
 static func keep_inside(center: Vector2, radius: float, area: Vector2) -> Vector2:

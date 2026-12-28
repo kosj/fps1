@@ -261,7 +261,7 @@ func _slot_row(slot: int, current: int) -> Control:
 		chip.clip_text = true
 		if not _wide or chip.disabled:
 			chip.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
-		chip.custom_minimum_size.y = UiScreen.row_height() - 6.0
+		chip.custom_minimum_size.y = UiScreen.cell_height()
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chip.pressed.connect(fit.bind(slot, choice), CONNECT_DEFERRED)
 		line.add_child(chip)

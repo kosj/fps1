@@ -115,7 +115,7 @@ static func segments(choices: Array, current: Variant, apply: Callable) -> HBoxC
 		button.text = str(item[1]).to_upper()
 		button.button_pressed = item[0] == current
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = UiScreen.row_height() - 6.0
+		button.custom_minimum_size.y = UiScreen.cell_height()
 		button.set_meta("value", item[0])
 		button.toggled.connect(func(on: bool) -> void:
 			if on:

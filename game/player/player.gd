@@ -354,6 +354,8 @@ func gather_cmd() -> InputCmd:
 		var steps := touch.take_weapon_steps()
 		_selected_slot = (_selected_slot + steps) % weapon.loadout.size()
 		cmd.weapon = _selected_slot
+		if alive and touch.auto_shot(eye_position(), cmd.yaw, cmd.pitch, assist_targets, weapon):
+			cmd.buttons |= InputCmd.FIRE
 		return cmd
 	if not alive:
 		input.release()
