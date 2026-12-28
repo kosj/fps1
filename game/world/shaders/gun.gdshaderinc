@@ -53,9 +53,11 @@ void fragment() {
 #endif
 		vec3 light = baked_light(world_position, n);
 		ROUGHNESS = clamp(rough, 0.32, 1.0);
-		// 쇠를 온전한 금속으로 두면 하늘색을 그대로 비춰 윗면이 남색이 된다. 반쯤만 금속으로 다룬다.
-		METALLIC = orm.b * 0.45 * light.x;
-		SPECULAR = 0.35 * light.x;
+		// 쇠를 온전한 금속으로 두면 하늘색을 그대로 비춰 윗면이 남색이 된다. 조금만 금속으로 다루고,
+		// 위를 보는 면은 따뜻한 쪽으로 물들여 파란 하늘빛을 지운다.
+		color *= mix(vec3(1.0), vec3(1.16, 1.0, 0.78), max(n.y, 0.0));
+		METALLIC = orm.b * 0.28 * light.x;
+		SPECULAR = 0.3 * light.x;
 		ALBEDO = color;
 		AO = orm.r * light.x;
 		EMISSION = color * bounced(light.y, world_position, n) * orm.r;
