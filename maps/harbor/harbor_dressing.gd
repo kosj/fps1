@@ -17,38 +17,13 @@ const CARGO_COLORS := [
 ]
 
 
-## 경기장 안: 안벽 쪽 벽을 따라 노란 안전선, 바닥 곳곳의 물웅덩이(흐린 하늘을 비춘다).
+## 경기장 안: 안벽 쪽 벽을 따라 노란 안전선. 물웅덩이와 자국은 decor_harbor.gd에 있다.
 static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
 	var paint := flat(Color(0.78, 0.66, 0.18), 0.8, 0.0)
 	for sign_x: float in [-1.0, 1.0]:
 		var line := BoxMesh.new()
 		line.size = Vector3(0.18, 0.01, arena.y - 1.0)
 		_add(parent, line, Vector3(sign_x * (arena.x * 0.5 - 0.7), 0.006, 0.0), paint, false)
-	var wet := StandardMaterial3D.new()
-	wet.albedo_color = Color(0.06, 0.07, 0.08, 0.55)
-	wet.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	wet.roughness = 0.04
-	wet.metallic = 0.0
-	# 반쪽에 깔고 180도 돌린 자리에도 깐다(맵이 대칭이라).
-	var spots := [
-		[Vector3(-3.0, 0.0, 21.5), Vector2(2.6, 1.4)],
-		[Vector3(3.4, 0.0, 15.2), Vector2(1.2, 2.0)],
-		[Vector3(-22.6, 0.0, 16.6), Vector2(2.2, 1.2)],
-		[Vector3(23.2, 0.0, 24.4), Vector2(1.8, 1.0)],
-		[Vector3(-8.5, 0.0, 30.5), Vector2(1.8, 1.0)],
-	]
-	for spot: Array in spots:
-		var at: Vector3 = spot[0]
-		var radii: Vector2 = spot[1]
-		for mirror: float in [1.0, -1.0]:
-			var disc := CylinderMesh.new()
-			disc.top_radius = 1.0
-			disc.bottom_radius = 1.0
-			disc.height = 0.004
-			disc.radial_segments = 20
-			var spot_at := Vector3(at.x * mirror, 0.008, at.z * mirror)
-			var puddle := _add(parent, disc, spot_at, wet, false)
-			puddle.scale = Vector3(radii.x, 1.0, radii.y)
 
 
 ## 경기장 안 안벽 쪽의 계선주: 버섯 모양 쇠기둥(충돌은 원기둥). 반쪽 자리와 180도 돌린 자리에 둔다.

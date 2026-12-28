@@ -280,9 +280,9 @@ func _add_shed_top() -> void:
 	Kit.add_gable_solid(self, top, eaves, 1.4)
 	for z: float in [-3.6, 3.6]:
 		var lamp := OmniLight3D.new()
-		lamp.position = Vector3(0.0, SHED_HEIGHT - 0.8, z)
+		lamp.position = Vector3(0.0, SHED_HEIGHT - 1.4, z)
 		lamp.light_color = Color(0.86, 0.94, 1.0)
-		lamp.light_energy = 2.6
+		lamp.light_energy = 5.0
 		lamp.omni_range = 11.0
 		add_child(lamp)
 
