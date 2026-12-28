@@ -838,7 +838,8 @@ func _rpc_damaged(from: Vector3) -> void:
 ## 서버에 접속 중이면 서버가 정하므로 false를 돌려주고, 바뀐 결과는 스냅샷으로 받는다.
 func choose_primary(id: int) -> bool:
 	Settings.write(Settings.PRIMARY, id)
-	var code := Armory.Attachments.saved_code(id)
+	var code := Progression.allowed_code(
+		Armory.Attachments.saved_code(id), Armory.DEFAULT_PRIMARY)
 	if mode == Mode.CLIENT:
 		_rpc_loadout.rpc_id(1, code)
 	elif mode == Mode.RANGE and _local != null:
@@ -855,7 +856,8 @@ func _saved_primary() -> int:
 	if _bot != null:
 		return Armory.Attachments.pack(int(_args.get("primary", 0)), int(_args.get("build", 0)))
 	var saved := int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY))
-	return Armory.Attachments.saved_code(Progression.allowed_primary(saved, Armory.DEFAULT_PRIMARY))
+	return Progression.allowed_code(
+		Armory.Attachments.saved_code(saved), Armory.DEFAULT_PRIMARY)
 
 
 ## 경험치와 아나운서(연습장 제외). 테스트용 스크립트 봇과 화면 없는 실행은 경험치를 세기만 하고

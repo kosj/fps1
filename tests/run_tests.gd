@@ -11,6 +11,8 @@ const SUITES := {
 	"bot": preload("res://tests/test_bot.gd"),
 	"bot_weapons": preload("res://tests/test_bot_weapons.gd"),
 	"rounds": preload("res://tests/test_rounds.gd"),
+	"staffing": preload("res://tests/test_staffing.gd"),
+	"progress": preload("res://tests/test_progress.gd"),
 	"weapons": preload("res://tests/test_weapons.gd"),
 	"domination": preload("res://tests/test_domination.gd"),
 	"touch": preload("res://tests/test_touch.gd"),

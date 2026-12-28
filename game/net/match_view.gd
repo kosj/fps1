@@ -258,6 +258,7 @@ func _check_kill_detail(kills: int) -> void:
 	if _own_kills >= 0 and kills > _own_kills and last_kill.size() > 6 and xp != null:
 		for medal: String in medals.on_kill_detail(str(last_kill[1]), int(last_kill[4])):
 			xp.on_medal(medal, Medals.xp_for(medal))
+		xp.on_kill_detail(last_kill)
 	_own_kills = kills
 
 
@@ -315,7 +316,8 @@ func show_match(hud, status: Array) -> void:
 	var other := score_b if team == 0 else score_a
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
-		xp.on_match_state(bool(status[4]), own, other)
+		xp.follow(bool(status[4]), _outcome(own, other), int(status[6]),
+			_current_mode(_kill_confirmed), extra, custom)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()

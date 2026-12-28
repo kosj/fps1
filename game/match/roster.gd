@@ -40,6 +40,8 @@ static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> 
 	if rules.infection != null:
 		entry["team"] = rules.infection.team_for_new()
 		rules.teams_changed = true
+		if entry.has("base_speed"):
+			entry["player"].speed_scale = float(entry["base_speed"])
 	entry["carrier"] = false
 	entry["held"] = 0.0
 	while team_scores.size() <= int(entry["team"]):
