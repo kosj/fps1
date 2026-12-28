@@ -2,7 +2,7 @@ extends Node
 ## 처음 하는 사람의 길 검사: 시작 화면이 권하는 대로 사격장에 들어가, 단계 카드(drill_card.gd)가 시키는 것을
 ## 하나씩 실제 입력으로 하고, START MATCH로 고른 경기가 시작되는지 본다.
 ## - 맨 처음 시키는 것은 걷기다. 사격장에 없는 점수판을 보라는 팁은 나오지도, 본 것으로 남지도 않는다.
-## - 사격장에서 던진 수류탄은 날아가 과녁을 쓰러뜨리고, 다 쓰면 다시 채워진다.
+## - 사격장에서 던진 수류탄은 날아가 과녁을 쓰러뜨리고, 다 쓰면 다시 채워진다. 점착 폭탄과 연막탄도 그렇다.
 ##
 ##   godot --headless --fixed-fps 60 res://tests/smoke/range_smoke.tscn
 
@@ -81,7 +81,15 @@ func _physics_process(_delta: float) -> void:
 			_throw_all()
 		900:
 			_check_end()
-		1010:
+			# 로드아웃에서 다른 장비를 고른 사람도 사격장에서 써 볼 수 있어야 한다.
+			_player.set("lethal", "sticky")
+			_player.set("tactical", "smoke")
+			_target.damage_taken = 0.0
+			_throw_all()
+		1260:
+			_check_other_gear()
+			_start_match()
+		1370:
 			_check_match()
 			_finish()
 
@@ -132,6 +140,15 @@ func _check_end() -> void:
 	_expect(DrillRules.was_finished(), "the finished steps were not remembered")
 	_expect(_target.deaths > 0 or _target.damage_taken > 100.0, "the frags did not hurt the target")
 	_expect(int(_player.get("grenades")) > 0, "the grenades were not refilled")
+
+
+func _check_other_gear() -> void:
+	_expect(_target.damage_taken > 0.0, "the sticky bombs did not hurt the target")
+	var clouds: Array = (_game.get("_grenades") as Node).get("smoke").clouds
+	_expect(not clouds.is_empty(), "the smoke grenade made no smoke")
+
+
+func _start_match() -> void:
 	var enter := InputEventKey.new()
 	enter.keycode = KEY_ENTER
 	enter.pressed = true

@@ -28,6 +28,9 @@ var fov := 80.0
 var pellet_deg := 0.0
 ## 조준경을 쓰는 총을 정조준했을 때 1에 가까워진다. 조준경 화면(검은 테두리와 십자선)을 그린다.
 var scope_blend := 0.0
+## 조준경 안에 보일 남은 숨(0~1, 음수면 숨김)과 숨 참는 키(비면 막대만).
+var breath := -1.0
+var breath_key := ""
 
 ## 하드코어 규칙: 조준선을 그리지 않는다(히트마커와 조준경은 그린다).
 var hide_lines := false
@@ -152,3 +155,19 @@ func _draw_scope(center: Vector2) -> void:
 	draw_line(center - Vector2(0.0, radius), center + Vector2(0.0, radius), line, 1.5)
 	for direction: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.DOWN]:
 		draw_line(center + direction * radius * 0.35, center + direction * radius, line, 5.0)
+	if breath >= 0.0:
+		_draw_breath(center + Vector2(radius * 0.18, radius * 0.62))
+
+
+## 남은 숨과, 숨을 참는 키. 저격총의 조준경 안에 보인다.
+func _draw_breath(at: Vector2) -> void:
+	# 밝은 벽과 어두운 바닥 어디에서나 읽히게 흰 글자에 짙은 테두리를 두른다.
+	var ink := Color(UiStyle.TEXT, scope_blend)
+	var back := Color(0.0, 0.0, 0.0, 0.75 * scope_blend)
+	if not breath_key.is_empty():
+		var text := "%s  HOLD BREATH" % breath_key
+		draw_string_outline(UiStyle.FONT_BOLD, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			UiStyle.SIZE_XS, 5, back)
+		draw_string(UiStyle.FONT_BOLD, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, ink)
+	draw_rect(Rect2(at + Vector2(-2.0, 6.0), Vector2(124.0, 8.0)), back)
+	draw_rect(Rect2(at + Vector2(0.0, 8.0), Vector2(120.0 * breath, 4.0)), ink)

@@ -1,5 +1,5 @@
 extends Node3D
-## 정밀 공습 연출: 제트기 두 대가 폭격 줄을 따라 낮게 지나가고, 지점마다 차례로 폭발한다.
+## 공습(정밀 공습, 융단 폭격) 연출: 제트기 두 대가 폭격 줄을 따라 낮게 지나가고, 지점마다 차례로 폭발한다.
 ## 피해 판정은 서버(game/match/killstreaks.gd)가 하고, 여기는 보이고 들리는 것만 맡는다.
 ## 서버가 알려 준 "첫 폭탄까지 남은 시간"에 맞춰 시작하므로 늦게 받아도 폭발 시각이 거의 같다.
 
@@ -28,7 +28,8 @@ func setup(points: Array, left: float) -> void:
 	_points = points
 	_left = left
 	if points.size() >= 2:
-		_heading = (points[-1] as Vector3) - (points[0] as Vector3)
+		# 두 줄로 번갈아 떨어지는 융단 폭격에서도 같은 줄의 처음과 끝을 잇는다.
+		_heading = (points[-2 if points.size() > 2 else -1] as Vector3) - (points[0] as Vector3)
 		_heading.y = 0.0
 		_heading = _heading.normalized() if _heading.length() > 0.01 else Vector3.FORWARD
 	for point: Vector3 in points:

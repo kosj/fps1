@@ -98,6 +98,8 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 @export var sprint_out := 0.2
 ## 이 무기를 꺼내는 데 걸리는 시간(초).
 @export var swap_time := 0.4
+## 정조준한 채 숨 때문에 조준점이 흔들리는 폭(도, game/weapons/sway.gd). 0이면 흔들리지 않는다.
+@export var sway_deg := 0.0
 
 @export_group("Mobility")
 ## 들고 있을 때와 정조준할 때의 이동 속도 배율.

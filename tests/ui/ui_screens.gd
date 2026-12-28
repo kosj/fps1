@@ -31,8 +31,8 @@ const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
 const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
 	"menu_play", "menu_play_new", "menu_online", "menu_online_down", "menu_custom",
-	"menu_custom_players", "menu_loadout", "menu_loadout_locked", "menu_career",
-	"menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_notice",
+	"menu_custom_players", "menu_loadout", "menu_loadout_locked", "menu_loadout_kit",
+	"menu_career", "menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_notice",
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
@@ -278,7 +278,7 @@ func _show_hud(state: String) -> void:
 		_hud.hill.visible = true
 	match state:
 		"tdm":
-			_hud.show_notice(_hud.streaks.ready_text(1), "")
+			_hud.show_notice(_hud.streaks.ready_text("airstrike"), "")
 			_award()
 		"dom":
 			_hud.show_notice("Sniper rifle unlocked", "Level 3")
@@ -409,6 +409,8 @@ func _show_menu(screen: String) -> void:
 			menu.show_section("custom")
 		"menu_loadout_locked":
 			menu.open_loadout().pick(3)
+		"menu_loadout_kit":
+			menu.open_loadout().open_kit().press_streak("uav")
 
 
 ## 미니맵이 그릴 맵.

@@ -87,7 +87,7 @@ func _share_guns(peers: Dictionary) -> void:
 		given[team] = turn + 1
 		var step := turn + int(_args.get("seed", 0))
 		var gun: int = Armory.PRIMARIES[step % Armory.PRIMARIES.size()]
-		Authority.choose_primary(entry, Attachments.pack(gun, Attachments.bot_build(turn)))
+		Authority.choose_primary(entry, Attachments.pack(gun, (turn * 7 + 3) % Attachments.BUILD_COUNT))
 
 
 ## 태어난 순간의 위험: [가장 가까운 적까지 거리, 나를 볼 수 있는(벽이 안 가리는) 가장 가까운 적까지 거리].

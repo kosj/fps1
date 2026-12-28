@@ -78,11 +78,14 @@ func _on_thrown(from: Vector3, to: Vector3, kind: String, cooked: float) -> void
 
 
 func _on_exploded(_owner: int, at: Vector3, kind: String) -> void:
-	if kind != "frag":
+	if kind == "smoke":
+		# 경기에서는 서버(session_combat.gd)가 정하는 자리다.
+		_grenades.add_smoke(_grenades.roomiest(at))
+	if kind not in Grenades.DEADLY:
 		return
 	for dummy: TargetDummy in _dummies:
 		var chest := dummy.global_position + Vector3.UP * CHEST
-		var amount := Grenades.damage_at(at.distance_to(chest))
+		var amount := Grenades.damage_at(at.distance_to(chest), kind)
 		if amount <= 0.0 or not dummy.is_alive() or _is_blocked(dummy, at, chest):
 			continue
 		_blasting = true

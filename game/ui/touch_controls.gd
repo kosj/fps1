@@ -19,6 +19,7 @@ signal pause_pressed
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const GearIcon := preload("res://game/ui/gear_icon.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Settings := preload("res://game/core/settings.gd")
@@ -29,31 +30,31 @@ const AimAssist := preload("res://game/player/aim_assist.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
-	"reload": "rotate", "weapon": "right-left", "grenade": "bomb", "tactical": "bolt",
+	"reload": "rotate", "weapon": "right-left",
 	"melee": "hand-fist", "pause": "pause", "score": "table-list",
 }
 ## 첫 경기에서 버튼 아래에 붙는 이름표.
 const NAMES := {
 	"fire": "FIRE", "aim": "AIM", "jump": "JUMP", "crouch": "CROUCH", "reload": "RELOAD",
-	"weapon": "SWAP", "grenade": "FRAG", "tactical": "FLASH", "melee": "MELEE", "score": "SCORES",
+	"weapon": "SWAP", "melee": "MELEE", "score": "SCORES",
+	"frag": "FRAG", "sticky": "STICKY", "flash": "FLASH", "smoke": "SMOKE",
 }
 const STICK_RADIUS := 80.0
 ## 가려진 동안에도 남는 버튼.
 const ALWAYS := ["pause", "score"]
 const SPRINT_THRESHOLD := 0.92
 const TAP_HOLD_TIME := 0.12
-## 짧게 눌러도 한 틱 넘게 이어지고, 누르고 있으면 그대로 눌린 채인 버튼과 그 비트.
+## 짧게 눌러도 한 틱 넘게 이어지고, 누르고 있으면 그대로 눌린 채인 버튼과 그 비트. 킬스트릭도 여기 든다:
+## 공습은 누르고 있는 동안 자리를 보여 주고, 나머지는 누른 순간만 본다(player.gd).
 const HOLDS := {
 	"jump": InputCmd.JUMP, "crouch": InputCmd.CROUCH, "grenade": InputCmd.GRENADE,
-	"tactical": InputCmd.TACTICAL, "streak_3": InputCmd.STREAK_3,
+	"tactical": InputCmd.TACTICAL, "streak_1": InputCmd.STREAK_1,
+	"streak_2": InputCmd.STREAK_2, "streak_3": InputCmd.STREAK_3,
 }
 ## 누른 순간만 뜻이 있는 버튼.
-const TAPS := {
-	"reload": InputCmd.RELOAD, "melee": InputCmd.MELEE, "streak_1": InputCmd.STREAK_1,
-	"streak_2": InputCmd.STREAK_2,
-}
+const TAPS := {"reload": InputCmd.RELOAD, "melee": InputCmd.MELEE}
 ## 누른 채 끌면 시선도 도는 버튼.
-const DRAG_LOOKS := ["look", "fire", "grenade", "tactical", "streak_3"]
+const DRAG_LOOKS := ["look", "fire", "grenade", "tactical", "streak_1", "streak_2", "streak_3"]
 ## 자동 발사가 적을 알아보고 쏘기까지의 틱 수(약 0.1초).
 const AUTO_WAIT := 6
 
@@ -61,6 +62,9 @@ const AUTO_WAIT := 6
 var move := Vector2.ZERO
 ## 화면에 붙기 전(테스트)에 쓰는 화면 크기.
 var layout_size := Vector2(1280.0, 720.0)
+## 던지는 버튼에 든 것과 킬스트릭 칸 셋(game/match/field_kit.gd). set_kit이 바꾼다.
+var gear := {"grenade": "frag", "tactical": "flash"}
+var streak_kinds: Array = Killstreaks.DEFAULT
 ## 버튼 귀퉁이에 보이는 남은 수(수류탄, 섬광탄). HUD가 넣어 준다.
 var badges := {}
 ## 킬스트릭 칸의 상태("streak_1" -> StreakPanel.state_of 결과). HUD가 넣어 준다.
@@ -225,6 +229,13 @@ func handle_drag(index: int, at: Vector2, relative: Vector2) -> void:
 		look.emit(relative)
 
 
+## 고른 장비와 킬스트릭. HUD가 넣어 준다.
+func set_kit(lethal: String, tactical: String, picks: Array) -> void:
+	gear = {"grenade": lethal, "tactical": tactical}
+	streak_kinds = picks
+	queue_redraw()
+
+
 func _press(button: String) -> void:
 	match button:
 		"aim":
@@ -237,9 +248,9 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
-		"reload", "melee", "streak_1", "streak_2":
+		"reload", "melee":
 			_tap_left[button] = TAP_HOLD_TIME
-		"jump", "grenade", "tactical", "streak_3":
+		"jump", "grenade", "tactical", "streak_1", "streak_2", "streak_3":
 			# 짧게 눌러도 한 틱 이상 입력으로 잡히게 잠시 유지한다.
 			_tap_left[button] = TAP_HOLD_TIME
 			_held[button] = true
@@ -342,7 +353,7 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 	var ink := UiStyle.ACCENT_DARK if active else Color(1.0, 1.0, 1.0, 0.94)
 	if button.begins_with("streak_"):
 		var index := int(button.trim_prefix("streak_")) - 1
-		var idle := [Killstreaks.KINDS[index], 0.0, false, 0.0, 0.0]
+		var idle := [streak_kinds[index], 0.0, false, 0.0, 0.0]
 		var tile := Rect2(center - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 		StreakPanel.draw_tile(self, tile, streaks.get(button, idle), "")
 		return
@@ -355,6 +366,8 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 	if button == "fire":
 		draw_arc(center, radius - 9.0, 0.0, TAU, 48, Color(ring, ring.a * 0.5), 1.5, true)
 		_draw_bullet(center, radius * 0.5, ink)
+	elif gear.has(button):
+		GearIcon.draw(self, gear[button], center, radius * 0.78, ink)
 	else:
 		_draw_icon(str(ICONS[button]), center, int(radius * 0.78), ink)
 	if badges.has(button):
@@ -363,8 +376,9 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 		draw_circle(at, 12.0, UiStyle.ACCENT if count > 0 else Color(0.3, 0.32, 0.35))
 		var ink_color := UiStyle.ACCENT_DARK if count > 0 else UiStyle.TEXT_DIM
 		_draw_text(str(count), at + Vector2(0.0, 5.5), 15, ink_color)
-	if labels and NAMES.has(button):
-		_draw_name(NAMES[button], center, radius)
+	var titled: String = gear.get(button, button)
+	if labels and NAMES.has(titled):
+		_draw_name(NAMES[titled], center, radius)
 
 
 ## 버튼 아래쪽에 걸치는 이름표(처음 하는 경기에서만).

@@ -9,6 +9,7 @@
 #   door        버전이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
+#   gear        고른 장비(점착 폭탄, 연막탄)를 서버가 던지고, 연기는 늦게 들어온 사람에게도 보인다
 #   vote        규칙을 제안하고 둘 다 준비를 누르면 다음 한 판만 그 규칙으로 한다
 #   soak        열두 명이 나쁜 회선으로 2분을 겨룬다: 보정, 낡은 화면, 서버의 틱 시간에 한도가 있다
 set -u
@@ -154,6 +155,15 @@ map)
   WARM=4 server --map=compound --bots=3 --exit-after=22
   client client --bot=shooter --primary=3 --expect-primary=3 --build=13 --expect-build=12 --exit-after=12
   verify() { grep -q "map: compound" "$OUT/client.log" || problem "the client did not follow the map"; }
+  finish ;;
+
+gear)
+  # 장비 코드 3은 점착 폭탄과 연막탄이다. 연막탄은 한 번뿐이고 연기는 10초 남으므로, 8초 뒤에 들어온 사람은
+  # 들어오자마자 이미 핀 연기를 받아야 한다.
+  server $FLAT --exit-after=26 --expect-players=2 --expect-grenades=2
+  client thrower --map=$MAP --bot=thrower --kit=3 --net-delay-ms=50 --exit-after=21 --expect-smokes=1
+  sleep 8
+  client late --map=$MAP --bot=runner --net-delay-ms=50 --exit-after=10 --expect-smokes=1
   finish ;;
 
 soak)

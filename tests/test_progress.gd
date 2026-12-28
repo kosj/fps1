@@ -78,7 +78,7 @@ func test_locked_parts_are_left_off() -> String:
 	if Progression.allowed_build(build, 1) != 0:
 		return "a new player should have no parts"
 	var level := Progression.part_level(1, 1)
-	if Attachments.parts(Progression.allowed_build(build, level)) != [1, 1, 0, 0]:
+	if Attachments.parts(Progression.allowed_build(build, level)) != [1, 1, 0, 0, 0]:
 		return "at level %d the red dot and the suppressor should stay" % level
 	if Progression.allowed_build(build, Progression.MAX_LEVEL) != build:
 		return "everything should be allowed at the top level"

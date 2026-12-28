@@ -12,6 +12,7 @@ const Armory := preload("res://game/weapons/armory.gd")
 const TIGHT := 380.0
 const CAUSES := {
 	"frag": ["FRAG", "bomb"],
+	"sticky": ["STICKY BOMB", "burst"],
 	"airstrike": ["AIRSTRIKE", "jet-fighter-up"],
 	"melee": ["MELEE", "hand-fist"],
 }
@@ -49,7 +50,7 @@ var _respawn: Label
 var _number: Label
 
 
-## 원인의 이름: 총이면 무기 이름, 그 밖에는 FRAG, AIRSTRIKE, MELEE. info는 Authority.death_info.
+## 원인의 이름: 총이면 무기 이름, 그 밖에는 FRAG, STICKY BOMB, AIRSTRIKE, MELEE. info는 Authority.death_info.
 static func cause_title(info: Array) -> String:
 	if info.size() < 3:
 		return ""

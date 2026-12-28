@@ -13,10 +13,10 @@ const TOUCH := [
 	["CROUCH", "Tap to crouch or stand, slides while sprinting"], ["JUMP", "Jump, or climb a ledge"],
 	["SWAP", "Primary or sidearm"],
 	["FRAG, FLASH", "Tap to throw, or hold to cook and drag to aim it"],
-	["TOP RIGHT", "Killstreaks light up when ready. Hold the airstrike to aim it"],
+	["TOP RIGHT", "Killstreaks light up when ready. Hold an airstrike to aim it"],
 ]
 const PAD_STICKS := [["LS", "Move"], ["RS", "Look"]]
-const STREAKS := "Killstreaks: UAV at 3 kills, counter-UAV at 4, airstrike at 6 (where you look)."
+const STREAKS := "Pick your killstreaks and grenades in LOADOUT, under EQUIPMENT."
 
 
 var _canvas := Vector2.ZERO

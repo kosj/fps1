@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## 경기 중(일시 정지, 결과 화면)에 여는 로드아웃 화면. 내용은 menu/loadout_view.gd.
-## 닫을 때 총이나 든 총의 부착물이 바뀌었으면 chosen을 한 번 보낸다(누를 때마다 서버에 묻지 않게).
+## 닫을 때 총이나 든 총의 부착물, 장비와 킬스트릭이 바뀌었으면 chosen을 한 번 보낸다(누를 때마다 서버에 묻지 않게).
 
 ## 닫을 때 든 주무기(game/weapons/armory.gd의 번호). 그다음 closed가 온다.
 signal chosen(id: int)
@@ -8,6 +8,7 @@ signal closed
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const FieldKit := preload("res://game/match/field_kit.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
@@ -20,13 +21,15 @@ var back_button: Button
 
 var _done := false
 var _first := 0
-## 열 때의 부착물(닫을 때 바뀌었는지 본다).
+## 열 때의 부착물과 장비(닫을 때 바뀌었는지 본다).
 var _builds := {}
+var _kit := 0
 
 
 func _ready() -> void:
 	layer = 40
 	_first = selected
+	_kit = FieldKit.saved()
 	for id: int in Armory.PRIMARIES:
 		_builds[id] = Attachments.saved_build(id)
 	var canvas := UiScreen.view(self)
@@ -60,7 +63,8 @@ func close() -> void:
 	if _done:
 		return
 	_done = true
-	if selected != _first or Attachments.saved_build(selected) != int(_builds.get(selected, 0)):
+	var refitted := Attachments.saved_build(selected) != int(_builds.get(selected, 0))
+	if selected != _first or refitted or FieldKit.saved() != _kit:
 		chosen.emit(selected)
 	closed.emit()
 	queue_free()

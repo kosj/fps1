@@ -16,6 +16,7 @@ const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
+const SmokeField := preload("res://game/combat/smoke_field.gd")
 const WORLD_MASK := 1
 ## 봇 하나가 둘러보고 판단하는 간격과, 그 사이에 손을 움직이는 간격(틱). 초당 10번과 30번.
 const BRAIN_TICKS := 6
@@ -56,6 +57,9 @@ var navigator: NavGraph
 var cover := CoverMap.new()
 var orders := BotOrders.new()
 var brain_ticks := BRAIN_TICKS
+
+## 피어 있는 연기(game/combat/smoke_field.gd). 봇은 사람과 똑같이 그 너머를 보지 못한다.
+var smoke: SmokeField
 
 var _tick := 0
 var _now := 0.0
@@ -250,6 +254,9 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 	view.low = player.is_low()
 	view.health = player.health / maxf(float(entry.get("max_health", 0.0)), player.max_health)
 	view.blind = float(entry["blind"]) > 0.0
+	view.in_smoke = smoke != null and smoke.depth(view.eye) > 0.15
+	view.sticky = str(player.get("lethal")) == "sticky"
+	view.smokes = str(player.get("tactical")) == "smoke"
 	view.primary = weapon.loadout[0]
 	view.weapon = weapon.data
 	view.slot = weapon.slot
@@ -374,6 +381,8 @@ static func _in_sight(eye: Vector3, forward: Vector3, at: Vector3) -> bool:
 func _visible_height(eye: Vector3, at: Vector3, low: bool) -> float:
 	var chest := 0.62 if low else 1.15
 	_rays_left -= 1
+	if smoke != null and smoke.blocks(eye, at + Vector3(0.0, chest, 0.0)):
+		return 0.0
 	if clear(eye, at + Vector3(0.0, chest, 0.0)):
 		return chest
 	var top := 0.94 if low else 1.6

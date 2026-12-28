@@ -42,6 +42,11 @@ var one_round := false
 var headshots := false
 var frags := 0
 var flashes := 0
+## 고른 장비가 점착 폭탄인지, 연막탄인지(game/match/field_kit.gd).
+var sticky := false
+var smokes := false
+## 눈이 연기 속인지. 그 안에 서 있으면 아무것도 보이지 않는다.
+var in_smoke := false
 var blind := false
 
 ## 볼 수 있는 적: [id, 발 위치, 속도, 겨눌 높이(m), 나를 보고 있는지, 지금 쏘는지, 보호 중인지,

@@ -62,6 +62,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-hits", "hits", "hits")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")
+	_at_least(failures, args, stats, "expect-smokes", "smokes", "smoke clouds heard of")
 	_at_least(failures, args, stats, "expect-zone-captures", "zone_captures", "zone captures")
 	_at_least(failures, args, stats, "expect-streaks", "streaks_used", "killstreaks used")
 	_at_least(failures, args, stats, "expect-tags", "tags_confirmed", "dog tags confirmed")

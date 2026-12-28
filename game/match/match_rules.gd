@@ -24,6 +24,7 @@ const Survival := preload("res://game/match/survival.gd")
 const Infection := preload("res://game/match/infection.gd")
 const Elimination := preload("res://game/match/elimination.gd")
 const Playlist := preload("res://game/match/playlist.gd")
+const Authority := preload("res://game/net/authority.gd")
 ## 메뉴와 공개 서버의 방식(나머지는 커스텀 게임에서만 한다).
 const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
@@ -191,7 +192,7 @@ func on_kill(
 		team_scores[int(victim["team"])] = int(tiers[1])
 		if int(tiers[0]) < GunGame.size():
 			killer["primary"] = GunGame.code(tiers[0])
-			killer["player"].set_primary(int(killer["primary"]))
+			Authority.arm(killer)
 	elif tags != null:
 		tags.drop(at, int(victim["team"]))
 

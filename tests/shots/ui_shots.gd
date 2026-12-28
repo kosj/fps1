@@ -10,7 +10,7 @@ extends Node
 ## 세로로 긴 창(위의 마지막 줄)은 세워 든 휴대폰이고 파일 이름이 portrait_로 시작한다.
 ## 메뉴: menu(처음 하는 사람), menu_again(다시 온 사람), menu_custom(규칙 화면),
 ## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭. 긴 탭은 _end도), loadout,
-## loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
+## loadout_kit(장비와 킬스트릭), loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
 ## 경기: start(CLICK TO PLAY), hud, hud_<색>(색 조합마다), ads(홀로그래픽 + 소음기 + 확장 탄창),
 ## ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
 ## death_follow(1초 뒤), scoreboard, pause, result.
@@ -96,6 +96,8 @@ func _ready() -> void:
 			[0.1, _menu_section.bind("play")],
 			[0.1, _open_loadout],
 			[0.8, _snap.bind("loadout")],
+			[0.1, _open_kit],
+			[0.5, _snap.bind("loadout_kit")],
 			[0.1, _show_loading],
 			[0.6, _snap.bind("loading")],
 			[0.1, _finish],
@@ -222,6 +224,11 @@ func _open_loadout() -> void:
 		_panel = menu.call("open_loadout")
 
 
+func _open_kit() -> void:
+	if _panel != null:
+		_panel.call("open_kit")
+
+
 ## 경기 중에 소총 부착물을 바꾼다(build는 빌드 코드).
 func _fit(build: int) -> void:
 	var player: Node = _game.call("local_player")
@@ -334,7 +341,7 @@ func _fill_hud() -> void:
 		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
 	hud.call("show_hit", true, false)
 	hud.call("flash_damage")
-	hud.call("set_damage_marks", [[0.8, 1.0]])
+	hud.get("crosshair").set("damage_marks", [[0.8, 1.0]])
 
 
 ## 상대 카운터 UAV에 미니맵이 막힌 모습. 다음 캡처 전에 되돌린다.

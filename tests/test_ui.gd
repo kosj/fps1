@@ -14,6 +14,7 @@ const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const CustomRandom := preload("res://game/ui/menu/custom_random.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
+const CareerPages := preload("res://game/ui/menu/career_pages.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const Progression := preload("res://game/core/progression.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
@@ -154,6 +155,13 @@ func test_allies_show_a_name_in_sight_and_an_arrow_behind_a_wall() -> String:
 	if WorldLabels.look(true, false, WorldLabels.NAME_RANGE + 1.0) != "arrow":
 		return "a far ally must only show an arrow"
 	return "" if WorldLabels.look(false, true, 90.0) == "name" else "the killer is always named"
+
+
+func test_every_attachment_slot_has_a_picture() -> String:
+	for reward: Array in Progression.REWARDS:
+		if reward[1] == "part" and int(reward[2][0]) >= CareerPages.PART_ICONS.size():
+			return "%s has no picture on the career page" % CareerData.reward_name(reward)
+	return ""
 
 
 func test_loadout_lists_guns_in_the_order_they_unlock() -> String:

@@ -26,6 +26,7 @@ const SUITES := {
 	"rules": preload("res://tests/test_rules.gd"),
 	"minimap": preload("res://tests/test_minimap.gd"),
 	"killstreaks": preload("res://tests/test_killstreaks.gd"),
+	"kit": preload("res://tests/test_kit.gd"),
 	"dog_tags": preload("res://tests/test_dog_tags.gd"),
 	"hardpoint": preload("res://tests/test_hardpoint.gd"),
 	"scores": preload("res://tests/test_scores.gd"),

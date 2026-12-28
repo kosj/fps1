@@ -52,7 +52,7 @@
 | fall_1~3 / death | 장비를 멘 몸이 쓰러지는 소리 | 다른 사람 / 나 |
 | wave_horn | 먼 뿔나팔 | 생존 모드의 물결 시작 |
 | ambience_harbor, _refinery, _wind, _yard, _desert | 맵의 바탕 소리. 원본 다섯 개를 겹쳐 이은 32초 스테레오 반복 | `ambience.gd` |
-| amb_gull, amb_creak, amb_steam, amb_cable, amb_crow, amb_pump | 맵의 자리에서 나는 소리(갈매기, 삐걱이는 컨테이너, 증기, 깃대 줄, 까마귀, 펌프) | `ambience.gd` |
+| amb_gull, amb_creak, amb_steam, amb_cable, amb_crow, amb_pump | 맵의 자리에서 나는 소리(갈매기, 삐걱이는 컨테이너, 증기, 깃대 줄, 까마귀, 펌프) (증기는 연막탄이 새는 소리로도 쓴다) | `ambience.gd` |
 
 아래는 `tools/audio/cut_varco.py`가 잘랐던 것을 `make_world.py --level`이 음량을 맞추고 다듬은 것이다.
 
