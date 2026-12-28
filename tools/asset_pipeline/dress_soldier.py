@@ -703,7 +703,7 @@ def main():
         maps = {name: np.load(os.path.join(work, "bake_%s_%d.npy" % (name, big)))
                 for name in MAPS}
     else:
-        maps = build(source, work, big, int(options.get("--charts", "120")))
+        maps = build(source, work, big, int(options.get("--charts", "90")))
     sys.path.insert(0, HERE)
     import soldier_paint
     pictures = soldier_paint.paint(maps, size)
