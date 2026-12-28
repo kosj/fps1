@@ -25,6 +25,7 @@ extends Node
 ##   --protocol=1                다른 버전인 척 접속한다(자동 테스트)
 ##   --speedhack                 입력을 두 배로 보낸다(서버가 막는지 보는 자동 테스트)
 ##   --match-seconds=90          한 판의 시간(자동 테스트)
+##   --perf                      5초마다 프레임 시간과 통신량을 찍는다(웹은 ?perf=1)
 ##   --exit-after=10             N초 뒤 통계를 출력하고 종료
 ##   --expect-...                종료 시 검증할 조건(자동 테스트)
 
@@ -42,8 +43,7 @@ const Catalog := preload("res://maps/catalog.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const NetClient := preload("res://game/net/net_client.gd")
-const ServerDoor := preload("res://game/net/server_door.gd")
-const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
+const NetServer := preload("res://game/net/net_server.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Progression := preload("res://game/core/progression.gd")
@@ -61,6 +61,7 @@ const Settings := preload("res://game/core/settings.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
 const MainMenu := preload("res://game/ui/main_menu.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
+const PerfLog := preload("res://game/core/perf_log.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 ## 이 인자가 하나라도 있으면 메뉴 없이 바로 시작한다(서버, 자동 테스트, 웹 주소창 접속).
@@ -139,7 +140,8 @@ var _nav_points: Array = []
 var _navigator: NavGraph
 ## 서버에 접속한 쪽의 예측과 보간. 접속했을 때만 있다.
 var _client: NetClient
-var _door := ServerDoor.new()
+## 접속을 받는 쪽의 통신. 서버일 때만 있다.
+var _server: NetServer
 ## 지난번에 화면에 그린 상태(혼자 하는 경기).
 var _shown: Array = []
 ## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
@@ -164,6 +166,8 @@ func _ready() -> void:
 	if _left_game:
 		# 링크(?connect=)로 들어왔다가 나온 뒤에는 다시 자동 접속하지 않고 시작 화면을 보여 준다.
 		_args.erase("connect")
+	if _args.has("perf"):
+		add_child(PerfLog.new())
 	_exit_after = float(_args.get("exit-after", "0"))
 	_combat.lag_comp = not _args.has("no-lagcomp")
 	if _args.has("bot"):
@@ -304,7 +308,7 @@ func _start_from_args() -> void:
 	else:
 		mode = Mode.LOCAL_MATCH
 		if not _args.has("spectate"):
-			_local = _add_participant(LOCAL_ID, "local")["player"]
+			_local = add_participant(LOCAL_ID, "local")["player"]
 			_start_xp()
 		_add_bots(bots)
 
@@ -338,7 +342,7 @@ func _start_local(map_name: String, game_mode: String, bots: int) -> void:
 		return
 	mode = Mode.LOCAL_MATCH
 	_set_game_mode(game_mode)
-	_local = _add_participant(LOCAL_ID, "local")["player"]
+	_local = add_participant(LOCAL_ID, "local")["player"]
 	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
 	_start_xp()
 	_add_bots(bots)
@@ -457,47 +461,19 @@ func next_cmd(delta: float) -> InputCmd:
 
 
 func _start_server(port: int) -> void:
-	var peer := WebSocketMultiplayerPeer.new()
-	var error := peer.create_server(port)
-	if error != OK:
-		printerr("could not listen on port %d (error %d)" % [port, error])
+	_server = NetServer.new(self)
+	if _server.listen(port):
+		mode = Mode.SERVER
+	else:
 		get_tree().quit(1)
-		return
-	# 접속한 사람끼리 서버를 거쳐 직접 주고받지 못하게 한다.
-	(multiplayer as SceneMultiplayer).server_relay = false
-	multiplayer.multiplayer_peer = peer
-	multiplayer.peer_connected.connect(_door.arrive)
-	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
-	mode = Mode.SERVER
-	print("server listening on port %d" % port)
 
 
 ## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃]. 이것을 받아야 판에 넣는다.
 ## 이름이 가장 앞이라 RPC 번호가 늘 0이다(고도는 이름순으로 번호를 매긴다). 그래서 다른 버전끼리도 통한다.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_0_hello(version: int, wanted_name: String, loadout: int) -> void:
-	if mode != Mode.SERVER:
-		return
-	var id := multiplayer.get_remote_sender_id()
-	var refusal := _door.hello(id, version, Protocol.VERSION, _count("peer"))
-	if not refusal.is_empty():
-		_turn_away(id, refusal)
-		return
-	var entry := _add_participant(id, "peer")
-	Names.rename(_peers, id, wanted_name)
-	Authority.choose_primary(entry, loadout, _rules)
-	_send_map(id, Catalog.name_of(_map.scene_file_path))
-	_send_scores()
-	print("peer %d joined (%d players)" % [id, _peers.size()])
-
-
-## 이유를 알려 주고 끊는다. 알림이 먼저 나가도록 잠깐 기다린다.
-func _turn_away(id: int, reason: String) -> void:
-	print("peer %d turned away: %s" % [id, reason])
-	_rpc_1_refused.rpc_id(id, reason)
-	await get_tree().create_timer(0.5).timeout
-	if multiplayer.multiplayer_peer != null and id in multiplayer.get_peers():
-		multiplayer.multiplayer_peer.disconnect_peer(id)
+	if _server != null:
+		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -506,29 +482,10 @@ func _rpc_1_refused(reason: String) -> void:
 	_on_connection_lost(reason)
 
 
-func _count(kind: String) -> int:
-	return _peers.values().filter(func(e: Dictionary) -> bool: return e["kind"] == kind).size()
-
-
-## 맵을 알린다. 커스텀 게임이면 규칙 코드를 붙여, 클라이언트도 같은 규칙으로 예측하고 그리게 한다.
-func _send_map(id: int, map_name: String) -> void:
-	_rpc_map.rpc_id(id, CustomCode.map_with_rules(map_name, _rules.custom))
-
-
-func _on_peer_disconnected(id: int) -> void:
-	_door.leave(id)
-	if not _peers.has(id):
-		return
-	_peers[id]["player"].queue_free()
-	_peers.erase(id)
-	_send_scores()
-	print("peer %d left (%d players)" % [id, _peers.size()])
-
-
 func _add_bots(count: int) -> void:
 	for index in count:
 		var id := 1000 + index
-		var entry := _add_participant(id, "bot")
+		var entry := add_participant(id, "bot")
 		var bot_seed := (id + int(_args.get("seed", "0"))) * 7919
 		var bot := CombatBot.new(bot_seed, entry["player"].rotation.y)
 		# 봇은 소총, 기관단총, 산탄총을 든다(저격총은 봇의 조준 방식과 맞지 않아 뺀다).
@@ -544,7 +501,7 @@ func _add_bots(count: int) -> void:
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
-func _add_participant(id: int, kind: String) -> Dictionary:
+func add_participant(id: int, kind: String) -> Dictionary:
 	var team := Roster.team_for(_rules, kind, id - 1000, _peers, mode == Mode.LOCAL_MATCH)
 	var player = _spawn_player(kind == "local", 0)
 	if kind != "local":
@@ -565,6 +522,19 @@ func _add_participant(id: int, kind: String) -> Dictionary:
 	_recolor_avatars()
 	stats["peak_players"] = maxi(stats["peak_players"], _peers.size())
 	return entry
+
+
+## 나간 사람을 판에서 뺀다. 판에 없던 사람이면 false.
+func remove_participant(id: int) -> bool:
+	if not _peers.has(id):
+		return false
+	_peers[id]["player"].queue_free()
+	_peers.erase(id)
+	return true
+
+
+func map_name() -> String:
+	return Catalog.name_of(_map.scene_file_path)
 
 
 ## 참가자가 발사했을 때: 총소리를 들려주고(소음기면 작게, 미니맵에 안 뜨게) 리스폰 보호를 푼다.
@@ -601,20 +571,8 @@ func _recolor_avatars() -> void:
 ## 클라이언트가 보낸 입력을 받는다. 보낸 쪽을 믿지 않고 형식, 순서, 양을 모두 검사한다.
 @rpc("any_peer", "call_remote", "unreliable_ordered")
 func _rpc_input(data: Array) -> void:
-	if mode != Mode.SERVER:
-		return
-	var id := multiplayer.get_remote_sender_id()
-	if not _peers.has(id) or str(_peers[id]["kind"]) != "peer":
-		return
-	var entry: Dictionary = _peers[id]
-	var cmd: InputCmd = InputCmd.from_array(data)
-	var queue: Array = entry["queue"]
-	if cmd == null or cmd.seq <= int(entry["queued_seq"]) or queue.size() >= Protocol.MAX_QUEUE:
-		stats["rejected_inputs"] += 1
-		return
-	entry["queued_seq"] = cmd.seq
-	ServerDoor.note_input(entry, cmd)
-	queue.append(cmd)
+	if _server != null:
+		_server.take_input(multiplayer.get_remote_sender_id(), data)
 
 
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
@@ -635,7 +593,7 @@ func _tick_authority(delta: float) -> void:
 			float(entry["since_damage"]), delta, _rules.custom.regen())
 		match str(entry["kind"]):
 			"peer":
-				_simulate_peer(entry, delta, frozen)
+				_server.simulate(entry, delta, frozen, _combat)
 			"bot":
 				_combat.view_tick = float(_tick)
 				var cmd := InputCmd.new()
@@ -653,28 +611,11 @@ func _tick_authority(delta: float) -> void:
 		if entry["avatar"] != null:
 			entry["avatar"].set_pose(player.is_low(), player.alive)
 	if mode == Mode.SERVER:
-		for row: Array in _door.tick(_peers, delta):
-			_turn_away(row[0], row[1])
-		if _tick % Protocol.SNAPSHOT_INTERVAL == 0:
-			_send_snapshots()
+		_server.tick(delta)
 	elif _local != null:
 		_update_local_hud()
 
 
-## 입력이 도착한 만큼만 시뮬레이션한다. 그래야 서버 상태가 항상 "last_seq까지 적용한 결과"가 되어
-## 클라이언트가 자기 예측과 정확히 비교할 수 있다. 처리할 수는 문지기(ServerDoor)가 정한다.
-func _simulate_peer(entry: Dictionary, delta: float, frozen: bool) -> void:
-	for step in ServerDoor.take_steps(entry):
-		var cmd: InputCmd = (entry["queue"] as Array).pop_front()
-		entry["last_seq"] = cmd.seq
-		_combat.view_tick = ServerDoor.fair_view_tick(entry, cmd.view_tick, float(_tick))
-		if frozen:
-			cmd.move = Vector2.ZERO
-			cmd.buttons = 0
-		entry["player"].simulate(cmd, delta)
-
-
-## 판의 흐름을 한 틱 진행한다: 점수와 제한 시간으로 판을 끝내고, 결과 화면 뒤에 새 판을 연다.
 func _update_match(delta: float) -> void:
 	if _clock.scoring():
 		_rules.update(delta, _peers, _team_scores, stats)
@@ -706,19 +647,13 @@ func _start_new_match() -> void:
 	for id: int in _peers:
 		var entry: Dictionary = _peers[id]
 		if str(entry["kind"]) == "peer":
-			_send_map(id, following)
+			_server.send_map(id, following)
 		Authority.reset_match_stats(entry)
 		Roster.enlist(_rules, entry, _team_scores)
 		_respawn(id, entry)
 	_rules.begin(_peers)
-	_send_scores()
-
-
-## 점수판은 킬과 함께, 들어오고 나갈 때, 새 판에, 그리고 1초마다(목표 점수) 보낸다.
-func _send_scores() -> void:
-	for id: int in _peers:
-		if str(_peers[id]["kind"]) == "peer":
-			_rpc_scores.rpc_id(id, Authority.score_rows(_peers))
+	if _server != null:
+		_server.send_scores()
 
 
 func _respawn(id: int, entry: Dictionary) -> void:
@@ -726,30 +661,13 @@ func _respawn(id: int, entry: Dictionary) -> void:
 	Authority.reset_for_spawn(entry, float(_rules.custom.value("protection")))
 
 
-func _status_of(entry: Dictionary) -> Array:
+func status_of(entry: Dictionary) -> Array:
 	return MatchStatus.build(entry, _peers, _rules, _streaks, _clock, _team_scores)
-
-
-func _send_snapshots() -> void:
-	if _tick % Protocol.SCORE_INTERVAL == 0:
-		_send_scores()
-	var rows := Authority.snapshot_rows(_peers)
-	for id: int in _peers:
-		var entry: Dictionary = _peers[id]
-		if str(entry["kind"]) != "peer":
-			continue
-		var others := rows.filter(func(row: Array) -> bool: return int(row[0]) != id)
-		var status := _status_of(entry)
-		var whole := _tick % Protocol.FULL_STATUS_INTERVAL == 0
-		var changes := MatchStatus.diff([] if whole else entry.get("sent", []), status)
-		entry["sent"] = status.duplicate(true)
-		_rpc_snapshot.rpc_id(id, SnapshotCodec.pack(_tick, entry["last_seq"],
-			entry["player"].capture_state(), others), changes)
 
 
 ## 혼자 하는 경기의 화면. 글자와 점수판은 HUD_INTERVAL마다, 눈에 띄는 칸이 바뀌면 바로 다시 그린다.
 func _update_local_hud() -> void:
-	var status := _status_of(_peers[LOCAL_ID])
+	var status := status_of(_peers[LOCAL_ID])
 	var urgent := URGENT.any(func(field: int) -> bool:
 		return _shown.is_empty() or _shown[field] != status[field])
 	if not urgent and _tick % HUD_INTERVAL != 0:
@@ -803,9 +721,8 @@ func send_to(id: int, method: StringName, arguments: Array) -> void:
 
 func throw_grenade(owner_id: int, origin: Vector3, direction: Vector3, kind: String) -> void:
 	_grenades.throw(owner_id, origin, direction, kind)
-	for id: int in _peers:
-		if str(_peers[id]["kind"]) == "peer":
-			_rpc_grenade.rpc_id(id, origin, direction, kind)
+	if _server != null:
+		_server.to_all(&"_rpc_grenade", [origin, direction, kind])
 
 
 func announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -> void:
@@ -814,9 +731,8 @@ func announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -
 		_view.learn_names(Authority.score_rows(_peers))
 		_view.show_kill(hud, killer, victim, killer_team, headshot, LOCAL_ID)
 		return
-	for id: int in _peers:
-		if str(_peers[id]["kind"]) == "peer":
-			_rpc_kill.rpc_id(id, killer, victim, killer_team, headshot, Authority.score_rows(_peers))
+	_server.to_all(&"_rpc_kill",
+		[killer, victim, killer_team, headshot, Authority.score_rows(_peers)])
 
 
 # ---------------------------------------------------------------- 클라이언트
@@ -824,7 +740,7 @@ func announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -
 
 func _start_client(address: String) -> void:
 	mode = Mode.CLIENT
-	_client = NetClient.new(self, stats)
+	_client = NetClient.new(self, stats, _args.has("perf"))
 	_client.delay_ticks = roundi(
 		float(_args.get("net-delay-ms", "0")) * Protocol.TICK_RATE / 1000.0)
 	_client.speedhack = _args.has("speedhack")
@@ -858,10 +774,6 @@ func _on_connection_lost(reason: String) -> void:
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
 	_local.weapon.resolve_visual_only(origin, direction)
-
-
-func send_input(data: Array) -> void:
-	_rpc_input.rpc_id(1, data)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -925,10 +837,8 @@ func _start_xp() -> void:
 ## 접속한 뒤에 로드아웃을 바꾼다. 너무 자주 보내면 듣지 않는다.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_loadout(id: int) -> void:
-	var sender := multiplayer.get_remote_sender_id()
-	if mode == Mode.SERVER and _peers.has(sender) \
-			and ServerDoor.may_ask(_peers[sender], "loadout", _elapsed):
-		Authority.choose_primary(_peers[sender], id, _rules)
+	if _server != null:
+		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
 
 
 @rpc("authority", "call_remote", "reliable")

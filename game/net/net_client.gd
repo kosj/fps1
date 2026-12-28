@@ -7,6 +7,7 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Prediction := preload("res://game/net/prediction.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
+const PerfLog := preload("res://game/core/perf_log.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
@@ -24,6 +25,7 @@ var delay_ticks := 0
 ## 한 틱에 입력을 두 번 만드는 속임수(자동 테스트가 서버의 방어를 확인한다).
 var speedhack := false
 
+var _count_bytes := false
 var _session: Node
 var _stats: Dictionary
 var _seq := 0
@@ -39,13 +41,16 @@ var _min_x := INF
 var _max_x := -INF
 
 
-func _init(session: Node, stats: Dictionary) -> void:
+func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
+	_count_bytes = count_bytes
 	_session = session
 	_stats = stats
 
 
 ## 서버가 보낸 스냅샷. data는 SnapshotCodec, changes는 MatchStatus의 달라진 칸.
 func on_snapshot(data: PackedByteArray, changes: Array) -> void:
+	if _count_bytes:
+		PerfLog.received_bytes += data.size() + var_to_bytes(changes).size()
 	_incoming.append([_tick + delay_ticks, data, changes])
 
 
@@ -62,7 +67,7 @@ func tick(local, view, delta: float) -> bool:
 	for step in 2 if speedhack else 1:
 		_send_input(local, view, delta)
 	while not _outgoing.is_empty() and int(_outgoing[0][0]) <= _tick:
-		_session.call("send_input", _outgoing.pop_front()[1])
+		_session.call("send_to", 1, &"_rpc_input", [_outgoing.pop_front()[1]])
 	return fresh
 
 
