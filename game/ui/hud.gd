@@ -457,12 +457,12 @@ func _tip_state() -> Dictionary:
 	}
 
 
-## 화면 가장자리부터 붉게 번지는 피격 표시.
+## 화면 가장자리부터 붉게 번지는 피격 표시. 가운데 3분의 2는 물들이지 않는다: 맞으면서도 겨눠야 한다.
 func _damage_vignette() -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	gradient.colors = PackedColorArray([Color(0.7, 0, 0, 0), Color(0.7, 0, 0, 0.05),
-		Color(0.75, 0.02, 0.0, 0.7)])
+	gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.84, 1.0])
+	gradient.colors = PackedColorArray([Color(0.7, 0, 0, 0), Color(0.7, 0, 0, 0.0),
+		Color(0.72, 0.0, 0.0, 0.24), Color(0.75, 0.02, 0.0, 0.72)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill = GradientTexture2D.FILL_RADIAL
