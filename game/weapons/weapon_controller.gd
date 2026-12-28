@@ -4,11 +4,20 @@ extends Node
 ## 화면 연출(뷰모델, HUD, 소리)은 시그널을 받는 쪽에서 처리한다.
 
 signal fired(kick_deg: Vector2)
+## 탄이 벽에 맞았다(탄흔, 먼지, 소리).
 signal impact(point: Vector3, normal: Vector3)
+## 탄이 지나간 끝. 벽이 아니라 사람이나 하늘로 간 탄도 줄은 보여야 한다.
+signal traced(to: Vector3)
+## 한 번 쏜 탄(산탄은 여러 발)의 판정이 모두 끝났다. 산탄의 피해를 하나로 묶을 때 쓴다.
+signal shot_resolved
 signal hit_confirmed(headshot: bool, killed: bool)
 signal ammo_changed(ammo: int, magazine_size: int)
 signal reload_started(duration: float)
 signal reload_finished
+## 한 발씩 넣는 총에 한 발이 들어갔다.
+signal shell_loaded
+## 넣는 중에 쏴서 재장전이 끊겼다.
+signal reload_stopped
 signal dry_fired
 signal weapon_changed(weapon: WeaponData)
 
@@ -20,8 +29,11 @@ const Armory := preload("res://game/weapons/armory.gd")
 const WORLD_MASK := 1
 ## 월드(1)와 히트박스(4). 캐릭터 몸체 캡슐(2)은 맞히지 않는다.
 const HIT_MASK := 5
-## 무기를 바꾼 뒤 쏠 수 있게 되기까지의 시간(초).
-const SWITCH_TIME := 0.4
+## 아무것도 맞히지 않은 탄의 줄을 그리는 길이(m).
+const OPEN_TRACE := 60.0
+## 공중에서 정조준하면 남는 퍼짐의 비율과, 앉아 쏠 때 지향 사격 퍼짐에 곱하는 값.
+const AIR_ADS_SHARE := 0.6
+const CROUCH_STEADY := 0.75
 
 ## 지금 들고 있는 무기의 데이터와 상태.
 var data: WeaponData
@@ -45,6 +57,12 @@ var _applied_recoil := Vector2.ZERO
 var _trigger_was_down := false
 var _states: Array = []
 var _switch_left := 0.0
+## 달리기를 멈춘 뒤 쏠 수 있을 때까지 남은 시간(초).
+var _sprint_left := 0.0
+## 퍼짐 난수에 쓰는 발사 번호. 온라인에서는 입력 번호를 써서 서버와 같은 자리에 박히게 한다.
+var _shot_token := 0
+## 이번에 쏜 탄 가운데 맞은 것(사격장): [맞았는지, 헤드샷, 쓰러짐].
+var _shot_hit := [false, false, false]
 
 
 func setup(player: CharacterBody3D, weapons: Array) -> void:
@@ -77,6 +95,9 @@ func reset() -> void:
 	aim_blend = 0.0
 	_trigger_was_down = false
 	_switch_left = 0.0
+	_sprint_left = 0.0
+	recoil.reset()
+	_applied_recoil = Vector2.ZERO
 	_select(clampi(slot, 0, loadout.size() - 1))
 
 
@@ -98,12 +119,30 @@ func is_switching() -> bool:
 	return _switch_left > 0.0
 
 
+## 지금 쏘면 조준점에서 벗어날 수 있는 각도(도). 뛰어오르면 크게 벌어지고, 앉으면 조금 준다.
 func current_spread_deg() -> float:
 	if data == null:
 		return 0.0
 	var speed_ratio := clampf(_player.horizontal_speed() / 7.5, 0.0, 1.0)
 	var hip := data.hip_spread_deg + data.move_spread_deg * speed_ratio
-	return lerpf(hip, data.ads_spread_deg, aim_blend)
+	if _player.is_low():
+		hip *= CROUCH_STEADY
+	var spread := lerpf(hip, data.ads_spread_deg, aim_blend)
+	if not _player.is_on_floor():
+		spread += data.air_spread_deg * lerpf(1.0, AIR_ADS_SHARE, aim_blend)
+	return spread
+
+
+## 산탄이 조준점 둘레로 퍼지는 각도(도). 한 발씩 나가는 총은 0.
+func pellet_spread_deg() -> float:
+	if data == null or data.pellets <= 1:
+		return 0.0
+	return lerpf(data.pellet_spread_deg, data.ads_pellet_spread_deg, aim_blend)
+
+
+## 플레이어가 시선을 change(도, x: 오른쪽이 +, y: 위가 +)만큼 돌렸다. 반동을 누른 몫은 다시 돌아오지 않는다.
+func counter_recoil(change: Vector2) -> void:
+	_applied_recoil -= recoil.absorb(change)
 
 
 ## 한 틱 진행한다. pressed는 이번 틱에 새로 눌린 버튼 비트.
@@ -112,21 +151,21 @@ func tick(cmd: InputCmd, pressed: int, delta: float) -> void:
 	if wanted != slot:
 		state.cancel_reload()
 		_select(wanted)
-		_switch_left = SWITCH_TIME
+		_switch_left = data.swap_time
 		aim_blend = 0.0
 	_switch_left = maxf(_switch_left - delta, 0.0)
+	_sprint_left = data.sprint_out if _player.is_sprinting() else maxf(_sprint_left - delta, 0.0)
 	var can_use: bool = not _player.blocks_weapon() and _switch_left <= 0.0
 	var wants_aim := can_use and cmd.has(InputCmd.AIM)
 	var aim_target := 1.0 if wants_aim else 0.0
 	aim_blend = move_toward(aim_blend, aim_target, delta / maxf(data.ads_time, 0.01))
 
-	if state.update(delta):
-		reload_finished.emit()
-		ammo_changed.emit(state.ammo, data.magazine_size)
+	_tick_reload(delta)
 	if (pressed & InputCmd.RELOAD) != 0:
 		_reload()
 
-	var trigger := can_use and cmd.has(InputCmd.FIRE)
+	# 달리다 쏘면 총을 바로잡는 동안(sprint_out) 기다렸다가 나간다. 누르고 있으면 잊지 않는다.
+	var trigger := can_use and _sprint_left <= 0.0 and cmd.has(InputCmd.FIRE)
 	var trigger_pressed := trigger and not _trigger_was_down
 	_trigger_was_down = trigger
 	var wants_fire := trigger if data.automatic else trigger_pressed
@@ -138,6 +177,17 @@ func tick(cmd: InputCmd, pressed: int, delta: float) -> void:
 		if trigger_pressed:
 			dry_fired.emit()
 		_reload()
+
+
+func _tick_reload(delta: float) -> void:
+	var before := state.ammo
+	var finished := state.update(delta)
+	if state.ammo != before:
+		ammo_changed.emit(state.ammo, data.magazine_size)
+		if data.loads_shells():
+			shell_loaded.emit()
+	if finished:
+		reload_finished.emit()
 
 
 ## 월드에 광선을 쏴 결과를 돌려준다. 맞은 것이 없으면 빈 딕셔너리.
@@ -152,25 +202,37 @@ func world_ray(origin: Vector3, direction: Vector3, mask: int) -> Dictionary:
 func resolve_offline(origin: Vector3, direction: Vector3) -> void:
 	var result := world_ray(origin, direction, HIT_MASK)
 	if result.is_empty():
+		traced.emit(origin + direction * OPEN_TRACE)
 		return
 	var point: Vector3 = result["position"]
-	var normal: Vector3 = result["normal"]
 	var collider: Object = result["collider"]
-	impact.emit(point, normal)
 	if collider == null or not collider.has_method("apply_damage"):
+		impact.emit(point, result["normal"])
 		return
+	traced.emit(point)
 	var headshot: bool = collider.get("is_head") == true
-	var amount: float = WeaponState.damage_at(data, origin.distance_to(point), headshot)
+	var chest: bool = collider.has_method("is_chest") and collider.call("is_chest", point)
+	var amount: float = WeaponState.damage_at(data, origin.distance_to(point), headshot, chest)
 	var killed: bool = collider.call("apply_damage", amount)
 	hits_landed += 1
-	hit_confirmed.emit(headshot, killed)
+	_shot_hit = [true, _shot_hit[1] or headshot, _shot_hit[2] or killed]
 
 
 ## 클라이언트 예측용 판정: 탄착 연출만 하고 피해는 서버 통보를 기다린다.
-func resolve_visual_only(origin: Vector3, direction: Vector3) -> void:
-	var result := world_ray(origin, direction, WORLD_MASK)
-	if not result.is_empty():
-		impact.emit(result["position"], result["normal"])
+## body_distance는 광선이 화면의 다른 플레이어에 닿는 거리(없으면 -1). 닿으면 뒤쪽 벽에 자국을 남기지 않는다.
+func resolve_visual_only(origin: Vector3, direction: Vector3, body_distance := -1.0) -> void:
+	show_shot(origin, direction, world_ray(origin, direction, WORLD_MASK), body_distance)
+
+
+## 탄 하나의 연출 신호를 낸다: 사람에 막혔으면 줄만, 벽이면 탄착, 하늘이면 멀리까지 줄만.
+func show_shot(origin: Vector3, direction: Vector3, wall: Dictionary, body_distance: float) -> void:
+	var open := wall.is_empty()
+	if body_distance >= 0.0 and (open or body_distance < origin.distance_to(wall["position"])):
+		traced.emit(origin + direction * body_distance)
+	elif open:
+		traced.emit(origin + direction * OPEN_TRACE)
+	else:
+		impact.emit(wall["position"], wall["normal"])
 
 
 func _process(delta: float) -> void:
@@ -192,27 +254,37 @@ func _select(index: int) -> void:
 
 func _reload() -> void:
 	if ammo_rule != "one" and not data.blade and state.start_reload():
-		reload_started.emit(data.reload_time)
+		reload_started.emit(state.reload_total)
 
 
 func _fire(cmd: InputCmd) -> void:
+	if state.phase == WeaponState.Phase.RELOADING:
+		reload_stopped.emit()
 	state.try_fire()
 	if ammo_rule == "bottomless":
 		state.ammo += 1
 	shots_fired += 1
-	var kick := state.last_kick * lerpf(1.0, data.ads_recoil_scale, aim_blend) * recoil_scale
+	var kick := state.last_kick * recoil_scale
+	kick *= lerpf(data.hip_recoil_scale, data.ads_recoil_scale, aim_blend)
 	recoil.add_kick(kick)
 
+	_shot_token += 1
+	state.reseed(cmd.seq * 4 + slot if cmd.seq > 0 else -_shot_token)
 	var spread := state.roll_spread(current_spread_deg())
 	var view := Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0))
 	var aim := (-view.z).rotated(view.y, spread.x).rotated(view.x, spread.y).normalized()
 	var origin: Vector3 = _player.eye_position()
+	var cone := pellet_spread_deg()
+	_shot_hit = [false, false, false]
 	for pellet in data.pellets:
 		var direction := aim
 		if data.pellets > 1:
-			var offset := state.roll_spread(data.pellet_spread_deg)
+			var offset := state.roll_spread(cone)
 			direction = aim.rotated(view.y, offset.x).rotated(view.x, offset.y).normalized()
 		resolve_shot.call(origin, direction)
+	shot_resolved.emit()
+	if _shot_hit[0]:
+		hit_confirmed.emit(_shot_hit[1], _shot_hit[2])
 
 	fired.emit(kick)
 	ammo_changed.emit(state.ammo, data.magazine_size)

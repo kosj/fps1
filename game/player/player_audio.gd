@@ -23,6 +23,8 @@ const SOUNDS := {
 	"equip": [["equip"], -9.0, 2, 0.04],
 	"hurt": [["hurt"], -6.0, 3, 0.08],
 	"reload": [[], -6.0, 3, 0.02],
+	"shell": [["shell_in"], -6.0, 3, 0.04],
+	"cook": [["dry"], -12.0, 2, 0.0],
 }
 ## 쏜 뒤 손으로 넘기는 소리(펌프, 노리쇠)를 내기까지의 시간(초).
 const CYCLE_DELAY := 0.24
@@ -68,6 +70,7 @@ func set_weapon(data: Resource) -> void:
 		shot = load(SFX + "suppressed.ogg") as AudioStream
 	if shot != null:
 		_shot.stream = shot
+	_shot.pitch_scale = float(data.get("shot_pitch"))
 
 
 func shot(data: Resource) -> void:

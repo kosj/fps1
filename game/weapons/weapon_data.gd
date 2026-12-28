@@ -10,12 +10,17 @@ extends Resource
 
 ## 한 번 쏠 때 나가는 탄 수. 산탄총은 여러 발이다.
 @export var pellets := 1
-## 산탄이 조준점 주위로 퍼지는 각도. 정조준해도 줄지 않는다.
+## 산탄이 조준점 주위로 퍼지는 각도(지향 사격, 정조준).
 @export var pellet_spread_deg := 0.0
+@export var ads_pellet_spread_deg := 0.0
+## 몇 발마다 예광탄 줄을 그릴지. 연사 총은 매 발 그리면 화면이 어지럽다.
+@export var tracer_every := 1
 
 @export_group("Sound")
 ## 발사음. 비우면 합성음을 쓴다.
 @export var shot_sound: AudioStream
+## 발사음의 높낮이. 같은 녹음을 나눠 쓰는 총을 귀로 구별하게 한다.
+@export var shot_pitch := 1.0
 ## 장전 소리: 시작(탄창 빼기), 중간(reload_mid_count번 고르게, 산탄 한 발씩 넣기), 끝(끼우고 장전).
 @export var reload_start_sound: AudioStream
 @export var reload_mid_sound: AudioStream
@@ -25,6 +30,8 @@ extends Resource
 @export var cycle_sound: AudioStream
 
 @export_group("Model")
+## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "shells", "bolt", "belt".
+@export var reload_style := "mag"
 ## 1인칭 모델(GLB). body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
 @export var model: PackedScene
 ## 정조준할 때 화면 중앙에 올 조준선 높이(총열 축 기준, m).
@@ -52,6 +59,8 @@ extends Resource
 @export var damage := 28.0
 @export var min_damage := 18.0
 @export var headshot_multiplier := 1.5
+## 가슴 위쪽(어깨 높이)을 맞혔을 때 곱한다. 저격총이 가슴 위로 한 발, 지정사수 소총이 두 발에 잡게 한다.
+@export var chest_multiplier := 1.0
 ## 이 거리(m)부터 피해가 줄기 시작한다.
 @export var falloff_start := 25.0
 ## 이 거리(m)부터는 min_damage가 적용된다.
@@ -63,23 +72,42 @@ extends Resource
 @export var fire_interval := 0.085
 @export var magazine_size := 30
 @export var reload_time := 1.9
+## 탄창이 다 비었을 때 재장전에 곱한다(노리쇠를 당기는 동작이 더 붙는다).
+@export var empty_reload_scale := 1.2
+## 한 발씩 넣는 총(산탄총): 한 발에 걸리는 시간(초). 0이면 탄창을 통째로 간다. 넣는 중에 쏘면 끊긴다.
+## 이때 reload_time은 넣기 앞뒤 동작에 걸리는 시간이다(절반씩).
+@export var shell_time := 0.0
 @export var ads_time := 0.2
 @export var ads_fov := 55.0
+## 달리기를 멈추고 쏠 수 있을 때까지의 시간(초). 정조준은 바로 시작된다.
+@export var sprint_out := 0.2
+## 이 무기를 꺼내는 데 걸리는 시간(초).
+@export var swap_time := 0.4
+
+@export_group("Mobility")
+## 들고 있을 때와 정조준할 때의 이동 속도 배율.
+@export var move_scale := 1.0
+@export var ads_move_scale := 0.6
 
 @export_group("Accuracy")
 @export var hip_spread_deg := 2.2
 @export var ads_spread_deg := 0.15
 ## 최고 속도로 이동할 때 지향 사격에 더해지는 퍼짐.
 @export var move_spread_deg := 1.5
+## 공중에 떠 있을 때 더해지는 퍼짐. 정조준 중에도 AIR_ADS_SHARE만큼 더해진다.
+@export var air_spread_deg := 3.0
 
 @export_group("Recoil")
 ## 발사 순서별 반동(도). x: 좌우(오른쪽이 +), y: 상승.
 ## 무작위가 아닌 고정 패턴이라 연습으로 제어할 수 있다.
 @export var recoil_pattern := PackedVector2Array()
-@export var recoil_recovery := 9.0
+## 쏘기를 멈춘 뒤 시점이 돌아오는 빠르기(1/초). 10이면 0.3초쯤 걸린다.
+@export var recoil_recovery := 10.0
 ## 이 시간(초) 동안 쏘지 않으면 패턴이 처음으로 돌아간다.
 @export var recoil_reset_time := 0.35
-@export var ads_recoil_scale := 0.75
+## 정조준과 지향 사격에서 반동에 곱한다.
+@export var ads_recoil_scale := 0.5
+@export var hip_recoil_scale := 1.0
 
 ## 부착물(game/weapons/attachments.gd)을 단 사본에서만 바뀐다. 원래 데이터는 모두 기본값이다.
 ## base는 원래 데이터, build는 빌드 코드, optic·muzzle은 고른 번호다.
@@ -90,3 +118,13 @@ var muzzle := 0
 var extended_mag := false
 ## 소음기: 쏴도 적 미니맵에 뜨지 않고 총소리가 작다.
 var suppressed := false
+
+
+## 쏜 뒤 손으로 넘기는 총인지(산탄총 펌프, 저격총 노리쇠).
+func hand_cycled() -> bool:
+	return cycle_sound != null
+
+
+## 한 발씩 넣는 총인지.
+func loads_shells() -> bool:
+	return shell_time > 0.0

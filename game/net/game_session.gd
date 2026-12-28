@@ -121,7 +121,6 @@ var _team_scores: Array = [0, 0]
 var _clock := MatchClock.new()
 var _nav_points: Array = []
 var _navigator: NavGraph
-var _last_local_health := Protocol.MAX_HEALTH
 ## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
 var _rules := MatchRules.new()
 var _view := MatchView.new()
@@ -505,7 +504,7 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 	entry["protected"] = 0.0
 	entry["swap_left"] = 0.0
 	if entry["avatar"] != null:
-		entry["avatar"].set_weapon(entry["player"].weapon.weapon_id())
+		entry["avatar"].follow(entry["player"])
 		entry["avatar"].play_shot(quiet)
 
 
@@ -577,7 +576,7 @@ func _tick_authority(delta: float) -> void:
 				player.simulate(cmd, delta)
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry["avatar"] != null:
-			entry["avatar"].set_pose(player.is_low(), player.alive)
+			entry["avatar"].follow(player)
 	if mode == Mode.SERVER and _tick % Protocol.SNAPSHOT_INTERVAL == 0:
 		_send_snapshots()
 	if mode == Mode.LOCAL_MATCH and _local != null:
@@ -688,9 +687,6 @@ func _update_local_hud() -> void:
 	_view.show_zones(self, _local.hud, _map, _rules.zone_state())
 	_view.show_hill(self, _local.hud, _map, _rules.hill_status(entry))
 	_view.show_tags(self, _local.hud, _rules.tag_status(entry))
-	if _local.health < _last_local_health:
-		_local.hud.flash_damage()
-	_last_local_health = _local.health
 	_local.hud.set_health(_local.health, Authority.max_health(entry))
 	_view.show_match(
 		_local.hud,
@@ -741,22 +737,24 @@ func send_to(id: int, method: StringName, arguments: Array) -> void:
 	callv("rpc_id", [id, method] + arguments)
 
 
-func throw_grenade(owner_id: int, origin: Vector3, direction: Vector3, kind: String) -> void:
-	_grenades.throw(owner_id, origin, direction, kind)
+func throw_grenade(owner: int, from: Vector3, to: Vector3, kind: String, cooked: float) -> void:
+	var item := [owner, from, to, kind, cooked, int(_peers[owner]["team"])]
+	_grenades.callv("throw", item)
 	for id: int in _peers:
 		if str(_peers[id]["kind"]) == "peer":
-			_rpc_grenade.rpc_id(id, origin, direction, kind)
+			_rpc_grenade.rpc_id(id, item)
 
 
-func announce_kill(killer: int, victim: int, killer_team: int, headshot: bool) -> void:
+## kill은 [죽인 사람, 죽은 사람, 죽인 사람의 팀, 헤드샷, [원인(총이면 빈 글자), 무기 번호]].
+func announce_kill(kill: Array) -> void:
 	if mode == Mode.LOCAL_MATCH:
 		var hud = _local.hud if _local != null else null
 		_view.learn_names(Authority.score_rows(_peers))
-		_view.show_kill(hud, killer, victim, killer_team, headshot, LOCAL_ID)
+		_view.show_kill(hud, kill[0], kill[1], kill[2], kill[3], LOCAL_ID, kill[4])
 		return
 	for id: int in _peers:
 		if str(_peers[id]["kind"]) == "peer":
-			_rpc_kill.rpc_id(id, killer, victim, killer_team, headshot, Authority.score_rows(_peers))
+			_rpc_kill.rpc_id(id, kill, Authority.score_rows(_peers))
 
 
 # ---------------------------------------------------------------- 클라이언트
@@ -793,7 +791,7 @@ func _on_connection_lost(reason: String) -> void:
 
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
-	_local.weapon.resolve_visual_only(origin, direction)
+	_local.weapon.resolve_visual_only(origin, direction, _view.avatar_distance(origin, direction))
 
 
 func _tick_client(delta: float) -> void:
@@ -853,12 +851,13 @@ func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
 	if killed:
 		stats["kills"] += 1
 	_local.show_hit(headshot, killed)
+	_view.flinch_at(at, _local.global_position, headshot)
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_damaged(from: Vector3) -> void:
+func _rpc_damaged(from: Vector3, lost: float) -> void:
 	if mode == Mode.CLIENT and _local != null:
-		_local.show_damage_from(from)
+		_local.show_damage_from(from, lost)
 
 
 ## 로드아웃 선택(일시 정지 화면). 바로 바뀌었으면 true, 다음 리스폰 때 바뀌면 false.
@@ -911,8 +910,8 @@ func _rpc_loadout(id: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_grenade(origin: Vector3, direction: Vector3, kind: String) -> void:
-	_grenades.throw(0, origin, direction, kind)
+func _rpc_grenade(item: Array) -> void:
+	_grenades.callv("throw", item)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -935,12 +934,12 @@ func _rpc_scores(scores: Array) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_kill(killer: int, victim: int, team: int, headshot: bool, scores: Array) -> void:
+func _rpc_kill(kill: Array, scores: Array) -> void:
 	_score_rows = scores
 	_view.learn_names(scores)
 	if mode == Mode.CLIENT and _local != null:
 		var own_id := multiplayer.get_unique_id()
-		_view.show_kill(_local.hud, killer, victim, team, headshot, own_id)
+		_view.show_kill(_local.hud, kill[0], kill[1], kill[2], kill[3], own_id, kill[4])
 
 
 func _apply_snapshot(

@@ -6,6 +6,7 @@ extends Node3D
 signal exploded(owner_id: int, at: Vector3, kind: String)
 
 const Effects := preload("res://game/fx/effects.gd")
+const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
 const SOUND := preload("res://game/audio/sfx/explosion.ogg")
 const FLASH_SOUND := preload("res://game/audio/sfx/flashbang.ogg")
 ## 땅이나 벽에 튈 때 나는 쇳소리. 이 속도(m/s)보다 느리게 부딪히면 내지 않는다.
@@ -18,7 +19,8 @@ const THROW_SPEED := 20.0
 const THROW_LIFT := 4.0
 const GRAVITY := 14.0
 ## 손을 놓은 뒤 터질 때까지. 가장 멀리 던져도(약 2.5초) 땅에 닿은 뒤 터진다.
-const FUSE := 3.2
+## 버튼을 누르고 있던 만큼(GrenadeThrow.cooked) 짧아진다.
+const FUSE := GrenadeThrow.FUSE
 ## 던진 자리: 눈에서 시선 방향으로 이만큼 앞.
 const HAND_REACH := 0.4
 ## 가장 멀리 날아가는 던지기 각도(라디안, 약 40도). 이보다 위로 던지면 오히려 덜 간다.
@@ -36,10 +38,20 @@ const FLASH_PER_LIFE := 1
 const FLASH_FUSE := 1.8
 const FLASH_RADIUS := 22.0
 const FLASH_TIME := 4.0
+## 이 거리(m) 안의 위험한 수류탄은 화면에 방향을 알려 준다.
+const WARN_RANGE := 7.0
 
-## 날아가는 수류탄. 각 항목은 [던진 사람, 노드, 속도, 남은 시간, 종류].
+## 화면 주인의 팀과 번호. 같은 팀이 던진 수류탄은 다치지 않으므로 알리지 않는다.
+static var viewer_team := -1
+static var viewer_id := 0
+
+## 날아가는 수류탄. 각 항목은 [던진 사람, 노드, 속도, 남은 시간, 종류, 던진 팀].
 var _live: Array = []
 var _meshes := {}
+
+
+func _init() -> void:
+	add_to_group(&"grenades")
 
 
 ## 거리(m)에 따른 폭발 피해. 가까우면 최대, 반경 끝에서 0.
@@ -78,13 +90,28 @@ static func launch_pitch(distance: float, height: float) -> float:
 	return (low + high) * 0.5
 
 
-func throw(owner_id: int, origin: Vector3, direction: Vector3, kind := "frag") -> void:
+## cooked는 손에서 탄 신관(초). team은 던진 사람의 팀(모르면 -1, 누구에게나 위험하다고 본다).
+func throw(
+	owner_id: int, origin: Vector3, direction: Vector3, kind := "frag", cooked := 0.0, team := -1
+) -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = _mesh_for(kind)
 	add_child(body)
 	body.global_position = origin + direction * HAND_REACH
-	var fuse := FLASH_FUSE if kind == "flash" else FUSE
-	_live.append([owner_id, body, direction * THROW_SPEED + Vector3.UP * THROW_LIFT, fuse, kind])
+	var fuse := FLASH_FUSE if kind == "flash" else FUSE - cooked
+	var velocity := direction * THROW_SPEED + Vector3.UP * THROW_LIFT
+	_live.append([owner_id, body, velocity, fuse, kind, team])
+
+
+## at에 있는 화면 주인을 다치게 할 수 있는 가까운 세열 수류탄: [[위치, 터지기까지 남은 시간], ...].
+func threats(at: Vector3) -> Array:
+	var found: Array = []
+	for item: Array in _live:
+		var where: Vector3 = (item[1] as Node3D).global_position
+		var ally := int(item[5]) == viewer_team and viewer_team >= 0 and int(item[0]) != viewer_id
+		if str(item[4]) == "frag" and not ally and where.distance_to(at) < WARN_RANGE:
+			found.append([where, float(item[3])])
+	return found
 
 
 ## 수류탄은 짙은 녹색 공, 섬광탄은 밝은 회색 원통.
@@ -161,6 +188,7 @@ func _explode(at: Vector3, kind: String) -> void:
 		audio.stream = FLASH_SOUND
 	else:
 		Effects.explosion(self, at)
+		get_tree().call_group(&"blast_feel", &"feel_blast", at)
 	audio.unit_size = 22.0
 	audio.max_distance = 120.0
 	audio.volume_db = 2.0

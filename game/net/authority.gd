@@ -46,7 +46,7 @@ static func visible_enemies(peers: Dictionary, id: int, sight: float, near: floa
 
 
 ## 총알이 reach 안에서 가장 먼저 맞는 상대를 찾는다. 상대 위치는 rewind_tick 시점으로 되감는다.
-## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부].
+## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부, 가슴 위쪽인지].
 static func find_target(
 	peers: Dictionary, shooter_id: int, origin: Vector3, direction: Vector3, reach: float,
 	rewind_tick: float, friendly_fire := false
@@ -54,6 +54,7 @@ static func find_target(
 	var best_id := 0
 	var best_distance := reach
 	var best_headshot := false
+	var best_chest := false
 	var shooter_team := int(peers[shooter_id]["team"])
 	for id: int in peers:
 		var entry: Dictionary = peers[id]
@@ -72,7 +73,8 @@ static func find_target(
 			best_id = id
 			best_distance = distance
 			best_headshot = hit[1]
-	return [best_id, best_distance, best_headshot]
+			best_chest = hit[2]
+	return [best_id, best_distance, best_headshot, best_chest]
 
 
 ## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]이고 점수가 높은 순이다
@@ -95,7 +97,8 @@ static func reset_match_stats(entry: Dictionary) -> void:
 	MatchScore.reset(entry)
 
 
-## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀]. 발사 표시는 읽으면서 지운다.
+## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀, 고개 각도]. 발사 표시는 읽으면서 지운다.
+## 고개 각도는 총구와 예광탄이 위아래로도 맞는 쪽을 향하게 하는 데 쓴다.
 static func snapshot_rows(peers: Dictionary) -> Array:
 	var rows: Array = []
 	for id: int in peers:
@@ -111,7 +114,15 @@ static func snapshot_rows(peers: Dictionary) -> Array:
 		flags |= (int(player.weapon.weapon_id()) & Protocol.SLOT_MASK) << Protocol.SLOT_SHIFT
 		if player.weapon.data.suppressed:
 			flags |= Protocol.FLAG_SUPPRESSED
-		rows.append([id, player.global_position, player.rotation.y, flags, peers[id]["team"]])
+		flags |= int(player.weapon.data.build) << Protocol.BUILD_SHIFT
+		if player.weapon.aim_blend > 0.5:
+			flags |= Protocol.FLAG_AIMING
+		if float(peers[id]["since_damage"]) < Protocol.FLINCH_WINDOW:
+			flags |= Protocol.FLAG_HURT
+		rows.append([
+			id, player.global_position, player.rotation.y, flags, peers[id]["team"],
+			snappedf(player.aim_pitch, 0.01),
+		])
 	return rows
 
 

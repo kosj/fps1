@@ -28,3 +28,11 @@ const SLOT_MASK := 7
 ## 들고 있는 총에 소음기가 있다(game/weapons/attachments.gd). 총소리가 작고 미니맵에 뜨지 않는다.
 ## 예전 클라이언트는 무기 번호를 SLOT_MASK로 잘라 읽으므로 이 비트를 모르고 지나간다.
 const FLAG_SUPPRESSED := 128
+## 정조준 중. 다른 플레이어가 총을 어깨에 붙인 모습을 그린다.
+const FLAG_AIMING := 256
+## 방금(FLINCH_WINDOW초 안) 맞았다. 상대가 움찔하는 모습을 그린다.
+const FLAG_HURT := 512
+const FLINCH_WINDOW := 0.05
+## 부착물 빌드 코드(0~17)는 10~14번 비트에 싣는다. 다른 플레이어의 총에도 부착물이 보인다.
+const BUILD_SHIFT := 10
+const BUILD_MASK := 31

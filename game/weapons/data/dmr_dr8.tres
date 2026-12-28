@@ -1,0 +1,44 @@
+[gd_resource type="Resource" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://game/weapons/models/dmr_dr8.glb" id="2_model"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/shot_sniper.ogg" id="3_shot"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/mag_in.ogg" id="s_mag_in"]
+[ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
+
+[resource]
+script = ExtResource("1_data")
+model = ExtResource("2_model")
+shot_sound = ExtResource("3_shot")
+reload_start_sound = ExtResource("s_mag_out")
+reload_end_sound = ExtResource("s_mag_in")
+shot_pitch = 1.22
+sight_height = 0.078
+support_point = Vector3(-0.022, -0.085, -0.3)
+support_elbow = Vector3(-0.22, -0.28, -0.03)
+display_name = "DR-8"
+automatic = false
+damage = 45.0
+min_damage = 34.0
+headshot_multiplier = 1.5
+chest_multiplier = 1.15
+falloff_start = 45.0
+falloff_end = 90.0
+max_range = 250.0
+fire_interval = 0.21
+magazine_size = 15
+reload_time = 2.2
+ads_time = 0.27
+ads_fov = 45.0
+sprint_out = 0.24
+swap_time = 0.45
+move_scale = 0.95
+ads_move_scale = 0.55
+hip_spread_deg = 3.2
+ads_spread_deg = 0.06
+move_spread_deg = 2.0
+recoil_pattern = PackedVector2Array(0.1, 2.0, -0.15, 1.9, 0.2, 1.9, -0.2, 1.8, 0.12, 1.8, -0.1, 1.8)
+recoil_recovery = 13.0
+recoil_reset_time = 0.5
+ads_recoil_scale = 0.6
+hip_recoil_scale = 0.8

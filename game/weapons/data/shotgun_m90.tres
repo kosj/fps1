@@ -1,20 +1,16 @@
-[gd_resource type="Resource" load_steps=6 format=3]
+[gd_resource type="Resource" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://game/weapons/models/shotgun_m90.glb" id="2_model"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_shotgun.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/pump.ogg" id="s_pump"]
-[ext_resource type="AudioStream" path="res://game/audio/sfx/shell_in.ogg" id="s_shell_in"]
 
 [resource]
 script = ExtResource("1_data")
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
-reload_start_sound = ExtResource("s_shell_in")
-reload_mid_sound = ExtResource("s_shell_in")
 reload_end_sound = ExtResource("s_pump")
 cycle_sound = ExtResource("s_pump")
-reload_mid_count = 3
 support_roll = 195.0
 support_elbow = Vector3(-0.22, -0.28, -0.03)
 support_point = Vector3(-0.022, -0.085, -0.3)
@@ -28,12 +24,12 @@ pellet_spread_deg = 3.5
 damage = 14.0
 min_damage = 3.0
 headshot_multiplier = 1.2
-falloff_start = 6.0
+falloff_start = 8.0
 falloff_end = 18.0
 max_range = 60.0
 fire_interval = 0.75
 magazine_size = 6
-reload_time = 2.6
+reload_time = 0.7
 ads_time = 0.22
 ads_fov = 65.0
 hip_spread_deg = 0.5
@@ -43,3 +39,9 @@ recoil_pattern = PackedVector2Array(0.3, 3.2)
 recoil_recovery = 7.0
 recoil_reset_time = 0.5
 ads_recoil_scale = 0.9
+ads_pellet_spread_deg = 2.5
+sprint_out = 0.17
+ads_move_scale = 0.75
+swap_time = 0.4
+reload_style = "shells"
+shell_time = 0.42

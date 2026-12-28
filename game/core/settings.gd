@@ -44,6 +44,8 @@ const MIN_RENDER_SCALE := 0.5
 const LOW_RENDER_SCALE := 0.75
 ## 화면 왼쪽 위의 FPS 표시.
 const SHOW_FPS := "video/show_fps"
+## 폭발과 피격 때 화면 흔들림.
+const CAMERA_SHAKE := "video/camera_shake"
 
 static var _mobile := -1
 
@@ -174,6 +176,10 @@ static func touch_opacity() -> float:
 
 static func show_fps() -> bool:
 	return bool(read(SHOW_FPS, false))
+
+
+static func camera_shake() -> bool:
+	return bool(read(CAMERA_SHAKE, true))
 
 
 static func sensitivity() -> float:

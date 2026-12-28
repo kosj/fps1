@@ -36,6 +36,11 @@ static func wish_velocity(
 	return dir.rotated(Vector3.UP, yaw) * speed
 
 
+## 들고 있는 무기에 따른 이동 속도 배율. aim은 정조준 정도(0~1).
+static func weapon_pace(move_scale: float, ads_move_scale: float, aim: float) -> float:
+	return lerpf(move_scale, ads_move_scale, clampf(aim, 0.0, 1.0))
+
+
 ## 현재 속도의 수평 성분을 목표 속도 쪽으로 가속한다. 수직 성분은 건드리지 않는다.
 static func accelerate(current: Vector3, target: Vector3, on_floor: bool, delta: float) -> Vector3:
 	var accel := AIR_ACCEL

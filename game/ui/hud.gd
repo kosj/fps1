@@ -48,6 +48,10 @@ var show_fps := false:
 		show_fps = value
 		if _fps != null:
 			_fps.visible = value
+## 조준선. 총격 연출(player_feedback.gd)이 산탄 원, 수류탄 경고 같은 값을 바로 넣는다.
+var crosshair: Crosshair:
+	get:
+		return _crosshair
 var _root: Control
 var _crosshair: Crosshair
 var _damage: TextureRect
@@ -233,8 +237,9 @@ func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -
 		_scoreboard.set_lines(lines, own_team, objective)
 
 
-func flash_damage() -> void:
-	_damage.modulate.a = 1.0
+## 잃은 체력(lost)이 클수록 붉게 번진다.
+func flash_damage(lost := 60.0) -> void:
+	_damage.modulate.a = maxf(_damage.modulate.a, clampf(0.3 + lost / 80.0, 0.0, 1.0))
 
 
 ## 점령전 거점. 각 항목은 [글자, 주인 색, 주인이 있는지, 점령 중인 쪽 색, 진행도].
@@ -245,9 +250,9 @@ func set_zones(items: Array) -> void:
 ## 킬 로그 한 줄. mine이면 나와 관련된 줄로 강조한다.
 func add_kill(
 	killer: String, killer_color: Color, victim: String, victim_color: Color,
-	headshot: bool, mine: bool
+	headshot: bool, mine: bool, how := []
 ) -> void:
-	_feed.add(killer, killer_color, victim, victim_color, headshot, mine)
+	_feed.add(killer, killer_color, victim, victim_color, headshot, mine, how)
 
 
 func set_damage_marks(marks: Array) -> void:

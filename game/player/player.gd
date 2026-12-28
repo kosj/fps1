@@ -8,8 +8,8 @@ extends CharacterBody3D
 
 signal health_changed(health: float)
 ## 수류탄을 던졌을 때. 판정 권한이 있는 쪽(서버, 로컬 대전)만 받아서 실제로 만든다.
-## kind는 "frag"(수류탄) 또는 "flash"(섬광탄).
-signal grenade_thrown(origin: Vector3, direction: Vector3, kind: String)
+## kind는 "frag"(수류탄) 또는 "flash"(섬광탄), cooked는 손에서 탄 신관(초).
+signal grenade_thrown(origin: Vector3, direction: Vector3, kind: String, cooked: float)
 ## 근접 공격을 휘둘렀을 때. 맞았는지는 판정 권한이 있는 쪽이 정한다.
 signal melee_swung(origin: Vector3, direction: Vector3)
 
@@ -23,14 +23,7 @@ const Hud := preload("res://game/ui/hud.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
-const Effects := preload("res://game/fx/effects.gd")
-## ElevenLabs로 만든 효과음. 맞음/처치 알림음은 짧은 합성음을 그대로 쓴다.
-## 탄착음(콘크리트) 변형. 맞은 자리에서 하나를 골라 낸다.
-const IMPACT_SOUNDS := [
-	preload("res://game/audio/sfx/impact_1.ogg"),
-	preload("res://game/audio/sfx/impact_2.ogg"),
-	preload("res://game/audio/sfx/impact_3.ogg"),
-]
+const PlayerFeedback := preload("res://game/player/player_feedback.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
@@ -40,6 +33,10 @@ const CORRECTION_SMOOTHING := 12.0
 ## 근접 공격 사이의 간격과, 그중 총을 쏠 수 없는 앞부분(초).
 const MELEE_COOLDOWN := 0.9
 const MELEE_BUSY := 0.45
+## 근접 공격을 누른 뒤 실제로 닿기까지의 시간(초)과, 그동안 앞으로 내딛는 속도(m/s)와 시간(초).
+const MELEE_WINDUP := 0.1
+const LUNGE_SPEED := 4.0
+const LUNGE_TIME := 0.15
 const CORRECTION_SNAP_DISTANCE := 2.0
 const DAMAGE_MARK_TIME := 1.5
 ## 터치로 화면을 끌 때의 시선 감도(화면 단위당 라디안).
@@ -121,6 +118,14 @@ var touch: TouchControls
 var assist_targets: Array = []
 ## 누른 킬스트릭 칸(1, 2, 3). 판정 쪽(game/match/killstreaks.gd)이 읽고 0으로 되돌린다.
 var streak_request := 0
+## 정밀 공습 버튼을 누르고 있는지. 누르는 동안 떨어질 자리를 보여 주고, 놓으면 부른다.
+var aiming_strike := false
+## 고개를 든 각도(라디안, 위가 +).
+var aim_pitch: float:
+	get:
+		return _head.rotation.x
+## 총격과 폭발의 화면 연출(로컬 플레이어만).
+var feedback: PlayerFeedback
 
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _sprinting := false
@@ -129,6 +134,10 @@ var _mantle_from := Vector3.ZERO
 var _mantle_to := Vector3.ZERO
 var _mantle_progress := 0.0
 var _prev_buttons := 0
+## 이동 속도에 쓰는 정조준 정도(0~1)와, 근접 공격 간격에서 남은 시간. 예측을 다시 돌려도 같은 값이
+## 나오도록 입력만으로 계산하고 capture_state에 함께 담는다.
+var _aim_slow := 0.0
+var _lunge_left := 0.0
 var _suppress_fire := false
 var _selected_slot := 0
 var _touch_paused := false
@@ -137,6 +146,8 @@ var _visual_offset := Vector3.ZERO
 ## 최근에 나를 맞힌 위치들. 각 항목은 [위치, 남은 표시 시간].
 var _damage_sources: Array = []
 var _step_distance := 0.0
+## 휘두른 근접 공격이 닿기까지 남은 시간(초). 0이면 휘두르지 않은 것.
+var _melee_hit_left := 0.0
 ## 수류탄을 던지는 동작(팔을 젖혔다가 놓기까지의 시간).
 var _throw := GrenadeThrow.new()
 var _shape: CapsuleShape3D
@@ -259,14 +270,16 @@ func blocks_weapon() -> bool:
 
 
 ## 수류탄(G), 섬광탄(F), 근접 공격(V). 예측을 다시 돌릴 때는 부르지 않는다(한 번만 일어나야 한다).
-## 수류탄은 누르면 팔을 젖히고 GrenadeThrow.RELEASE초 뒤, 그때의 시선 방향으로 손을 놓는다.
-func _use_equipment(pressed: int, delta: float) -> void:
+## 수류탄은 누르면 팔을 젖히고, 놓으면 그때의 시선 방향으로 나간다(game/combat/grenade_throw.gd).
+func _use_equipment(cmd: InputCmd, pressed: int, let_go: int, delta: float) -> void:
 	melee_cooldown = maxf(melee_cooldown - delta, 0.0)
 	var aim := -_head.global_transform.basis.z
-	var released := _throw.tick(delta)
-	if not released.is_empty():
-		grenade_thrown.emit(eye_position(), aim, released)
-		_play("throw")
+	if _melee_hit_left > 0.0:
+		_melee_hit_left -= delta
+		if _melee_hit_left <= 0.0:
+			melee_swung.emit(eye_position(), aim)
+	_tick_throw(cmd, aim, delta)
+	aiming_strike = cmd.has(InputCmd.STREAK_3)
 	if move_state == MoveState.MANTLING or not alive:
 		return
 	var hand_free := not _throw.busy() and melee_cooldown <= MELEE_COOLDOWN - MELEE_BUSY
@@ -280,16 +293,30 @@ func _use_equipment(pressed: int, delta: float) -> void:
 		streak_request = 1
 	elif (pressed & InputCmd.STREAK_2) != 0:
 		streak_request = 2
-	elif (pressed & InputCmd.STREAK_3) != 0:
+	elif (let_go & InputCmd.STREAK_3) != 0:
 		streak_request = 3
 	# 칼을 들고 있으면 발사 버튼도 근접 공격이다.
 	var swing := InputCmd.MELEE | (InputCmd.FIRE if weapon.data.blade else 0)
 	if (pressed & swing) != 0 and melee_cooldown <= 0.0 and not _throw.busy():
 		melee_cooldown = MELEE_COOLDOWN
+		_melee_hit_left = MELEE_WINDUP
 		if view_model != null:
 			view_model.play_melee()
 			_play("swing")
-		melee_swung.emit(eye_position(), aim)
+
+
+func _tick_throw(cmd: InputCmd, aim: Vector3, delta: float) -> void:
+	var seconds := floori(_throw.cooked)
+	var held := cmd.has(InputCmd.GRENADE if _throw.kind == "frag" else InputCmd.TACTICAL)
+	var released := _throw.tick(delta, held)
+	if not released.is_empty():
+		grenade_thrown.emit(eye_position(), aim, released, _throw.cooked)
+		_play("throw")
+	elif floori(_throw.cooked) > seconds:
+		_play("cook")
+	if view_model != null:
+		view_model.hold_throw(_throw.holding())
+		hud.crosshair.cook = _throw.cooked / GrenadeThrow.FUSE if _throw.holding() else 0.0
 
 
 func _start_throw(kind: String) -> void:
@@ -306,6 +333,12 @@ func applies_recoil() -> bool:
 
 func eye_position() -> Vector3:
 	return global_position + Vector3.UP * _head.position.y
+
+
+## 마우스나 터치로 시선을 돌린다(라디안). 반동을 거슬러 누른 만큼은 다시 돌아오지 않는다.
+func _look(yaw: float, pitch: float) -> void:
+	add_view_rotation(yaw, pitch)
+	weapon.counter_recoil(Vector2(-rad_to_deg(yaw), rad_to_deg(pitch)))
 
 
 ## 시점을 돌린다(라디안). 마우스 입력과 반동이 함께 쓴다.
@@ -354,12 +387,16 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 		rotation.y = cmd.yaw
 		_head.rotation.x = cmd.pitch
 	var pressed := cmd.buttons & ~_prev_buttons
+	var let_go := _prev_buttons & ~cmd.buttons
 	_prev_buttons = cmd.buttons
 	if not alive:
 		velocity = Vector3.ZERO
 		_sprinting = false
 		_throw.cancel()
+		_melee_hit_left = 0.0
+		aiming_strike = false
 		return
+	_tick_pace(cmd, pressed, delta)
 	match move_state:
 		MoveState.MANTLING:
 			_tick_mantle(cmd, delta)
@@ -370,7 +407,7 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 	_update_stance(delta)
 	if replay:
 		return
-	_use_equipment(pressed, delta)
+	_use_equipment(cmd, pressed, let_go, delta)
 	weapon.tick(cmd, pressed, delta)
 	_update_footsteps(delta)
 	_update_motion_sounds()
@@ -381,7 +418,7 @@ func capture_state() -> Array:
 	return [
 		global_position, velocity, move_state, crouching, _slide_time,
 		_mantle_from, _mantle_to, _mantle_progress, _prev_buttons,
-		_shape.height, _head.position.y, _sprinting,
+		_shape.height, _head.position.y, _sprinting, _aim_slow, _lunge_left,
 	]
 
 
@@ -399,6 +436,8 @@ func restore_state(state: Array) -> void:
 	_collision.position.y = _shape.height / 2.0
 	_head.position.y = state[10]
 	_sprinting = state[11]
+	_aim_slow = state[12]
+	_lunge_left = state[13]
 	# is_on_floor()는 move_and_slide 뒤에만 갱신되므로 제자리 이동으로 새로 고친다.
 	var kept := velocity
 	velocity = Vector3.ZERO
@@ -433,9 +472,6 @@ func apply_net_status(
 		crouching = false
 	alive = new_alive
 	if absf(new_health - health) > 0.01:
-		if is_local and new_health < health:
-			hud.flash_damage()
-			_play("hurt")
 		health = new_health
 		health_changed.emit(health)
 		if is_local:
@@ -455,11 +491,14 @@ func add_visual_offset(world_offset: Vector3) -> void:
 	_visual_offset += world_offset
 
 
-## 맞은 방향을 화면에 표시한다. from은 쏜 사람의 위치.
-func show_damage_from(from: Vector3) -> void:
+## 맞았다: 방향 표시, 붉은 화면, 흔들림, 소리. from은 쏜 사람의 위치, lost는 잃은 체력(클수록 세다).
+func show_damage_from(from: Vector3, lost := 30.0) -> void:
 	if not is_local:
 		return
-	_damage_sources.append([from, DAMAGE_MARK_TIME])
+	feedback.hurt(lost)
+	hud.flash_damage(lost)
+	_play("hurt")
+	_damage_sources.append([from, DAMAGE_MARK_TIME, clampf(lost / 60.0, 0.35, 1.0)])
 	if _damage_sources.size() > 6:
 		_damage_sources.pop_front()
 
@@ -487,7 +526,7 @@ func _input(event: InputEvent) -> void:
 func _on_touch_look(relative: Vector2) -> void:
 	var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * ads_sensitivity, weapon.aim_blend)
 	var sensitivity := TOUCH_LOOK_SENSITIVITY * sensitivity_scale * zoom * _assist_slow
-	add_view_rotation(-relative.x * sensitivity, -relative.y * sensitivity)
+	_look(-relative.x * sensitivity, -relative.y * sensitivity)
 	view_model.add_look_delta(relative)
 
 
@@ -512,7 +551,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if button == MOUSE_BUTTON_WHEEL_DOWN:
 			_selected_slot = (_selected_slot + 1) % weapon.loadout.size()
 		elif button == MOUSE_BUTTON_WHEEL_UP:
-			_selected_slot = (_selected_slot + 1) % weapon.loadout.size()
+			_selected_slot = posmod(_selected_slot - 1, weapon.loadout.size())
 	elif event is InputEventMouseMotion and captured:
 		var motion := event as InputEventMouseMotion
 		var zoom := weapon.data.ads_fov / BASE_FOV
@@ -520,7 +559,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * ads_sensitivity, weapon.aim_blend
 		)
 		var sensitivity := BASE_SENSITIVITY * sensitivity_scale * ads_scale
-		add_view_rotation(-motion.relative.x * sensitivity, -motion.relative.y * sensitivity)
+		_look(-motion.relative.x * sensitivity, -motion.relative.y * sensitivity)
 		view_model.add_look_delta(motion.relative)
 
 
@@ -559,12 +598,15 @@ func _process(delta: float) -> void:
 		source[1] = float(source[1]) - delta
 		var offset: Vector3 = source[0] - global_position
 		# 정면이 0, 오른쪽이 +인 화면 기준 각도.
-		marks.append([atan2(offset.x, -offset.z) + rotation.y, float(source[1]) / DAMAGE_MARK_TIME])
+		var left := float(source[1]) / DAMAGE_MARK_TIME
+		marks.append([atan2(offset.x, -offset.z) + rotation.y, left, source[2]])
 	_damage_sources = _damage_sources.filter(func(item: Array) -> bool: return float(item[1]) > 0.0)
 	hud.set_damage_marks(marks)
 
 	var scope := smoothstep(0.8, 1.0, aim) if weapon.data.hide_when_aimed else 0.0
 	hud.set_crosshair(weapon.current_spread_deg(), aim, _camera.fov, scope)
+	hud.crosshair.pellet_deg = weapon.pellet_spread_deg()
+	feedback.update(delta)
 	hud.set_hint_visible(false)
 
 
@@ -595,11 +637,31 @@ func _tick_normal(cmd: InputCmd, pressed: int, delta: float) -> void:
 			crouching = false
 			velocity.y = MoveMath.JUMP_VELOCITY
 
+	var held := _held_weapon(cmd)
+	var pace := MoveMath.weapon_pace(held.move_scale, held.ads_move_scale, _aim_slow)
 	var target: Vector3 = (
-		MoveMath.wish_velocity(cmd.move, cmd.yaw, _sprinting, crouching) * speed_scale
+		MoveMath.wish_velocity(cmd.move, cmd.yaw, _sprinting, crouching) * speed_scale * pace
 	)
+	if on_floor and _lunge_left > MELEE_COOLDOWN - LUNGE_TIME:
+		target += Vector3(-sin(cmd.yaw), 0.0, -cos(cmd.yaw)) * LUNGE_SPEED
 	velocity = MoveMath.accelerate(velocity, target, on_floor, delta)
 	move_and_slide()
+
+
+## 이 입력이 들고 있으려는 무기. 이동 속도는 무기 상태가 아니라 입력에서 바로 정해야 예측이 맞는다.
+func _held_weapon(cmd: InputCmd) -> Resource:
+	return weapon.loadout[clampi(cmd.weapon, 0, weapon.loadout.size() - 1)]
+
+
+## 이동 속도에 쓰는 값: 정조준 정도와 근접 공격의 내딛기. 입력만으로 정해진다.
+func _tick_pace(cmd: InputCmd, pressed: int, delta: float) -> void:
+	var held := _held_weapon(cmd)
+	var aiming: bool = cmd.has(InputCmd.AIM) and not held.blade
+	_aim_slow = move_toward(_aim_slow, float(aiming), delta / maxf(held.ads_time, 0.01))
+	_lunge_left = maxf(_lunge_left - delta, 0.0)
+	var swing := InputCmd.MELEE | (InputCmd.FIRE if held.blade else 0)
+	if (pressed & swing) != 0 and _lunge_left <= 0.0 and move_state != MoveState.MANTLING:
+		_lunge_left = MELEE_COOLDOWN
 
 
 func _start_slide() -> void:
@@ -727,12 +789,16 @@ func _build_view() -> void:
 	_view_rig = Node3D.new()
 	_camera.add_child(_view_rig)
 	_view_rig.add_child(view_model)
+	feedback = PlayerFeedback.new()
+	add_child(feedback)
+	feedback.setup(self, _camera)
 	weapon.fired.connect(_on_fired)
-	weapon.impact.connect(_on_impact)
 	weapon.hit_confirmed.connect(show_hit)
 	weapon.ammo_changed.connect(hud.set_ammo)
 	weapon.reload_started.connect(_on_reload_started)
 	weapon.reload_finished.connect(_on_reload_finished)
+	weapon.reload_stopped.connect(_on_reload_stopped)
+	weapon.shell_loaded.connect(_play.bind("shell"))
 	weapon.dry_fired.connect(_play.bind("dry"))
 	weapon.weapon_changed.connect(_on_weapon_changed)
 
@@ -747,24 +813,11 @@ func _on_fired(kick_deg: Vector2) -> void:
 	_audio.shot(weapon.data)
 
 
-func _on_impact(point: Vector3, normal: Vector3) -> void:
-	Effects.tracer(get_parent(), view_model.muzzle_global(), point)
-	var mark := Effects.impact(get_parent(), point, normal)
-	# 탄착음은 맞은 자리에서 난다. 탄흔이 사라질 때 함께 정리된다.
-	var sound := AudioStreamPlayer3D.new()
-	sound.stream = IMPACT_SOUNDS.pick_random()
-	sound.unit_size = 6.0
-	sound.max_distance = 60.0
-	sound.pitch_scale = randf_range(0.9, 1.15)
-	mark.add_child(sound)
-	sound.play()
-
-
 func _on_weapon_changed(data: Resource) -> void:
 	hud.set_weapon(Armory.id_of(data), weapon.slot)
 	hud.set_reloading(false)
 	view_model.set_weapon(data)
-	view_model.play_reload(WeaponController.SWITCH_TIME)
+	view_model.play_equip(data.swap_time)
 	_audio.set_weapon(data)
 	_audio.play("equip")
 
@@ -776,7 +829,7 @@ func _nudge_sensitivity(factor: float) -> void:
 
 
 func _on_reload_started(duration: float) -> void:
-	view_model.play_reload(duration)
+	view_model.play_reload(duration, weapon.state.reload_empty)
 	hud.set_reloading(true)
 	_audio.reload_started(weapon.data, duration)
 
@@ -784,3 +837,9 @@ func _on_reload_started(duration: float) -> void:
 func _on_reload_finished() -> void:
 	hud.set_reloading(false)
 	_audio.reload_finished(weapon.data)
+
+
+## 산탄을 넣다가 쏴서 재장전이 끊겼다.
+func _on_reload_stopped() -> void:
+	hud.set_reloading(false)
+	view_model.stop_reload()
