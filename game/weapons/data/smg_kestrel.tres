@@ -8,13 +8,15 @@
 
 [resource]
 script = ExtResource("1_data")
+rack_point = Vector3(-0.055, 0, 0.19)
+optic_base = 0.08
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
 reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_mag_in")
 support_elbow = Vector3(-0.22, -0.28, 0.1)
 support_point = Vector3(-0.022, -0.08, -0.17)
-sight_height = 0.08
+sight_height = 0.0845
 hide_when_aimed = false
 display_name = "Kestrel-9"
 automatic = true
@@ -35,7 +37,7 @@ move_spread_deg = 0.8
 recoil_pattern = PackedVector2Array(0, 0.55, 0.08, 0.5, -0.1, 0.48, 0.15, 0.45, 0.2, 0.42, -0.05, 0.4, -0.22, 0.38, -0.25, 0.36, 0.05, 0.35, 0.24, 0.34, 0.2, 0.33, -0.1, 0.32, -0.24, 0.32, 0.1, 0.3)
 recoil_recovery = 11.0
 recoil_reset_time = 0.3
-ads_recoil_scale = 0.5
+ads_recoil_scale = 0.6
 hip_recoil_scale = 0.5
 sprint_out = 0.13
 move_scale = 1.04

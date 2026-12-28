@@ -6,6 +6,8 @@ extends RefCounted
 ## 플레이어 틱에서 같은 순서로 돌기 때문에 서버와 클라이언트의 예측이 같은 틱에 손을 놓는다
 ## (놓는 순간의 시선 방향으로 날아간다).
 
+enum Phase { IDLE, WIND_UP, HOLD, SWING_OUT, RECOVERING }
+
 ## 팔을 젖히는 시간과 앞으로 휘둘러 놓기까지의 시간.
 const WIND := 0.22
 const SWING := 0.08
@@ -16,8 +18,6 @@ const RECOVER := 0.32
 const FUSE := 3.2
 ## 틱 간격을 여러 번 더할 때 생기는 소수점 오차.
 const EPSILON := 0.0001
-
-enum Phase { IDLE, WIND_UP, HOLD, SWING_OUT, RECOVERING }
 
 ## 지금 던지는 것: "frag" 또는 "flash".
 var kind := ""

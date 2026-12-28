@@ -18,6 +18,8 @@ const KEYS := [
 	[0.56, Vector3(-0.07, -0.5, -0.3), Vector3(0.12, -0.72, 0.0), 115.0],
 ]
 const KEY_RELEASE := 0.3
+## 젖힌 자세의 시각. 버튼을 누르고 있으면(held) 여기서 멈춰 기다린다(grenade_throw.gd의 WIND와 같다).
+const KEY_HOLD := 0.22
 ## 총이 내려갔다 올라오는 시간(초): 내리기, 다시 올리기 시작, 다 올라옴.
 const DIP_IN := 0.12
 const DIP_HOLD := 0.42
@@ -25,10 +27,15 @@ const TOTAL := 0.7
 ## 손 안의 수류탄 자리(팔 모델 기준, 손바닥 안쪽).
 const HELD_AT := Vector3(0.0, -0.042, -0.1)
 
+## 젖힌 채 들고 있는지. 놓으면 이어서 던진다.
+var held := false
+
 var _time := TOTAL
 var _scale := 1.0
 var _arm: Node3D
-var _held := {}
+## 손에 쥔 것: 종류 → 모델.
+var _in_hand := {}
+var _hold_time := 0.0
 
 
 ## kind("frag", "flash")를 던지는 동작을 처음부터. release는 누른 뒤 손을 놓을 때까지(초).
@@ -37,8 +44,10 @@ func play(kind: String, release: float) -> void:
 		_build_arm()
 	_scale = release / KEY_RELEASE
 	_time = 0.0
-	for key: String in _held:
-		(_held[key] as Node3D).visible = key == kind
+	_hold_time = 0.0
+	held = false
+	for key: String in _in_hand:
+		(_in_hand[key] as Node3D).visible = key == kind
 	_pose()
 
 
@@ -60,7 +69,11 @@ func gun_dip() -> float:
 func _process(delta: float) -> void:
 	if _time >= TOTAL:
 		return
-	_time += delta
+	if held and _time + delta >= KEY_HOLD * _scale:
+		_time = KEY_HOLD * _scale
+		_hold_time += delta
+	else:
+		_time += delta
 	_pose()
 
 
@@ -84,11 +97,14 @@ func _pose() -> void:
 	var hand := (a[1] as Vector3).cubic_interpolate(b[1], before[1], after[1], weight)
 	var elbow := (a[2] as Vector3).cubic_interpolate(b[2], before[2], after[2], weight)
 	var roll := lerpf(float(a[3]), float(b[3]), weight)
+	if held:
+		# 들고 있는 동안 손이 조금씩 숨 쉬듯 흔들린다.
+		hand += Vector3(0.0, sin(_hold_time * 5.0) * 0.004, 0.0)
 	_aim(hand, elbow, roll)
 	# 손을 놓은 뒤에는 손에 수류탄이 없다.
 	if key_time >= KEY_RELEASE:
-		for held: Node3D in _held.values():
-			held.visible = false
+		for item: Node3D in _in_hand.values():
+			item.visible = false
 
 
 ## 팔 모델을 팔꿈치에서 손목으로 뻗게 놓는다(view_model의 팔 배치와 같은 방법).
@@ -114,11 +130,11 @@ func _build_arm() -> void:
 		meshes.append(_arm)
 	for found_mesh in meshes:
 		(found_mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_held["frag"] = _frag()
-	_held["flash"] = _flash()
-	for held: Node3D in _held.values():
-		held.position = HELD_AT
-		_arm.add_child(held)
+	_in_hand["frag"] = _frag()
+	_in_hand["flash"] = _flash()
+	for item: Node3D in _in_hand.values():
+		item.position = HELD_AT
+		_arm.add_child(item)
 
 
 ## 손에 쥔 세열 수류탄: 짙은 녹색 달걀 몸통, 위에 신관과 안전 손잡이(스푼).

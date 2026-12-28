@@ -8,11 +8,12 @@
 
 [resource]
 script = ExtResource("1_data")
+optic_base = 0.078
 model = ExtResource("2_model")
 shot_sound = ExtResource("3_shot")
 reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_mag_in")
-sight_height = 0.078
+sight_height = 0.0825
 hide_when_aimed = false
 display_name = "VK-7"
 automatic = true
