@@ -193,6 +193,24 @@ func test_bots_strike_enemies_within_arms_reach() -> String:
 	return ""
 
 
+## 겹쳐 선 두 사람은 서로 못 맞힌다(가슴이 눈 바로 아래에 있다). 팔 길이만큼 물러나 몸을 겨눈다.
+func test_a_knife_bot_keeps_an_arms_length() -> String:
+	var bot := CombatBot.new(3)
+	var view := _view(KNIFE, Vector3(0.0, 0.0, -0.4))
+	bot.skill.head = 1.0
+	var back := 0
+	var cmd: InputCmd
+	for tick in 90:
+		cmd = _step(bot, view)
+		back += int(cmd.move.y > 0.5)
+	if back < 45:
+		return "standing inside the enemy, but only %d of 90 ticks back" % back
+	view.enemies[0][1] = Vector3(0.0, 0.0, -1.4)
+	for tick in 60:
+		cmd = _step(bot, view)
+	return "" if cmd.pitch < -0.2 else "a blade should aim at the body, pitch %.2f" % cmd.pitch
+
+
 ## 칼을 들고 다가오는 적에게는 달려들지 않고, 쏘면서 물러난다.
 func test_bots_back_away_from_a_knife() -> String:
 	for weapon: int in [RIFLE, SHOTGUN]:

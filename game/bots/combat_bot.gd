@@ -30,6 +30,8 @@ const THINK_GAP := 0.1
 const MELEE_DISTANCE := 2.1
 const RUSH_DISTANCE := 4.5
 const BLADE_DISTANCE := 2.5
+## 칼을 휘두를 때 비워 두는 거리(m). 사람끼리는 부딪히지 않아서, 더 다가가면 겹쳐 서서 서로 못 맞힌다.
+const ARM_LENGTH := 1.2
 ## 칼을 든 적이 이 거리(m) 안으로 오면 쏘면서 물러난다.
 const BLADE_ROOM := 8.0
 const HEAD_HEIGHT := 1.64
@@ -299,8 +301,9 @@ func _fight(cmd: InputCmd, view: BotView) -> void:
 ## 적에게 눈을 둔다: 머리를 노릴지 몸을 노릴지에 따라 겨눌 높이를 정하고 따라간다.
 func _face(view: BotView, record: Dictionary) -> void:
 	_aim_height = float(record["height"])
-	_aim_half = 0.16 if _head_shot else WeaponSense.BODY_HALF
-	if _head_shot and _aim_height > 0.6:
+	var head := _head_shot and not _uses_blade(view)
+	_aim_half = 0.16 if head else WeaponSense.BODY_HALF
+	if head and _aim_height > 0.6:
 		_aim_height = HEAD_HEIGHT if _aim_height > 0.9 else LOW_HEAD_HEIGHT
 	_calm = 1.0 - clampf(Vector2(view.velocity.x, view.velocity.z).length() / 7.5, 0.0, 1.0)
 	_eyes_on = true
@@ -350,6 +353,9 @@ func _rushes(view: BotView, record: Dictionary, distance: float) -> bool:
 ## 돌아갈 길이 없으면 좌우로 흔들며 달린다(곧장 달려오면 맞히기 쉽다).
 func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
 	var feet: Vector3 = record["feet"]
+	if distance < ARM_LENGTH:
+		cmd.move.y = 1.0
+		return
 	var goal := feet
 	if distance > 9.0 and bool(record["facing"]):
 		goal = _flank_toward(view, feet)
