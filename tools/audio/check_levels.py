@@ -55,7 +55,7 @@ HEARD = {
     "voice_ten_seconds": (-24, -18), "medal": (-32, -24), "level_up": (-26, -18),
     "music_victory": (-24, -15), "ambience_harbor": (-49, -38), "ambience_refinery": (-49, -40),
     "ambience_wind": (-49, -39), "ambience_yard": (-49, -40), "ambience_desert": (-49, -38),
-    "fight": (-18, -8),
+    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 7)},
 }
 # 거리를 귀로 알 수 있으려면 이 차례로 작아져야 한다.
 ORDER = [["enemy_rifle_10", "enemy_rifle_20", "enemy_rifle_39", "enemy_rifle_60", "enemy_rifle_90"],

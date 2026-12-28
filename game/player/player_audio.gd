@@ -130,7 +130,7 @@ func shot(data: Resource) -> void:
 		return
 	var player := _shots[WorldSound.next_variant("own_" + _shot_set, _shots.size())]
 	player.pitch_scale = WorldSound.wobble(0.03)
-	player.volume_db = _shot_db + randf_range(-0.8, 0.8)
+	player.volume_db = _shot_db + randf_range(-1.0, 0.5)
 	Mixer.play(player)
 	if _tail.stream != null:
 		_tail_left = float(data.get("fire_interval")) * TAIL_WAIT
