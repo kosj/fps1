@@ -258,4 +258,5 @@ func _turn_toward(wanted_yaw: float, wanted_pitch: float, delta: float) -> void:
 
 
 func _flat_distance(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
+	# 다리 위아래처럼 층이 다르면 같은 자리로 치지 않는다.
+	return maxf(Vector2(a.x - b.x, a.z - b.z).length(), absf(a.y - b.y) * 2.0)
