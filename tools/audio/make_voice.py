@@ -61,6 +61,21 @@ BATCHES = {
         ("outbreak", "Infection started."), ("infected", "You are infected."),
         ("last_survivor", "One survivor left."), ("round_won", "Round won."),
         ("round_lost", "Round lost."), ("round_next", "Next round.")],
+    # 수류탄 경고와, 자주 나오는 말의 다른 표현(이름 뒤에 _2. announcer.gd의 TAKES가 번갈아 고른다).
+    "David_Grenade": [
+        ("grenade", "Grenade!"), ("grenade_2", "Grenade, move!"),
+        ("zone_a_taken_2", "We have Alpha."), ("zone_b_taken_2", "We have Bravo."),
+        ("zone_c_taken_2", "We have Charlie."), ("zone_a_lost_2", "Enemy has Alpha."),
+        ("zone_b_lost_2", "Enemy has Bravo."), ("zone_c_lost_2", "Enemy has Charlie."),
+        ("hill_taken_2", "Hardpoint is ours."), ("hill_lost_2", "Enemy has the hardpoint."),
+        ("round_draw", "Round draw.")],
+    "David_Tag": [
+        ("tag_confirmed_2", "Tag collected."), ("tag_denied_2", "Tag denied."),
+        ("lead_taken_2", "We took the lead."), ("lead_lost_2", "We lost the lead."),
+        ("uav_ready_2", "UAV is ready."), ("uav_friendly_2", "Our UAV is up."),
+        ("uav_enemy_2", "Enemy UAV overhead."), ("airstrike_enemy_2", "Airstrike, get down!"),
+        ("wave_start_2", "Wave inbound."), ("wave_cleared_2", "Area clear."),
+        ("round_won_2", "We took that round."), ("round_lost_2", "They took it.")],
 }
 # 침착한 교신으로 들리게: 줄마다 높이의 가운데를 맞추고, 오르내림을 줄이고, 울림통을 조금 키운다.
 PITCH_HZ = 98.0
