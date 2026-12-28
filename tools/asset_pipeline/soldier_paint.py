@@ -1,7 +1,7 @@
 """병사의 텍스처를 칠한다(dress_soldier.py가 부른다). 구운 지도를 받아 색, ORM, 노멀 그림을 돌려준다.
 
 색(Image_0)  장비는 제 색 그대로, 옷감은 물들이기 전의 회색 무늬(얼룩, 재봉선, 주름, 때, 가림을 곱했다)
-ORM(Image_1) R 팀 색으로 물드는 정도(헬멧·소매 1, 바지 0.5쯤, 장비 0), G 거칠기, B 천의 올을 얹을 몫
+ORM(Image_1) R 팀 색으로 물드는 정도(헬멧·소매 1, 바지 0.5쯤, 장비 0), G 거칠기, B 비움
 노멀(Image_2) 원본의 노멀에 재봉선과 주름의 골을 조금 더한 것
 
 부위는 점마다 자리(3D)와 원본의 밝기로 정한다. 원본의 밝기는 3D로 가까운 점들과 고르게 한 뒤에 나누므로
@@ -16,25 +16,25 @@ MIDDLE = 0.0292
 ZONES = ["gear", "helmet", "shirt", "trousers", "pad", "boot", "glove", "face", "lens", "vest",
          "pack", "belt", "panel", "plate", "metal", "strap", "roll"]
 Z = {name: index for index, name in enumerate(ZONES)}
-## 부위마다 [색(sRGB), 물드는 정도, 거칠기, 올]. 천의 색은 밝기만 쓴다(0.55가 팀 색 그대로).
+## 부위마다 [색(sRGB), 물드는 정도, 거칠기]. 물드는 만큼은 색의 밝기만 쓴다(0.68이 팀 색 그대로).
 LOOK = {
-    "gear": ((0.30, 0.285, 0.235), 0.0, 0.80, 0.4),
-    "helmet": ((0.52, 0.52, 0.52), 1.0, 0.74, 0.7),
-    "shirt": ((0.50, 0.50, 0.50), 1.0, 0.92, 1.0),
-    "trousers": ((0.36, 0.35, 0.30), 0.50, 0.94, 1.0),
-    "pad": ((0.165, 0.165, 0.155), 0.0, 0.58, 0.0),
-    "boot": ((0.205, 0.165, 0.130), 0.0, 0.62, 0.2),
-    "glove": ((0.150, 0.150, 0.145), 0.0, 0.78, 0.7),
-    "face": ((0.125, 0.125, 0.130), 0.0, 0.88, 0.8),
-    "lens": ((0.045, 0.055, 0.075), 0.0, 0.16, 0.0),
-    "vest": ((0.395, 0.355, 0.265), 0.0, 0.86, 0.9),
-    "pack": ((0.335, 0.320, 0.245), 0.0, 0.86, 0.9),
-    "belt": ((0.225, 0.215, 0.185), 0.0, 0.80, 0.6),
-    "panel": ((0.50, 0.50, 0.50), 1.0, 0.88, 0.8),
-    "plate": ((0.50, 0.50, 0.50), 1.0, 0.62, 0.0),
-    "metal": ((0.120, 0.120, 0.120), 0.0, 0.46, 0.0),
-    "strap": ((0.185, 0.180, 0.155), 0.0, 0.80, 0.7),
-    "roll": ((0.31, 0.32, 0.24), 0.0, 0.92, 1.0),
+    "gear": ((0.30, 0.285, 0.235), 0.0, 0.80),
+    "helmet": ((0.52, 0.52, 0.52), 1.0, 0.74),
+    "shirt": ((0.50, 0.50, 0.50), 1.0, 0.92),
+    "trousers": ((0.36, 0.35, 0.30), 0.50, 0.94),
+    "pad": ((0.165, 0.165, 0.155), 0.0, 0.58),
+    "boot": ((0.205, 0.165, 0.130), 0.0, 0.62),
+    "glove": ((0.150, 0.150, 0.145), 0.0, 0.78),
+    "face": ((0.125, 0.125, 0.130), 0.0, 0.88),
+    "lens": ((0.045, 0.055, 0.075), 0.0, 0.16),
+    "vest": ((0.395, 0.355, 0.265), 0.0, 0.86),
+    "pack": ((0.335, 0.320, 0.245), 0.0, 0.86),
+    "belt": ((0.225, 0.215, 0.185), 0.0, 0.80),
+    "panel": ((0.50, 0.50, 0.50), 1.0, 0.88),
+    "plate": ((0.50, 0.50, 0.50), 1.0, 0.62),
+    "metal": ((0.120, 0.120, 0.120), 0.0, 0.46),
+    "strap": ((0.185, 0.180, 0.155), 0.0, 0.80),
+    "roll": ((0.31, 0.32, 0.24), 0.0, 0.92),
 }
 DUST = np.array([0.44, 0.39, 0.31])
 
@@ -184,10 +184,10 @@ def paint(maps, size):
     detail = np.clip(detail_map[inside], 0.45, 1.5)
 
     color = np.zeros((len(place), 3))
-    dye, rough, weave = np.zeros(len(place)), np.zeros(len(place)), np.zeros(len(place))
-    for name, (base, amount, roughness, threads) in LOOK.items():
+    dye, rough = np.zeros(len(place)), np.zeros(len(place))
+    for name, (base, amount, roughness) in LOOK.items():
         mine = zone == Z[name]
-        color[mine], dye[mine], rough[mine], weave[mine] = base, amount, roughness, threads
+        color[mine], dye[mine], rough[mine] = base, amount, roughness
 
     shade = maps["shade"][inside][:, 0]
     edge = maps["edge"][inside][:, 0]
@@ -264,7 +264,7 @@ def paint(maps, size):
     normal[:, :, :2] *= 1.15
     normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
 
-    orm = np.stack([dye, rough, weave], axis=1)
+    orm = np.stack([dye, rough, np.zeros(len(place))], axis=1)
     return {
         "Image_0": finish(color, inside, size),
         "Image_1": finish(orm, inside, size),

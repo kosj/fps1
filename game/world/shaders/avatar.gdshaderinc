@@ -14,8 +14,8 @@ uniform vec3 team : source_color = vec3(0.75, 0.25, 0.2);
 uniform float rim_strength = 1.0;
 // 보이는 부품의 비트(game/player/avatar_look.gd). 0번은 몸이다.
 uniform int shown_parts = 3;
-// 천의 밝기에 곱하는 값: 그림의 회색 0.7이 팀 색 그대로가 된다.
-const float DYE_GAIN = 1.42;
+// 천의 밝기에 곱하는 값 [가까이, 멀리]: 가까이서는 그림의 회색 0.68이 팀 색 그대로가 된다.
+const vec2 DYE_GAIN = vec2(1.47, 1.8);
 
 varying float distance_to_eye;
 
@@ -41,12 +41,12 @@ void fragment() {
 		vec3 orm = texture(orm_map, UV).rgb;
 		float far = smoothstep(6.0, 30.0, distance_to_eye);
 		// 멀리서는 바지도 윗옷만큼 물들어 편이 잘 보인다.
-		float dye = mix(orm.r, min(orm.r * 1.7, 1.0), far);
+		float dye = min(orm.r * mix(1.12, 1.8, far), 1.0);
 		float luma = dot(texel, vec3(0.3, 0.55, 0.15));
 		if (!OUTPUT_IS_SRGB) {
 			luma = pow(luma, 1.0 / 2.2);
 		}
-		vec3 color = mix(texel, team * min(luma * DYE_GAIN, 1.0), dye);
+		vec3 color = mix(texel, team * min(luma * mix(DYE_GAIN.x, DYE_GAIN.y, far), 1.0), dye);
 		vec3 light = baked_light(world_position, n);
 		float open = light.x * (0.6 + 0.4 * light.z);
 #ifndef LOW_GRAPHICS
