@@ -29,6 +29,8 @@ const DeathCam := preload("res://game/player/death_cam.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
+const HitEcho := preload("res://game/net/hit_echo.gd")
+const Effects := preload("res://game/fx/effects.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "alarm"],
@@ -98,6 +100,8 @@ var _rows: Array = []
 var _own_id := 0
 ## 클라이언트가 그리고 있는 다른 플레이어들(id -> RemoteAvatar).
 var _avatars := {}
+## 서버가 답하기 전에 미리 보인 명중.
+var _echo := HitEcho.new()
 ## 데스캠과 그동안 쉬는 플레이어 카메라, 지금 죽어 있는지.
 var _death_cam: DeathCam
 var _player_camera: Camera3D
@@ -289,8 +293,24 @@ func avatar_distance(origin: Vector3, direction: Vector3) -> float:
 	return nearest
 
 
-## 서버가 알려 준 맞은 자리(at)에 있는 아바타를 움찔하게 한다. from은 쏜 사람의 위치.
-func flinch_at(at: Vector3, from: Vector3, headshot: bool) -> void:
+## 내가 쏜 탄이 화면의 몸(at)에 닿았다: 서버의 답을 기다리지 않고 피가 튀고 움찔한다. from은 쏜 사람의 위치.
+func show_early_hit(parent: Node, at: Vector3, from: Vector3) -> void:
+	if _echo.show(at, Time.get_ticks_msec() * 0.001):
+		Effects.hit_puff(parent, at)
+		_flinch_at(at, from, false)
+
+
+## 서버가 맞았다고 알려 왔다. 미리 보인 명중이면 되풀이하지 않는다(헤드샷은 이제야 알았으므로 고개를 젖힌다).
+func show_confirmed_hit(parent: Node, at: Vector3, from: Vector3, headshot: bool) -> void:
+	var shown := _echo.confirm(at, Time.get_ticks_msec() * 0.001)
+	if not shown:
+		Effects.hit_puff(parent, at)
+	if headshot or not shown:
+		_flinch_at(at, from, headshot)
+
+
+## 맞은 자리(at)에 있는 아바타를 움찔하게 한다. from은 쏜 사람의 위치.
+func _flinch_at(at: Vector3, from: Vector3, headshot: bool) -> void:
 	for avatar: RemoteAvatar in _avatars.values():
 		if avatar.global_position.distance_to(at) < 2.2:
 			avatar.hit_from(avatar.global_position - from, headshot, false)

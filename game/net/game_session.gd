@@ -803,7 +803,9 @@ func _on_connection_lost(reason: String) -> void:
 
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
-	_local.weapon.resolve_visual_only(origin, direction, _view.avatar_distance(origin, direction))
+	var reach := _view.avatar_distance(origin, direction)
+	if _local.weapon.resolve_visual_only(origin, direction, reach):
+		_view.show_early_hit(self, origin + direction * reach, _local.global_position)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -816,12 +818,11 @@ func _rpc_snapshot(data: PackedByteArray, changes: Array) -> void:
 func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
 	if mode != Mode.CLIENT or _local == null:
 		return
-	Effects.hit_puff(self, at)
 	stats["hits"] += 1
 	if killed:
 		stats["kills"] += 1
 	_local.show_hit(headshot, killed)
-	_view.flinch_at(at, _local.global_position, headshot)
+	_view.show_confirmed_hit(self, at, _local.global_position, headshot)
 
 
 @rpc("authority", "call_remote", "reliable")

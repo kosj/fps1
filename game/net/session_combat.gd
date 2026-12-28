@@ -9,6 +9,8 @@ const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
+## 피해가 온 자리를 따로 주지 않으면(총, 근접) 쏜 사람의 자리로 본다.
+const FROM_SHOOTER := Vector3.INF
 
 ## 이번 입력을 만든 사람이 화면에서 보던 틱. 세션이 참가자마다 움직이기 전에 정한다.
 var view_tick := 0.0
@@ -98,8 +100,10 @@ func _show_shot(
 
 ## 피해를 주고, 죽으면 점수와 킬 알림까지 처리한다. 총과 수류탄이 함께 쓴다.
 ## cause는 총이면 비우고, 그 밖에는 "frag", "airstrike", "melee"(사망 카드에 보인다).
+## source는 피해가 온 자리다. 폭발은 터진 자리를 줘서 피격 표시와 쓰러지는 쪽이 폭발을 가리키게 한다.
 func apply_damage(
-	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := ""
+	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := "",
+	source := FROM_SHOOTER
 ) -> void:
 	if not armed:
 		return
@@ -108,20 +112,20 @@ func apply_damage(
 	var shooter = shooter_entry["player"]
 	var target_entry: Dictionary = peers[target_id]
 	var target = target_entry["player"]
+	var from: Vector3 = shooter.global_position if source == FROM_SHOOTER else source
 	Assists.note(target_entry, shooter_id, minf(amount, target.health), _seconds())
 	target.health = maxf(target.health - amount, 0.0)
 	target_entry["since_damage"] = 0.0
 	target_entry["hurt_by"] = shooter_id
 	var killed: bool = target.health <= 0.0
 	if target_entry["avatar"] != null:
-		var push: Vector3 = target.global_position - shooter.global_position
-		target_entry["avatar"].hit_from(push, headshot, killed)
+		target_entry["avatar"].hit_from(target.global_position - from, headshot, killed)
 	if killed:
 		_on_killed(peers, shooter_id, target_id, headshot, cause)
 	if str(target_entry["kind"]) == "peer":
-		_session.send_to(target_id, "_rpc_damaged", [shooter.global_position, amount])
+		_session.send_to(target_id, "_rpc_damaged", [from, amount])
 	elif str(target_entry["kind"]) == "local":
-		target.show_damage_from(shooter.global_position, amount)
+		target.show_damage_from(from, amount)
 	if shooter_id == target_id:
 		return
 	_drain(shooter_entry, target_entry, amount)
@@ -154,7 +158,7 @@ func explode(owner_id: int, at: Vector3, kind: String) -> void:
 		# 앞의 피해로 이미 쓰러진 사람은 건너뛴다.
 		if peers[hit[0]]["player"].alive:
 			_session.stats["blast_hits"] += 1
-			apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind)
+			apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind, at)
 
 
 func _blind(entry: Dictionary, id: int, amount: float) -> void:

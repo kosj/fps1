@@ -5,6 +5,8 @@ const Authority := preload("res://game/net/authority.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+const HitEcho := preload("res://game/net/hit_echo.gd")
 
 
 class FakeSession:
@@ -14,6 +16,27 @@ class FakeSession:
 	func peers() -> Dictionary:
 		asked += 1
 		return {}
+
+
+## 세션 대신: 참가자와 규칙을 갖고, 접속한 사람에게 보낸 것을 적어 둔다.
+class HurtSession:
+	extends Node
+	var stats := {"blast_hits": 0, "melee_hits": 0, "server_shots": 0, "server_hits": 0}
+	var custom := CustomRules.new()
+	var everyone := {}
+	var sent: Array = []
+
+	func peers() -> Dictionary:
+		return everyone
+
+	func rules() -> HurtSession:
+		return self
+
+	func tick_number() -> int:
+		return 100
+
+	func send_to(id: int, what: String, details: Array) -> void:
+		sent.append([id, what, details])
 
 
 class FakeWeapon:
@@ -32,6 +55,8 @@ class FakeBody:
 	extends RefCounted
 	var alive := true
 	var low := false
+	var health := 1000.0
+	var max_health := 1000.0
 	var global_position := Vector3.ZERO
 	var weapon := FakeWeapon.new()
 
@@ -177,3 +202,47 @@ func test_nobody_is_hurt_after_the_match_is_decided() -> String:
 	combat.apply_damage(1, 2, 500.0, false, Vector3.ZERO)
 	session.free()
 	return "" if FakeSession.asked == 0 else "damage was handled after the match"
+
+
+## 맞은 쪽 표시는 피해가 온 곳을 가리킨다: 총과 근접은 때린 사람, 폭발은 터진 자리(던진 사람이 아니다).
+func test_the_damage_mark_points_at_what_hurt_you() -> String:
+	var shooter_at := Vector3(0.0, 0.0, 12.0)
+	var blast_at := Vector3(-3.0, 0.0, 0.0)
+	var wanted := {"": shooter_at, "melee": shooter_at, "frag": blast_at, "airstrike": blast_at}
+	for cause: String in wanted:
+		var session := HurtSession.new()
+		for id: int in [1, 2]:
+			session.everyone[id] = _peer(id - 1, shooter_at if id == 1 else Vector3.ZERO)
+			session.everyone[id].merge({"kind": "peer", "avatar": null, "since_damage": 9.0})
+		var combat := SessionCombat.new(session)
+		if wanted[cause] == blast_at:
+			combat.explode(1, blast_at, cause)
+		else:
+			combat.apply_damage(1, 2, 20.0, false, Vector3.UP, cause)
+		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == "_rpc_damaged")
+		session.free()
+		if told.size() != 1 or int(told[0][0]) != 2:
+			return "%s: the victim was told %d times" % [cause, told.size()]
+		if not (told[0][2][0] as Vector3).is_equal_approx(wanted[cause]):
+			return "%s: the mark points at %s, not %s" % [cause, told[0][2][0], wanted[cause]]
+	return ""
+
+
+## 온라인: 쏜 순간 미리 보인 명중은 서버가 확인해 줘도 다시 나오지 않고, 미리 못 본 명중은 그때 나온다.
+func test_a_hit_shown_early_is_not_shown_again() -> String:
+	var echo := HitEcho.new()
+	var chest := Vector3(0.0, 1.2, -12.0)
+	if not echo.show(chest, 5.0):
+		return "the first pellet showed nothing"
+	if echo.show(chest + Vector3(0.2, 0.0, 0.0), 5.0):
+		return "every pellet of one shell sprays blood"
+	if not echo.show(chest, 5.085):
+		return "the next bullet of a burst showed nothing"
+	var near := chest + Vector3(0.4, 0.0, 0.3)
+	if not echo.confirm(near, 5.15) or not echo.confirm(near, 5.2):
+		return "a hit shown early was shown again when the server confirmed it"
+	if echo.confirm(near, 5.25):
+		return "a third hit, never shown early, stayed invisible"
+	# 서버가 빗나갔다고 본 탄은 답이 없다. 한참 뒤의 다른 명중을 가리면 안 된다.
+	echo.show(chest, 6.0)
+	return "a miss hid a later hit" if echo.confirm(chest, 7.5) else ""

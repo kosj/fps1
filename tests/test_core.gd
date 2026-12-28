@@ -255,6 +255,24 @@ func test_narrow_fov_keeps_ads_zoom_and_gun_look() -> String:
 	return ""
 
 
+## 조준기가 가운데 온 순간(aim 1)에 화면도 다 당겨져 있고, 달리기로 넓어진 시야는 프레임 속도와 상관없이
+## 같은 시간에 풀린다.
+func test_zoom_is_done_when_the_sights_are_up() -> String:
+	if not is_equal_approx(FovMath.shown(80.0, 55.0, 1.0, 4.0), 55.0):
+		return "fully aimed the view is %.1f degrees" % FovMath.shown(80.0, 55.0, 1.0, 4.0)
+	if not is_equal_approx(FovMath.shown(80.0, 55.0, 0.0, 4.0), 84.0):
+		return "running does not widen the view"
+	var views: Array = []
+	for frames: int in [30, 144]:
+		var rush := 4.0
+		for frame in floori(frames / 6.0):
+			rush = FovMath.ease_rush(rush, 0.0, 1.0 / frames)
+		views.append(rush)
+	if absf(views[0] - views[1]) > 0.02:
+		return "the sprint view eases differently at 30 and 144 frames per second: %s" % [views]
+	return ""
+
+
 ## 새 설정들은 범위를 벗어난 값을 잘라 읽고, 저장하지 않았으면 기본값을 쓴다.
 func test_display_and_aim_settings_are_clamped() -> String:
 	var keys := [Settings.FOV, Settings.RENDER_SCALE, Settings.ADS_SENSITIVITY, Settings.TOUCH_OPACITY,

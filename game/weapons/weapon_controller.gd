@@ -247,19 +247,24 @@ func resolve_offline(origin: Vector3, direction: Vector3) -> void:
 
 ## 클라이언트 예측용 판정: 탄착 연출만 하고 피해는 서버 통보를 기다린다.
 ## body_distance는 광선이 화면의 다른 플레이어에 닿는 거리(없으면 -1). 닿으면 뒤쪽 벽에 자국을 남기지 않는다.
-func resolve_visual_only(origin: Vector3, direction: Vector3, body_distance := -1.0) -> void:
-	show_shot(origin, direction, world_ray(origin, direction, WORLD_MASK), body_distance)
+## 벽에 막히지 않고 그 사람에게 닿았으면 true.
+func resolve_visual_only(origin: Vector3, direction: Vector3, body_distance := -1.0) -> bool:
+	return show_shot(origin, direction, world_ray(origin, direction, WORLD_MASK), body_distance)
 
 
 ## 탄 하나의 연출 신호를 낸다: 사람에 막혔으면 줄만, 벽이면 탄착, 하늘이면 멀리까지 줄만.
-func show_shot(origin: Vector3, direction: Vector3, wall: Dictionary, body_distance: float) -> void:
+## 사람에게 닿았으면 true.
+func show_shot(origin: Vector3, direction: Vector3, wall: Dictionary, body_distance: float) -> bool:
 	var open := wall.is_empty()
-	if body_distance >= 0.0 and (open or body_distance < origin.distance_to(wall["position"])):
+	var body := body_distance >= 0.0 \
+		and (open or body_distance < origin.distance_to(wall["position"]))
+	if body:
 		traced.emit(origin + direction * body_distance)
 	elif open:
 		traced.emit(origin + direction * OPEN_TRACE)
 	else:
 		impact.emit(wall["position"], wall["normal"])
+	return body
 
 
 func _process(delta: float) -> void:

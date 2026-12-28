@@ -161,6 +161,9 @@ var _audio: PlayerAudio
 ## 소리를 낸 마지막 이동 상태와, 공중에서 가장 빨리 떨어진 속도(착지음).
 var _heard_state := 0
 var _fall_speed := 0.0
+## 화면에 보이는 정조준 정도(0~1)와, 달리고 미끄러질 때 넓어진 시야(도).
+var _shown_aim := 0.0
+var _rush_fov := 0.0
 ## 1인칭 총 모델을 담는 틀. 시야각에 맞춰 화면 방향으로만 늘인다(hip_fov).
 var _view_rig: Node3D
 
@@ -570,7 +573,9 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_local:
 		return
-	var aim := weapon.aim_blend
+	# 조준은 물리 틱마다 바뀐다. 화면은 같은 빠르기로 따라가며 틱 사이를 메운다(늦어도 한 틱).
+	_shown_aim = move_toward(_shown_aim, weapon.aim_blend, delta / maxf(weapon.data.ads_time, 0.01))
+	var aim := _shown_aim
 	view_model.aim_blend = aim
 	view_model.sprint_target = 1.0 if _sprinting else 0.0
 	view_model.move_speed = horizontal_speed()
@@ -578,10 +583,9 @@ func _process(delta: float) -> void:
 	view_model.visible = alive
 
 	var ads_fov := FovMath.ads_fov(hip_fov, weapon.data.ads_fov, BASE_FOV)
-	var target_fov := lerpf(hip_fov, ads_fov, smoothstep(0.0, 1.0, aim))
-	if _sprinting or move_state == MoveState.SLIDING:
-		target_fov += SPRINT_FOV_BONUS
-	_camera.fov = lerpf(_camera.fov, target_fov, clampf(delta * 14.0, 0.0, 1.0))
+	var rushing := _sprinting or move_state == MoveState.SLIDING
+	_rush_fov = FovMath.ease_rush(_rush_fov, SPRINT_FOV_BONUS if rushing else 0.0, delta)
+	_camera.fov = FovMath.shown(hip_fov, ads_fov, aim, _rush_fov)
 
 	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(delta * CORRECTION_SMOOTHING, 0.0, 1.0))
 	_camera.position = _head.global_transform.basis.inverse() * _visual_offset
