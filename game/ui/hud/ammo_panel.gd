@@ -8,6 +8,7 @@ const KeyCap := preload("res://game/ui/key_cap.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 
+var _plate: StyleBoxFlat
 var _icon: TextureRect
 var _name: Label
 var _title := ""
@@ -22,8 +23,8 @@ var _low := false
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_theme_stylebox_override("panel", UiStyle.margins(
-		UiStyle.cut_box(UiStyle.HUD_PANEL, 10), 14, 5))
+	_plate = UiStyle.cut_box(UiStyle.HUD_PANEL, 10)
+	add_theme_stylebox_override("panel", UiStyle.margins(_plate, 14, 5))
 	var column := UiStyle.column(0)
 	add_child(column)
 	var top := UiStyle.row(12)
@@ -65,8 +66,10 @@ func _init() -> void:
 
 ## 터치의 작은 배치.
 func set_compact(compact: bool) -> void:
-	_icon.custom_minimum_size = Vector2(66.0, 26.0) if compact else Vector2(112.0, 46.0)
-	_ammo.add_theme_font_size_override("font_size", 26 if compact else UiStyle.SIZE_XXL)
+	UiStyle.margins(_plate, 12 if compact else 14, 0 if compact else 5)
+	custom_minimum_size.y = 38.0 if compact else 0.0
+	_icon.custom_minimum_size = Vector2(60.0, 24.0) if compact else Vector2(112.0, 46.0)
+	_ammo.add_theme_font_size_override("font_size", 22 if compact else UiStyle.SIZE_XXL)
 	_ammo.custom_minimum_size.x = 30.0 if compact else 46.0
 	_magazine.add_theme_font_size_override("font_size",
 		UiStyle.SIZE_S if compact else UiStyle.SIZE_L)

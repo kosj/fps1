@@ -3,6 +3,7 @@ extends CanvasLayer
 ## - 아직 시작 전(마우스를 못 잡았거나 결과 화면 다음): CLICK TO PLAY. 방식과 맵, 이기는 법, 주요 키를
 ##   보이고 아무 데나 누르면 시작한다.
 ## - 그 밖(Esc, 일시 정지 단추): PAUSED. 왼쪽에 할 일, 오른쪽에 조작법·로드아웃·설정.
+## 결과 화면(hud/result_screen.gd)의 단추도 여기서 듣는다: 로드아웃을 고르면 이 화면이 그 위에 뜬다.
 ## 네트워크 대전은 멈추지 않으므로 화면만 가리고 조작을 쉰다. 설정은 바꾸는 대로 내 플레이어에 적용한다.
 
 signal menu_requested
@@ -60,6 +61,8 @@ var _settings: SettingsSection
 var _waited := 0.0
 var _capture_left := 0.0
 var _capture_next := 0.0
+## 결과 화면에서 LOADOUT을 눌러 연 상태.
+var _opened := false
 
 
 func _ready() -> void:
@@ -70,11 +73,17 @@ func _ready() -> void:
 
 ## 지금 이 화면이 떠야 하는지. 세션이 매 프레임 묻는다.
 func wanted(player) -> bool:
+	if not player.hud.result.requested.is_connected(_on_result_request):
+		player.hud.result.requested.connect(_on_result_request)
+	if _opened:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return true
 	if player.input_active():
 		briefing = false
 		_waited = 0.0
 		return false
-	if player.hud != null and player.hud.is_result_open():
+	if player.hud.is_result_open():
 		# 결과 화면이 마우스를 쓴다. 다음 판에서 마우스를 못 잡았으면 다시 CLICK TO PLAY부터.
 		briefing = true
 		_waited = 0.0
@@ -84,7 +93,7 @@ func wanted(player) -> bool:
 
 func _process(delta: float) -> void:
 	if not visible:
-		_waited += delta
+		_waited = _waited + delta if _player() != null else 0.0
 		return
 	_try_capture(delta)
 
@@ -100,6 +109,10 @@ func _unhandled_input(event: InputEvent) -> void:
 ## 게임으로 돌아간다. 마우스는 브라우저가 허락할 때까지 잠시 되풀이해 잡는다.
 func resume() -> void:
 	var player = _player()
+	if _opened:
+		_opened = false
+		if player != null and player.hud.is_result_open():
+			return
 	if player != null and (player.touch != null or player.input.on_pad()):
 		player.set_paused(false)
 		return
@@ -129,7 +142,7 @@ func _try_capture(delta: float) -> void:
 func _on_visibility_changed() -> void:
 	_capture_left = 0.0
 	if visible:
-		_tab = "controls"
+		_tab = "loadout" if _opened else "controls"
 		_build()
 	elif _root != null:
 		remove_child(_root)
@@ -153,9 +166,9 @@ func _build() -> void:
 	_shape = UiScreen.shape(_canvas)
 	_settings = null
 	_tabs.clear()
-	_root = MenuKit.shade(self, Color(0.01, 0.015, 0.02, 0.6 if briefing else 0.82))
-	_built_briefing = briefing
-	if briefing:
+	_root = MenuKit.shade(self, Color(0.01, 0.015, 0.02, 0.6 if briefing and not _opened else 0.86))
+	_built_briefing = briefing and not _opened
+	if _built_briefing:
 		_build_briefing()
 	else:
 		_build_pause()
@@ -281,7 +294,8 @@ func _build_pause() -> void:
 
 func _head(wide: bool) -> Control:
 	var row := UiStyle.row(16)
-	row.add_child(UiStyle.label("PAUSED", 52 if wide else 30, Color.WHITE, UiStyle.display_font()))
+	row.add_child(UiStyle.label("LOADOUT" if _opened else "PAUSED", 52 if wide else 30,
+		Color.WHITE, UiStyle.display_font()))
 	var info := _info()
 	var where := "SHOOTING RANGE"
 	if info.has("mode"):
@@ -335,7 +349,9 @@ func _actions(side: float, tall: bool) -> Control:
 	if _rules() != null:
 		var share := MenuKit.icon_button("COPY RULES", "copy")
 		share.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		share.pressed.connect(_share)
+		share.pressed.connect(func() -> void:
+			_share()
+			(share.find_children("*", "Label", true, false)[1] as Label).text = "COPIED")
 		last.add_child(share)
 	last.add_child(_leave_button())
 	if tall:
@@ -417,6 +433,13 @@ func _rules():
 
 func _share() -> void:
 	DisplayServer.clipboard_set(CustomSection.share_text(_rules()))
-	var player = _player()
-	if player != null:
-		player.hud.show_notice("Rules copied")
+
+
+func _on_result_request(what: String) -> void:
+	match what:
+		"leave":
+			menu_requested.emit()
+		"rules":
+			_share()
+		"loadout":
+			_opened = true

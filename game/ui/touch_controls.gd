@@ -49,6 +49,12 @@ var badges := {}
 var streaks := {}
 ## 죽음, 점수판, 결과 화면. 전투 버튼을 숨긴다. HUD가 매 프레임 넣어 준다.
 var covered := false
+## 결과 화면이 떠 있는 동안: 그리지도 받지도 않는다.
+var asleep := false:
+	set(value):
+		if value and not asleep:
+			release_all()
+		asleep = value
 ## 버튼 아래에 이름표를 붙인다(처음 하는 경기).
 var labels := false
 ## 자리 바꾸기 화면의 견본. 입력을 받지 않는다.
@@ -87,7 +93,7 @@ func _avoid_notch() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if preview or not is_visible_in_tree():
+	if preview or asleep or not is_visible_in_tree():
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -247,6 +253,8 @@ func _button_at(at: Vector2) -> String:
 
 
 func _draw() -> void:
+	if asleep:
+		return
 	var layout := _layout()
 	for button: String in layout:
 		if covered and not button in ALWAYS:

@@ -3,11 +3,17 @@ extends VBoxContainer
 ## 제목이 있으면(LEVEL UP) 두 줄짜리 큰 판으로 띄운다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
 const TIME := 2.2
 ## 다음 알림이 기다릴 때 보이는 시간.
 const BUSY_TIME := 1.2
 const BIG_TIME := 3.4
 const MAX_WAITING := 4
+
+## 점수판이 열려 있는 동안 감춘다. 그동안은 시간도 흐르지 않아 닫은 뒤에 마저 보인다.
+var muted := false
+## 쓸 수 있는 너비(hud_layout.gd가 정한다). 더 길면 줄을 바꾼다.
+var room := 600.0
 
 var _panel: PanelContainer
 var _heading: Label
@@ -20,13 +26,13 @@ var _left := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	alignment = BoxContainer.ALIGNMENT_BEGIN
-	_panel = UiStyle.panel(null)
+	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	add_child(_panel)
 	var column := UiStyle.column(0)
 	_panel.add_child(column)
-	_heading = UiStyle.caption("", UiStyle.ACCENT, UiStyle.SIZE_S)
+	_heading = UiStyle.caption("", UiStyle.ACCENT, UiStyle.SIZE_XS)
 	_text = UiStyle.label("", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.caps_font())
 	for label: Label in [_heading, _text]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -54,7 +60,8 @@ func current() -> String:
 
 
 func _process(delta: float) -> void:
-	if _left <= 0.0:
+	if muted or _left <= 0.0:
+		modulate.a = 0.0 if muted else 1.0
 		return
 	_age += delta
 	_left -= delta
@@ -74,10 +81,11 @@ func _next() -> void:
 	_shown = item[0]
 	var big := not str(item[1]).is_empty()
 	_text.text = _shown
-	_heading.text = item[1]
+	_heading.text = str(item[1]).to_upper()
 	_heading.visible = big
 	_text.add_theme_font_override("font", UiStyle.display_font() if big else UiStyle.caps_font())
-	_text.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 2 if big else UiStyle.SIZE_S)
+	_text.add_theme_font_size_override("font_size", UiStyle.SIZE_L if big else UiStyle.SIZE_S)
+	MenuKit.wrap(_text, room - 34.0)
 	var style := UiStyle.box(UiStyle.HUD_PANEL)
 	if big:
 		style = UiStyle.stripe_box(Color(0.03, 0.035, 0.045, 0.9), UiStyle.ACCENT, 4)

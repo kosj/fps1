@@ -8,6 +8,8 @@ extends PanelContainer
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 ## 총이 아닌 원인의 이름과 아이콘(ui_style.gd의 ICONS).
+## 이보다 좁으면 작은 그림을 뺀다.
+const TIGHT := 380.0
 const CAUSES := {
 	"frag": ["FRAG", "bomb"],
 	"airstrike": ["AIRSTRIKE", "jet-fighter-up"],
@@ -26,6 +28,8 @@ var out := false
 var wait := -1.0
 ## 남은 초만 보인다(낮은 화면에서 점수판을 함께 볼 때).
 var brief := false
+## 쓸 수 있는 너비(hud_layout.gd가 정한다). 좁으면 그림을 빼고 긴 이름을 줄인다.
+var room := 700.0
 
 var _killer: VBoxContainer
 var _divider: ColorRect
@@ -38,6 +42,7 @@ var _cause_icon: Label
 var _cause: Label
 var _health: Label
 var _distance: Label
+var _tight := false
 var _small_icons: Array = []
 var _headshot: Label
 var _respawn: Label
@@ -92,6 +97,8 @@ func _init() -> void:
 	_killer = column
 	_caption = UiStyle.caption("KILLED BY", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	_name = UiStyle.label("", UiStyle.SIZE_XL, UiStyle.enemy(), UiStyle.display_font())
+	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_name.set_meta("may_trim", true)
 	for label: Label in [_caption, _name]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(label)
@@ -141,11 +148,17 @@ func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> 
 	_name.text = killer
 	_name.add_theme_color_override("font_color", color)
 	_style.border_color = color
+	var inner := room - 84.0 - 82.0
+	var wide := _name.get_theme_font("font").get_string_size(killer, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		_name.get_theme_font_size("font_size")).x
+	_name.clip_text = wide > inner
+	_name.custom_minimum_size.x = inner if _name.clip_text else 0.0
+	_tight = inner < TIGHT
 	_facts.visible = info.size() > 5
 	if not _facts.visible:
 		return
 	var glyph := cause_glyph(info)
-	_weapon.visible = glyph.is_empty() and str(info[1]) == "gun"
+	_weapon.visible = glyph.is_empty() and str(info[1]) == "gun" and not _tight
 	if _weapon.visible:
 		_weapon.texture = Armory.ICONS[clampi(int(info[2]), 0, Armory.ICONS.size() - 1)]
 	_cause_icon.visible = not glyph.is_empty()
@@ -154,6 +167,8 @@ func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> 
 	_health.text = health_text(info)
 	_distance.text = distance_text(info)
 	_headshot.visible = bool(info[5])
+	for icon: Label in _small_icons:
+		icon.visible = not _tight
 
 
 func _apply_size() -> void:

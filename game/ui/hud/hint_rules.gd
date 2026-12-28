@@ -70,6 +70,8 @@ static func is_needed(hint: String, state: Dictionary) -> bool:
 			needed = float(state.get("sprinting", 0.0)) > 3.0
 		"grenade":
 			needed = int(state.get("kills", 0)) > 0 and int(state.get("frags", 0)) > 0
+		"scores":
+			needed = int(state.get("deaths", 0)) > 0
 	return needed
 
 

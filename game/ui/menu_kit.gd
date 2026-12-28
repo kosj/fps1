@@ -180,6 +180,15 @@ static func clear(node: Node) -> void:
 		child.queue_free()
 
 
+## 한 줄로 두되 room보다 길면 그 너비에서 줄을 바꾼다(글이 바뀔 때마다 부른다).
+static func wrap(node: Label, room: float) -> void:
+	var wide := node.get_theme_font("font").get_string_size(node.text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, node.get_theme_font_size("font_size")).x
+	var long := wide > room
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	node.custom_minimum_size.x = maxf(room, 60.0) if long else 0.0
+
+
 ## 이 단추를 화면의 첫 초점으로 삼는다(키보드나 패드로 방향을 누르면 여기서 시작한다).
 static func first_focus(node: Control) -> void:
 	node.add_to_group(&"menu_focus")

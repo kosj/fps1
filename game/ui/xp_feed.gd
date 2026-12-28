@@ -1,25 +1,31 @@
 extends Control
 ## 경험치 알림: 조준선 아래 가운데에 "+100 KILL" 같은 줄(메달은 메달 표시와 큰 이름)이
-## 톡 튀어나왔다가 사라지고, 레벨이 오르면 화면 아래 가운데에 LEVEL UP 카드(새로 풀린 무기 포함)를
-## 띄운다.
+## 톡 튀어나왔다가 사라진다. 가로로 든 휴대폰에서는 단추와 점수판을 피해 조준선 옆에 뜬다.
+## 레벨이 오르면 점수판 아래 알림 자리(notice_stack.gd)에 새로 풀린 것과 함께 알린다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const HudLayout := preload("res://game/ui/hud/hud_layout.gd")
 const AWARD_TIME := 1.7
-const BANNER_TIME := 3.5
 const POP_TIME := 0.16
-const MAX_AWARDS := 4
-## 이보다 낮은 화면(휴대폰 가로)에서는 알림을 3줄까지만 두고 레벨 업 카드를 한 줄로 줄인다
-## (둘이 겹치지 않게. hud.gd와 같은 값).
+const MAX_AWARDS := 3
+const MAX_AWARDS_SHORT := 2
 const SHORT_HEIGHT := 600.0
-const MAX_AWARDS_SHORT := 3
+## 조준선에서 떨어진 거리: 아래(데스크톱), 위(터치).
+const BELOW := 84.0
+const BELOW_LOW := 56.0
+const ASIDE := 64.0
 ## 메달과 레벨 업 소리(VARCO Sound).
 const MEDAL_SOUND := preload("res://game/audio/sfx/medal.ogg")
 const LEVEL_SOUND := preload("res://game/audio/sfx/level_up.ogg")
 
+## 뜨는 곳(hud.gd가 정한다): "below", "left", "right".
+var spot := "below":
+	set(value):
+		spot = value
+		if _awards != null:
+			_place()
+
 var _awards: VBoxContainer
-var _banner: PanelContainer
-var _banner_column: VBoxContainer
-var _banner_left := 0.0
 var _medal_sound: AudioStreamPlayer
 var _level_sound: AudioStreamPlayer
 
@@ -31,29 +37,19 @@ func _ready() -> void:
 	add_to_group(&"hud_popups")
 	_medal_sound = _sound(MEDAL_SOUND, -9.0)
 	_level_sound = _sound(LEVEL_SOUND, -7.0)
-	# 조준선 바로 아래 가운데. 오른쪽은 휴대폰의 터치 버튼이 차지한다.
 	_awards = UiStyle.column(0)
-	_awards.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_awards.anchor_top = 0.5
-	_awards.anchor_bottom = 0.5
-	_awards.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_awards.offset_top = 44.0
-	_awards.offset_bottom = 44.0
-	_awards.alignment = BoxContainer.ALIGNMENT_BEGIN
 	add_child(_awards)
-	var style := UiStyle.stripe_box(Color(0.03, 0.035, 0.045, 0.82), UiStyle.ACCENT, 4)
-	_banner = UiStyle.panel(UiStyle.margins(style, 22, 10))
-	_banner.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_banner.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	# 아래 가운데 끝: 조준선 아래의 경험치 알림과 위쪽 알림(UAV ONLINE 같은 것)을 가리지 않는다
-	# (휴대폰처럼 낮은 화면에서도 둘 사이가 붙지 않게 바닥 가까이 둔다).
-	_banner.offset_top = -22.0
-	_banner.offset_bottom = -22.0
-	_banner.modulate.a = 0.0
-	add_child(_banner)
-	_banner_column = UiStyle.column(0)
-	_banner.add_child(_banner_column)
+	_place()
+
+
+func _place() -> void:
+	var at := Vector2(0.0, BELOW_LOW if get_viewport_rect().size.y < 420.0 else BELOW)
+	var side := 0
+	if spot != "below":
+		side = -1 if spot == "left" else 1
+		at = Vector2(ASIDE * side, 12.0)
+	HudLayout.place(_awards, Control.PRESET_CENTER, at, side)
+	_awards.grow_vertical = Control.GROW_DIRECTION_END
 
 
 ## text는 "+100  KILL" 모양(점수와 이유를 두 칸 띄어 쓴다). medal이면 메달 표시를 붙이고
@@ -61,7 +57,8 @@ func _ready() -> void:
 func show_award(text: String, medal := false) -> void:
 	var parts := text.split("  ", false, 1)
 	var row := UiStyle.row(8)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.alignment = {"left": BoxContainer.ALIGNMENT_END, "right": BoxContainer.ALIGNMENT_BEGIN}.get(
+		spot, BoxContainer.ALIGNMENT_CENTER)
 	if medal:
 		row.add_child(_medal_badge())
 		_medal_sound.play()
@@ -86,35 +83,13 @@ func show_award(text: String, medal := false) -> void:
 		oldest.queue_free()
 
 
-## names는 이 레벨에서 풀린 무기 이름들. 휴대폰처럼 낮은 화면에서는 한 줄짜리로 띄워
-## 조준선 아래의 경험치·메달 알림(최대 MAX_AWARDS줄)과 겹치지 않게 한다.
+## names는 이 레벨에서 풀린 것들의 이름.
 func show_level_up(level: int, names: Array) -> void:
 	_level_sound.play()
-	for child in _banner_column.get_children():
-		child.queue_free()
-	var short := _short()
-	var holder: BoxContainer = _banner_column
-	UiStyle.margins(_banner.get_theme_stylebox("panel"), 22.0, 4.0 if short else 10.0)
-	_banner.offset_top = -8.0 if short else -22.0
-	_banner.offset_bottom = _banner.offset_top
-	if short:
-		holder = UiStyle.row(14)
-		_banner_column.add_child(holder)
-	var caption := UiStyle.caption("LEVEL UP", UiStyle.ACCENT, UiStyle.SIZE_S)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	holder.add_child(caption)
-	var title := UiStyle.label("LEVEL %d" % level, UiStyle.SIZE_XL if short else UiStyle.SIZE_XXL,
-		Color.WHITE, UiStyle.display_font())
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	holder.add_child(title)
-	for weapon_name: String in names:
-		var text := ("NEW  %s" if short else "NEW WEAPON  %s  ·  LOADOUT") % weapon_name
-		var unlocked := UiStyle.caption(text, UiStyle.TEXT, 13)
-		unlocked.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		unlocked.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		holder.add_child(unlocked)
-	_banner_left = BANNER_TIME
+	var text := "Level up"
+	if not names.is_empty():
+		text = "%s unlocked" % ", ".join(PackedStringArray(names))
+	get_parent().call("show_notice", text, "Level %d" % level)
 
 
 func _short() -> bool:
@@ -130,8 +105,6 @@ func _process(delta: float) -> void:
 		child.scale = Vector2.ONE * lerpf(1.35, 1.0, grown)
 		if left <= 0.0:
 			child.queue_free()
-	_banner_left = maxf(_banner_left - delta, 0.0)
-	_banner.modulate.a = clampf(_banner_left / 0.5, 0.0, 1.0)
 
 
 ## 메달 표시: 호박색 테두리 상자 안의 메달 아이콘.
@@ -145,8 +118,8 @@ static func _medal_badge() -> Control:
 
 
 static func _outline(label: Label) -> Label:
-	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.7))
-	label.add_theme_constant_override("outline_size", 5)
+	label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	label.add_theme_constant_override("outline_size", 6)
 	return label
 
 

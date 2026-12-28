@@ -21,6 +21,7 @@ const CUES := {
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const KeyCap := preload("res://game/ui/key_cap.gd")
 const TILE := 50.0
+const TILE_SMALL := 40.0
 const GAP := 14.0
 const PAD := Vector2(12.0, 6.0)
 const CAPTION := 26.0
@@ -28,15 +29,25 @@ const LABEL := 20.0
 
 ## 터치 조작이면 키 안내 대신 "TAP"이라고 쓴다.
 var touch_mode := false
+## 작은 화면이면 제목 줄 없이 작은 칸으로 보인다.
+var compact := false:
+	set(value):
+		compact = value
+		_tile = TILE_SMALL if compact else TILE
+		_top = PAD.y + (4.0 if compact else CAPTION)
+		var count := Killstreaks.KINDS.size()
+		custom_minimum_size = Vector2(PAD.x * 2.0 + _tile * count + GAP * (count - 1),
+			_top + _tile + LABEL + PAD.y)
+		queue_redraw()
+var _tile := TILE
+var _top := PAD.y + CAPTION
 var _status: Array = [0, 0, 0.0, 0.0, 0.0, 0.0]
 var _cues := {}
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var count := Killstreaks.KINDS.size()
-	custom_minimum_size = PAD * 2.0 + Vector2(TILE * count + GAP * (count - 1),
-		CAPTION + TILE + LABEL)
+	compact = false
 	for cue: String in CUES:
 		var player := AudioStreamPlayer.new()
 		player.stream = CUES[cue][0]
@@ -96,19 +107,20 @@ func _draw() -> void:
 	draw_style_box(UiStyle.cut_box(UiStyle.HUD_PANEL, 10), Rect2(Vector2.ZERO, size))
 	var streak := str(int(_status[0]))
 	var font := UiStyle.FONT_BOLD
-	draw_string(UiStyle.caps_font(), PAD + Vector2(0.0, 15.0), "KILLSTREAK",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, UiStyle.TEXT_DIM)
-	draw_string(UiStyle.FONT_DISPLAY, PAD + Vector2(0.0, 17.0), streak, HORIZONTAL_ALIGNMENT_RIGHT,
-		size.x - PAD.x * 2.0, UiStyle.SIZE_M, UiStyle.ACCENT)
+	if not compact:
+		draw_string(UiStyle.caps_font(), PAD + Vector2(0.0, 15.0), "KILLSTREAK",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, UiStyle.TEXT_DIM)
+		draw_string(UiStyle.FONT_DISPLAY, PAD + Vector2(0.0, 17.0), streak,
+			HORIZONTAL_ALIGNMENT_RIGHT, size.x - PAD.x * 2.0, UiStyle.SIZE_M, UiStyle.ACCENT)
 	for index in Killstreaks.KINDS.size():
-		var rect := Rect2(PAD + Vector2(index * (TILE + GAP), CAPTION), Vector2(TILE, TILE))
+		var rect := Rect2(PAD.x + index * (_tile + GAP), _top, _tile, _tile)
 		var state := state_of(index)
 		draw_tile(self, rect, state, KeyCap.key_of("streak_%d" % (index + 1)))
 		var ready: bool = state[2]
 		var left := kills_left(int(_status[0]), int(Killstreaks.COST[state[0]]))
 		var text := "READY" if ready else "%d TO GO" % left
 		draw_string(font, Vector2(rect.position.x - GAP * 0.5, rect.end.y + 17.0), text,
-			HORIZONTAL_ALIGNMENT_CENTER, TILE + GAP, UiStyle.SIZE_XS,
+			HORIZONTAL_ALIGNMENT_CENTER, _tile + GAP, UiStyle.SIZE_XS,
 			UiStyle.ACCENT if ready else UiStyle.TEXT)
 
 

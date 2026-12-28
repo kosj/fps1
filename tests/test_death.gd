@@ -53,9 +53,7 @@ class FakeHud:
 	) -> void:
 		pass
 
-	func set_result(
-		_outcome: String, _mine: int, _theirs: int, _xp_line: String, _podium: Array = []
-	) -> void:
+	func set_result(_outcome: String, _mine: int, _theirs: int, _podium: Array = []) -> void:
 		pass
 
 	func set_death(dead: bool, killer: String, info: Array = [], color := Color.WHITE) -> void:

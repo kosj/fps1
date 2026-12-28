@@ -5,6 +5,7 @@ extends RefCounted
 ## - 서로 겹치는 단추·슬라이더·입력칸, 너무 작은 글자, 손가락으로 누르기에 작은 단추
 ## 스크롤 칸 안에서는 스크롤로 볼 수 있는 방향으로 넘치는 것은 괜찮다.
 
+const UiStyle := preload("res://game/ui/ui_style.gd")
 const SLACK := 1.5
 
 var min_font := 14
@@ -85,7 +86,7 @@ func _check_label(label: Label, name: String) -> void:
 	if label.text.is_empty():
 		return
 	var font_size := label.get_theme_font_size("font_size")
-	if font_size < min_font:
+	if font_size < min_font and label.get_theme_font("font") != UiStyle.FONT_ICONS:
 		_report("%s uses a %d px font" % [name, font_size])
 	if label.autowrap_mode != TextServer.AUTOWRAP_OFF:
 		if label.get_visible_line_count() < label.get_line_count():

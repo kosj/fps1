@@ -23,6 +23,7 @@ const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
+const CareerData := preload("res://game/ui/menu/career_data.gd")
 ## 킬스트릭 상태가 오르면 알릴 것: [상태 칸, 문구, 효과음].
 const STREAK_EVENTS := [
 	[2, "UAV ONLINE", "uav"], [3, "ENEMY UAV SPOTTED", "uav"],
@@ -304,6 +305,30 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	var out: bool = not status[AT.ALIVE] or status[AT.OVER]
 	show_scores(hud, rows, own_id, out)
 	show_streaks(parent, hud, status[AT.STREAKS])
+	if hud != null:
+		hud.follow(_hud_info(status))
+
+
+## 화면(hud.gd의 follow)이 결과, 내 성적, 남은 시간을 보이는 데 쓰는 것.
+func _hud_info(status: Array) -> Dictionary:
+	var mode := _current_mode(_kill_confirmed)
+	var ranked := _rows.duplicate()
+	MatchScore.sort_rows(ranked)
+	var rank := 0
+	while rank < ranked.size() and int(ranked[rank][0]) != _own_id:
+		rank += 1
+	var first: bool = own_team == 0
+	return {
+		"mode": mode, "limit": int(extra.get("limit", MatchRules.limit_with(custom, mode))),
+		"map": _map_name, "next_map": Catalog.next(_map_name) if custom.value("rotate") else _map_name,
+		"own": status[AT.SCORE_A if first else AT.SCORE_B],
+		"other": status[AT.SCORE_B if first else AT.SCORE_A],
+		"over": status[AT.OVER], "time": status[AT.TIME], "zones": status[AT.ZONES],
+		"team": own_team, "row": ranked[rank] if rank < ranked.size() else [], "rank": rank + 1,
+		"players": ranked.size(), "objective": MatchScore.objective_title(mode),
+		"medals": medals.earned, "career": CareerData.report(xp), "custom": custom.custom,
+		"extra": extra,
+	}
 
 
 ## 점수판과 가운데 안내 문구. status는 [팀, 0팀 점수, 1팀 점수, 남은 시간, 종료 여부, 킬, 데스, 생존].
@@ -339,10 +364,9 @@ func show_match(hud, status: Array) -> void:
 	if custom.custom:
 		_show_custom(hud)
 	if bool(status[4]):
-		hud.set_result(_outcome(own, other), own, other, xp.summary() if xp != null else "",
-			_podium())
+		hud.set_result(_outcome(own, other), own, other, _podium())
 	else:
-		hud.set_result("", 0, 0, "")
+		hud.set_result("", 0, 0)
 	_show_death(hud, not bool(status[4]) and not bool(status[7]))
 
 

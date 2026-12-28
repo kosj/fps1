@@ -4,12 +4,18 @@ extends PanelContainer
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const KeyCap := preload("res://game/ui/key_cap.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
 const HintRules := preload("res://game/ui/hud/hint_rules.gd")
 const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
 ## 팁 사이에 쉬는 시간(초).
 const PAUSE := 1.2
+
+## 쓸 수 있는 너비(hud_layout.gd가 정한다). 더 길면 줄을 바꾼다.
+var room := 600.0
+## 다른 것이 같은 자리를 쓰는 동안 숨는다(시간도 흐르지 않는다).
+var yields := false
 
 var _row: HBoxContainer
 var _text: Label
@@ -50,6 +56,9 @@ func tick(delta: float, state: Dictionary, mode: String) -> void:
 		_rest -= delta
 		if _rest <= 0.0:
 			_show(HintRules.pick(state, _seen), state, mode)
+		return
+	visible = not yields
+	if yields:
 		return
 	_shown += delta
 	modulate.a = clampf(_shown * 5.0, 0.0, 1.0)
@@ -96,5 +105,10 @@ func _show(hint: String, state: Dictionary, mode: String) -> void:
 		_row.add_child(KeyCap.new(key))
 	_text.text = parts[1]
 	_row.add_child(_text)
+	var keys := 0.0
+	for child: Control in _row.get_children():
+		if child != _text:
+			keys += child.get_combined_minimum_size().x + 5.0
+	MenuKit.wrap(_text, room - keys - 32.0)
 	modulate.a = 0.0
 	visible = true

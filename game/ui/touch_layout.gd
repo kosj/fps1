@@ -9,15 +9,16 @@ const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
 const SAVED := "touch/moved"
 const FULL_HEIGHT := 480.0
-## 이보다 좁으면 킬스트릭 칸을 둘째 줄로 내린다(가운데 점수판과 겹치지 않게).
+## 이보다 좁으면 킬스트릭 칸을 둘째 줄로 내린다(가운데 점수판과 겹치지 않게). 세로 화면에서는
+## 오른쪽 끝에 위아래로 놓는다.
 const ONE_ROW_WIDTH := 960.0
 ## 이름 -> [모서리에서의 거리, 반지름]. Call of Duty Mobile의 기본 배치를 참고했다.
 const ACTIONS := {
 	"fire": [Vector2(120.0, 130.0), 66.0], "aim": [Vector2(250.0, 75.0), 44.0],
 	"jump": [Vector2(75.0, 265.0), 44.0], "crouch": [Vector2(225.0, 205.0), 42.0],
-	"reload": [Vector2(355.0, 65.0), 38.0], "weapon": [Vector2(190.0, 300.0), 38.0],
-	"grenade": [Vector2(315.0, 170.0), 38.0], "tactical": [Vector2(430.0, 160.0), 34.0],
-	"melee": [Vector2(305.0, 285.0), 36.0],
+	"reload": [Vector2(345.0, 62.0), 38.0], "weapon": [Vector2(178.0, 300.0), 38.0],
+	"grenade": [Vector2(320.0, 158.0), 38.0], "tactical": [Vector2(405.0, 132.0), 34.0],
+	"melee": [Vector2(290.0, 254.0), 36.0],
 }
 ## 세로로 든 화면: 두 엄지가 가까우므로 오른쪽 절반에 위아래로 길게 놓는다.
 const ACTIONS_TALL := {
@@ -77,7 +78,10 @@ static func _add_top(layout: Dictionary, area: Vector2, shrink: float) -> float:
 	for button: String in TOP:
 		var place := int(TOP[button])
 		var line := 0
-		if not one_row and place >= 2:
+		if area.y > area.x and place >= 2:
+			line = 5 - place
+			place = 0
+		elif not one_row and place >= 2:
 			place -= 2
 			line = 1
 		var reach := Vector2(TOP_EDGE.x + TOP_STEP * place, TOP_EDGE.y + TOP_STEP * line) * shrink
@@ -88,6 +92,25 @@ static func _add_top(layout: Dictionary, area: Vector2, shrink: float) -> float:
 static func keep_inside(center: Vector2, radius: float, area: Vector2) -> Vector2:
 	return center.clamp(Vector2(radius, radius), (area - Vector2(radius, radius)).max(
 		Vector2(radius, radius)))
+
+
+## 높이 top부터 bottom까지의 띠에서 middle을 품은 빈 구간(왼쪽 끝, 오른쪽 끝). HUD가 단추를 피해 놓는 데 쓴다.
+## limits는 화면이 허락하는 왼쪽과 오른쪽 끝, places는 current()의 결과를 화면 좌표로 옮긴 것.
+static func free_span(places: Dictionary, top: float, bottom: float, middle: float,
+		limits: Vector2) -> Vector2:
+	var span := limits
+	for button: String in places:
+		var center: Vector2 = places[button][0]
+		var radius := float(places[button][1]) + 4.0
+		var away := maxf(maxf(top - center.y, center.y - bottom), 0.0)
+		if away >= radius:
+			continue
+		var half := radius if TOP.has(button) else sqrt(radius * radius - away * away)
+		if center.x > middle:
+			span.y = minf(span.y, center.x - half)
+		else:
+			span.x = maxf(span.x, center.x + half)
+	return span
 
 
 ## 가상 스틱의 기본 자리.
