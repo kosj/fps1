@@ -85,6 +85,7 @@ const HALF_OBJECTS := [
 	[Vector3(14.0, 1.4, 3.8), Vector3(3.0, 2.8, 0.5), WALL],
 	[Vector3(19.0, 0.6, 5.4), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(22.6, 1.25, 11.0), Vector3(2.0, 2.5, 1.2), "shed"],
+	[Vector3(20.6, 0.6, 14.4), Vector3(2.0, 1.2, 2.0), "crate"],
 	# 가운데 집 안: 칸막이와 상자
 	[Vector3(3.6, 1.45, 2.8), Vector3(0.4, 2.9, 2.4), WALL],
 	[Vector3(-2.8, 0.6, 2.6), Vector3(2.0, 1.2, 2.0), "crate"],
@@ -103,16 +104,15 @@ const HALF_OBJECTS := [
 	[Vector3(5.1, FLOOR + 0.5, 10.8), Vector3(0.3, 1.0, 1.6), WALL],
 	[Vector3(11.0, FLOOR + 0.5, 10.1), Vector3(6.8, 1.0, 0.3), WALL],
 	[Vector3(17.9, FLOOR + 0.5, 10.1), Vector3(2.4, 1.0, 0.3), WALL],
-	[Vector3(18.9, FLOOR + 0.5, 16.0), Vector3(0.3, 1.0, 5.8), WALL],
+	[Vector3(18.95, FLOOR + 0.5, 14.35), Vector3(0.3, 1.0, 8.8), WALL],
 	[Vector3(12.6, FLOOR + 1.1, 15.2), Vector3(2.4, 2.2, 1.6), WALL],
 	[Vector3(8.4, FLOOR + 0.55, 13.4), Vector3(3.0, 1.1, 1.2), WOOD],
-	# 우리 집 옆 계단참과 가운데 집으로 가는 널빤지 다리
-	[Vector3(20.2, FLOOR - 0.125, 11.7), Vector3(2.4, 0.25, 2.4), WOOD],
+	# 가운데 집으로 가는 널빤지 다리
 	[Vector3(6.3, FLOOR - 0.125, 8.0), Vector3(2.2, 0.25, 4.2), WOOD],
 	# 우리 집 안: 칸막이와 짐
 	[Vector3(12.6, 1.45, 12.0), Vector3(0.4, 2.9, 3.6), WALL],
 	[Vector3(12.6, 1.45, 18.0), Vector3(0.4, 2.9, 1.6), WALL],
-	[Vector3(16.2, 0.6, 17.4), Vector3(3.0, 1.2, 1.2), "crate"],
+	[Vector3(14.4, 0.6, 17.6), Vector3(3.0, 1.2, 1.2), "crate"],
 	[Vector3(7.6, 0.6, 11.8), Vector3(2.0, 1.2, 2.0), "crate"],
 ]
 ## 가운데 집 지붕: 천장 구멍(x -2 ~ 2, z -1.6 ~ 1.6)을 둘러싼 네 조각.
@@ -128,12 +128,14 @@ const HALF_ROUNDS := [
 	[Vector3(-12.2, 0.0, 9.6), 1.1, 1.0, "stone"],
 ]
 const HALF_RAMPS := [
-	[Vector3(20.2, 0.0, 18.2), Vector3(20.2, FLOOR, 12.9), 2.0, WOOD, "steps"],
+	# 우리 집 안에서 지붕으로, 가운데 집 서쪽 계단
+	[Vector3(17.7, 0.0, 17.4), Vector3(17.7, FLOOR, 12.2), 2.0, WOOD, "steps"],
 	[Vector3(-9.3, 0.0, 6.7), Vector3(-9.3, FLOOR, 1.4), 2.0, WOOD, "steps"],
 ]
 const HALF_RAILS := [
-	[Vector3(21.35, FLOOR, 10.5), Vector3(21.35, FLOOR, 12.9)],
-	[Vector3(19.0, FLOOR, 10.5), Vector3(21.35, FLOOR, 10.5)],
+	# 우리 집 지붕의 계단 구멍
+	[Vector3(16.6, FLOOR, 12.2), Vector3(16.6, FLOOR, 16.4)],
+	[Vector3(16.6, FLOOR, 16.4), Vector3(18.75, FLOOR, 16.4)],
 	[Vector3(5.2, FLOOR, 6.2), Vector3(5.2, FLOOR, 10.0)],
 	[Vector3(7.4, FLOOR, 6.2), Vector3(7.4, FLOOR, 10.0)],
 	[Vector3(-10.4, FLOOR, -1.4), Vector3(-10.4, FLOOR, 1.4)],
@@ -266,7 +268,11 @@ static func _houses() -> Array:
 	boxes.append_array(Walls.wall("x", 10.0, 4.8, 19.2, y, WALL, [
 		[8.6, 10.6, 1.0, 2.2], [14.0, 16.4, 0.0, 2.4],
 	]))
-	boxes.append([Vector3(12.0, 3.075, 14.5), Vector3(14.4, 0.25, 9.4), ROOF])
+	# 지붕: 계단 구멍(x 16.6 ~ 18.8, z 12.2 ~ 16.4)을 뺀 네 조각
+	boxes.append([Vector3(10.7, 3.075, 14.5), Vector3(11.8, 0.25, 9.4), ROOF])
+	boxes.append([Vector3(19.0, 3.075, 14.5), Vector3(0.4, 0.25, 9.4), ROOF])
+	boxes.append([Vector3(17.7, 3.075, 11.0), Vector3(2.2, 0.25, 2.4), ROOF])
+	boxes.append([Vector3(17.7, 3.075, 17.8), Vector3(2.2, 0.25, 2.8), ROOF])
 	# 진영 앞줄 가운데의 상점 집: 남쪽 문은 동쪽에, 북쪽 문과 창은 서쪽에 있다.
 	boxes.append_array(Walls.wall("x", 27.4, -4.8, 6.2, y, WALL, [[2.8, 5.2, 0.0, 2.4]]))
 	boxes.append_array(Walls.wall("x", 21.6, -4.8, 6.2, y, WALL, [

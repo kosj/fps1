@@ -72,7 +72,7 @@ const HALF_OBJECTS := [
 	[Vector3(-20.6, 1.25, 14.0), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(-17.8, 0.5, 19.8), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(-13.4, 0.6, 15.4), Vector3(2.0, 1.2, 2.0), "crate"],
-	[Vector3(-10.0, 1.3, 20.2), Vector3(2.45, 2.6, 6.1), CONTAINER],
+	[Vector3(-11.0, 1.3, 20.2), Vector3(2.45, 2.6, 6.1), CONTAINER],
 	[Vector3(-24.4, 1.3, 21.0), Vector3(2.4, 2.6, 5.4), "shed_unseen"],
 	[Vector3(-28.9, 0.5, 14.0), Vector3(1.4, 1.0, 1.4), "barrels"],
 	[Vector3(-14.4, 0.5, 24.6), Vector3(3.0, 1.0, 0.6), "barrier"],
@@ -111,6 +111,10 @@ const HALF_OBJECTS := [
 	[Vector3(-23.6, FLOOR + 0.5, 4.6), Vector3(1.4, 1.0, 0.8), "machine"],
 	[Vector3(-13.0, 1.475, 4.4), Vector3(0.3, 2.95, 0.3), STEEL],
 	[Vector3(-21.0, 1.475, 4.4), Vector3(0.3, 2.95, 0.3), STEEL],
+	# 위층에서 앞마당으로 나가는 계단참. 앞마당을 내려다보는 쪽은 허리 높이 철판이다.
+	[Vector3(-21.7, PLANK, 10.4), Vector3(2.4, 0.25, 2.4), DECK],
+	[Vector3(-21.7, FLOOR + 0.55, 11.53), Vector3(2.4, 1.1, 0.14), DECK],
+	[Vector3(-22.7, 1.475, 11.4), Vector3(0.3, 2.95, 0.3), STEEL],
 	# 탑승교: 계단이 붙은 가운데 발판, 난간 사이의 철판(앉으면 가려진다)
 	[Vector3(4.0, PLANK, 1.8), Vector3(6.0, 0.25, 1.2), DECK],
 	[Vector3(-5.8, FLOOR + 0.55, 1.13), Vector3(2.8, 1.1, 0.14), DECK],
@@ -167,11 +171,12 @@ const HALF_ROUNDS := [
 	[Vector3(16.3, 0.0, 11.9), 0.3, 0.9, "bollard"], [Vector3(16.3, 0.0, 24.6), 0.3, 0.9, "bollard"],
 ]
 const HALF_RAMPS := [
-	# 트랩, 탑승교 계단, 배 안 계단, 매표소 계단
+	# 트랩, 탑승교 계단, 배 안 계단, 매표소 계단, 앞마당 계단
 	[Vector3(15.4, 0.0, 21.4), Vector3(15.4, FLOOR, 15.8), 2.0, DECK, "steps"],
 	[Vector3(4.0, 0.0, 8.0), Vector3(4.0, FLOOR, 2.4), 2.0, DECK, "steps"],
 	[Vector3(28.6, 0.0, 16.6), Vector3(28.6, FLOOR, 10.9), 2.2, PLATE, "steps"],
 	[Vector3(-20.2, 0.0, 7.7), Vector3(-14.4, FLOOR, 7.7), 2.0, DECK, "steps"],
+	[Vector3(-15.0, 0.0, 10.4), Vector3(-20.5, FLOOR, 10.4), 2.0, DECK, "steps"],
 ]
 const HALF_RAILS := [
 	# 트랩 계단참
@@ -191,6 +196,7 @@ const HALF_RAILS := [
 	[Vector3(-21.0, FLOOR, 0.0), Vector3(-21.0, FLOOR, 4.55)],
 	[Vector3(-20.6, FLOOR, 6.6), Vector3(-14.8, FLOOR, 6.6)],
 	[Vector3(-20.6, FLOOR, 6.6), Vector3(-20.6, FLOOR, 8.7)],
+	[Vector3(-22.85, FLOOR, 9.3), Vector3(-22.85, FLOOR, 11.5)],
 	# 배 안 계단의 구멍
 	[Vector3(27.42, FLOOR, 11.2), Vector3(27.42, FLOOR, 16.6)],
 	[Vector3(27.42, FLOOR, 16.6), Vector3(29.8, FLOOR, 16.6)],
@@ -303,14 +309,15 @@ func _ready() -> void:
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)
 
 
-## 터미널의 남쪽 절반 벽. 1층: 남쪽 셔터와 문, 동쪽 문, 서쪽 문. 위층: 탑승교로 나가는 동쪽 문(가운데), 창.
+## 터미널의 남쪽 절반 벽. 1층: 남쪽 셔터와 문, 동쪽 문, 서쪽 문. 위층: 탑승교로 나가는 동쪽 문(가운데),
+## 앞마당 계단으로 나가는 남쪽 문, 창.
 static func _terminal_half() -> Array:
 	var y := Vector2(0.0, SHED_HEIGHT)
 	var half := SHED_SIZE * 0.5
 	var sill := Vector2(FLOOR + 1.0, FLOOR + 2.1)
 	var boxes: Array = []
 	boxes.append_array(Walls.wall("x", half.y, SHED_X - half.x - 0.2, SHED_X + half.x + 0.2, y, SHED, [
-		[-24.2, -21.6, 0.0, 2.6], [-13.4, -10.8, 0.0, 2.4], [-23.6, -21.4, sill.x, sill.y],
+		[-24.2, -21.6, 0.0, 2.6], [-13.4, -10.8, 0.0, 2.4], [-22.8, -20.6, FLOOR, FLOOR + 2.3],
 		[-13.0, -10.6, sill.x, sill.y],
 	]))
 	boxes.append_array(Walls.wall("z", SHED_X + half.x, 0.0, half.y - 0.2, y, SHED, [

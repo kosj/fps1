@@ -95,7 +95,8 @@ const HALF_OBJECTS := [
 	# 다락 동쪽 문 밖의 계단참
 	[Vector3(-11.7, FLOOR - 0.125, 8.6), Vector3(2.2, 0.25, 2.4), PLANKS],
 	[Vector3(-10.75, 1.2, 9.6), Vector3(0.3, 2.35, 0.3), PLANKS],
-	[Vector3(8.4, 0.9, 7.6), Vector3(1.2, 1.8, 3.0), PLANKS],
+	# 언덕에서 거점 B로 쏘는 줄을 끊는 컨테이너: 광장에서 비탈까지 다가갈 수 있다.
+	[Vector3(8.4, 1.25, 7.2), Vector3(2.0, 2.5, 3.0), CONTAINER],
 	# 거점 B: 무전탑 다리 넷, 발전기, 모래주머니
 	[Vector3(1.7, 4.0, 1.7), Vector3(0.35, 8.0, 0.35), STEEL],
 	[Vector3(-1.7, 4.0, 1.7), Vector3(0.35, 8.0, 0.35), STEEL],
@@ -110,7 +111,6 @@ const HALF_OBJECTS := [
 	[Vector3(13.7, FLOOR + 1.4, 17.7), Vector3(3.4, 2.8, 0.6), STONE],
 	# 광장 쪽 끝의 둘째 줄: 비탈 머리에서 물러서도 앉아 숨을 곳이 있다.
 	[Vector3(15.4, FLOOR + 0.5, 13.8), Vector3(0.6, 1.0, 2.6), STONE],
-	[Vector3(15.6, FLOOR + 0.5, 7.4), Vector3(0.6, 1.0, 2.6), STONE],
 	[Vector3(17.6, FLOOR + 1.4, 11.0), Vector3(1.6, 2.8, 3.0), STONE],
 	[Vector3(22.4, FLOOR + 0.55, 13.4), Vector3(3.0, 1.1, 1.2), PLANKS],
 	[Vector3(21.4, FLOOR + 0.55, 8.0), Vector3(3.0, 1.1, 0.6), STONE],

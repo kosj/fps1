@@ -60,6 +60,8 @@ const FRONTS := [
 	[Vector3(19.9, 1.05, 24.0), Vector2(1.1, 2.1), 90.0, true],
 	[Vector3(19.9, 2.6, 26.2), Vector2(0.9, 1.1), 90.0, false],
 	[Vector3(17.0, 1.05, 27.9), Vector2(1.1, 2.1), 0.0, true],
+	[Vector3(19.2, 1.6, 12.4), Vector2(0.9, 1.1), 90.0, false],
+	[Vector3(19.2, 1.6, 15.6), Vector2(0.9, 1.1), 90.0, false],
 	[Vector3(12.4, 1.8, 30.1), Vector2(0.9, 1.0), 0.0, false],
 ]
 ## 지붕 난간을 얹는 집: [윗면의 가운데, 크기(x, z)]. 올라설 수 없는 지붕이다(HALF_CLIPS).
@@ -127,8 +129,7 @@ const HALF := [
 	["crates_small", Vector3(14.6, 0.0, 19.22), 0.0],
 	["crates_small", Vector3(-23.98, 0.0, 12.4), 90.0],
 	["crates_small", Vector3(5.22, 0.0, 11.4), 90.0],
-	["cartons", Vector3(18.6, 0.0, 12.2), -90.0],
-	["pallet_lean", Vector3(18.76, 0.0, 14.6), -90.0],
+	["crates_small", Vector3(19.22, 0.0, 17.4), 90.0],
 	["tyre_lean", Vector3(23.98, 0.0, 14.6), -90.0],
 	["tyre_lean", Vector3(23.98, 0.0, 15.4), -90.0],
 	["boards_lean", Vector3(23.98, 0.0, 19.6), -90.0],

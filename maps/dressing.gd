@@ -14,7 +14,7 @@ const LOW_CONTACT_MARGIN := 1.0
 const LOW_CONTACT_STRENGTH := 0.72
 const CONTACT_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 // 사각형 안쪽(물체 발자국)이 차지하는 비율. 0~1, 가로와 세로.
 uniform vec2 inner = vec2(0.5);
 uniform float strength = 0.5;
@@ -74,7 +74,8 @@ static func add_far_ground(parent: Node3D, kind: String) -> void:
 
 ## 바닥에 닿은 상자(중심 center, 크기 size) 둘레에 번지는 어두운 접지 그림자.
 static func add_contact_shadow(parent: Node3D, center: Vector3, size: Vector3) -> void:
-	if center.y - size.y * 0.5 > 0.05:
+	# 땅에 닿지 않거나 땅 밑(판 바닥)에 있는 상자는 땅 위에 그림자를 남기지 않는다.
+	if center.y - size.y * 0.5 > 0.05 or center.y + size.y * 0.5 < 0.05:
 		return
 	var low := Settings.low_graphics()
 	var margin := LOW_CONTACT_MARGIN if low else CONTACT_MARGIN
