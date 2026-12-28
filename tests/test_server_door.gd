@@ -27,6 +27,13 @@ func test_only_the_right_version_gets_in() -> String:
 	return "" if not door.is_leaving(7) else "someone who left is still being turned away"
 
 
+func test_a_newer_client_waits_for_the_server() -> String:
+	# 페이지가 더 새것이면 새로 고쳐도 소용없다.
+	var door := Door.new()
+	door.arrive(5)
+	return "" if door.hello(5, 3, 2, 0) == Door.OLD_SERVER else "told a newer client to reload"
+
+
 func test_a_weak_server_opens_fewer_seats() -> String:
 	var door := Door.new()
 	door.seats = 6

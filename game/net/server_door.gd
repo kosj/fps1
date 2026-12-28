@@ -13,7 +13,11 @@ const ASK_GAP := 0.4
 ## 인사를 기다리는 접속의 최대 수. 아무 말도 하지 않는 소켓으로 서버를 채우지 못하게 한다.
 const MAX_WAITING := 24
 const FULL := "The server is full (%d players). Try again later."
-const OLD_CLIENT := "This page is out of date. Reload to get the new version."
+## 서버가 웹 페이지보다 20분쯤 먼저 바뀌므로(docs/server.md), 새로 고쳐도 아직 옛 페이지일 수 있다. 이 글은 서버가
+## 보내므로 옛 클라이언트도 그대로 보여 준다.
+const OLD_CLIENT := "The game was updated and this page is out of date. Reload it. " \
+	+ "If you still see this, the new page is on its way: try again in 20 minutes."
+const OLD_SERVER := "The server is still being updated. Try again in a few minutes."
 const NO_HELLO := "The server did not understand this client. Reload the page."
 
 ## 받을 사람 수. 약한 서버는 --max-people로 줄인다(docs/server.md의 표).
@@ -50,6 +54,8 @@ func hello(
 	var reason := ""
 	if not _waiting.has(id):
 		reason = NO_HELLO
+	elif version > wanted_version:
+		reason = OLD_SERVER
 	elif version != wanted_version or not same_content:
 		reason = OLD_CLIENT
 	elif humans >= seats:

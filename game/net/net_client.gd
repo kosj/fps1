@@ -34,6 +34,7 @@ var line := TestLine.new()
 var speedhack := false
 
 var _count_bytes := false
+var _print := ""
 var _session: Node
 var _stats: Dictionary
 var _seq := 0
@@ -72,12 +73,16 @@ func leave(view) -> void:
 	view.pool.put_all(avatars)
 
 
+## 접속하기 전에 내용 지문을 마련한다. 데스크톱은 셈하는 데 1초쯤 걸려, 접속한 뒤에 하면 서버가 기다리다 끊을 수 있다.
+func prepare(args: Dictionary) -> void:
+	_print = str(args.get("print", "")) if args.has("print") else ContentPrint.value()
+
+
 ## 첫 인사에 붙일 것: 내용의 지문과, 있으면 자리 표.
-func greeting(args: Dictionary) -> Dictionary:
+func greeting() -> Dictionary:
 	away = false
 	_fresh_at = _tick
-	return {"print": str(args.get("print", "")) if args.has("print") else ContentPrint.value(),
-		"token": token}
+	return {"print": _print, "token": token}
 
 
 ## 서버가 보낸 스냅샷. data는 SnapshotCodec, changes는 MatchStatus의 달라진 칸.

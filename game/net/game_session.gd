@@ -799,6 +799,7 @@ func _start_client(address: String) -> void:
 	_client = NetClient.new(self, stats, _args.has("perf"))
 	_client.line = NetClient.TestLine.new(_args)
 	_client.speedhack = _args.has("speedhack")
+	_client.prepare(_args)
 	_connector = Connector.new()
 	add_child(_connector)
 	_connector.connected.connect(_on_connected)
@@ -819,7 +820,7 @@ func _on_connected() -> void:
 			get_tree().create_timer(float(_args["cut-at"])).timeout.connect(_connector.drop)
 	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
 		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
-		_client.greeting(_args))
+		_client.greeting())
 	print("connected as peer %d" % multiplayer.get_unique_id())
 
 
