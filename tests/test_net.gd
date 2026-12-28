@@ -46,7 +46,7 @@ func test_input_rejects_malformed_data() -> String:
 
 func test_input_clamps_cheating_values() -> String:
 	# 속도를 올리려고 이동 벡터를 키우거나, 없는 버튼 비트를 넣거나, 시선을 뒤집는 값을 잘라 낸다.
-	var cmd: InputCmd = InputCmd.from_array([7, Vector2(50.0, 0.0), 100.0, 9.0, 4095, 0.0, 99])
+	var cmd: InputCmd = InputCmd.from_array([7, Vector2(50.0, 0.0), 100.0, 9.0, 0xFFFFF, 0.0, 99])
 	if cmd == null:
 		return "input was rejected instead of clamped"
 	if cmd.move.length() > 1.0001:

@@ -160,7 +160,6 @@ static func flash_burst(parent: Node, point: Vector3) -> void:
 			Vector2i(FxHub.SMOKE, 8), Color(0.95, 0.95, 0.95, 0.4), Vector3(-0.4, 2.5, 0.4)
 		)
 	hub.light(at, 20.0, 0.35)
-	hub.shake(at, 14.0, 0.5)
 
 
 ## 수류탄 폭발: 섬광, 불덩이, 불티, 파편, 피어오르는 연기, 바닥에 퍼지는 먼지와 그을음.
@@ -219,7 +218,6 @@ static func _blast(parent: Node, hub: FxHub, point: Vector3, size: float) -> voi
 		Vector2i(FxHub.STAR, FxHub.BIG), Color.WHITE, Vector3.ZERO, 1.5
 	)
 	hub.light(at, 13.0 * sqrt(size), 0.4)
-	hub.shake(at, 14.0 * size, minf(0.65 * size, 1.0))
 
 
 ## 땅에서 터졌을 때: 낮게 퍼지는 먼지, 튀는 파편, 그을음.

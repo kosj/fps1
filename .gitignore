@@ -19,3 +19,4 @@ __pycache__/
 # Godot이 스크립트마다 만드는 번호. preload 경로만 쓰므로 저장소에 두지 않는다.
 *.gd.uid
 *.gdshader.uid
+*.gdshaderinc.uid

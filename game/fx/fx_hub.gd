@@ -41,9 +41,6 @@ const BIG := 0
 ## emit의 motion.z(돌림): 속도 방향으로 늘이기(STRETCH + 배율), 돌리지 않고 세워 두기.
 const STRETCH := 100.0
 const UPRIGHT := -100.0
-## 카메라가 흔들리는 가장 큰 폭(m)과 잦아드는 빠르기(1/초).
-const SHAKE_REACH := 0.09
-const SHAKE_DECAY := 1.9
 
 static var _hub: Node3D
 
@@ -55,8 +52,6 @@ var _light_at := Vector3.ZERO
 var _light_reach := 0.0
 var _light_left := 0.0
 var _light_time := 1.0
-var _trauma := 0.0
-var _shaken: Camera3D
 
 
 ## parent가 있는 화면의 효과 모음. 없으면 만든다. 화면이 없는 서버에서는 null.
@@ -83,7 +78,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set("blast_light", Vector4.ZERO)
-	_steady()
 
 
 func _process(delta: float) -> void:
@@ -99,8 +93,6 @@ func _process(delta: float) -> void:
 		RenderingServer.global_shader_parameter_set("blast_light", Vector4(
 			_light_at.x, _light_at.y, _light_at.z, _light_reach * sqrt(part) if part > 0.0 else 0.0
 		))
-	if _trauma > 0.0:
-		_shake_camera(delta)
 
 
 ## 조각 하나. timing (늦게 나오는 시간, 수명), sizes (처음, 끝 m), frames (칸, 장면 수),
@@ -154,39 +146,8 @@ func light(at: Vector3, reach: float, time: float) -> void:
 	_light_time = time
 
 
-## 카메라 흔들림. at에서 reach(m)까지 거리에 따라 약해진다. strength 1이면 가장 세다.
-func shake(at: Vector3, reach: float, strength: float) -> void:
-	var camera := get_viewport().get_camera_3d()
-	if camera == null:
-		return
-	var near := clampf(1.0 - camera.global_position.distance_to(at) / reach, 0.0, 1.0)
-	_trauma = clampf(maxf(_trauma, near * strength), 0.0, 1.0)
-
-
 func is_low() -> bool:
 	return _low
-
-
-func _shake_camera(delta: float) -> void:
-	_trauma = maxf(_trauma - delta * SHAKE_DECAY * maxf(_trauma, 0.25), 0.0)
-	var camera := get_viewport().get_camera_3d()
-	if camera != _shaken:
-		_steady()
-		_shaken = camera
-	if camera == null:
-		return
-	var reach := SHAKE_REACH * _trauma * _trauma
-	camera.h_offset = reach * sin(_now * 61.0 + 1.3) * cos(_now * 23.0)
-	camera.v_offset = reach * sin(_now * 71.0) * cos(_now * 17.0 + 0.7)
-	if _trauma <= 0.0:
-		_steady()
-
-
-func _steady() -> void:
-	if is_instance_valid(_shaken):
-		_shaken.h_offset = 0.0
-		_shaken.v_offset = 0.0
-	_shaken = null
 
 
 ## 다음 자리의 번호. until은 그 조각이 사라지는 시각.
