@@ -19,6 +19,14 @@ static func titles() -> Array:
 	return MAPS.map(func(entry: Array) -> String: return entry[1])
 
 
+## 화면에 보이는 이름. 목록에 없는 맵이면 빈 글자.
+static func title_of(map_name: String) -> String:
+	for entry: Array in MAPS:
+		if entry[0] == map_name:
+			return entry[1]
+	return ""
+
+
 ## 짧은 이름을 장면 경로로 바꾼다. 경로(res://...)를 그대로 줘도 된다. 모르는 이름은 첫 맵.
 static func path(map_name: String) -> String:
 	if map_name.begins_with("res://"):

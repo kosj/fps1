@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 const [url, out, kind = 'mobile'] = process.argv.slice(2);
 const port = 9333;
-const chrome = spawn('google-chrome', [
+const chrome = spawn(process.env.CHROME ?? 'google-chrome', [
   '--headless=new', `--remote-debugging-port=${port}`, '--no-sandbox', '--disable-gpu-sandbox',
   '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',
   '--autoplay-policy=no-user-gesture-required', '--user-data-dir=/tmp/chrome-prof-' + Date.now(), 'about:blank',

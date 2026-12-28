@@ -60,6 +60,8 @@ const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const Settings := preload("res://game/core/settings.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
 const MainMenu := preload("res://game/ui/main_menu.gd")
+const LoadingScreen := preload("res://game/ui/loading_screen.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 ## 이 인자가 하나라도 있으면 메뉴 없이 바로 시작한다(서버, 자동 테스트, 웹 주소창 접속).
 const DIRECT_START_ARGS := [
@@ -77,6 +79,7 @@ const URGENT := [
 	MatchStatus.Field.HEALTH, MatchStatus.Field.ALIVE, MatchStatus.Field.KILLS,
 	MatchStatus.Field.SCORE_A, MatchStatus.Field.SCORE_B, MatchStatus.Field.OVER,
 ]
+const ModeLine := preload("res://game/match/mode_line.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
@@ -117,6 +120,10 @@ var _started := false
 var _menu: MainMenu
 var _pause: PauseMenu
 var _map: Node
+## 맵을 받거나 짓는 동안의 화면. 떠 있는 동안 경기는 멈춘다(접속한 쪽은 가만히 서 있는다).
+var _loading: LoadingScreen
+## 마지막으로 바꾸라고 한 맵. 받는 사이에 또 바뀌면 앞의 것은 버린다.
+var _wanted_map := ""
 var _tick := 0
 var _elapsed := 0.0
 var _exit_after := 0.0
@@ -161,11 +168,12 @@ func _ready() -> void:
 	_combat.lag_comp = not _args.has("no-lagcomp")
 	if _args.has("bot"):
 		_bot = ScriptBot.new(str(_args["bot"]))
-	_load_map(Catalog.path(str(_args.get("map", RANGE_MAP if _args.has("range") else DEFAULT_MAP))))
-
 	var direct := OS.has_feature("dedicated_server")
 	for key: String in DIRECT_START_ARGS:
 		direct = direct or _args.has(key)
+	# 메뉴는 배경을 따로 그리므로 가벼운 맵만 깔아 둔다. 서버에 접속할 때도 맵은 서버가 알려 준다.
+	var bare := not direct or _args.has("range") or not AssetPack.has_map("depot")
+	_load_map(Catalog.path(str(_args.get("map", RANGE_MAP if bare else DEFAULT_MAP))))
 	if direct:
 		_start_from_args()
 	else:
@@ -191,11 +199,15 @@ func _load_map(path: String) -> void:
 		_navigator = NavGraph.new(_map.call("nav_graph"), _map.get_world_3d())
 
 
-## 경기 중에 맵을 바꾼다(판 사이의 맵 순환, 서버가 알려 준 맵). 같은 맵이면 아무것도 하지 않는다.
-func _change_map(map_name: String) -> void:
+## 맵을 바꾼다(판 사이의 맵 순환, 서버가 알려 준 맵). 같은 맵이면 아무것도 하지 않는다.
+## 화면이 있으면 불러오는 화면을 덮고, 웹이면 맵 파일을 받는 동안 기다린다. 화면이 없으면 곧바로 끝난다.
+func _change_map(map_name: String, heading := "") -> void:
 	# 같은 맵이어도 남긴다: 접속 확인(CI의 휴대폰 접속 검사)이 이 줄을 본다.
 	print("map: %s" % map_name)
+	_wanted_map = map_name
 	if Catalog.path(map_name) == _map.scene_file_path:
+		return
+	if DisplayServer.get_name() != "headless" and not await _wait_for_map(map_name, heading):
 		return
 	_load_map(Catalog.path(map_name))
 	_apply_quality()
@@ -204,6 +216,34 @@ func _change_map(map_name: String) -> void:
 	for id: int in _peers:
 		if _peers[id]["bot"] != null:
 			_peers[id]["bot"].use_navigator(_navigator)
+
+
+## 불러오는 화면을 띄우고 맵 파일을 기다린다. 그사이 다른 맵으로 바뀌었거나 받지 못했으면 false.
+func _wait_for_map(map_name: String, heading: String) -> bool:
+	if _loading != null:
+		_loading.queue_free()
+	var screen := LoadingScreen.new()
+	_loading = screen
+	add_child(screen)
+	screen.setup(map_name, heading)
+	if not AssetPack.has_map(map_name):
+		screen.progress = 0.0
+	var arrived: bool = await AssetPack.fetch_map(get_tree(), map_name)
+	# 화면이 한 번 그려진 뒤에 맵을 짓는다(짓는 동안은 멈춘다).
+	for frame in 2:
+		await get_tree().process_frame
+	if _loading != screen:
+		return false
+	_loading = null
+	screen.close()
+	if not arrived:
+		MainMenu.notice = "Could not download the map. Check your connection."
+		_return_to_menu()
+	return arrived
+
+
+func is_loading() -> bool:
+	return _loading != null
 
 
 ## 세부 규칙을 바꾼다. 서버는 --rules로, 클라이언트는 서버가 맵 이름에 붙여 보낸 코드로 정해진다.
@@ -249,7 +289,7 @@ func _start_from_args() -> void:
 		_use_rules(custom)
 		game_mode = str(custom.value("mode"))
 		bots = custom.bot_total()
-		_change_map(str(_args.get("map", custom.value("map"))))
+		await _change_map(str(_args.get("map", custom.value("map"))))
 	_set_game_mode(game_mode)
 	if _args.has("server") or OS.has_feature("dedicated_server"):
 		_start_server(int(_args.get("port", str(Protocol.DEFAULT_PORT))))
@@ -293,8 +333,10 @@ func _on_start_requested(kind: String, options: Dictionary) -> void:
 
 ## 서버 없이 봇과 하는 경기.
 func _start_local(map_name: String, game_mode: String, bots: int) -> void:
+	await _change_map(map_name, ModeLine.title(game_mode))
+	if _wanted_map != map_name:
+		return
 	mode = Mode.LOCAL_MATCH
-	_change_map(map_name)
 	_set_game_mode(game_mode)
 	_local = _add_participant(LOCAL_ID, "local")["player"]
 	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
@@ -349,6 +391,10 @@ func _physics_process(delta: float) -> void:
 	# 혼자 하는 봇 대전은 일시 정지하면 실제로 멈춘다. 네트워크 대전은 멈출 수 없다.
 	if mode == Mode.LOCAL_MATCH and _pause != null and _pause.visible:
 		return
+	if _loading != null:
+		_loading.progress = AssetPack.progress(_wanted_map)
+		if mode != Mode.CLIENT:
+			return
 	_tick += 1
 	_elapsed += delta
 	match mode:
@@ -649,7 +695,7 @@ func _start_new_match() -> void:
 	var following := Catalog.name_of(_map.scene_file_path)
 	if bool(_rules.custom.value("rotate")):
 		following = Catalog.next(following)
-	_change_map(following)
+	await _change_map(following, ModeLine.title(_rules.upcoming_mode()))
 	_rules.next_match(_map)
 	_rules.players = _peers.size()
 	_start_clock()

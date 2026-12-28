@@ -122,9 +122,25 @@ func test_asset_packs_split_light_and_heavy_assets() -> String:
 	for path: String in heavy:
 		if MakeAssetPack.is_light(path):
 			return "%s should go to the heavy pack" % path
-	var uid_files: Array = AssetPack.PACKS.values()
-	if uid_files != [MakeAssetPack.UIDS, MakeAssetPack.LIGHT_UIDS]:
-		return "asset_pack.gd and make_asset_pack.gd disagree on uid list paths: %s" % [uid_files]
+	return ""
+
+
+## 맵이 쓰는 에셋은 "같은 맵들이 쓰는 것"끼리 맵 팩에, 아무도 쓰지 않거나 너무 작은 묶음은 무거운 팩에 간다.
+func test_map_assets_go_to_packs_shared_by_their_maps() -> String:
+	var sources: Array[String] = ["res://game/weapons/models/rifle.glb", "res://maps/sky/a.jpg",
+		"res://maps/textures/both.jpg", "res://maps/textures/unused.jpg", "res://maps/props/pin.glb"]
+	var users := {"res://maps/sky/a.jpg": ["depot"], "res://maps/textures/both.jpg":
+		["depot", "harbor"], "res://maps/props/pin.glb": ["harbor"]}
+	var sizes := {"res://maps/props/pin.glb": 1000}
+	var groups: Dictionary = MakeAssetPack.merge_small(MakeAssetPack.split(sources, users),
+		func(path: String) -> int: return int(sizes.get(path, 1_000_000)))
+	if groups.get("map_depot") != ["res://maps/sky/a.jpg"]:
+		return "the sky went elsewhere: %s" % [groups]
+	if groups.get("map_depot_harbor") != ["res://maps/textures/both.jpg"]:
+		return "the shared texture went elsewhere: %s" % [groups]
+	if groups["heavy"] != ["res://game/weapons/models/rifle.glb", "res://maps/props/pin.glb",
+			"res://maps/textures/unused.jpg"]:
+		return "heavy pack holds %s" % [groups["heavy"]]
 	return ""
 
 

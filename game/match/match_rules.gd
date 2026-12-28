@@ -93,6 +93,11 @@ static func _gcd(a: int, b: int) -> int:
 	return a
 
 
+## 다음 판의 방식.
+func upcoming_mode() -> String:
+	return rotation_mode(match_index + 1) if rotating else mode
+
+
 ## 새 판을 시작할 때(맵을 바꾼 뒤). 돌아가며 하는 중이면 다음 방식으로 바꾼다.
 func next_match(map: Node) -> void:
 	if not rotating:

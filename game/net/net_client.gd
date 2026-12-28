@@ -92,7 +92,7 @@ func target_positions() -> Array:
 
 func _send_input(local, view, delta: float) -> void:
 	var cmd: InputCmd = _session.call("next_cmd", delta)
-	if view.is_frozen():
+	if view.is_frozen() or bool(_session.call("is_loading")):
 		# 서버가 움직임을 막는 동안(카운트다운, 결과 화면)은 예측도 멈춘다.
 		cmd.move = Vector2.ZERO
 		cmd.buttons = 0
