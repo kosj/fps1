@@ -363,17 +363,26 @@ func _make(key: String) -> Control:
 		about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		head.add_child(MenuKit.trimmed(about))
 		column.add_child(head)
+		if key == "play" and (body as PlaySection).offer != null:
+			_put_offer(head, about, (body as PlaySection).offer)
 	column.add_child(body)
 	_content.add_child(panel)
 	_sections[key] = [panel, body]
 	return body
 
 
+## 처음 하는 사람에게 사격장을 권하는 말은 제목 줄의 한 줄 설명 자리에 들어간다.
+func _put_offer(head: Control, about: Label, offer: Control) -> void:
+	head.add_child(offer)
+	about.visible = false
+	offer.visibility_changed.connect(func() -> void: about.visible = not offer.visible)
+
+
 func _body_of(key: String) -> Control:
 	match key:
 		"play":
 			var play := PlaySection.new(_canvas, _room)
-			play.start_requested.connect(func(options: Dictionary) -> void: _start("bots", options))
+			play.start_requested.connect(_start)
 			play.range_requested.connect(func() -> void: _start("range", {}))
 			return play
 		"custom":
