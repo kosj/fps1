@@ -52,6 +52,18 @@ func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -
 		_quad(first, first + 1, first + 2, first + 3)
 
 
+## 면에 붙은 판: 뒷면이 없는 상자(삼각형 열). turn의 z가 바깥 방향이다.
+func plate(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
+	var half := size * 0.5
+	face(center + turn.z * half.z, Vector2(size.x, size.y), color, turn)
+	for side: Array in [[turn.x, turn.y, half.x, size.y], [turn.y, -turn.x, half.y, size.x]]:
+		for way: float in [-1.0, 1.0]:
+			var out: Vector3 = side[0] * way
+			var up: Vector3 = side[1]
+			var spot := center + out * float(side[2])
+			face(spot, Vector2(size.z, side[3]), color, Basis(up.cross(out), up, out))
+
+
 ## 앞에서만 보이는 네모 한 장(삼각형 둘). 살창의 살처럼 많고 뒤가 안 보이는 것에 쓴다.
 ## turn의 z가 바깥 방향이다.
 func face(center: Vector3, size: Vector2, color: Color, turn := Basis.IDENTITY) -> void:

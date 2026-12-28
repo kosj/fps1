@@ -68,7 +68,7 @@ const KINDS := {
 		"grime": Color(0.24, 0.18, 0.14), "grime_amount": 0.8, "bevel": 0.015,
 		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.4},
 	"roof": {"map": "corrugated_iron_02", "tile": 0.3, "tint": Color(0.42, 0.38, 0.35),
-		"mute": 0.4, "grime": Color(0.26, 0.15, 0.09), "grime_amount": 0.8},
+		"mute": 0.4, "grime": Color(0.26, 0.15, 0.09), "grime_amount": 0.8, "grainy": 0.2},
 	# Outpost 맵
 	"snow": {"map": "snow_02", "tile": 0.35, "tint": Color(1.0, 1.02, 1.05), "ground": true,
 		"grime": Color(0.5, 0.51, 0.54), "grime_amount": 0.3, "bump": 0.8, "snowy": 1.0},

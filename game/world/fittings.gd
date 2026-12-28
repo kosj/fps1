@@ -134,26 +134,26 @@ static func _machine_face(
 ## 문짝 한 장: 위아래의 좁은 살창, 손잡이, 경첩. look은 [칠 색, 손잡이 쪽]이다.
 static func _door(work: Sculpt, at: Vector3, size: Vector2, look: Array) -> void:
 	var hand: float = look[1]
-	work.box(at, Vector3(size.x, size.y, 0.024), look[0])
+	work.plate(at, Vector3(size.x, size.y, 0.024), look[0])
 	var front := at + Vector3(0, 0, 0.013)
 	var vent := Vector2(size.x * 0.56, 0.2)
 	for side: float in [-1.0, 1.0] if size.y > 1.2 else [-1.0]:
-		_louvre(work, front + Vector3(0, side * (size.y * 0.5 - 0.2), 0), vent, 0.04)
+		_louvre(work, front + Vector3(0, side * (size.y * 0.5 - 0.2), 0), vent, 0.05)
 	var grip := front + Vector3(hand * (size.x * 0.5 - 0.08), -0.04, 0)
-	work.box(grip, Vector3(0.045, 0.22, 0.012), FRAME)
-	work.box(grip + Vector3(0, 0.02, 0.012), Vector3(0.02, 0.13, 0.018), STEEL)
+	work.face(grip + Vector3(0, 0, 0.004), Vector2(0.045, 0.22), FRAME)
+	work.plate(grip + Vector3(0, 0.02, 0.012), Vector3(0.02, 0.13, 0.018), STEEL)
 	for share: float in [-0.36, 0.36]:
-		var hinge := front + Vector3(-hand * (size.x * 0.5 - 0.012), share * size.y, 0.0)
-		work.box(hinge, Vector3(0.022, 0.09, 0.02), STEEL)
+		var hinge := front + Vector3(-hand * (size.x * 0.5 - 0.012), share * size.y, 0.004)
+		work.face(hinge, Vector2(0.022, 0.09), STEEL)
 
 
 ## 네모 테두리(폭 5 cm).
 static func _frame(work: Sculpt, at: Vector3, size: Vector2, paint: Color) -> void:
 	for side: float in [-1.0, 1.0]:
 		var rail := Vector3(0, side * (size.y * 0.5 - 0.025), 0)
-		work.box(at + rail, Vector3(size.x, 0.05, 0.024), paint)
+		work.plate(at + rail, Vector3(size.x, 0.05, 0.024), paint)
 		var post := Vector3(side * (size.x * 0.5 - 0.025), 0, 0)
-		work.box(at + post, Vector3(0.05, size.y - 0.1, 0.024), paint)
+		work.plate(at + post, Vector3(0.05, size.y - 0.1, 0.024), paint)
 
 
 ## 살창: 어두운 바탕 앞에 아래로 기운 얇은 살을 gap 간격으로 늘어놓는다.
