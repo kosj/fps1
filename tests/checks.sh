@@ -41,8 +41,12 @@ list() {
       for map in compound outpost harbor refinery; do
         echo "bots-dom-$map|300|$bots --mode=dom --map=$map --exit-after=60 --expect-kills=3 --expect-zone-captures=2"
       done
-      echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
+      # 60초에는 줍는 수가 두셋을 오가 여덟 번에 한 번쯤 모자랐다. 두 배로 돌리고 기준은 그대로 둔다.
+      echo "bots-kc|300|$bots --mode=kc --exit-after=120 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
+      # 모두가 적인 방식(커스텀 게임이 아니라 PLAY와 공개 서버의 규칙으로).
+      echo "bots-ffa|300|$bots --mode=ffa --exit-after=90 --expect-kills=8"
+      echo "bots-gun|300|$bots --mode=gun --exit-after=90 --expect-kills=8"
       # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
       echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --check"
       # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
@@ -58,9 +62,9 @@ list() {
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction door custom map; do
+      for variant in lagcomp nolagcomp prediction door custom map vote; do
         port=$((port + 1))
-        echo "net-$variant|120|env PORT=$port tests/net/run_net_test.sh $variant"
+        echo "net-$variant|240|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;
     *) echo "unknown group: $1" >&2; exit 2 ;;
   esac

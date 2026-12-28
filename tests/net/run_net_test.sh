@@ -7,7 +7,8 @@
 #   - 버전이 다르면 돌려보내고, 입력을 두 배로 보내도 두 배로 움직이지 못한다(door)
 #   - 서버의 맵과 로드아웃을 따라간다(map)
 #   - 커스텀 게임 규칙이 클라이언트까지 전해진다(custom)
-# 사용법: tests/net/run_net_test.sh [lagcomp|nolagcomp|prediction|door|custom|map]
+#   - 규칙을 제안하고 둘 다 준비를 누르면 다음 한 판만 그 규칙으로 한다(vote)
+# 사용법: tests/net/run_net_test.sh [lagcomp|nolagcomp|prediction|door|custom|map|vote]
 set -u
 GODOT="${GODOT:-godot}"
 VARIANT="${1:-lagcomp}"
@@ -71,6 +72,30 @@ if [ "$VARIANT" = "custom" ]; then
   wait $CLIENT_PID || STATUS=1
   wait $SERVER_PID || STATUS=1
   report server client
+  exit $STATUS
+fi
+
+if [ "$VARIANT" = "vote" ]; then
+  # 돌아가며 하는 서버: 첫 판(tdm)에 한 사람이 개인전 규칙을 제안하고 둘 다 준비를 누른다(9번).
+  # 둘째 판은 개인전, 그다음은 다시 돌아가는 목록의 셋째 방식(kc)이어야 한다.
+  timeout 200 "$GODOT" --headless -- --server --no-countdown --port=$PORT --map=depot --mode=rotate \
+    --bots=3 --match-seconds=50 --exit-after=126 --expect-matches=2 > "$OUT/server.log" 2>&1 &
+  SERVER_PID=$!
+  sleep 3
+  for name in first second; do
+    [ "$name" = first ] && OFFER="--propose=${RULES:-A4C4F6Y}" || OFFER=""
+    timeout 200 "$GODOT" --headless -- --connect=127.0.0.1:$PORT --bot=runner --vote=9 $OFFER \
+      --exit-after=116 > "$OUT/$name.log" 2>&1 &
+    PIDS="${PIDS:-} $!"
+  done
+  for pid in $PIDS $SERVER_PID; do wait "$pid" || STATUS=1; done
+  report server first second
+  grep -q "proposed rules: accepted" "$OUT/server.log" || { echo "no proposal"; STATUS=1; }
+  for name in first second; do
+    modes=$(grep -o "^mode: .*" "$OUT/$name.log" | cut -c7- | tr '\n' ' ')
+    echo "$name played: $modes"
+    [ "$modes" = "tdm ffa kc " ] || STATUS=1
+  done
   exit $STATUS
 fi
 
