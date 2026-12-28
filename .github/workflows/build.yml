@@ -78,7 +78,7 @@ jobs:
 
       # 검사 목록과 통과 조건은 tests/checks.sh에 있다. 내 컴퓨터에서도 같은 명령으로 돌린다.
       - name: Rules, maps, menus and bot matches
-        run: GODOT=~/godot/godot tests/checks.sh unit maps play bots
+        run: GODOT=~/godot/godot tests/checks.sh unit maps play ui bots
 
       - name: Server and clients over a real connection
         run: GODOT=~/godot/godot tests/checks.sh net

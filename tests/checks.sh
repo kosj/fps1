@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 자동 검사 모음. CI와 내 컴퓨터에서 같은 명령으로 돌린다. 서로 관계없는 검사는 동시에 돌린다.
 #
-#   GODOT=godot JOBS=4 tests/checks.sh [묶음...]     묶음: unit maps play bots net (없으면 전부)
+#   GODOT=godot JOBS=4 tests/checks.sh [묶음...]     묶음: unit maps play ui bots net (없으면 전부)
 #   ONLY=dom tests/checks.sh bots                    이름에 dom이 들어간 검사만
 #
 # 통과 조건: 종료 코드 0, 그리고 기록에 SCRIPT ERROR가 없을 것. 기록은 build/checks/<이름>.log.
@@ -10,7 +10,7 @@ set -u
 cd "$(dirname "$0")/.."
 export GODOT="${GODOT:-godot}"
 JOBS="${JOBS:-$(nproc)}"
-GROUPS_WANTED="${*:-unit maps play bots net}"
+GROUPS_WANTED="${*:-unit maps play ui bots net}"
 LOGS=build/checks
 mkdir -p "$LOGS"
 sim="$GODOT --headless --fixed-fps 60"
@@ -29,6 +29,10 @@ list() {
       echo "combat|300|$sim res://tests/smoke/combat_smoke.tscn"
       echo "menu|300|$sim res://tests/smoke/menu_smoke.tscn"
       echo "custom-menu|300|$sim res://tests/smoke/custom_smoke.tscn" ;;
+    ui)
+      # 모든 화면을 창 크기와 UI 크기마다 띄워 잘린 글자와 겹친 단추를 찾는다.
+      echo "ui-desktop|900|$sim res://tests/ui/ui_check.tscn -- --kind=desktop"
+      echo "ui-phone|900|$sim res://tests/ui/ui_check.tscn -- --kind=phone" ;;
     bots)
       local bots="$sim -- --spectate --bots=6"
       echo "bots-tdm|300|$bots --exit-after=60 --expect-kills=3 --expect-grenades=1"
