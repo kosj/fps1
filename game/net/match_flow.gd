@@ -1,13 +1,14 @@
 extends RefCounted
-## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 판과 판 사이: 점수와 시계를 굴리고, 판이 끝나면 다음 맵과
-## 방식으로 넘기고, 빈자리를 봇으로 채운다. game_session.gd에서 떼어 냈다.
+## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 판과 판 사이: 점수와 시계를 굴리고, 판이 끝나면 다음
+## 판(next_match.gd가 정한다)으로 넘기고, 빈자리를 봇으로 채운다. game_session.gd에서 떼어 냈다.
 ## 참가자 목록, 점수, 네트워크 호출은 세션의 것을 쓴다.
 
 const Authority := preload("res://game/net/authority.gd")
 const BotDirector := preload("res://game/bots/bot_director.gd")
-const Catalog := preload("res://maps/catalog.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
+const NextMatch := preload("res://game/net/next_match.gd")
 const Roster := preload("res://game/match/roster.gd")
+const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
 
 ## 실행 인자(--seed, --match-seconds, --no-countdown). 세션이 읽은 것을 함께 쓴다.
@@ -18,6 +19,8 @@ var difficulty := "normal"
 var scores: Array = [0, 0]
 ## 서버를 연 사람이 정한 봇 수(사람이 들어오면 그만큼 비켜 준다).
 var bots := 0
+## 다음 판의 투표와 제안.
+var next: NextMatch
 
 var _session: Node
 var _clock: MatchClock
@@ -30,6 +33,7 @@ func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCount
 	_clock = clock
 	_rules = rules
 	_spawns = spawns
+	next = NextMatch.new(rules)
 
 
 # ---------------------------------------------------------------- 봇
@@ -38,6 +42,7 @@ func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCount
 ## 판을 시작하며 봇을 count명 넣는다.
 func add_bots(count: int) -> void:
 	bots = count
+	next.alone = _session.mode == _session.Mode.LOCAL_MATCH
 	for index in count:
 		_add_bot(index)
 	_rules.players = _session.peers().size()
@@ -47,21 +52,36 @@ func add_bots(count: int) -> void:
 func _add_bot(index: int) -> void:
 	var id: int = _session.BOT_ID + index
 	var entry: Dictionary = _session.add_participant(id, "bot")
-	var level := difficulty
-	if _rules.custom.custom:
-		level = _rules.custom.bot_difficulty(index, int(entry["team"]) == 0)
-	_session.director().add_bot(id, entry, (id + int(args.get("seed", "0"))) * 7919, level)
+	_session.director().add_bot(id, entry, (id + int(args.get("seed", "0"))) * 7919,
+		_level_of(index, entry))
 	Authority.choose_primary(entry, BotDirector.loadout(index), _rules)
 
 
-## 사람이 드나들 때 봇 수를 맞춘다(서버). coming은 곧 들어올 사람 수. 커스텀 게임은 정한 봇을 그대로 둔다.
-func fill_with_bots(coming := 0) -> void:
+func _level_of(index: int, entry: Dictionary) -> String:
 	if _rules.custom.custom:
+		return _rules.custom.bot_difficulty(index, int(entry["team"]) == 0)
+	return difficulty
+
+
+## 사람이 드나들 때 봇 수와 두 팀의 수를 맞춘다(서버). coming은 곧 들어올 사람 수.
+func fill_with_bots(coming := 0) -> void:
+	_seat_bots(coming)
+	var peers: Dictionary = _session.peers()
+	for id: int in Roster.even_out(_rules, peers, false):
+		peers[id]["player"].alive = false
+		peers[id]["respawn"] = 0.0
+
+
+## 있어야 할 봇 수로 맞춘다. 커스텀 게임은 정한 봇을 그대로 두지만, 공개 서버에서 제안으로 하는 판은
+## 평소처럼 자리를 비켜 준다.
+func _seat_bots(coming := 0) -> void:
+	if _rules.custom.custom and not next.special:
 		return
 	var peers: Dictionary = _session.peers()
 	var here := peers.keys().filter(
 		func(id: int) -> bool: return str(peers[id]["kind"]) == "bot").size()
-	var wanted := Roster.bots_wanted(bots, peers.size() - here + coming)
+	var wanted := RulesProposal.bots_for(
+		_rules.custom, Roster.bots_wanted(bots, peers.size() - here + coming))
 	for extra in here - wanted:
 		_session.remove_participant(Roster.bot_to_leave(peers))
 	for missing in wanted - here:
@@ -69,9 +89,6 @@ func fill_with_bots(coming := 0) -> void:
 		while peers.has(_session.BOT_ID + index):
 			index += 1
 		_add_bot(index)
-	for id: int in Roster.even_out(_rules, peers, false):
-		peers[id]["player"].alive = false
-		peers[id]["respawn"] = 0.0
 
 
 # ---------------------------------------------------------------- 판
@@ -98,25 +115,28 @@ func tick(delta: float, ready: bool) -> bool:
 	match _clock.tick(delta, decided, tied):
 		MatchClock.FINISHED:
 			_session.stats["matches_finished"] += 1
+			next.open(_session.map_name(), peers)
 			print("match over: %s" % " - ".join(PackedStringArray(scores.map(str))))
 		MatchClock.NEXT:
 			return true
 	return false
 
 
-## 다음 판의 맵. 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)과 "같은 맵" 규칙은 그대로 둔다.
-func following_map() -> String:
-	var now: String = _session.map_name()
-	return Catalog.next(now) if bool(_rules.custom.value("rotate")) else now
-
-
-## 맵을 바꾼 뒤: 방식과 팀을 정하고 모두를 새 판에 세운다.
-func open_match(map: Node) -> void:
+## 맵과 규칙을 바꾼 뒤: 방식과 팀을 정하고 모두를 새 판에 세운다. changed는 세부 규칙이 바뀌었는지.
+func open_match(map: Node, game_mode: String, changed: bool) -> void:
 	var peers: Dictionary = _session.peers()
 	scores = [0, 0]
-	_rules.next_match(map)
-	_rules.players = peers.size()
+	_rules.next_match(map, game_mode)
+	# 팀을 먼저 나눈다: 개인전에서 온 사람의 팀 번호로는 봇이 들어갈 쪽을 고를 수 없다.
+	Roster.regroup(
+		_rules, peers, _session.BOT_ID, next.alone and _rules.custom.custom, changed)
+	_seat_bots()
 	Roster.even_out(_rules, peers, true)
+	_rules.players = peers.size()
+	if changed:
+		for id: int in peers:
+			if peers[id]["bot"] != null:
+				peers[id]["bot"].set_difficulty(_level_of(id - _session.BOT_ID, peers[id]))
 	start_clock()
 	# 지난 판의 자리는 스폰을 고를 때 세지 않는다.
 	_spawns.reset()

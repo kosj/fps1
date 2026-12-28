@@ -7,14 +7,16 @@ extends RefCounted
 enum Field {
 	HEALTH, ALIVE, AMMO, SLOT, GRENADES, FLASHES, LOADOUT, KILLS, DEATHS, TEAM, SCORE_A, SCORE_B,
 	TIME, OVER, ZONES, STREAKS, TAGS, HILL, DEATH, LAST_KILL, LIFE, EXTRA,
+	NEXT,
 }
 
 const Roster := preload("res://game/match/roster.gd")
 
 
-## entry는 참가자 기록(authority.gd의 new_entry), clock은 MatchClock.
+## entry는 참가자 기록(authority.gd의 new_entry), clock은 MatchClock, next는 다음 판의 투표와 제안
+## (next_match.gd의 status_for).
 static func build(
-	entry: Dictionary, peers: Dictionary, rules, streaks, clock, team_scores: Array
+	entry: Dictionary, peers: Dictionary, rules, streaks, clock, team_scores: Array, next := {}
 ) -> Array:
 	var player = entry["player"]
 	var pair := Roster.score_pair(rules, team_scores, int(entry["team"]))
@@ -42,6 +44,7 @@ static func build(
 	status[Field.LAST_KILL] = entry.get("last_kill", [])
 	status[Field.LIFE] = player.weapon.spread_seed
 	status[Field.EXTRA] = Roster.extra_status(rules, entry, peers, clock, team_scores)
+	status[Field.NEXT] = next
 	return status
 
 

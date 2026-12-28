@@ -10,7 +10,8 @@ extends Node
 ##
 ## 명령줄 인자(godot ... -- 뒤에 붙인다):
 ##   --range                     사격 연습장
-##   --mode=tdm|dom|kc|hp|rotate 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 하드포인트, 돌아가며
+##   --mode=tdm|dom|kc|hp|ffa|gun|rotate 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 하드포인트,
+##                               개인전, 건 게임, 돌아가며
 ##   --rules=<코드>              커스텀 게임 규칙(메뉴의 CUSTOM에서 만든 공유 코드). --mode와 --bots를 대신한다
 ##   --difficulty=easy|normal|hard|veteran 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
@@ -20,6 +21,7 @@ extends Node
 ##   --connect=127.0.0.1:7777    서버에 접속 (wss://host/path 형식도 가능, 웹은 주소창에 ?connect=...)
 ##   --map=res://...tscn         맵 지정
 ##   --bot=strafer|shooter|runner 사람 대신 봇이 조작(자동 테스트)
+##   --vote=1 --propose=<코드>   그 봇이 다음 판 투표에서 고를 번호와, 제안할 규칙 코드(자동 테스트)
 ##   --net-delay-ms=50           클라이언트 송수신에 인위적 지연 추가(자동 테스트)
 ##   --no-lagcomp                지연 보상 끄기(비교 테스트)
 ##   --protocol=1                다른 버전인 척 접속한다(자동 테스트)
@@ -83,6 +85,8 @@ const URGENT := [
 	MatchStatus.Field.SCORE_A, MatchStatus.Field.SCORE_B, MatchStatus.Field.OVER,
 ]
 const ModeLine := preload("res://game/match/mode_line.gd")
+const NextMatch := preload("res://game/net/next_match.gd")
+const Playlist := preload("res://game/match/playlist.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
@@ -184,6 +188,8 @@ func _ready() -> void:
 	_combat.lag_comp = not _args.has("no-lagcomp")
 	if _args.has("bot"):
 		_bot = ScriptBot.new(str(_args["bot"]))
+		_bot.wants_vote = int(_args.get("vote", "-1"))
+		_bot.wants_rules = str(_args.get("propose", ""))
 	var direct := OS.has_feature("dedicated_server")
 	for key: String in DIRECT_START_ARGS:
 		direct = direct or _args.has(key)
@@ -260,13 +266,16 @@ func is_loading() -> bool:
 	return _loading != null
 
 
-## 세부 규칙을 바꾼다. 서버는 --rules로, 클라이언트는 서버가 맵 이름에 붙여 보낸 코드로 정해진다.
+## 세부 규칙을 바꾼다. 서버는 --rules나 다음 판의 투표로, 클라이언트는 서버가 맵 이름에 붙여 보낸
+## 코드로 정해진다.
 func _use_rules(custom: CustomRules) -> void:
 	_rules.custom = custom
 	_view.custom = custom
 	_streaks.use_rules(custom)
-	if _local != null:
+	if _local != null and mode == Mode.CLIENT:
 		_local.apply_rules(custom)
+	for entry: Dictionary in _peers.values():
+		Authority.use_rules(entry, custom)
 
 
 func is_started() -> bool:
@@ -374,12 +383,17 @@ func _add_pause_menu() -> void:
 	_pause.choose_primary = choose_primary
 	_pause.menu_requested.connect(_return_to_menu)
 	_pause.custom_rules = func(): return _rules.custom if _rules.custom.custom else null
+	if mode == Mode.CLIENT:
+		_pause.propose = _propose
 	add_child(_pause)
 
 
-## 점령전은 맵에 거점이 있을 때만 켠다. 없으면 팀 데스매치로 진행한다.
+## 점령전은 맵에 거점이 있을 때만 켠다. 없으면 팀 데스매치로 진행한다. 커스텀 게임이 아니면 방식마다
+## 정해 둔 규칙(playlist.gd)을 쓴다.
 func _set_game_mode(game_mode: String) -> void:
 	_rules.setup(game_mode, _map)
+	if not _rules.custom.custom:
+		_use_rules(Playlist.rules_for(_rules.mode))
 	flow.start_clock()
 
 
@@ -412,6 +426,9 @@ func _physics_process(delta: float) -> void:
 		Mode.CLIENT:
 			if _client.tick(_local, _view, delta):
 				_present(_client.status, _client.score_rows, multiplayer.get_unique_id())
+				if _bot != null:
+					_local.hud.wants_next = _bot.speak(
+						_client.status[MatchStatus.Field.NEXT], _elapsed, _cast_vote, _propose)
 		_:
 			if _local != null:
 				_local.simulate(next_cmd(delta), delta)
@@ -443,6 +460,8 @@ func _spawn_player(local: bool, spawn_index: int):
 		player.view_from_cmd = true
 		player.require_mouse_capture = false
 	add_child(player)
+	if local:
+		player.hud.result.voted.connect(_cast_vote)
 	player.apply_rules(_rules.custom)
 	_place_at(player, _map.call("spawn_point", spawn_index))
 	return player
@@ -617,15 +636,33 @@ func _start_new_match() -> void:
 	_rules.reset()
 	_streaks.reset(_peers)
 	_director.reset()
-	var following := flow.following_map()
-	await _change_map(following, ModeLine.title(_rules.upcoming_mode()))
-	flow.open_match(_map)
+	var plan := flow.next.take(map_name(), _peers)
+	await _change_map(plan["map"], ModeLine.title(plan["mode"]))
+	var changed := not NextMatch.same(plan["rules"], _rules.custom)
+	if changed:
+		_use_rules(plan["rules"])
+	flow.open_match(_map, plan["mode"], changed)
 	if _server != null:
-		_server.announce_match(following)
+		_server.announce_match(plan["map"])
+
+
+## 결과 화면에서 다음 판을 골랐다(next_vote.gd의 후보 번호).
+func _cast_vote(choice: int) -> void:
+	if mode == Mode.CLIENT:
+		_rpc_vote.rpc_id(1, choice)
+	elif _peers.has(LOCAL_ID):
+		flow.next.vote.cast(_peers[LOCAL_ID], choice)
+
+
+## 서버에 다음 판의 규칙 코드를 제안한다.
+func _propose(code: String) -> void:
+	if mode == Mode.CLIENT:
+		_rpc_propose.rpc_id(1, code)
 
 
 func status_of(entry: Dictionary) -> Array:
-	return MatchStatus.build(entry, _peers, _rules, _streaks, _clock, _team_scores)
+	return MatchStatus.build(entry, _peers, _rules, _streaks, _clock, _team_scores,
+		flow.next.status_for(entry, map_name(), _peers))
 
 
 ## 혼자 하는 경기의 화면. 글자와 점수판은 HUD_INTERVAL마다, 눈에 띄는 칸이 바뀌면 바로 다시 그린다.
@@ -641,6 +678,7 @@ func _update_local_hud() -> void:
 
 func _present(status: Array, rows: Array, own_id: int) -> void:
 	_local.hud.result.can_skip = mode in [Mode.LOCAL_MATCH, Mode.CLIENT]
+	_local.hud.result.online = mode == Mode.CLIENT
 	_view.present(self, _local.hud, _map, status, rows, own_id)
 	_local.hud.set_health(_local.health, _local.max_health)
 
@@ -802,6 +840,18 @@ func _start_xp() -> void:
 func _rpc_loadout(id: int) -> void:
 	if _server != null:
 		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_vote(choice: int) -> void:
+	if _server != null:
+		_server.take_vote(multiplayer.get_remote_sender_id(), choice)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_propose(code: String) -> void:
+	if _server != null:
+		_server.take_proposal(multiplayer.get_remote_sender_id(), code)
 
 
 @rpc("authority", "call_remote", "reliable")

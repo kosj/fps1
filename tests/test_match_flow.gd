@@ -98,6 +98,36 @@ func test_status_tells_the_client_about_the_flow() -> String:
 	return ""
 
 
+func test_solo_teams_follow_the_live_mode() -> String:
+	# 공개 서버가 팀 데스매치에서 개인전으로 넘어갔다가 돌아온다.
+	var rules := MatchRules.new()
+	rules.rotating = true
+	var peers := {}
+	for id: int in [1000, 1001, 7, 1002, 8]:
+		peers[id] = {"kind": "peer" if id < 1000 else "bot", "team": id % 2, "primary": 0,
+			"player": FakePlayer.new()}
+	var scores := [0, 0]
+	rules.next_match(null, "ffa")
+	Roster.regroup(rules, peers, 1000, false)
+	for entry: Dictionary in peers.values():
+		Roster.enlist(rules, entry, scores)
+	var teams := peers.values().map(func(entry: Dictionary) -> int: return entry["team"])
+	teams.sort()
+	if teams != [0, 1, 2, 3, 4] or scores != [0, 0, 0, 0, 0]:
+		return "everyone should be alone: teams %s, scores %s" % [teams, scores]
+	if not Roster.spawns_anywhere(rules, 3) or not Roster.even_out(rules, peers, true).is_empty():
+		return "free-for-all should spawn everywhere and leave the teams alone"
+	rules.next_match(null, "kc")
+	Roster.regroup(rules, peers, 1000, false)
+	var counts := [0, 0]
+	for entry: Dictionary in peers.values():
+		if int(entry["team"]) > 1:
+			return "team %d is left over from the free-for-all" % int(entry["team"])
+		counts[entry["team"]] += 1
+	return "" if absi(counts[0] - counts[1]) <= 1 and peers[7]["team"] != peers[8]["team"] \
+		else "teams are uneven after the free-for-all: %s" % [counts]
+
+
 func test_spawns_avoid_enemies_and_stacking() -> String:
 	var map := FakeMap.new()
 	var picker := SpawnPicker.new()

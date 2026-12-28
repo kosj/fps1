@@ -18,6 +18,9 @@ const AirstrikeFx := preload("res://game/fx/airstrike_fx.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
+const Playlist := preload("res://game/match/playlist.gd")
+const CustomCode := preload("res://game/match/custom_code.gd")
+const CustomPresets := preload("res://game/match/custom_presets.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
@@ -97,6 +100,9 @@ var _avatars := {}
 var _death_cam: DeathCam
 var _player_camera: Camera3D
 var _dead := false
+## 다음 판의 투표와 제안(상태의 NEXT 칸), 미리 받기 시작한 맵.
+var _next := {}
+var _prefetched := ""
 
 
 func relative_color(team: int) -> Color:
@@ -320,7 +326,7 @@ func _leader(team: int) -> int:
 	var best := -1
 	var best_score := 0
 	for row: Array in _rows:
-		if (custom.is_solo() or int(row[1]) == team) and MatchScore.row_score(row) > best_score:
+		if (is_solo() or int(row[1]) == team) and MatchScore.row_score(row) > best_score:
 			best = int(row[0])
 			best_score = MatchScore.row_score(row)
 	return best
@@ -333,6 +339,7 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	death_info = status[AT.DEATH]
 	last_kill = status[AT.LAST_KILL]
 	extra = status[AT.EXTRA]
+	_follow_next(hud, status[AT.NEXT])
 	show_zones(parent, hud, map, status[AT.ZONES])
 	show_hill(parent, hud, map, status[AT.HILL])
 	show_tags(parent, hud, status[AT.TAGS])
@@ -349,6 +356,27 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 		hud.follow(_hud_info(status))
 
 
+## 다음 판: 결과를 보는 동안 지금 앞서는 맵을 받아 두고(웹. 다른 빌드는 받을 것이 없다), 누가 규칙을
+## 제안하면 알린다.
+func _follow_next(hud, next: Dictionary) -> void:
+	var following := str(next.get("map", ""))
+	if not following.is_empty() and following != _prefetched:
+		AssetPack.prefetch(following)
+	_prefetched = following
+	var proposal: Array = next.get("proposal", [])
+	var fresh := not proposal.is_empty() and not _next.has("proposal")
+	_next = next
+	var offered: CustomRules = CustomCode.decode(proposal[0]) if fresh else null
+	if offered != null and hud != null:
+		hud.show_notice("%s proposed %s for the next match" % [
+			proposal[1], CustomPresets.title_of(offered)])
+
+
+## 지금 판이 모두가 적인 방식인지.
+func is_solo() -> bool:
+	return _current_mode(_kill_confirmed) in Playlist.SOLO
+
+
 ## 화면(hud.gd의 follow)이 결과, 내 성적, 남은 시간을 보이는 데 쓰는 것.
 func _hud_info(status: Array) -> Dictionary:
 	var mode := _current_mode(_kill_confirmed)
@@ -360,7 +388,7 @@ func _hud_info(status: Array) -> Dictionary:
 	var first: bool = own_team == 0
 	return {
 		"mode": mode, "limit": int(extra.get("limit", MatchRules.limit_with(custom, mode))),
-		"map": _map_name, "next_map": Catalog.next(_map_name) if custom.value("rotate") else _map_name,
+		"map": _map_name, "next": _next,
 		"own": status[AT.SCORE_A if first else AT.SCORE_B],
 		"other": status[AT.SCORE_B if first else AT.SCORE_A],
 		"over": status[AT.OVER], "time": status[AT.TIME], "zones": status[AT.ZONES],
@@ -389,9 +417,6 @@ func show_match(hud, status: Array) -> void:
 		medals.reset()
 	if announcer != null:
 		_announce(bool(status[4]), float(status[3]), own, other)
-	if bool(status[4]) and not _was_over and bool(custom.value("rotate")):
-		# 결과를 보는 동안 다음 맵을 받아 둔다(웹. 다른 빌드는 받을 것이 없다).
-		AssetPack.prefetch(Catalog.next(_map_name))
 	_was_over = bool(status[4])
 	_last_time = float(status[3])
 	if hud == null:
@@ -402,8 +427,7 @@ func show_match(hud, status: Array) -> void:
 	hud.set_match_score(own, other, seconds, limit, ModeLine.text(mode, limit, extra))
 	if extra.has("limit"):
 		hud.banner.show_state(mode, limit, extra)
-	if custom.custom:
-		_show_custom(hud)
+	_show_events(hud)
 	if bool(status[4]):
 		hud.set_result(_outcome(own, other), own, other, _podium())
 	else:
@@ -411,8 +435,8 @@ func show_match(hud, status: Array) -> void:
 	_show_death(hud, not bool(status[4]) and not bool(status[7]))
 
 
-## 커스텀 게임에서만 생기는 일(생존의 물결, 건 게임의 단계, 남은 목숨)을 알린다.
-func _show_custom(hud) -> void:
+## 몇몇 방식에서만 생기는 일(생존의 물결, 건 게임의 단계, 남은 목숨)을 알린다.
+func _show_events(hud) -> void:
 	var event := ModeLine.event(_last_extra, extra)
 	if not event.is_empty():
 		hud.show_notice(event)
@@ -435,8 +459,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
-	if custom.is_solo():
-		hud.set_rule("solo", true)
+	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
 
 

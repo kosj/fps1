@@ -16,7 +16,7 @@ const DEFAULT_ADDRESS := "wss://fps1-server.onrender.com"
 const OLD_DEFAULT_ADDRESS := "127.0.0.1:7777"
 const FACTS := [
 	["users", "Up to 12 players. Bots fill the empty seats."],
-	["shuffle", "The mode and the map change after every match."],
+	["shuffle", "Vote for the next map and mode, or propose your own rules."],
 	["shield-halved", "The server decides every hit, so nobody can fake one."],
 ]
 ## 응답이 이보다 늦으면 자다가 깨어나는 중이다(초).

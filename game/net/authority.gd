@@ -71,6 +71,14 @@ static func score_rows(peers: Dictionary) -> Array:
 	return rows
 
 
+## 세부 규칙을 몸에 적용한다. 앞 규칙에서 바꿔 둔 속도와 수류탄 수(생존, 감염)는 잊는다.
+static func use_rules(entry: Dictionary, custom) -> void:
+	entry.erase("base_speed")
+	entry.erase("base_frags")
+	entry["max_health"] = 0.0
+	entry["player"].apply_rules(custom)
+
+
 ## 새 판: 킬, 데스, 점령, 군번줄, 하드포인트 시간을 0으로.
 static func reset_match_stats(entry: Dictionary) -> void:
 	MatchScore.reset(entry)

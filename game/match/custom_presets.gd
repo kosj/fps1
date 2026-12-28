@@ -67,6 +67,12 @@ static func build(values: Dictionary) -> CustomRules:
 	return made
 
 
+## 화면에 보일 이름: 미리 만든 규칙이면 그 이름, 아니면 방식과 CUSTOM.
+static func title_of(wanted: CustomRules) -> String:
+	var found := find(wanted)
+	return str(PRESETS[found][0]) if found >= 0 else "CUSTOM %s" % wanted.label("mode").to_upper()
+
+
 ## 같은 규칙인 미리 만든 규칙의 번호. 없으면 -1(직접 바꾼 규칙).
 static func find(wanted: CustomRules) -> int:
 	var code := CustomCode.encode(wanted)

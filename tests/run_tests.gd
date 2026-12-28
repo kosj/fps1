@@ -33,6 +33,7 @@ const SUITES := {
 	"audio": preload("res://tests/test_audio.gd"),
 	"custom": preload("res://tests/test_custom.gd"),
 	"match_flow": preload("res://tests/test_match_flow.gd"),
+	"next_match": preload("res://tests/test_next_match.gd"),
 	"wire": preload("res://tests/test_wire.gd"),
 	"server_door": preload("res://tests/test_server_door.gd"),
 	"hits": preload("res://tests/test_hits.gd"),

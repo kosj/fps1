@@ -5,12 +5,13 @@ extends RefCounted
 ## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 25점(game/match/dog_tags.gd).
 ## - 하드포인트(hp): 거점 하나만 열려 60초마다 옮기고, 혼자 잡은 팀이 초당 1점, 100점
 ##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
+## - 개인전(ffa, 모두가 적이고 킬마다 1점, 8명이면 20점)과 건 게임(gun, game/match/gun_game.gd)은
+##   한 사람이 한 팀이다(is_solo).
 ## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
 ##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
-## - 커스텀 게임에서만: 개인전(ffa, 모두가 적이고 킬마다 1점), 건 게임(gun, game/match/gun_game.gd),
-##   생존(surv, game/match/survival.gd). 개인전과 건 게임은 한 사람이 한 팀이다.
-## - 감염(inf, game/match/infection.gd): 쓰러진 생존자가 감염자 팀으로 넘어간다.
-## - 섬멸전(elim, game/match/elimination.gd): 라운드마다 목숨 하나, 먼저 네 라운드.
+##   사람들이 투표로 다른 판을 고르면(next_vote.gd) 그 판만 그렇게 하고 차례는 그대로 간다.
+## - 커스텀 게임에서만: 생존(surv, game/match/survival.gd), 감염(inf, game/match/infection.gd: 쓰러진
+##   생존자가 감염자 팀으로 넘어간다), 섬멸전(elim, game/match/elimination.gd: 라운드마다 목숨 하나).
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Catalog := preload("res://maps/catalog.gd")
@@ -22,18 +23,21 @@ const GunGame := preload("res://game/match/gun_game.gd")
 const Survival := preload("res://game/match/survival.gd")
 const Infection := preload("res://game/match/infection.gd")
 const Elimination := preload("res://game/match/elimination.gd")
-const MODES := ["tdm", "dom", "kc", "hp"]
+const Playlist := preload("res://game/match/playlist.gd")
+## 메뉴와 공개 서버의 방식(나머지는 커스텀 게임에서만 한다).
+const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
 ## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
 const TDM_PER_PLAYER := 7.5
 const KC_PER_PLAYER := 4.5
-const FFA_SCORE_LIMIT := 20
+const FFA_PER_PLAYER := 2.5
 ## 참가자 수와 상관없는 목표 점수(감염은 시간으로만 끝난다).
 const FIXED_LIMITS := {
-	"dom": Domination.SCORE_LIMIT, "hp": Hardpoint.SCORE_LIMIT, "ffa": FFA_SCORE_LIMIT,
+	"dom": Domination.SCORE_LIMIT, "hp": Hardpoint.SCORE_LIMIT,
 	"surv": Survival.DEFAULT_WAVES, "elim": Elimination.WIN_ROUNDS, "inf": 0,
 }
 const MIN_KILL_LIMIT := 20
+const MIN_SOLO_LIMIT := 10
 const MAX_KILL_LIMIT := 75
 
 ## 세부 규칙. 기본값이면 원래 경기와 같다.
@@ -84,7 +88,8 @@ func setup(game_mode: String, map: Node) -> void:
 		tags = DogTags.new()
 	elif game_mode in ["ffa", "gun", "surv", "inf", "elim"]:
 		mode = game_mode
-		survival = Survival.new() if game_mode == "surv" else null
+		if game_mode == "surv":
+			survival = Survival.new(str(custom.value("difficulty")))
 		infection = Infection.new() if game_mode == "inf" else null
 		elimination = Elimination.new() if game_mode == "elim" else null
 
@@ -111,17 +116,23 @@ static func _gcd(a: int, b: int) -> int:
 	return a
 
 
-## 다음 판의 방식.
+## 모두가 적인 방식인지. 돌아가며 하는 서버에서는 판마다 달라진다.
+func is_solo() -> bool:
+	return mode in Playlist.SOLO
+
+
+## 아무도 다른 것을 고르지 않았을 때 다음 판의 방식.
 func upcoming_mode() -> String:
 	return rotation_mode(match_index + 1) if rotating else mode
 
 
-## 새 판을 시작할 때(맵을 바꾼 뒤). 돌아가며 하는 중이면 다음 방식으로 바꾼다.
-func next_match(map: Node) -> void:
-	if not rotating:
-		return
+## 새 판을 시작할 때(맵과 세부 규칙을 바꾼 뒤). wanted는 이번 판의 방식. 그대로면 쌓은 통계를 남긴다.
+func next_match(map: Node, wanted: String) -> void:
 	match_index += 1
-	setup(rotation_mode(match_index), map)
+	if wanted != mode:
+		setup(wanted, map)
+	elif survival != null:
+		survival.level = str(custom.value("difficulty"))
 
 
 ## 맵이 바뀌었을 때: 거점은 새 맵 것으로(누적 점령 수는 유지), 군번줄은 비운다.
@@ -146,12 +157,14 @@ static func score_limit_for(game_mode: String, count := 6) -> int:
 			return _kill_limit(TDM_PER_PLAYER, count)
 		"kc":
 			return _kill_limit(KC_PER_PLAYER, count)
+		"ffa":
+			return _kill_limit(FFA_PER_PLAYER, count, MIN_SOLO_LIMIT)
 	return int(FIXED_LIMITS.get(game_mode, 0)) if game_mode != "gun" else GunGame.size()
 
 
 ## 참가자 수에 맞춘 목표 점수(5점 단위).
-static func _kill_limit(per_player: float, count: int) -> int:
-	return clampi(roundi(per_player * count / 5.0) * 5, MIN_KILL_LIMIT, MAX_KILL_LIMIT)
+static func _kill_limit(per_player: float, count: int, least := MIN_KILL_LIMIT) -> int:
+	return clampi(roundi(per_player * count / 5.0) * 5, least, MAX_KILL_LIMIT)
 
 
 ## 이 규칙에서 game_mode의 목표 점수. 커스텀 규칙이 정했으면 그 값.

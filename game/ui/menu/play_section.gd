@@ -14,13 +14,15 @@ const Stepper := preload("res://game/ui/menu/stepper.gd")
 const TeamPicture := preload("res://game/ui/menu/team_picture.gd")
 const OptionRows := preload("res://game/ui/menu/option_rows.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
-const CustomRules := preload("res://game/match/custom_rules.gd")
+const Playlist := preload("res://game/match/playlist.gd")
 ## 경기 방식 카드: [값, 이름, 아이콘, 설명, 좁은 화면용 짧은 설명]. %d는 봇 수에 맞춘 목표 점수.
 const MODES := [
 	["tdm", "TEAM DEATHMATCH", "skull", "First team to %d kills", "First to %d kills"],
 	["dom", "DOMINATION", "flag", "Hold zones A, B and C. First to %d", "Hold zones to %d"],
 	["kc", "KILL CONFIRMED", "tags", "Collect dog tags. First to %d", "%d dog tags"],
 	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to %d", "Moving zone to %d"],
+	["ffa", "FREE-FOR-ALL", "person-rifle", "No teams. First to %d kills", "No teams, %d kills"],
+	["gun", "GUN GAME", "ranking-star", "Every kill, a new weapon. %d tiers", "%d weapon tiers"],
 ]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {
@@ -64,6 +66,7 @@ func _init(canvas: Vector2, room: float) -> void:
 	cards.add_child(_map_grid())
 	add_child(_footer())
 	_show_teams()
+	_modes.pressed.connect(func(_card: BaseButton) -> void: _show_teams())
 	# 고른 맵을 미리 받아 두어 START를 누르면 곧바로 시작하게 한다(웹).
 	_maps.pressed.connect(func(_card: BaseButton) -> void: AssetPack.prefetch(selected_map()))
 	AssetPack.prefetch(selected_map())
@@ -104,7 +107,7 @@ func _grid(columns: int) -> GridContainer:
 
 
 func _mode_grid() -> Control:
-	var grid := _grid(MODES.size() if _room >= 760.0 else 2)
+	var grid := _grid(3 if _room >= 700.0 else 2)
 	var saved := str(Settings.read(Settings.GAME_MODE, "tdm"))
 	for mode: Array in MODES:
 		grid.add_child(_mode_card(mode, mode[0] == saved))
@@ -115,10 +118,10 @@ func _mode_grid() -> Control:
 
 func _mode_card(mode: Array, on: bool) -> Button:
 	var card := MenuKit.card_toggle(_modes, mode[0], on)
-	card.custom_minimum_size.y = 50.0 if _short else 78.0
+	card.custom_minimum_size.y = 46.0 if _short else 62.0
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var row := UiStyle.row(9 if _short else 12)
-	MenuKit.fill(card, row, 10, 5 if _short else 9)
+	MenuKit.fill(card, row, 10, 4 if _short else 6)
 	var icon := UiStyle.icon(mode[2], UiStyle.SIZE_M if _short else UiStyle.SIZE_L + 4, UiStyle.ACCENT)
 	icon.custom_minimum_size.x = 22.0 if _short else 30.0
 	row.add_child(icon)
@@ -240,8 +243,11 @@ func _titled(title: String, content: Control) -> VBoxContainer:
 
 func _show_teams() -> void:
 	var total := int(bot_count.value) + 1
-	_teams.set_teams(ceili(total / 2.0) - 1, floori(total / 2.0))
+	if selected_mode() in Playlist.SOLO:
+		_teams.set_teams(0, total - 1, true)
+	else:
+		_teams.set_teams(ceili(total / 2.0) - 1, floori(total / 2.0))
 	# 목표 점수는 인원에 따라 달라진다.
 	for mode: String in _goals:
-		(_goals[mode][0] as Label).text = str(_goals[mode][1]) % MatchRules.limit_with(
-			CustomRules.new(), mode, total)
+		(_goals[mode][0] as Label).text = str(_goals[mode][1]) % MatchRules.score_limit_for(
+			mode, total)

@@ -5,6 +5,7 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const Playlist := preload("res://game/match/playlist.gd")
 const Roster := preload("res://game/match/roster.gd")
 const Survival := preload("res://game/match/survival.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
@@ -87,7 +88,13 @@ func test_map_line_carries_the_rules() -> String:
 	if parts[0] != "harbor" or CustomCode.encode(parts[1]) != CustomCode.encode(rules):
 		return "the client got %s" % [parts]
 	var plain := CustomCode.split_map(CustomCode.map_with_rules("depot", CustomRules.new()))
-	return "" if plain[0] == "depot" and not plain[1].custom else "a normal match got rules"
+	if plain[0] != "depot" or plain[1].custom:
+		return "a normal match got rules"
+	# 공개 서버의 건 게임은 규칙이 조금 다르지만 커스텀 게임은 아니다(경험치를 깎지 않는다).
+	var gun := CustomCode.split_map(CustomCode.map_with_rules("depot", Playlist.rules_for("gun")))
+	if gun[0] != "depot" or gun[1].custom or bool(gun[1].value("streaks")):
+		return "public gun game lost its rules: %s" % [gun]
+	return ""
 
 
 func test_presets_say_what_they_do() -> String:
@@ -227,6 +234,13 @@ func test_survival_waves_grow_and_end() -> String:
 		return "five waves: %s cleared, %d bosses, %d at once" % [scores, bosses, most]
 	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(9) != "hard":
 		return "waves should get harder"
+	# 고른 봇 난이도는 적에게도 듣는다: 같은 물결이 한 단계씩 다르다.
+	if Survival.difficulty_for(5, "easy") != "easy" or Survival.difficulty_for(5, "hard") != "hard" \
+			or Survival.difficulty_for(1, "veteran") != "hard" \
+			or Survival.difficulty_for(12, "veteran") != "veteran":
+		return "the chosen difficulty should shift the waves"
+	if _rules({"mode": "surv", "difficulty": "hard"}).survival.level != "hard":
+		return "survival should know the chosen difficulty"
 	peers[1]["player"].alive = false
 	peers[1]["lives"] = 0
 	var lost := _rules({"mode": "surv", "lives": 1})

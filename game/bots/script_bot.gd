@@ -3,6 +3,7 @@ extends RefCounted
 ## M4에서 전술 판단을 하는 봇으로 확장한다.
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
+const NextVote := preload("res://game/match/next_vote.gd")
 const STRAFE_PERIOD := 3.0
 const AIM_HEIGHT := 1.0
 ## 상대가 보이기 시작하고 이만큼(초) 겨눈 뒤에 쏜다. 리스폰 보호(1.5초)와 네트워크 지연보다 길다: 보호받는
@@ -12,11 +13,16 @@ const THROW_PERIOD := 2.5
 ## 짧게 끊어 쏜다: BURST_PERIOD마다 BURST_TIME만 당긴다. 계속 당기면 반동으로 총구가 올라가 빗나간다.
 const BURST_PERIOD := 0.45
 const BURST_TIME := 0.12
+const PROPOSE_AFTER := 33.0
+const VOTE_EVERY := 1.0
 
 ## "idle", "strafer"(좌우 왕복), "shooter"(가장 가까운 적을 조준 사격),
 ## "runner"(달리기, 슬라이딩, 점프, 앉기를 섞어 이동 예측을 시험),
 ## "thrower"(THROW_PERIOD마다 앞쪽 위로 수류탄과 섬광탄을 번갈아 던짐).
 var kind := "idle"
+## 다음 판 투표에서 고를 번호(음수면 고르지 않는다)와, 서버에 제안할 규칙 코드(없으면 빈 글자).
+var wants_vote := -1
+var wants_rules := ""
 
 var _time := 0.0
 var _tracking_time := 0.0
@@ -50,6 +56,23 @@ func make_cmd(delta: float, eye: Vector3, targets: Array) -> InputCmd:
 			elif absf(phase - THROW_PERIOD) < 0.025:
 				cmd.buttons = InputCmd.TACTICAL
 	return cmd
+
+
+## 다음 판의 투표와 제안(--vote, --propose). next는 상태의 NEXT 칸, elapsed는 접속한 뒤의 시간(초).
+## 제안은 서버가 받아 줄 때(rules_proposal.gd의 SETTLE)까지 기다렸다가 한 번만 한다.
+## 고른 표가 서버에 닿았으면 true(결과 화면을 넘겨도 된다).
+func speak(next: Dictionary, elapsed: float, vote: Callable, propose: Callable) -> bool:
+	if not wants_rules.is_empty() and elapsed > PROPOSE_AFTER and not next.has("options"):
+		propose.call(wants_rules)
+		wants_rules = ""
+	if wants_vote < 0 or not next.has("options"):
+		return false
+	# 제안에 표를 던지려는데 올라온 제안이 없으면 그냥 넘긴다.
+	var nothing := wants_vote == NextVote.PROPOSAL and not next.has("proposal")
+	var landed := nothing or int(next["mine"]) == wants_vote
+	if not landed and fmod(elapsed, VOTE_EVERY) < 0.02:
+		vote.call(wants_vote)
+	return landed
 
 
 ## 6초 주기로 달리기 → 슬라이딩 → 점프 → 시선을 돌리며 옆걸음 → 앉아서 후진을 반복한다.

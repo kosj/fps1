@@ -1,6 +1,6 @@
 extends RefCounted
 ## 참가자 명단에 관한 규칙: 어느 팀에 들어가는지, 다시 나올 수 있는지, 판이 끝났는지, 누가 이겼는지.
-## 공개 경기(두 팀, 목숨 제한 없음)에서는 예전과 같고, 커스텀 게임의 개인전·목숨·생존이 여기서 갈린다.
+## 보통은 두 팀에 목숨 제한이 없고, 개인전·건 게임(한 사람이 한 팀)과 커스텀 게임의 목숨·생존이 갈린다.
 ## 참가자 기록(entry)의 "lives"는 앞으로 더 나올 수 있는 횟수다(-1이면 제한이 없다).
 
 const MatchRules := preload("res://game/match/match_rules.gd")
@@ -17,7 +17,7 @@ const NOBODY := -1
 static func team_for(
 	rules: MatchRules, kind: String, index: int, peers: Dictionary, local: bool
 ) -> int:
-	if rules.custom.is_solo():
+	if rules.is_solo():
 		var taken := {}
 		for id: int in peers:
 			taken[int(peers[id]["team"])] = true
@@ -64,11 +64,31 @@ static func bot_to_leave(peers: Dictionary) -> int:
 	return leaving
 
 
+## 새 판의 방식에 맞게 팀을 처음부터 다시 나눈다: 개인전으로 들어가거나 거기서 나올 때, 사람을 한편에
+## 모으는 생존에서, 그리고 규칙이 바뀐 판에서(changed. 감염이 끝나면 모두 한 팀이다). 사람을 먼저 넣고
+## 봇을 그다음에 넣는다. 나눌 일이 없으면 그대로 둔다.
+static func regroup(
+	rules: MatchRules, peers: Dictionary, first_bot: int, local: bool, changed := false
+) -> void:
+	var scattered := peers.values().any(
+		func(entry: Dictionary) -> bool: return int(entry["team"]) > 1)
+	if not (changed or scattered or rules.is_solo() or rules.survival != null):
+		return
+	var dealt := {}
+	for bots: bool in [false, true]:
+		for id: int in peers:
+			var kind := str(peers[id]["kind"])
+			if (kind == "bot") == bots:
+				peers[id]["team"] = team_for(rules, kind, id - first_bot, dealt, local)
+				dealt[id] = peers[id]
+	rules.teams_changed = true
+
+
 ## 두 팀의 수가 둘 넘게 차이 나면(사람이 나갔을 때) 많은 쪽에서 옮긴다. 싸우는 중에는 봇만,
 ## 판 사이(between)에는 봇이 없으면 가장 늦게 들어온 사람도 옮긴다. 옮긴 참가자들의 id를 돌려준다.
 static func even_out(rules: MatchRules, peers: Dictionary, between: bool) -> Array:
 	var moved: Array = []
-	if rules.custom.custom:
+	if rules.custom.custom or rules.is_solo():
 		return moved
 	while true:
 		var members := [[], []]
@@ -88,7 +108,7 @@ static func even_out(rules: MatchRules, peers: Dictionary, between: bool) -> Arr
 	return moved
 
 
-## 새 판의 참가자 기록: 목숨과 건 게임 단계.
+## 새 판의 참가자 기록: 목숨과 건 게임 단계. 개인전에서 나간 사람의 번호를 물려받아도 점수는 0부터다.
 static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> void:
 	if rules.infection != null:
 		entry["team"] = rules.infection.team_for_new()
@@ -99,6 +119,8 @@ static func enlist(rules: MatchRules, entry: Dictionary, team_scores: Array) -> 
 	entry["held"] = 0.0
 	while team_scores.size() <= int(entry["team"]):
 		team_scores.append(0)
+	if rules.is_solo():
+		team_scores[int(entry["team"])] = 0
 	entry["lives"] = rules.custom.spare_lives()
 	entry["tier"] = 0
 	entry["max_health"] = 0.0
@@ -153,7 +175,7 @@ static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) ->
 
 ## 이 팀이 맵 전체에서 태어나는지(모두가 적인 방식, 생존의 적, 감염자).
 static func spawns_anywhere(rules: MatchRules, team: int) -> bool:
-	return rules.custom.is_solo() or (rules.mode in ["surv", "inf"] and team == 1)
+	return rules.is_solo() or (rules.mode in ["surv", "inf"] and team == 1)
 
 
 ## 끝난 판의 이긴 팀. 비겼으면 NOBODY.
@@ -187,7 +209,7 @@ static func is_tied(rules: MatchRules, peers: Dictionary, team_scores: Array) ->
 
 ## 한 팀이 볼 점수판의 [0팀 칸, 1팀 칸]. 두 팀 경기는 그대로, 모두가 적이면 내 점수와 가장 앞선 상대.
 static func score_pair(rules: MatchRules, team_scores: Array, team: int) -> Array:
-	if not rules.custom.is_solo():
+	if not rules.is_solo():
 		return [team_scores[0], team_scores[1]]
 	var rival := 0
 	for other in team_scores.size():
@@ -198,7 +220,7 @@ static func score_pair(rules: MatchRules, team_scores: Array, team: int) -> Arra
 
 
 ## 스냅샷에 함께 싣는 상태. 목표 점수는 늘, 판의 흐름(시작·연장·다음 판까지)은 그때만,
-## 목숨·단계·물결은 커스텀 게임에서만 싣는다.
+## 단계는 건 게임에서만, 목숨과 물결은 커스텀 게임에서만 싣는다.
 static func extra_status(
 	rules: MatchRules, entry: Dictionary, peers: Dictionary, clock: MatchClock, team_scores: Array
 ) -> Dictionary:
@@ -222,11 +244,11 @@ static func extra_status(
 		extra["outbreak"] = ceili(rules.infection.outbreak_left)
 		extra["last"] = rules.infection.last_stand()
 		return extra
+	if rules.mode == "gun":
+		extra["tier"] = int(entry.get("tier", 0))
 	if not rules.custom.custom:
 		return extra
 	extra["lives"] = int(entry.get("lives", -1))
-	if rules.mode == "gun":
-		extra["tier"] = int(entry.get("tier", 0))
 	if rules.survival != null:
 		extra["wave"] = rules.survival.status(peers)
 	return extra

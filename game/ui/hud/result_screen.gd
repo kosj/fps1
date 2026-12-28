@@ -6,6 +6,8 @@ extends Control
 
 ## what은 "continue", "loadout", "rules", "leave".
 signal requested(what: String)
+## 다음 판의 후보를 골랐다(vote_panel.gd).
+signal voted(choice: int)
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
@@ -13,7 +15,7 @@ const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
 const PerformanceCard := preload("res://game/ui/hud/performance.gd")
-const Catalog := preload("res://maps/catalog.gd")
+const VotePanel := preload("res://game/ui/hud/vote_panel.gd")
 const READY_TIME := 1.4
 ## 단추 글: [넉넉할 때, 좁을 때].
 const TEXTS := {
@@ -24,6 +26,8 @@ const TEXTS := {
 
 ## 기다리지 않고 다음 판으로 갈 수 있는지. 온라인에서는 사람이 모두 눌러야 넘어간다.
 var can_skip := false
+## 다른 사람과 함께 하는지(다음 판 후보에 표가 보인다).
+var online := false
 ## 마우스를 잡고 조작하는 중이었는지(아니면 마우스를 건드리지 않는다).
 var frees_mouse := false
 var board: Scoreboard
@@ -33,6 +37,7 @@ var _banner: ResultBanner
 var _performance: PerformanceCard
 var _countdown: Label
 var _next_map: Label
+var _vote: VotePanel
 var _actions: Container
 var _age := 0.0
 var _released := false
@@ -41,6 +46,7 @@ var _shape := Vector3i(-1, -1, -1)
 var _rules := false
 ## 단추 글을 줄였는지(좁은 화면).
 var _brief := false
+var _short := false
 var _tiny := false
 var _last_result: Array = []
 var _last_info := {}
@@ -76,9 +82,10 @@ func follow(info: Dictionary) -> void:
 		_build()
 	_performance.show_info(info)
 	_next = float((info.get("extra", {}) as Dictionary).get("next", -1.0))
-	var map := str(info.get("next_map", ""))
-	_next_map.text = "" if map.is_empty() else Catalog.title_of(map).to_upper()
-	_next_map.visible = not map.is_empty() and not _brief
+	var next: Dictionary = info.get("next", {})
+	_next_map.text = VotePanel.summary(next, online, _short)
+	_next_map.visible = not _next_map.text.is_empty() and not _brief
+	_vote.show_next(next)
 
 
 func set_lines(lines: Array, own_team: int, objective: String, solo: bool) -> void:
@@ -119,6 +126,7 @@ func _process(delta: float) -> void:
 func _enable() -> void:
 	for button: Button in buttons.values():
 		button.disabled = false
+	_vote.enabled = true
 	if frees_mouse and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_released = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -169,6 +177,9 @@ func _build() -> void:
 	board.room = room - 20.0 - (0.0 if short or narrow else PerformanceCard.CARD_WIDTH + 16.0)
 	if not (short or narrow):
 		board.size_flags_vertical = Control.SIZE_FILL
+	_vote = VotePanel.new(room, short or narrow, online)
+	_vote.voted.connect(func(choice: int) -> void: voted.emit(choice))
+	page.add_child(_vote)
 	page.add_child(_bar(room, short))
 	_refill()
 
@@ -181,6 +192,7 @@ func _refill() -> void:
 		set_lines(_last_lines[0], _last_lines[1], _last_lines[2], _last_lines[3])
 	if not _last_info.is_empty():
 		_performance.show_info(_last_info)
+		_vote.show_next(_last_info.get("next", {}))
 	if is_ready():
 		_enable()
 
@@ -190,6 +202,7 @@ func _bar(room: float, short: bool) -> Control:
 	var stacked := room < 600.0
 	_brief = room < 860.0 and not stacked
 	_tiny = room < 700.0
+	_short = short or stacked
 	var bar: BoxContainer = UiStyle.column(6) if stacked else UiStyle.row(10)
 	var info: BoxContainer = UiStyle.row(10) if stacked or short else UiStyle.column(-2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -21,6 +21,7 @@ const InputSetup := preload("res://game/core/input_setup.gd")
 const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
 const ControlsHelp := preload("res://game/ui/menu/controls_help.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
+const ProposeSection := preload("res://game/ui/menu/propose_section.gd")
 const LiveSettings := preload("res://game/ui/menu/live_settings.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
 ## 시작하고 이만큼(초)은 브라우저가 마우스를 잡아 주기를 기다린다. 그래도 안 되면 CLICK TO PLAY를 띄운다.
@@ -46,6 +47,8 @@ var local_player := Callable()
 var choose_primary := Callable()
 ## 지금 판이 커스텀 게임이면 그 규칙(CustomRules)을 돌려주는 함수. 아니면 null.
 var custom_rules := Callable()
+## 다음 판의 규칙 코드를 서버에 제안하는 함수. 접속했을 때만 있고, 그때 PROPOSE 탭이 생긴다.
+var propose := Callable()
 var resume_button: Button
 ## 아직 한 번도 조작하지 못했는지(CLICK TO PLAY를 띄울 때인지).
 var briefing := true
@@ -334,7 +337,7 @@ func _actions(side: float, tall: bool) -> Control:
 	var tabs: BoxContainer = UiStyle.row(2) if tall else UiStyle.column(2)
 	list.add_child(tabs)
 	var group := ButtonGroup.new()
-	for tab: Array in TABS:
+	for tab: Array in TABS + ([["propose", "PROPOSE"]] if _may_propose() else []):
 		var button := Button.new()
 		button.text = tab[1]
 		button.theme_type_variation = "TabButton" if tall or short else "NavButton"
@@ -404,6 +407,8 @@ func show_tab(tab: String) -> void:
 			_settings.changed.connect(_on_setting_changed)
 			_settings.touch_editor_requested.connect(func() -> void: add_child(TouchEditor.new()))
 			_content.add_child(_settings)
+		"propose":
+			_content.add_child(ProposeSection.new(_room, _next_state, propose))
 		_:
 			_content.add_child(ControlsHelp.new(_canvas, _room, _touch()))
 
@@ -411,6 +416,15 @@ func show_tab(tab: String) -> void:
 ## 지금 열려 있는 판의 내용.
 func section() -> Control:
 	return _content.get_child(0) if _content != null and _content.get_child_count() > 0 else null
+
+
+## 규칙 하나로 켜 둔 커스텀 서버에서는 제안할 것이 없다(제안으로 하는 판은 보인다).
+func _may_propose() -> bool:
+	return propose.is_valid() and (_rules() == null or _next_state().has("special"))
+
+
+func _next_state() -> Dictionary:
+	return _info().get("next", {})
 
 
 func _is_editing() -> bool:
