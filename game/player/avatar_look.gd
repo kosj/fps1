@@ -20,11 +20,17 @@ const CENTER_X := 0.029
 const CLOTH_UV := Vector2(0.2373, 0.793)
 const GEAR_UV := Vector2(0.8203, 0.8408)
 
+## 저사양에서 발밑에 까는 둥근 그림자(실시간 그림자 지도가 없다)의 지름과 띄우는 높이. 모델 좌표다.
+const BLOB_SIZE := 0.62
+const BLOB_LIFT := 0.009
+
 static var _armor_mesh: ArrayMesh
+static var _blob_mesh: PlaneMesh
 
 var _model: Node3D
 var _material: ShaderMaterial
 var _armor: MeshInstance3D
+var _blob: MeshInstance3D
 var _fall: Tween
 
 
@@ -46,6 +52,12 @@ func _init(model: Node3D) -> void:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		WorldLight.cast_actor(part)
 	_wear_armor()
+	if low:
+		_blob = MeshInstance3D.new()
+		_blob.mesh = _blob_shape()
+		_blob.position.y = BLOB_LIFT
+		_blob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		model.add_child(_blob)
 
 
 func set_color(color: Color) -> void:
@@ -70,6 +82,31 @@ func _wear_armor() -> void:
 	_armor.material_override = _material
 	_armor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(_armor)
+
+
+## 가운데가 짙고 가장자리로 풀리는 둥근 그림자 한 장. 병사 모두가 함께 쓴다.
+static func _blob_shape() -> PlaneMesh:
+	if _blob_mesh != null:
+		return _blob_mesh
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.0, 0.0, 0.0, 0.62))
+	fade.set_color(1, Color(0.0, 0.0, 0.0, 0.0))
+	fade.set_offset(0, 0.15)
+	var picture := GradientTexture2D.new()
+	picture.gradient = fade
+	picture.fill = GradientTexture2D.FILL_RADIAL
+	picture.fill_from = Vector2(0.5, 0.5)
+	picture.fill_to = Vector2(1.0, 0.5)
+	picture.width = 32
+	picture.height = 32
+	var paint := StandardMaterial3D.new()
+	paint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	paint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	paint.albedo_texture = picture
+	_blob_mesh = PlaneMesh.new()
+	_blob_mesh.size = Vector2.ONE * BLOB_SIZE
+	_blob_mesh.material = paint
+	return _blob_mesh
 
 
 ## 어깨마다 천을 씌운 둥근 판과 그 밑의 어두운 테, 목 뒤의 판. 병사 모두가 메시 하나를 함께 쓴다.
@@ -115,6 +152,8 @@ func set_alive(alive: bool, gun: Node3D, show_time: float) -> void:
 		_fall.kill()
 		_fall = null
 	_model.position.y = 0.0
+	if _blob != null:
+		_blob.visible = alive
 	if gun == null:
 		return
 	gun.visible = true
