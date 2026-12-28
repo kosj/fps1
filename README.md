@@ -187,6 +187,8 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 
 ## 에셋
 
+출처와 라이선스는 `CREDITS.md`에, 버전마다 바뀐 점은 `CHANGELOG.md`에 있습니다.
+
 | 에셋 | 만든 방법 | 다시 만들기 |
 |---|---|---|
 | 총기 5종(주무기 4, 권총)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 2K 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀: 모서리 둥글림과 점각·너링 잔결) 베이크(게임은 1K로 읽는다). 공구는 `gunkit.py`, 총마다의 모양은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `blender -b --python tools/asset_pipeline/build_weapons.py -- game/weapons/models` (모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p`) |
