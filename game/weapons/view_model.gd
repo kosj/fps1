@@ -39,11 +39,10 @@ const MAG_HAND_ROLL := 252.0
 const FEED_POCKET := Vector3(-0.16, -0.4, 0.14)
 const FEED_PORT := Vector3(-0.035, -0.115, 0.075)
 const FEED_PUSH := Vector3(0.006, 0.03, -0.045)
-## 경기관총 덮개: 앞쪽 경첩, 연 각도(라디안), 덮개 뒤쪽을 잡는 왼손 자리.
+## 경기관총 덮개: 앞쪽 경첩, 연 각도(라디안), 닫힌 덮개의 왼쪽 옆을 잡는 왼손 손목(덮개를 따라 돈다).
 const COVER_HINGE := Vector3(0.0, 0.044, -0.196)
 const COVER_OPEN := -1.05
-const COVER_HAND := Vector3(-0.055, 0.045, 0.16)
-const COVER_LIFT := Vector3(0.0, 0.2, -0.1)
+const COVER_HAND := Vector3(-0.085, 0.01, 0.06)
 ## 근접 공격: 총을 왼쪽 앞으로 휘둘러 개머리판 쪽으로 친다.
 const MELEE_TIME := 0.38
 const MELEE_REACH := Vector3(-0.09, 0.03, -0.17)
@@ -397,7 +396,8 @@ func _place_left_hand(drop: Vector3, pumped: float) -> void:
 			hand = hand.lerp(_mag_hand + drop, on_mag)
 			roll = lerpf(roll, MAG_HAND_ROLL, on_mag * float(not _data.support_grips))
 			var lid := _track.lid * weight
-			hand = hand.lerp(COVER_HAND + COVER_LIFT * _track.cover, lid)
+			var opened := Basis(Vector3.RIGHT, COVER_OPEN * _track.cover * weight)
+			hand = hand.lerp(COVER_HINGE + opened * (COVER_HAND - COVER_HINGE), lid)
 			var racking := _track.hand_action * weight
 			var handle := _data.rack_point + Vector3(0.0, 0.0, ACTION_TRAVEL * _track.pull)
 			hand = hand.lerp(handle, racking)
