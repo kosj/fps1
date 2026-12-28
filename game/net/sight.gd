@@ -2,7 +2,8 @@ extends RefCounted
 ## 서버가 한 사람에게 어느 적을 알려 줄지 정한다. 스냅샷에 모든 적의 자리를 실으면 고친 클라이언트가 벽을 뚫고
 ## 본다. 그래서 그 사람이 곧 볼 수 있거나, 소리가 들리거나, 미니맵에 뜨는 적만 싣는다(net_server.gd).
 ## - 보임: 두 사람 사이에 벽이 없다. 화면에서 갑자기 나타나지 않게 앞질러 본다: 지금 눈의 자리만이 아니라
-##   LEAD초 뒤에 가 있을 자리와, 모퉁이에서 옆으로 한 걸음(SIDE) 나선 자리에서도 본다. 한 번 보이면 HOLD 동안 보낸다.
+##   LEAD초 뒤에 가 있을 자리와 거기까지의 가운데, 모퉁이에서 옆으로 한 걸음(SIDE) 나선 자리에서도 본다. 좁은 틈으로
+##   어깨만 보일 때도 있어 차례마다 다른 쪽 어깨를 본다. 한 번 보이면 HOLD 동안 보낸다.
 ##   광선은 마주 보는 두 사람에게 똑같이 쓰이므로 짝마다 한 번만 재고, ROUND틱에 나눠 잰다.
 ## - 들림: 클라이언트가 소리를 내는 거리(game/audio/sound_table.gd) 안에서 소리가 나는 일을 하고 있다. 뛰고, 미끄러지고,
 ##   떨어지고, 장전하고, 소음기로 쏜다. 소음기 없는 총소리는 맵 어디서나 들리고 미니맵에도 뜬다.
@@ -21,7 +22,7 @@ const HOLD := 30
 ## 총을 쏜 뒤 이만큼(틱) 모두에게 알린다(예광탄, 총소리, 미니맵의 점). 다른 소리는 HEARD만큼.
 const LOUD := 45
 const HEARD := 18
-## 앞질러 볼 시간(초)과 거리의 끝(m). 한 차례 걸러 절반만 앞질러, 좁은 틈을 지나치지 않는다.
+## 앞질러 볼 시간(초)과 거리의 끝(m). 왕복 200ms인 사람까지 덮는다(왕복 + 한 차례 0.1초).
 const LEAD := 0.35
 const LEAD_MAX := 3.0
 ## 모퉁이에서 옆으로 나선 자리(m).
@@ -29,6 +30,8 @@ const SIDE := 1.1
 ## 서 있는 눈높이와, 몸의 아래쪽(낮은 틈으로 다리만 보일 때).
 const EYE := 1.6
 const SHIN := 0.45
+## 어깨: 가운데에서 옆으로, 눈에서 아래로(m).
+const SHOULDER := Vector2(0.28, 0.35)
 ## 이보다 천천히 움직이면(m/s) 발소리가 나지 않는다(game/player/remote_audio.gd).
 const QUIET_SPEED := 2.0
 const SLIDE_SPEED := 5.5
@@ -187,26 +190,36 @@ func _hears(listener: Dictionary, source: Dictionary, id: int, now: int) -> bool
 		source["player"].global_position) < reach * reach
 
 
-## 두 사람이 서로 보거나, 곧 볼 수 있는지.
+## 두 사람이 서로 보거나, 곧 볼 수 있는지. 값이 싼 것과 흔한 것부터 잰다.
 func _meet(one: Dictionary, other: Dictionary, pair: Vector2i, now: int) -> bool:
 	var a := _spot(pair.x, one["player"], now)
 	var b := _spot(pair.y, other["player"], now)
-	if _clear(a[1], b[1]):
-		return true
-	if a[2] != a[1] and _clear(a[2], b[1]) or b[2] != b[1] and _clear(a[1], b[2]):
-		return true
-	if a[2] != a[1] and b[2] != b[1] and _clear(a[2], b[2]):
-		return true
+	return _clear(a[1], b[1]) or _meet_ahead(a, b) or _meet_parts(a[1], b[1], now)
+
+
+## 움직이는 사람이 가 있을 자리와, 거기까지의 가운데(그 사이의 좁은 틈)에서.
+func _meet_ahead(a: Array, b: Array) -> bool:
+	var a_moves: bool = a[2] != a[1]
+	var b_moves: bool = b[2] != b[1]
+	return a_moves and (_clear(a[2], b[1]) or _clear((a[1] + a[2]) * 0.5, b[1])) \
+		or b_moves and (_clear(a[1], b[2]) or _clear(a[1], (b[1] + b[2]) * 0.5)) \
+		or a_moves and b_moves and _clear(a[2], b[2])
+
+
+## 서로의 다리와 어깨가 보이는지, 한쪽이 모퉁이에서 옆으로 나서면 보이는지.
+func _meet_parts(a: Vector3, b: Vector3, now: int) -> bool:
 	var shin := Vector3.UP * (EYE - SHIN)
-	if _clear(a[1], b[1] - shin) or _clear(b[1], a[1] - shin):
-		return true
-	# 모퉁이: 한쪽이 옆으로 나선 자리에서 본다. 그 자리까지 벽이 없어야 한다.
-	var way: Vector3 = b[1] - a[1]
-	var side := Vector3(-way.z, 0.0, way.x).normalized() * SIDE
-	return _peek(a[1], b[1], side) or _peek(a[1], b[1], -side) \
-		or _peek(b[1], a[1], side) or _peek(b[1], a[1], -side)
+	var way := b - a
+	var across := Vector3(-way.z, 0.0, way.x).normalized()
+	var shoulder := across * (SHOULDER.x if (now / ROUND) % 2 == 0 else -SHOULDER.x)
+	shoulder.y = -SHOULDER.y
+	var side := across * SIDE
+	return _clear(a, b - shin) or _clear(b, a - shin) \
+		or _clear(a, b + shoulder) or _clear(b, a + shoulder) \
+		or _peek(a, b, side) or _peek(a, b, -side) or _peek(b, a, side) or _peek(b, a, -side)
 
 
+## 옆으로 나선 자리까지 벽이 없어야 한다.
 func _peek(from: Vector3, to: Vector3, step: Vector3) -> bool:
 	return _clear(from + step, to) and _clear(from, from + step)
 
@@ -219,8 +232,7 @@ func _spot(id: int, player, now: int) -> Array:
 	var at: Vector3 = player.global_position
 	var eye := at + Vector3.UP * EYE
 	var speed: Vector3 = player.velocity
-	var time := LEAD if (now / ROUND) % 2 == 0 else LEAD * 0.5
-	var ahead := (speed * time).limit_length(LEAD_MAX)
+	var ahead := (speed * LEAD).limit_length(LEAD_MAX)
 	var lead := eye
 	if ahead.length_squared() > 0.09:
 		lead = eye + ahead

@@ -808,20 +808,21 @@ func _start_client(address: String) -> void:
 	_connector.start(address)
 
 
-## 접속했다. 경기 중에 끊겼다가 다시 붙은 것이면 몸과 경험치는 그대로 쓴다.
+## 접속했다. 경기 중에 끊겼다가 다시 붙은 것이면 몸과 경험치는 그대로 쓴다. 몸과 총을 만드는 동안 느린 기기는
+## 몇 초 멈추므로 인사부터 한다.
 func _on_connected() -> void:
 	stats["connected"] = true
 	stats["connects"] += 1
+	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
+		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
+		_client.greeting())
+	print("connected as peer %d" % multiplayer.get_unique_id())
 	if _local == null:
 		_local = _spawn_player(true, 0)
 		_local.weapon.resolve_shot = _client_resolve_shot
 		_start_xp()
 		if _args.has("cut-at"):
 			get_tree().create_timer(float(_args["cut-at"])).timeout.connect(_connector.drop)
-	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
-		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
-		_client.greeting())
-	print("connected as peer %d" % multiplayer.get_unique_id())
 
 
 ## 경기 중에 끊겼다. 다시 붙는 동안 멈춰 있고, 그사이 창을 닫아도 남게 경험치를 저장해 둔다.

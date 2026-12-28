@@ -64,8 +64,19 @@ func test_silent_sockets_cannot_crowd_the_door() -> String:
 	return "" if door.arrive(901) else "the door stays shut after a hello"
 
 
+func test_sockets_turned_away_count_until_they_leave() -> String:
+	var door := Door.new()
+	for id in range(1, Door.MAX_WAITING + 1):
+		door.arrive(id)
+		door.hello(id, 1, 2, 0)
+	if door.arrive(900):
+		return "refused sockets can pile up"
+	door.leave(1)
+	return "" if door.arrive(901) else "the door stays shut after one left"
+
+
 func test_silent_connections_are_dropped_once() -> String:
-	# 쫓겨나는 사람은 이유를 듣는 0.5초 동안에도 목록에 있다. 그동안 다시 쫓아내면 안 된다.
+	# 쫓겨나는 사람은 이유를 듣고 스스로 끊을 때까지 접속해 있다. 그동안 다시 쫓아내면 안 된다.
 	var door := Door.new()
 	door.arrive(5)
 	var gone := _wait(door, {}, Door.HELLO_TIME + 3.0)

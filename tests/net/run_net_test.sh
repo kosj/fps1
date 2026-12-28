@@ -163,13 +163,14 @@ restart)
   finish ;;
 
 door)
-  # 두 배 빠르기로 2초를 앞서면 쫓아낸다. 그때까지 넘친 입력(2초면 100개 남짓)은 버려진다.
-  server $FLAT --exit-after=16 --expect-players=1 --expect-rejected=50
-  client old --map=$MAP --bot=runner --protocol=1 --exit-after=8 --expect-refused=out_of_date
+  # 두 배 빠르기로 2초를 앞서면 쫓아낸다. 그때까지 넘친 입력(2초면 100개 남짓)은 버려진다. 돌려보낸 사람은
+  # 곧바로 끝나므로 시간은 넉넉히 둔다(바쁜 컴퓨터에서는 지문을 셈하는 데 10초가 넘는다).
+  server $FLAT --exit-after=36 --expect-players=1 --expect-rejected=50
+  client old --map=$MAP --bot=runner --protocol=1 --exit-after=30 --expect-refused=out_of_date
   # 지문을 스스로 셈한 사람은 "test"라고 적은 서버와 내용이 다르다. 형식의 번호만 같다.
-  launch other --connect="127.0.0.1:$PORT" --map=$MAP --bot=runner --exit-after=12 \
+  launch other --connect="127.0.0.1:$PORT" --map=$MAP --bot=runner --exit-after=30 \
     --expect-refused=out_of_date
-  client cheat --map=$MAP --bot=runner --speedhack --exit-after=10 --expect-refused=too_fast
+  client cheat --map=$MAP --bot=runner --speedhack --exit-after=30 --expect-refused=too_fast
   finish ;;
 
 custom)

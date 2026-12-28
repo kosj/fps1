@@ -18,7 +18,7 @@ const ContentPrint := preload("res://game/net/content_print.gd")
 const Seats := preload("res://game/net/seats.gd")
 const Sight := preload("res://game/net/sight.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
-const FAREWELL := 0.5
+const FAREWELL := 10.0
 const PUMP_ORDER := 100
 ## 서버가 벅찰 때 줄일 수 있는 봇의 수.
 const MAX_FEWER_BOTS := 8
@@ -146,7 +146,9 @@ func _seat_again(id: int, entry: Dictionary, kept: Dictionary) -> void:
 		id, entry["kills"], entry["deaths"]])
 
 
-## 이유를 알려 주고 끊는다. 회선이 죽은 사람은 듣지 못하므로 그냥 끊고, 자리를 맡아 둔다.
+## 이유를 알려 주고 판에서 뺀다. 들은 쪽이 스스로 끊는다: 곧바로 끊으면 맵을 짓느라 멈춰 있던 페이지는 이유와
+## 끊긴 것을 한꺼번에 받아, 이유는 읽지 못하고 버린다. 그래도 남아 있으면 FAREWELL 뒤에 끊는다.
+## 회선이 죽은 사람은 듣지 못하므로 그냥 끊고, 자리를 맡아 둔다.
 func _turn_away(id: int, reason: String) -> void:
 	print("peer %d turned away: %s" % [id, reason])
 	if reason == PeerLink.SILENT:
@@ -154,6 +156,9 @@ func _turn_away(id: int, reason: String) -> void:
 		return
 	_seats.forget(id)
 	_session.send_to(id, &"_rpc_1_refused", [reason])
+	if _take_out(id):
+		_session.flow.fill_with_bots()
+		send_scores()
 	await _session.get_tree().create_timer(FAREWELL).timeout
 	if is_instance_valid(_session) and _session.multiplayer.multiplayer_peer != null \
 			and id in _session.multiplayer.get_peers():

@@ -8,9 +8,10 @@ extends RefCounted
 
 const PeerLink := preload("res://game/net/peer_link.gd")
 const MAX_HUMANS := 12
-const HELLO_TIME := 10.0
+## 접속하자마자 맵을 짓는 느린 휴대폰은 첫 인사가 몇 초 늦는다.
+const HELLO_TIME := 20.0
 const ASK_GAP := 0.4
-## 인사를 기다리는 접속의 최대 수. 아무 말도 하지 않는 소켓으로 서버를 채우지 못하게 한다.
+## 인사를 기다리거나 돌려보내는 중인 접속의 최대 수. 판에 들지 않은 소켓으로 서버를 채우지 못하게 한다.
 const MAX_WAITING := 24
 const FULL := "The server is full (%d players). Try again later."
 ## 서버가 웹 페이지보다 20분쯤 먼저 바뀌므로(docs/server.md), 새로 고쳐도 아직 옛 페이지일 수 있다. 이 글은 서버가
@@ -29,9 +30,9 @@ var _waiting := {}
 var _leaving := {}
 
 
-## 접속했다. 인사를 기다리는 사람이 이미 너무 많으면 false(바로 끊는다).
+## 접속했다. 판에 들지 않은 접속이 이미 너무 많으면 false(바로 끊는다).
 func arrive(id: int) -> bool:
-	if _waiting.size() >= MAX_WAITING:
+	if _waiting.size() + _leaving.size() >= MAX_WAITING:
 		return false
 	_waiting[id] = HELLO_TIME
 	return true
