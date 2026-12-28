@@ -91,12 +91,25 @@ func _stick() -> void:
 ## 20 m 앞에서 저격총으로 나를 겨누는 적(진짜 봇은 _clear가 치워 두므로 모습만 세운다).
 func _aim_at_me() -> void:
 	_face(true)
+	_turn_to_open(21.0)
 	var foe := RemoteAvatar.new()
 	_game.add_child(foe)
 	foe.set_weapon(3)
 	foe.global_position = _ahead(20.0)
 	foe.rotation.y = _player.rotation.y + PI
 	foe.aiming = true
+
+
+## away(m)만큼 앞이 트인 쪽으로 돌아선다. 맵의 상자가 옮겨져도 앞의 적이 벽 뒤에 서지 않게 한다.
+func _turn_to_open(away: float) -> void:
+	var eye: Vector3 = _player.call("eye_position")
+	var space := _player.get_world_3d().direct_space_state
+	for turn in 36:
+		var way := (-_player.global_basis.z).rotated(Vector3.UP, turn * TAU / 36.0)
+		var query := PhysicsRayQueryParameters3D.create(eye, eye + way * away, 1)
+		if space.intersect_ray(query).is_empty():
+			_player.call("add_view_rotation", turn * TAU / 36.0, 0.0)
+			return
 
 
 func _clear() -> void:

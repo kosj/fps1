@@ -9,8 +9,11 @@ const FxHub := preload("res://game/fx/fx_hub.gd")
 const LoopPlayer := preload("res://game/audio/loop_player.gd")
 const SoundTable := preload("res://game/audio/sound_table.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
+const Settings := preload("res://game/core/settings.gd")
 const SHADER := preload("res://game/fx/shaders/smoke.gdshader")
-const CORE_SHADER := preload("res://game/fx/shaders/smoke_core.gdshader")
+const LOW_SHADER := preload("res://game/fx/shaders/smoke_low.gdshader")
+const CORE_SHADER := preload("res://game/fx/shaders/smoke_core_soft.gdshader")
+const LOW_CORE_SHADER := preload("res://game/fx/shaders/smoke_core.gdshader")
 ## 깊이를 적는 속 공의 크기(보이는 공에 견준 비율): 밖에서 볼 때와, 눈이 연기 속일 때. 막보다 작아야
 ## 눈앞을 지나는 연기 조각이 막과 만나는 자리에 각진 자국이 남지 않는다.
 const CORE := 0.7
@@ -65,14 +68,17 @@ func _ready() -> void:
 		_ball.rings = 14
 		_noise = _make_noise()
 	_material = ShaderMaterial.new()
-	_material.shader = SHADER
+	var low := Settings.low_graphics()
+	_material.shader = LOW_SHADER if low else SHADER
 	# 겉을 다 그린 다음 속의 깊이를 적고(1), 그다음에 연기 조각과 불꽃(fx_hub.gd, 2 이상)이 온다.
 	_material.set_shader_parameter("cloudy", _noise)
 	_material.set_shader_parameter("center", _center)
 	_material.set_shader_parameter("flatten", SmokeField.FLATTEN)
 	_material.set_shader_parameter("ground", _center.y - SmokeField.LIFT)
 	_core = ShaderMaterial.new()
-	_core.shader = CORE_SHADER
+	_core.shader = LOW_CORE_SHADER if low else CORE_SHADER
+	_core.set_shader_parameter("center", _center)
+	_core.set_shader_parameter("flatten", SmokeField.FLATTEN)
 	_core.render_priority = 1
 	_material.next_pass = _core
 	_shell = MeshInstance3D.new()
@@ -124,7 +130,9 @@ func _draw_shell() -> void:
 			Basis.from_scale(Vector3(1.0, SmokeField.FLATTEN, 1.0) * radius * 1.02), _center)
 	_material.set_shader_parameter("veil", inside)
 	_core.set_shader_parameter("share", CORE_VEIL if inside else CORE)
+	_core.set_shader_parameter("veil", inside)
 	_material.set_shader_parameter("radius", radius)
+	_core.set_shader_parameter("radius", radius)
 	_material.set_shader_parameter("density", SmokeField.density_at(_age))
 	_material.set_shader_parameter("age", _age)
 
