@@ -198,7 +198,9 @@ void add_light(
 	float facing = max(dot(normal, light), 0.0);
 	diffuse += color * (facing * attenuation / PI);
 #ifndef LOW_GRAPHICS
-	vec3 halfway = normalize(light + view);
+	// 등불이 눈과 물체 사이에 있으면(정조준한 총구의 불) 합이 0에 가까워, 그대로 나누면 검은 점이 찍힌다.
+	vec3 halfway = light + view;
+	halfway /= max(length(halfway), 0.001);
 	float alpha = max(roughness * roughness, 0.02);
 	float a2 = alpha * alpha;
 	float nh = max(dot(normal, halfway), 0.0);
@@ -207,7 +209,7 @@ void add_light(
 	float spread = a2 / (PI * base * base);
 	float mask = 0.5 / mix(2.0 * facing * nv, facing + nv, alpha);
 	vec3 f0 = mix(vec3(0.04), albedo, metallic);
-	float grazing = pow(1.0 - max(dot(light, halfway), 0.0), 5.0);
+	float grazing = pow(1.0 - clamp(dot(light, halfway), 0.0, 1.0), 5.0);
 	vec3 fresnel = f0 + (vec3(clamp(50.0 * f0.g, 0.0, 1.0)) - f0) * grazing;
 	specular += color * fresnel * (spread * min(mask, 4.0) * facing * attenuation);
 #endif
