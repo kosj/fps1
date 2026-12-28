@@ -12,6 +12,7 @@ const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
 const ThrowRig := preload("res://game/weapons/throw_rig.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
 const HIP_POSITION := Vector3(0.17, -0.17, -0.3)
 const ADS_POSITION := Vector3(0.0, -0.085, -0.2)
 const SPRINT_ROTATION := Vector3(-0.2, 0.55, 0.1)
@@ -143,6 +144,7 @@ var _throw_rig: ThrowRig
 func _ready() -> void:
 	position = HIP_POSITION
 	add_to_group(&"own_gun")
+	add_to_group(&"late_assets")
 	_build_muzzle_flash()
 	if _model == null:
 		_build_placeholder_rifle()
@@ -152,6 +154,12 @@ func _ready() -> void:
 func repaint() -> void:
 	if _model != null:
 		GunLook.dress(_model, _data, true)
+
+
+## 늦게 받은 총 모델이 왔다(asset_pack.gd). 대신 든 소총을 바꿔 든다.
+func late_asset(pack: String) -> void:
+	if _data != null and pack == GunModels.pack_of(_data.model_path):
+		set_weapon(_data)
 
 
 ## 무기 데이터에 맞는 모델로 바꾼다. 모델이 없는 데이터면 임시 상자 모델을 유지한다.
@@ -169,6 +177,7 @@ func set_weapon(data: Resource) -> void:
 		_placeholder.queue_free()
 		_placeholder = null
 	_model = _data.model.instantiate() as Node3D
+	_model.position.y = GunModels.lift(_data.model_path, _data.sight_height)
 	add_child(_model)
 	_mag = _model.find_child("mag", true, false) as Node3D
 	_action = _model.find_child("action", true, false) as Node3D

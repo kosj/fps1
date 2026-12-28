@@ -1,15 +1,19 @@
 extends SceneTree
 ## 웹 빌드의 에셋 팩을 만든다: game/과 maps/ 아래의 가져온(import) 텍스처·모델·소리·글꼴을 나눠 담는다.
-## - heavy: 총·캐릭터 모델, 음악. 어느 경기에나 필요하고 거의 바뀌지 않는다. 시작할 때 받는다.
-## - light: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진). 기능을 넣을 때 자주 바뀐다. 시작할 때 받는다.
-## - map_*: 맵의 하늘과 재질. 맵을 고를 때 받는다. 여러 맵이 함께 쓰는 재질은 "같은 맵들이 쓰는 것"끼리
-##   묶어, 한 번 받은 것을 다른 맵에서 다시 받지 않는다. 어떤 맵이 무엇을 쓰는지는 맵을 실제로 지어서 안다.
+## - heavy: 캐릭터, 팔, 처음 드는 총. 어느 경기에나 필요하고 거의 바뀌지 않는다. 시작할 때 받는다.
+## - light: 효과음, UI(글꼴, 아이콘, 맵 사진). 기능을 넣을 때 자주 바뀐다. 시작할 때 받는다.
+## - map_*: 맵의 하늘과 재질, 배경 소리. 맵을 고를 때 받는다. 여러 맵이 함께 쓰는 재질은 "같은 맵들이 쓰는
+##   것"끼리 묶어, 한 번 받은 것을 다른 맵에서 다시 받지 않는다. 어떤 맵이 무엇을 쓰는지는 맵을 실제로 지어서
+##   안다.
+## - 나머지(manifest의 "later", 받는 차례대로): music(긴 음악), voice(아나운서), gun_*(처음 드는 총이 아닌 총).
+##   메뉴와 경기 뒤에서 하나씩 받는다. 오기 전에도 게임이 돌아야 하므로, 스크립트가 preload하는 것은 넣지 않는다.
 ## 본 팩(index.pck)은 내보내기 설정(Web 프리셋의 exclude_filter)에서 이 파일들을 뺀다.
 ## 팩 이름은 내용 해시라, 음성 한 줄을 더해도 휴대폰은 가벼운 팩만 다시 받는다.
 ##
 ## 실행(가져오기를 마친 프로젝트에서):
 ##   godot --headless --script res://tools/web/make_asset_pack.gd -- <출력 폴더(절대 경로)>
-## 결과: 팩 파일들과 packs.json({"packs": {이름: {"hash", "size"}}, "maps": {맵: [팩 이름, ...]}}).
+## 결과: 팩 파일들과 packs.json({"packs": {이름: {"hash", "size"}}, "maps": {맵: [팩 이름, ...]},
+##   "later": [팩 이름, ...]}).
 ##   해시는 원본 파일과 .import 파일, 엔진 버전으로 만든 sha256.
 ##
 ## 본 팩의 UID 목록에는 빠진 에셋이 없으므로, 팩마다 에셋의 UID와 경로를 목록 파일로 함께 넣어
@@ -18,12 +22,19 @@ extends SceneTree
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const MapFiles := preload("res://game/world/map_files.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
 const ROOTS := ["res://game", "res://maps"]
 const EXTENSIONS := ["jpg", "png", "glb", "ogg", "wav", "ttf"]
 ## 가벼운 팩에 넣는 폴더.
-const LIGHT_ROOTS := ["res://game/audio/sfx", "res://game/audio/voice", "res://game/ui"]
-## 여기 있는 것 가운데 맵이 쓰는 것만 맵 팩으로 간다. 아무 맵도 쓰지 않으면 무거운 팩에 남는다.
-const MAP_ROOT := "res://maps/"
+const LIGHT_ROOTS := ["res://game/audio/sfx", "res://game/ui"]
+## 이렇게 시작하는 것 가운데 맵이 쓰는 것만 맵 팩으로 간다. 아무 맵도 쓰지 않으면 위의 두 팩에 남는다.
+const MAP_ROOTS := ["res://maps/", "res://game/audio/sfx/ambience_"]
+const VOICE_ROOT := "res://game/audio/voice/"
+const GUN_ROOT := "res://game/weapons/models/"
+## 긴 음악(menu_music.gd와 announcer.gd가 있을 때만 튼다). 판이 끝날 때의 짧은 음악은 heavy에 남는다.
+const MUSIC := ["res://game/audio/music/menu_loop.ogg", "res://game/audio/music/tension.ogg"]
+## 늦게 받는 차례. 이 뒤에 총이 이름순으로 온다(눈앞에 필요한 총은 앞지른다).
+const LATER := ["music", "voice"]
 ## 이보다 작은 묶음은 요청을 하나 더 할 값어치가 없어 무거운 팩에 넣는다(바이트).
 const SMALL := 300_000
 
@@ -45,7 +56,7 @@ func _initialize() -> void:
 		for source: String in await _used_by(map_name):
 			users.get_or_add(source, []).append(map_name)
 	var groups := merge_small(split(sources, users), _imported_size)
-	var manifest := {"packs": {}, "maps": {}}
+	var manifest := {"packs": {}, "maps": {}, "later": later_packs(groups.keys())}
 	for map_name: String in Catalog.names():
 		manifest["maps"][map_name] = []
 	for pack: String in groups:
@@ -72,15 +83,47 @@ static func is_light(source: String) -> bool:
 	return false
 
 
+static func of_map(source: String) -> bool:
+	return MAP_ROOTS.any(func(root_dir: String) -> bool: return source.begins_with(root_dir))
+
+
 ## 팩 이름 -> 원본 파일들. users는 원본 경로 -> 그것을 쓰는 맵 이름들(맵 목록 순).
 static func split(sources: Array[String], users: Dictionary) -> Dictionary:
 	var groups := {"heavy": [], "light": []}
+	var guns := gun_names(sources)
 	for source: String in sources:
 		var pack := "light" if is_light(source) else "heavy"
-		if source.begins_with(MAP_ROOT) and users.has(source):
+		if of_map(source) and users.has(source):
 			pack = "map_" + "_".join(PackedStringArray(users[source]))
+		elif source in MUSIC:
+			pack = "music"
+		elif source.begins_with(VOICE_ROOT):
+			pack = "voice"
+		elif source.begins_with(GUN_ROOT):
+			for gun: String in guns:
+				if source.get_file().begins_with(gun):
+					pack = "gun_" + gun
 		groups.get_or_add(pack, []).append(source)
 	return groups
+
+
+## 늦게 받는 총의 이름: 무기 데이터(game/weapons/data)가 가리키는 모델 가운데 처음 드는 총이 아닌 것.
+static func gun_names(sources: Array[String]) -> Array[String]:
+	var names: Array[String] = []
+	for file in DirAccess.get_files_at("res://game/weapons/data"):
+		var data: Resource = load("res://game/weapons/data/" + file.trim_suffix(".remap"))
+		var path := str(data.get("model_path"))
+		var gun := path.get_file().get_basename()
+		if sources.has(path) and not GunModels.BOOT.has(gun):
+			names.append(gun)
+	return names
+
+
+## 늦게 받는 팩을 받는 차례대로.
+static func later_packs(packs: Array) -> Array:
+	var guns := packs.filter(func(pack: String) -> bool: return pack.begins_with("gun_"))
+	guns.sort()
+	return LATER.filter(func(pack: String) -> bool: return packs.has(pack)) + guns
 
 
 ## 작은 맵 묶음을 무거운 팩으로 옮긴다. size_of(원본 경로)는 가져온 결과의 크기.
@@ -116,7 +159,7 @@ func _used_by(map_name: String) -> Array[String]:
 	await process_frame
 	var found: Array[String] = []
 	for path: String in _seen.values():
-		if path.begins_with(MAP_ROOT) and path.get_extension().to_lower() in EXTENSIONS \
+		if of_map(path) and path.get_extension().to_lower() in EXTENSIONS \
 				and not found.has(path):
 			found.append(path)
 	# 창 없이 지으면 그릴 때만 읽는 파일(빛 볼륨, 소품, 자국)이 빠지므로 맵이 적어 둔 목록을 더한다.

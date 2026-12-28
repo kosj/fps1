@@ -29,7 +29,10 @@ var _fade_time := 0.0
 
 ## stream은 앞뒤가 이어지는 파일. overlap은 웹에서 두 개를 겹치는 시간(초). shape를 주면 자리에서 나는
 ## 소리가 된다: unit, max, cap(sound_table.gd의 범위와 같다)과 panning. 자리는 place()로 정한다.
+## 아직 받지 못해 없는 소리면(웹) 조용한 채로 있는다.
 func setup(stream: AudioStream, bus: StringName, overlap := 2.0, shape := {}) -> void:
+	if stream == null:
+		return
 	_overlap = overlap
 	_length = stream.get_length()
 	var copy := stream.duplicate() as AudioStream

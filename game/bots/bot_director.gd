@@ -20,6 +20,8 @@ const WORLD_MASK := 1
 ## 봇 하나가 둘러보고 판단하는 간격과, 그 사이에 손을 움직이는 간격(틱). 초당 10번과 30번.
 const BRAIN_TICKS := 6
 const HAND_TICKS := 2
+## 기기가 벅찰 때의 BRAIN_TICKS(초당 6번). 혼자 하는 경기에서만 쓴다(game_session.gd).
+const TIRED_BRAIN_TICKS := 10
 ## 한 틱에 모든 봇이 나눠 쓰는 시야 광선. 다 쓰면 못 본 적은 지난번에 보이던 대로 둔다.
 const IDLE_BUILD_STEPS := 4
 const SIGHT_RAYS := 14
@@ -53,6 +55,7 @@ const SWEEP_TICKS := 180
 var navigator: NavGraph
 var cover := CoverMap.new()
 var orders := BotOrders.new()
+var brain_ticks := BRAIN_TICKS
 
 var _tick := 0
 var _now := 0.0
@@ -146,7 +149,7 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 			cover.build_step()
 	_busy = false
 	_rays_left = SIGHT_RAYS
-	if _tick % BRAIN_TICKS == 0:
+	if _tick % brain_ticks == 0:
 		_find_bombs(peers, grenades, streaks)
 	for team: int in _throw_wait:
 		_throw_wait[team] = maxf(float(_throw_wait[team]) - delta, 0.0)
@@ -171,7 +174,7 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 ## 살아 있는 봇의 이번 틱 입력.
 func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	_busy = true
-	var turn := (_tick + id) % BRAIN_TICKS
+	var turn := (_tick + id) % brain_ticks
 	var fresh := not _cmds.has(id)
 	if turn != 0 and not fresh:
 		if turn % HAND_TICKS != 0:
@@ -186,7 +189,7 @@ func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	var entry: Dictionary = peers[id]
 	var view: BotView = _views[id]
 	var bot: CombatBot = entry["bot"]
-	view.delta = delta * BRAIN_TICKS
+	view.delta = delta * brain_ticks
 	view.hand = delta * HAND_TICKS
 	_fill(view, entry, rules)
 	var attacker := int(entry.get("hurt_by", 0))
@@ -266,7 +269,7 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 
 ## 쏜 소리와 달리는 발소리를 모은다. 사람마다 LISTEN_TICKS에 한 번씩, 번갈아.
 func _listen(peers: Dictionary) -> void:
-	while not _noises.is_empty() and _tick - int(_noises[0][3]) >= BRAIN_TICKS:
+	while not _noises.is_empty() and _tick - int(_noises[0][3]) >= brain_ticks:
 		_noises.pop_front()
 	for id: int in peers:
 		if (_tick + id) % LISTEN_TICKS != 0:

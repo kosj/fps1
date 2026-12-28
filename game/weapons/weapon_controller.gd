@@ -111,7 +111,7 @@ func grant_round() -> void:
 	ammo_changed.emit(state.ammo, data.magazine_size)
 
 
-## 서버와 어긋난 만큼 탄을 고친다(Prediction.reconcile_ammo). 이미 탄창을 다 채운 재장전은 그대로 둔다.
+## 서버와 어긋난 만큼 탄을 고친다(Prediction.reconcile_kit). 이미 탄창을 다 채운 재장전은 그대로 둔다.
 func shift_ammo(by: int) -> void:
 	state.ammo = maxi(state.ammo + by, 0)
 	ammo_changed.emit(state.ammo, data.magazine_size)

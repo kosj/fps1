@@ -3,7 +3,7 @@ extends RefCounted
 
 ## 서버와 클라이언트가 주고받는 형식의 번호. RPC, 스냅샷, 상태 칸, 규칙 코드의 뜻이 바뀌면 올린다.
 ## 접속할 때 서로 확인해, 다르면 새로 고치라고 알린다(tests/test_wire.gd가 형식이 바뀐 것을 알아챈다).
-const VERSION := 6
+const VERSION := 8
 const DEFAULT_PORT := 7777
 const TICK_RATE := 60
 ## 서버가 스냅샷을 보내는 간격(틱). 2틱이면 초당 30회.
@@ -13,12 +13,15 @@ const SNAPSHOT_INTERVAL := 2
 const SCORE_INTERVAL := 60
 ## 경기 상태를 달라진 칸만이 아니라 통째로 보내는 간격(틱). 받는 쪽 버퍼가 넘쳐 패킷이 버려져도 곧 맞는다.
 const FULL_STATUS_INTERVAL := 120
+## 접속의 첫 인사(WebSocket의 HTTP 왕복)를 기다리는 시간(초). 엔진의 기본(3초)은 방금 깨어난 무료 서버나
+## 느린 휴대폰에는 짧아, 되었을 접속이 끊기고 처음부터 다시 하게 된다.
+const HANDSHAKE_TIME := 10.0
 ## 다른 플레이어를 이만큼 과거 시점으로 보간해 그린다(틱). 6틱은 100ms.
 const INTERP_TICKS := 6
 ## 지연 보상으로 되감을 수 있는 최대 틱. 18틱은 300ms.
 const MAX_REWIND_TICKS := 18
 ## 서버가 플레이어별로 쌓아 두는 입력의 최대 개수.
-const MAX_QUEUE := 12
+const MAX_QUEUE := 24
 ## 예측 위치와 서버 위치가 이보다 더 벌어지면 보정한다(m).
 const RECONCILE_TOLERANCE := 0.02
 const RESPAWN_TIME := 3.0

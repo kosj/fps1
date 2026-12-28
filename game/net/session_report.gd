@@ -2,6 +2,12 @@ extends RefCounted
 ## 자동 테스트용 검증. 세션 통계가 명령줄의 --expect 조건을 만족하는지 확인한다.
 
 
+## 실제 시간의 이만큼도 돌지 못했으면(다른 프로그램이 CPU를 쓰느라) 회선과 서버의 품질은 판단하지 않는다.
+const FAIR_SPEED := 0.9
+## 컴퓨터가 바쁘면 나빠지는 한도.
+const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late"]
+
+
 ## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어가 바닥에서 움직인 폭(없으면 음수).
 static func collect(stats: Dictionary, local, view, streaks_used: int, remote_span: float) -> void:
 	if local != null:
@@ -17,6 +23,20 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 	if remote_span > 0.0:
 		stats["remote_travel"] = remote_span
 	stats["death_cams"] = view.death_cams
+
+
+## 이 프로세스가 제 속도로 돌지 못했으면 QUALITY를 뺀 조건을, 아니면 그대로 돌려준다. seconds는 게임에서
+## 지난 시간, real은 벽시계로 지난 시간(엔진은 밀린 시간을 버리므로 바쁘면 seconds가 작다).
+static func fair(args: Dictionary, seconds: float, real: float) -> Dictionary:
+	var speed := seconds / maxf(real, 0.001)
+	if speed >= FAIR_SPEED:
+		return args
+	print("NETTEST this machine ran the game at %d %% speed: not judging %s" % [
+		roundi(speed * 100.0), ", ".join(QUALITY)])
+	var rest := args.duplicate()
+	for key: String in QUALITY:
+		rest.erase(key)
+	return rest
 
 
 ## 만족하지 못한 조건의 설명 목록을 돌려준다. 비어 있으면 통과.
@@ -39,6 +59,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-players", "peak_players", "players")
 	_at_least(failures, args, stats, "expect-rejected", "rejected_inputs", "rejected inputs")
 	_at_least(failures, args, stats, "expect-kills", "total_kills", "kills")
+	_at_least(failures, args, stats, "expect-hits", "hits", "hits")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")
 	_at_least(failures, args, stats, "expect-zone-captures", "zone_captures", "zone captures")
@@ -60,6 +81,16 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 			failures.append(
 				"%d prediction corrections (limit %d)" % [int(stats["corrections"]), allowed]
 			)
+	if args.has("max-stale"):
+		# 스냅샷이 끊겨 낡은 화면을 본 시간의 비율(%).
+		var stale := 100.0 * int(stats["stale_ticks"]) / maxf(float(stats["ticks"]), 1.0)
+		if stale > float(args["max-stale"]):
+			failures.append("stale %.1f %% of the time (limit %s)" % [stale, args["max-stale"]])
+	for limit: Array in [["max-tick-ms", "tick_ms"], ["max-late", "late_share"],
+			["max-rejected", "rejected_inputs"]]:
+		# 서버의 한 틱에 드는 평균 시간(ms), 늦게 시작한 틱의 비율(%), 버린 입력의 수.
+		if args.has(limit[0]) and float(stats.get(limit[1], 0.0)) > float(args[limit[0]]):
+			failures.append("%s is %s (limit %s)" % [limit[1], stats[limit[1]], args[limit[0]]])
 	var shots := int(stats["shots"])
 	var ratio := float(stats["hits"]) / maxf(float(shots), 1.0)
 	if args.has("expect-hit-ratio"):

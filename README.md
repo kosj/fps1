@@ -105,7 +105,7 @@ godot -- --connect=127.0.0.1:7777
 - 화면 왼쪽: 누른 자리에 가상 스틱이 생깁니다. 끝까지 앞으로 밀면 달립니다.
 - 화면 오른쪽: 끌어서 시선을 돌립니다. FIRE 버튼을 누른 채 끌어도 됩니다.
 - 조준 보조: 조준선이 보이는 적 근처에 가면 시선 이동이 느려지고 적 쪽으로 살짝 끌립니다.
-- SETTINGS의 TOUCH에서 단추의 크기, 투명도, 자리(MOVE BUTTONS)와 왼손잡이 배치를, CONTROLS에서 감도를 바꿉니다. 화면이 끊기면 VIDEO의 3D resolution을 낮추고 Show frame rate로 확인하세요.
+- SETTINGS의 TOUCH에서 단추의 크기, 투명도, 자리(MOVE BUTTONS)와 왼손잡이 배치를, CONTROLS에서 감도를 바꿉니다. 화면이 끊기면 3D 해상도가 저절로 낮아집니다. 그래도 끊기면 VIDEO의 3D resolution을 낮추고 Show frame rate로 확인하세요.
 - 단추는 노치와 둥근 모서리를 피해 놓이고, 첫 판에는 단추 밑에 이름이 보입니다.
 - 버튼(아이콘): 총알 발사, 조준점 정조준(누를 때마다 전환), 위 화살표 점프와 난간 넘기, 아래 화살표 앉기(누를 때마다 전환, 달리는 중엔 슬라이딩. 뛰어오르거나 달리면 일어선다), 원형 화살표 재장전, 좌우 화살표 주무기/보조 무기 교체, 폭탄 수류탄, 번개 섬광탄(숫자는 남은 개수. 누르고 있으면 신관을 태우고, 끌면 던질 곳을 겨눈다), 주먹 근접 공격, 오른쪽 위 II 일시 정지와 표 아이콘 점수판, 그 왼쪽의 킬스트릭 세 칸(UAV, 빗금 친 카운터 UAV, 제트기 정밀 공습(누르고 있는 동안 떨어질 자리가 보인다) — 모으는 중엔 진행 막대, 준비되면 호박색)
 
@@ -116,7 +116,7 @@ CI와 같은 검사를 한 명령으로 돌립니다(목록과 통과 조건은 
 ```
 godot --headless --import
 GODOT=godot tests/checks.sh                 # 전부
-GODOT=godot JOBS=2 tests/checks.sh unit play  # 묶음을 골라서: unit maps play ui bots net
+GODOT=godot JOBS=2 tests/checks.sh unit play  # 묶음을 골라서: unit maps play ui bots net soak
 GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 ```
 
@@ -127,17 +127,27 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 - `bots`: 봇끼리 하는 경기. 방식마다, 맵마다, 커스텀 프리셋마다 킬·점령·군번줄 수를 확인
   - 봇 조율: `godot --headless --fixed-fps 60 res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --time=120`이 거리별 명중률, 교전 시간, 무기별 킬, 하는 일의 비율을 찍습니다(`--human`은 사람 흉내, `--one-match`는 판 길이)
   - 봇의 계산량: `godot --headless --fixed-fps 60 res://tests/telemetry/tick_cost.tscn -- --spectate --bots=9 --no-countdown`이 한 틱에 드는 시간과 일(광선, 길찾기, 판단)의 수를 찍습니다. `--check`는 일의 수가 정한 만큼을 넘으면 실패합니다(`tests/checks.sh bots`의 `bots-cost`)
-  - 균형 측정: `--seed=<n>`으로 봇 난수를 바꿔 여러 판의 `match over: a - b` 출력을 집계
+  - 균형 측정: `--seed=<n>`으로 난수를 바꿔 여러 판의 `match over: a - b` 출력을 집계. `--fixed-fps 60`이면 같은
+    번호의 경기는 킬 하나까지 똑같이 되풀이됩니다(`repeat-*`가 확인합니다)
+  - 서버의 계산량: `server-cost-*`가 열두 명이 있는 서버의 한 틱에 드는 CPU를 잽니다(`tests/telemetry/server_cost.gd`, 표는 `docs/server.md`)
 - `net`: 서버와 봇 클라이언트를 실제 프로세스로 띄워 지연을 넣고 확인(`tests/net/run_net_test.sh`)
   - `lagcomp`/`nolagcomp`: 양방향 50ms 지연에서 움직이는 상대를 맞히는지, 지연 보상을 끄면 못 맞히는지
   - `prediction`: 80ms 지연에서 달리기, 슬라이딩, 점프의 예측이 서버 결과와 일치하는지
-  - `door`: 예전 버전을 돌려보내고, 입력을 두 배로 보내는 사람을 막는지
+  - `rough`: 지연이 들쭉날쭉하고 가끔 0.4초씩 막히는 회선에서도 맞히고, 몸이 크게 튀지 않는지
+  - `rejoin`: 갑자기 꺼진 사람의 자리를 비우고, 다시 들어오면 바로 싸울 수 있는지
+  - `door`: 예전 버전을 돌려보내고, 입력을 두 배로 보내는 사람을 막고 내보내는지
   - `custom`, `map`: 커스텀 규칙과 맵, 로드아웃이 클라이언트까지 전해지는지
+- `soak`: 나쁜 회선의 열두 명이 2분을 겨룹니다. 보정, 낡은 화면, 서버의 틱 시간에 한도가 있습니다(코어 넷이 필요해 따로 부릅니다)
 - 웹 빌드: `tests/web/check_build.sh`가 휴대폰 크기의 크롬으로 메뉴에서 경기까지 들어가 봅니다
-- 성능: `--perf`(웹은 `?perf=1`)를 붙이면 5초마다 프레임 시간, 그리기 수, 통신량을 찍습니다
+- 성능: `--perf`(웹은 `?perf=1`)를 붙이면 5초마다 프레임 시간, 그리기 수, 통신량을 찍습니다. `tests/web/perf_check.sh`가
+  그 줄을 모아 예산과 견줍니다
 
 `main` 브랜치에 푸시하거나 PR을 열면 GitHub Actions가 린트, 단위 테스트, 내보내기를 수행합니다.
-결과물은 Actions 실행 페이지의 Artifacts에서 받습니다.
+결과물은 Actions 실행 페이지의 Artifacts에서 받습니다. 배포는 Windows에서 실행해 보는 것까지 모든 검사를 지난
+다음에만 합니다(`.github/workflows/build.yml`).
+
+릴리스를 내려면 `CHANGELOG.md`에 `## v1.2 (날짜)`처럼 절을 적어 `main`에 합치고 같은 이름의 태그(`v1.2`)를
+올립니다. 검사를 지나면 Windows 빌드와 전용 서버가 그 절을 설명으로 달고 GitHub Releases에 올라갑니다.
 
 | 프리셋 | 렌더러 | 산출물 |
 | --- | --- | --- |
@@ -157,26 +167,36 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 `BOTS`로 바꿉니다. 결과 화면에서 다음 판을 투표로 고르고, 일시 정지 화면의 PROPOSE에서 커스텀 규칙 코드를
 제안할 수 있습니다. 사람의 절반이 넘게 READY를 누르면 다음 한 판만 그 규칙으로 합니다.
 
-휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 31 MB를 받고,
+휴대폰이 받는 양을 줄이려고 웹 빌드를 나눕니다(`tools/web/build_site.sh`). 처음 화면까지 약 20 MB를 받고,
 맵은 고를 때 받습니다(하나에 10~13 MB, 여러 맵이 함께 쓰는 재질은 한 번만).
 
 | 덩어리 | 크기(전송) | 받는 때 | 다시 받는 때 |
 | --- | --- | --- | --- |
 | 엔진 `engine/<해시>/index.wasm` | 약 10 MB(gzip) | 시작 | Godot 버전을 바꿀 때 |
-| `heavy` 팩: 총·캐릭터 모델, 음악 | 약 16 MB | 시작 | 모델이 바뀔 때 |
-| `light` 팩: 효과음, 아나운서 음성, UI(글꼴, 아이콘, 맵 사진) | 약 3.8 MB | 시작 | 소리나 UI 에셋을 더할 때 |
-| 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 1.1 MB | 시작 | 빌드마다 |
-| `map_*` 팩: 하늘과 재질(같은 맵들이 쓰는 것끼리 묶음) | 0.7~5.6 MB | 맵을 고를 때 | 그 재질이 바뀔 때 |
+| `heavy` 팩: 병사, 처음 드는 총(소총, 권총, 칼), 팔 | 약 7 MB | 시작 | 모델이 바뀔 때 |
+| `light` 팩: 효과음, UI(글꼴, 아이콘, 맵 사진) | 약 1.8 MB | 시작 | 소리나 UI 에셋을 더할 때 |
+| 본 팩 `v/<커밋>/index.pck`: 코드와 장면 | 약 1.2 MB | 시작 | 빌드마다 |
+| `map_*` 팩: 하늘, 재질, 배경 소리(같은 맵들이 쓰는 것끼리 묶음) | 0.7~5.6 MB | 맵을 고를 때 | 그 재질이 바뀔 때 |
+| `music`, `voice`, `gun_*` 팩: 메뉴 음악, 아나운서, 나머지 총 여섯 | 0.8~1.8 MB | 메뉴와 경기 뒤에서 하나씩 | 그 파일이 바뀔 때 |
 
 - 에셋 팩은 Web 프리셋에서 뺀 파일들을 `tools/web/make_asset_pack.gd`가 묶은 것입니다. 어떤 맵이 무엇을
   쓰는지는 맵을 실제로 지어 보고 알아냅니다. 시작 팩은 `game/core/asset_pack.gd`(자동 로드 맨 앞)가 끼워
   넣고, 맵 팩은 불러오는 화면(`game/ui/loading_screen.gd`)이 떠 있는 동안 받습니다.
-- 크기 예산(시작 32 MB, 맵 14 MB)을 넘으면 `tools/web/stage_site.py`가 실패합니다.
-- 배포 전에 `tests/web/check_build.sh`가 휴대폰 크기의 크롬으로 메뉴에서 경기까지 들어가 봅니다.
+- 아직 오지 않은 총도 쓸 수 있습니다. 소총 모델(리볼버는 권총 모델)이 그 총의 색으로 대신 들리고, 오면 바뀝니다. 누가 그 총을 들면
+  그 팩부터 받습니다(`game/weapons/gun_models.gd`). 총을 새로 더하면 팩은 저절로 나뉩니다.
+- 최신 빌드의 페이지가 사이트의 뿌리에 있습니다. 초대 링크에 빌드 이름이 들어가지 않고, 새로 고치면 새 빌드가
+  열립니다. 예전 주소(`v/<커밋>/index.html?connect=...`)는 `404.html`이 뒤의 값을 지킨 채 뿌리로 보냅니다.
+- 배포할 때 열려 있던 탭이 맵과 총을 마저 받도록 지난 빌드 둘의 파일을 남깁니다. 그보다 오래 열어 둔 탭에는 새
+  버전이 나왔다고 알리고 새로 고치는 단추를 보여 줍니다.
+- 크기 예산(시작 21.5 MB, 맵 14 MB, 시작과 첫 맵을 더해 34 MB, 뒤에서 받는 것 14 MB)을 넘으면
+  `tools/web/stage_site.py`가 실패합니다.
+- 배포 전에 `tests/web/check_build.sh`가 휴대폰 크기의 크롬으로 메뉴에서 경기까지 들어가 보고, 그 위에 한 번 더
+  배포한 다음 열려 있던 탭, 새로 고침, 옛 링크를 봅니다. `tests/web/perf_check.sh`는 봇 경기의 성능 예산을 봅니다.
 - 엔진과 에셋 팩은 내용 해시로 이름을 붙이고, 바뀌지 않았으면 이전 배포의 파일을 그대로 다시 올려
   브라우저 캐시가 유지됩니다. 데스크톱과 서버 빌드는 전처럼 한 팩입니다.
 - 로컬에서 웹 빌드를 확인할 때도 `tools/web/build_site.sh`로 만든 사이트 폴더를 띄워야 합니다
-  (Web 프리셋만으로 내보낸 index.html에는 에셋이 없습니다).
+  (Web 프리셋만으로 내보낸 index.html에는 에셋이 없습니다). GitHub Pages처럼 `/fps1/` 밑에서 보려면
+  `python3 tests/web/pages_server.py build/site 8123`.
 - 텍스처는 Basis Universal에 RDO(`compress/rdo_quality_loss=4.0`, 노멀 맵 제외)를 켜서 전송량을 줄였습니다.
 
 ## 폴더 구조

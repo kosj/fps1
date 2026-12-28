@@ -90,8 +90,9 @@ func _seat_bots(coming := 0) -> void:
 	var peers: Dictionary = _session.peers()
 	var here := peers.keys().filter(
 		func(id: int) -> bool: return str(peers[id]["kind"]) == "bot").size()
-	var wanted := RulesProposal.bots_for(
-		_rules.custom, Roster.bots_wanted(bots, peers.size() - here + coming))
+	# 서버가 벅차면 net_server.gd가 봇을 줄여 둔다(fewer_bots).
+	var wanted := RulesProposal.bots_for(_rules.custom,
+		Roster.bots_wanted(bots - _session.fewer_bots, peers.size() - here + coming))
 	for extra in here - wanted:
 		_session.remove_participant(Roster.bot_to_leave(peers))
 	for missing in wanted - here:

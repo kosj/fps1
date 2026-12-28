@@ -9,8 +9,8 @@ const InputCmd := preload("res://game/player/input_cmd.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 ## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 6
-const PRINT := 3612903470
+const VERSION := 8
+const PRINT := 1445968978
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:
@@ -35,15 +35,15 @@ func test_snapshot_round_trip() -> String:
 		[1000, Vector3(-31.237, 4.02, 55.5), -2.5, 2 | 4 | (7 << 8), 1, 0.6],
 		[2147483600, Vector3(0.0, -3.1, 0.0), 3.1, 1, 0, -1.4],
 	]
-	var data := Codec.pack(123456, 789, own, others)
+	var data := Codec.pack(123456, 789, 14, own, others)
 	var back := Codec.unpack(data)
-	if back.is_empty() or int(back[0]) != 123456 or int(back[1]) != 789:
+	if back.is_empty() or int(back[0]) != 123456 or int(back[1]) != 789 or int(back[2]) != 14:
 		return "header came back as %s" % [back]
 	# 예측과 비교하는 내 상태는 한 비트도 달라지면 안 된다.
-	if back[2] != own:
-		return "own state changed: %s became %s" % [own, back[2]]
+	if back[3] != own:
+		return "own state changed: %s became %s" % [own, back[3]]
 	for index in others.size():
-		var problem := _row_problem(others[index], back[3][index])
+		var problem := _row_problem(others[index], back[4][index])
 		if not problem.is_empty():
 			return "row %d: %s" % [index, problem]
 	return ""
@@ -51,20 +51,20 @@ func test_snapshot_round_trip() -> String:
 
 func test_snapshot_keeps_a_mantle_in_progress() -> String:
 	var own := _own(Vector3(1.0, 2.0, 3.0), 0.4)
-	var back := Codec.unpack(Codec.pack(1, 1, own, []))
-	return "" if back.size() == 4 and back[2] == own else "mantle state became %s" % [back]
+	var back := Codec.unpack(Codec.pack(1, 1, 0, own, []))
+	return "" if back.size() == 5 and back[3] == own else "mantle state became %s" % [back]
 
 
 func test_snapshot_is_small() -> String:
 	var others: Array = []
 	for index in 11:
 		others.append([1000 + index, Vector3.ONE * index, 0.1, 2, 0, 0.0])
-	var size := Codec.pack(1, 1, _own(Vector3.ZERO, 0.0), others).size()
+	var size := Codec.pack(1, 1, 0, _own(Vector3.ZERO, 0.0), others).size()
 	return "" if size <= 240 else "a 12-player snapshot takes %d bytes" % size
 
 
 func test_broken_snapshots_are_ignored() -> String:
-	var data := Codec.pack(5, 5, _own(Vector3.ONE, 0.3), [[7, Vector3.ZERO, 0.0, 2, 1, 0.0]])
+	var data := Codec.pack(5, 5, 0, _own(Vector3.ONE, 0.3), [[7, Vector3.ZERO, 0.0, 2, 1, 0.0]])
 	for size in data.size():
 		var back := Codec.unpack(data.slice(0, size))
 		if not back.is_empty():
@@ -145,6 +145,6 @@ func _fingerprint() -> int:
 	parts.append(str(MatchStatus.Field))
 	parts.append(str(InputCmd.new().to_array().size()))
 	parts.append(str(CustomRules.FIELDS))
-	parts.append(Codec.pack(1, 2, _own(Vector3.ONE, 0.5),
+	parts.append(Codec.pack(1, 2, 3, _own(Vector3.ONE, 0.5),
 		[[3, Vector3.ONE, 1.0, 0xF0F, 1, 0.5]]).hex_encode())
 	return "|".join(parts).hash()

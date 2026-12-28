@@ -32,6 +32,8 @@ const ALL := {
 	"palette": ["access/palette", "standard", ["standard", "blue_orange", "blue_yellow"]],
 	"calm_flashes": ["access/reduce_flashes", false, [false, true]],
 	"camera_shake": ["video/camera_shake", true, [false, true]],
+	## 기기가 벅차면 3D 해상도를 저절로 낮춘다(game/core/frame_governor.gd).
+	"adaptive": ["video/adaptive", true, [false, true]],
 	## 1초에 그리는 가장 많은 장면 수(0이면 끝이 없다)와 화면 주사율에 맞추기.
 	"fps_cap": ["video/fps_cap", 0, [0, 30, 60, 120]],
 	"vsync": ["video/vsync", true, [false, true]],
