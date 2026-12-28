@@ -459,21 +459,22 @@ func _tip_state() -> Dictionary:
 	}
 
 
-## 화면 가장자리부터 붉게 번지는 피격 표시. 가운데 3분의 2는 물들이지 않는다: 맞으면서도 겨눠야 한다.
+## 피격 표시: 가장자리에서 얼룩지며 번지는 검붉은 피. 가운데 3분의 2는 물들이지 않는다(맞으면서도 겨눠야
+## 한다). 적의 군복은 밝고 선명한 빨강이라, 어둡고 탁한 색을 반보다 옅게만 깔아 옆에서 드는 적이 묻히지 않게 한다.
 func _damage_vignette() -> TextureRect:
-	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.62, 0.84, 1.0])
-	gradient.colors = PackedColorArray([Color(0.7, 0, 0, 0), Color(0.7, 0, 0, 0.0),
-		Color(0.72, 0.0, 0.0, 0.24), Color(0.75, 0.02, 0.0, 0.72)])
-	var texture := GradientTexture2D.new()
-	texture.gradient = gradient
-	texture.fill = GradientTexture2D.FILL_RADIAL
-	texture.fill_from = Vector2(0.5, 0.5)
-	texture.fill_to = Vector2(1.05, 0.5)
-	texture.width = 256
-	texture.height = 256
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.045
+	noise.fractal_octaves = 4
+	var image := Image.create(192, 108, false, Image.FORMAT_RGBA8)
+	for y in 108:
+		for x in 192:
+			var at := Vector2((x + 0.5) / 96.0 - 1.0, (y + 0.5) / 54.0 - 1.0).abs()
+			var rough := noise.get_noise_2d(x, y)
+			var out := pow(pow(at.x, 3.0) + pow(at.y, 3.0), 1.0 / 3.0) + rough * 0.24
+			var cover := smoothstep(0.72, 1.12, out) * (0.92 + rough * 0.5)
+			image.set_pixel(x, y, Color(0.35 - rough * 0.12, 0.02, 0.02, minf(cover, 1.0) * 0.45))
 	var rect := TextureRect.new()
-	rect.texture = texture
+	rect.texture = ImageTexture.create_from_image(image)
 	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
