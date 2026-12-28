@@ -17,6 +17,9 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const CpuClock := preload("res://game/core/cpu_clock.gd")
 const CpuQuota := preload("res://tests/telemetry/cpu_quota.gd")
 const QUOTAS := [0.1, 0.15, 0.25, 0.5]
+## 고정된 일 한 번이 한가한 개발 컴퓨터에서 걸리는 시간(ms). ms와 late는 이 빠르기로 고쳐 적는다: 바쁜
+## 컴퓨터에서는 코어를 나눠 쓰느라 같은 일에도 CPU 시간이 더 든다.
+const QUIET_REFERENCE := 0.38
 const WARM_UP := 300
 ## 고정된 일을 재는 간격(틱)과 한 번에 되풀이하는 수. 경기를 재는 사이사이에 재어 같은 형편에서 견준다.
 const CHECK_TICKS := 300
@@ -30,9 +33,10 @@ var _begin := 0.0
 var _spent := 0.0
 var _reference := 0.0
 var _checks := 0
-## 틱마다 든 CPU 시간(ms). 앞 틱의 끝에서 이 틱의 끝까지다.
+## 틱마다 든 CPU 시간(한가한 컴퓨터의 ms). 앞 틱의 끝에서 이 틱의 끝까지다. _fresh부터는 아직 고치지 않았다.
 var _costs := PackedFloat32Array()
 var _last := 0.0
+var _fresh := 0
 
 
 func _ready() -> void:
@@ -70,7 +74,11 @@ func _physics_process(_delta: float) -> void:
 func _begin_again(middle: float) -> void:
 	var now := CpuClock.thread_ms()
 	_spent += middle - _begin
-	_reference += (now - middle) / REPEATS
+	var reference := (now - middle) / REPEATS
+	_reference += reference
+	while _fresh < _costs.size():
+		_costs[_fresh] *= QUIET_REFERENCE / maxf(reference, 0.001)
+		_fresh += 1
 	_checks += 1
 	_begin = now
 	_last = now
@@ -78,9 +86,11 @@ func _begin_again(middle: float) -> void:
 
 func _report(ticks: float) -> void:
 	var units := _spent / ticks / maxf(_reference / _checks, 0.001)
-	print("COST %d people %d bots: %.2f ms CPU per tick, share %.1f %%, %.1f units, %.1f kB/s each" % [
-		_session.people, _session.peers().size() - _session.people, _spent / ticks,
-		_spent / ticks * 6.0, units, _session.bytes / 1000.0 / (ticks / 60.0) / maxi(_session.people, 1)])
+	var quiet := units * QUIET_REFERENCE
+	print("COST %d people %d bots: %.1f units, %.2f ms CPU per tick, share %.1f %%, %.1f kB/s each" % [
+		_session.people, _session.peers().size() - _session.people, units, quiet, quiet * 6.0,
+		_session.bytes / 1000.0 / (ticks / 60.0) / maxi(_session.people, 1)])
+	print("COST   here %.2f ms, the fixed work took %.3f ms" % [_spent / ticks, _reference / _checks])
 	for part: String in _session.parts:
 		print("COST   %-9s %6.0f us per tick" % [part, _session.parts[part] / ticks])
 	var late := PackedStringArray()

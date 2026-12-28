@@ -23,8 +23,10 @@ const PAUSED_MS := 400.0
 const TICK_HEAVY := 8.0
 const TICK_LIGHT := 5.0
 const CALM_WINDOWS := 5
-## 웹에서 밀린 틱을 한 프레임에 몰아 도는 최대 수. 엔진의 기본(8)이면 느린 휴대폰이 밀린 틱을 돌다가 더 밀린다.
-const WEB_CATCH_UP := 4
+## 밀린 틱을 한 프레임에 몰아 도는 최대 수. 틱이 벅찬 기기가 엔진의 기본대로 여덟씩 돌면 밀린 틱을 돌다가 더
+## 밀린다. 넉넉한 기기에서는 줄이지 않는다: 잠깐 멈췄을 때 버리는 틱이 늘어 온라인에서 몸이 튄다.
+const CATCH_UP := 8
+const HEAVY_CATCH_UP := 4
 
 var _judge := Judge.new()
 var _frames := PackedFloat32Array()
@@ -38,8 +40,6 @@ var _light_windows := 0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	if OS.has_feature("web"):
-		Engine.max_physics_steps_per_frame = WEB_CATCH_UP
 	if DisplayServer.get_name() == "headless":
 		set_process(false)
 		return
@@ -93,9 +93,11 @@ func _look_at_ticks() -> void:
 	_light_windows = _light_windows + 1 if mean < TICK_LIGHT else 0
 	if not _heavy and mean > TICK_HEAVY:
 		_heavy = true
+		Engine.max_physics_steps_per_frame = HEAVY_CATCH_UP
 		strained.emit(true)
 	elif _heavy and _light_windows >= CALM_WINDOWS:
 		_heavy = false
+		Engine.max_physics_steps_per_frame = CATCH_UP
 		strained.emit(false)
 
 

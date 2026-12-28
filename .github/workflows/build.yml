@@ -206,6 +206,13 @@ jobs:
       - name: Play the web build in a phone browser before publishing
         run: tests/web/check_build.sh build/site build/web-check
 
+      # 봇 아홉과 하는 경기의 틱 계산과 그리는 양이 예산 안인지. 러너의 빠르기와 상관없는 값만 본다
+      # (고른 까닭은 tests/web/perf_check.sh와 docs/decisions.md).
+      - name: Performance budget of the web build
+        run: |
+          tests/web/perf_check.sh build/site depot
+          cp build/live/perf_* build/web-check/
+
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

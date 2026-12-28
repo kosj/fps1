@@ -8,6 +8,7 @@
 // TAPS는 "x,y,대기ms;..." 형식의 터치 목록. 위 예는 PLAY 화면의 START MATCH를 누르고 60초 기다린다.
 // GESTURES로 누르고 있기·끌기·중간 화면 찍기를 이어서 할 수 있다(아래 코드의 주석 참고).
 // BEFORE_TAPS는 메뉴가 뜬 뒤 누르기 전에 돌릴 셸 명령(그사이 새로 배포한 것을 흉내 낸다).
+// UNTIL="PERF;12"는 그 글자가 든 콘솔 줄이 열두 개 나올 때까지(길어도 MENU_WAIT까지만) 기다린다.
 // THEN="reload;http://.../옛 링크"는 마지막에 새로 고치거나 다른 주소를 열어, 엔진이 다시 켜진 뒤의 주소를 찍는다.
 // 결과: <outPrefix>_menu.png, <outPrefix>_game.png 와 브라우저 콘솔 로그.
 // GPU가 없는 환경에서는 소프트웨어 렌더링이라 매우 느리다(게임 화면까지 1분 안팎).
@@ -67,7 +68,11 @@ await send('Page.navigate', { url });
 // 메뉴가 뜰 때까지: 캔버스가 생기고 엔진이 돌기 시작하면 로그가 찍힌다.
 for (let i = 0; i < 90; i++) { await sleep(2000); if (logs.some((l) => /Godot Engine|OpenGL/.test(l))) break; }
 console.log('ENGINE_START_SEC', ((Date.now() - t0) / 1000).toFixed(0));
-await sleep(Number(process.env.MENU_WAIT ?? 25000));
+const [untilText, untilCount] = (process.env.UNTIL ?? '').split(';');
+for (let left = Number(process.env.MENU_WAIT ?? 25000); left > 0; left -= 1000) {
+  if (untilText && logs.filter((l) => l.includes(untilText)).length >= Number(untilCount)) break;
+  await sleep(Math.min(left, 1000));
+}
 await shot('menu');
 const info = await send('Runtime.evaluate', { expression: `JSON.stringify({w: innerWidth, h: innerHeight, coarse: matchMedia('(pointer: coarse)').matches, touch: navigator.maxTouchPoints, gl: (()=>{const c=document.createElement('canvas').getContext('webgl2'); return c ? [c.getParameter(c.VERSION), !!c.getExtension('WEBGL_compressed_texture_astc'), !!c.getExtension('WEBGL_compressed_texture_etc'), !!c.getExtension('WEBGL_compressed_texture_s3tc'), !!c.getExtension('EXT_texture_compression_bptc')] : null})()})`, returnByValue: true });
 console.log('PAGE', info.result?.value);

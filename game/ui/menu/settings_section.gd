@@ -281,6 +281,8 @@ func _page_video() -> Control:
 		"Draws the world smaller and stretches it. Text stays sharp.",
 		Vector3(Settings.MIN_RENDER_SCALE, 1.0, 0.05), Settings.render_scale(),
 		OptionRows.percent, _save.bind(Settings.RENDER_SCALE)))
+	page.add_child(_rows.option("adaptive", "Adaptive resolution",
+		"Lowers the 3D resolution while the game runs slowly, and raises it again."))
 	page.add_child(_rows.slider("Interface size", "Size of all text and buttons.",
 		Vector3(Settings.MIN_UI_SCALE, Settings.MAX_UI_SCALE, 0.05), Settings.ui_scale(),
 		OptionRows.percent, _save.bind(Settings.UI_SCALE), true))
