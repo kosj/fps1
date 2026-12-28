@@ -4,6 +4,16 @@ extends RefCounted
 const Authority := preload("res://game/net/authority.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
+const SessionCombat := preload("res://game/net/session_combat.gd")
+
+
+class FakeSession:
+	extends Node
+	static var asked := 0
+
+	func peers() -> Dictionary:
+		asked += 1
+		return {}
 
 
 class FakeWeapon:
@@ -125,3 +135,13 @@ func test_melee_reaches_only_what_is_in_front() -> String:
 
 func _ids(hits: Array) -> Array:
 	return hits.map(func(hit: Array) -> int: return int(hit[0]))
+
+
+func test_nobody_is_hurt_after_the_match_is_decided() -> String:
+	var session := FakeSession.new()
+	var combat := SessionCombat.new(session)
+	combat.armed = false
+	# armed가 아니면 세션을 건드리지 않고 돌아온다(가짜 세션에는 참가자가 없어 다르면 오류가 난다).
+	combat.apply_damage(1, 2, 500.0, false, Vector3.ZERO)
+	session.free()
+	return "" if FakeSession.asked == 0 else "damage was handled after the match"

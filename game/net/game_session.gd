@@ -214,6 +214,7 @@ func _change_map(map_name: String, heading := "") -> void:
 	if DisplayServer.get_name() != "headless" and not await _wait_for_map(map_name, heading):
 		return
 	_load_map(Catalog.path(map_name))
+	_grenades.clear()
 	_apply_quality()
 	_view.clear_zones()
 	_rules.change_map(_map)
@@ -626,10 +627,12 @@ func _update_match(delta: float) -> void:
 			print("match over: %s" % " - ".join(PackedStringArray(_team_scores.map(str))))
 		MatchClock.NEXT:
 			_start_new_match()
+	_combat.armed = not _clock.is_over()
 
 
 func _start_new_match() -> void:
 	_team_scores = [0, 0]
+	_grenades.clear()
 	_rules.reset()
 	_streaks.reset(_peers)
 	# 판마다 다음 맵으로 넘어간다. 목록에 없는 맵(테스트용)과 "같은 맵" 규칙은 그대로 둔다.
