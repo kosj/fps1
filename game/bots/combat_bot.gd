@@ -310,7 +310,9 @@ func _face(view: BotView, record: Dictionary) -> void:
 	_aim_half = 0.16 if head else WeaponSense.BODY_HALF
 	if head and _aim_height > 0.6:
 		_aim_height = HEAD_HEIGHT if _aim_height > 0.9 else LOW_HEAD_HEIGHT
-	aim.zoom = _sense.zoom if view.aimed > 0.9 else 1.0
+	var steady := view.aimed > 0.9 or _sense.style == WeaponSense.Style.SCATTER
+	aim.zoom = _sense.zoom if steady else 1.0
+	aim.hold = _sense.hold if steady else 1.0
 	_calm = 1.0 - clampf(Vector2(view.velocity.x, view.velocity.z).length() / 7.5, 0.0, 1.0)
 	_eyes_on = true
 	_track(view, record)
@@ -365,7 +367,7 @@ func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		cmd.move.y = 1.0
 		return
 	var goal := feet
-	if distance > 9.0 and bool(record["facing"]):
+	if distance > maxf(9.0, _sense.charge) and bool(record["facing"]):
 		goal = _flank_toward(view, feet)
 	legs.go(cmd, view, goal, aim.yaw, true)
 	if goal != feet and legs.heading != Vector3.ZERO:
@@ -595,18 +597,19 @@ func _should_hide(view: BotView) -> bool:
 		return false
 	var distance := view.feet.distance_to(threat)
 	var brave := lerpf(0.52, 0.24, skill.courage)
-	var hurt := _would_hide and view.health < brave and distance > 5.0
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	# 산탄이 통하는 거리에서는 등을 돌리는 것보다 쏘는 것이 낫다.
+	var hurt := _would_hide and view.health < brave and distance > maxf(5.0, main.swap)
 	var empty := view.reloading and target != 0 and distance > 9.0 and _would_hide \
 		and view.primary_ammo == 0
 	# 산탄총으로 먼 적과 마주 보면 맞서지 않고 모퉁이로 물러나 다가오기를 기다린다.
-	var main: WeaponSense = WeaponSense.of(view.primary)
-	var outranged: bool = main.wants_close() and target != 0 and distance > main.swap \
+	var outranged: bool = main.wants_close() and target != 0 and distance > main.charge \
 		and view.now > _ambush_next and bool(memory.known[target]["facing"])
 	if not hurt and not empty and not outranged:
 		return false
 	if outranged and not hurt:
-		_ambush_until = view.now + 1.2 + 2.5 * skill.patience
-		_ambush_next = _ambush_until + 4.0
+		_ambush_until = view.now + 2.0 + 3.0 * skill.patience
+		_ambush_next = _ambush_until + 2.0
 	_would_hide = _would_hide and not hurt and not empty
 	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
 	if spot.is_empty():
@@ -619,12 +622,14 @@ func _should_hide(view: BotView) -> bool:
 	return true
 
 
-## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에 왔으면 나온다.
+## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에(산탄총이면 산탄이 통하는 거리에) 왔으면 나온다.
 func _stay_hidden(view: BotView) -> bool:
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	var arm := maxf(6.0, main.swap if view.primary_ammo > 0 and not view.reloading else 0.0)
 	var healed := view.health > 0.85 and not view.reloading and view.primary_ammo > 0 \
 		and view.now > _ambush_until
 	var found := target != 0 and (BotLegs.flat(view.feet, _cover_spot) < 1.6 \
-		or view.feet.distance_to(memory.known[target]["feet"]) < 6.0)
+		or view.feet.distance_to(memory.known[target]["feet"]) < arm)
 	if healed or found:
 		_cover_until = -1.0
 		return false
@@ -819,10 +824,10 @@ func _best_slot(view: BotView, distance: float) -> int:
 	if view.primary_ammo <= 0 and distance < 16.0:
 		return 1
 	if main.swap > 0.0:
-		# 산탄이 흩어지는 거리에서, 돌아가거나 숨을 길이 없으면 권총으로 쏘며 다가간다. 꺼내는 거리와
+		# 달려들기에도 먼 거리에서, 돌아가거나 숨을 길이 없으면 권총으로 쏘며 다가간다. 꺼내는 거리와
 		# 넣는 거리를 다르게 두어 자꾸 바꾸지 않는다.
 		var stuck := view.order == BotView.Order.HOLD or _no_flank or view.now < _hide_wait
-		return 1 if distance > main.swap * (0.72 if view.slot == 1 else 1.0) and stuck else 0
+		return 1 if distance > main.charge * (0.8 if view.slot == 1 else 1.0) and stuck else 0
 	return 0
 
 
