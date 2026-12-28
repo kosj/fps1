@@ -11,6 +11,8 @@ const HOLD := 0.35
 ## 먹먹할 때는 게임 세계의 소리만 이 아래로 깎인다. 귀울림과 아나운서는 그대로 들린다.
 const MUFFLED_HZ := 900.0
 const RING_DB := -8.0
+## 작은 스피커·밤 모드(mixer.gd)에서는 귀울림을 이만큼 더 줄인다.
+const SMALL_RING_DB := -8.0
 
 var _left := 0.0
 var _total := 1.0
@@ -50,6 +52,8 @@ func start(amount: float) -> void:
 	_total = 0.5 + Grenades.FLASH_TIME * amount
 	_left = _total
 	_ring.volume_db = linear_to_db(0.25 + 0.75 * amount) + RING_DB
+	if Mixer.small_speakers():
+		_ring.volume_db += SMALL_RING_DB
 	Mixer.play(_ring)
 	Mixer.muffle(MUFFLED_HZ)
 
