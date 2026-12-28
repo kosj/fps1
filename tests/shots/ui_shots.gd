@@ -4,12 +4,16 @@ extends Node
 ##   xvfb-run -s "-screen 0 1920x1080x24" godot --rendering-driver opengl3 \
 ##     --resolution 1280x720 res://tests/shots/ui_shots.tscn -- --shot=menu --out=/tmp/ui
 ##   ... --resolution 1688x780 ... -- --shot=hud --phone --bots=5 --mode=dom --out=/tmp/ui
+##   ... --resolution 494x1069 ... -- --shot=menu --phone --out=/tmp/ui
 ##
 ## --phone: 휴대폰처럼(터치 조작, UI 150%) 보이게 한다. 1688x780 창은 가로 휴대폰(844x390)의 두 배다.
-## 메뉴: menu, menu_custom(규칙 화면), menu_custom_weapons(다른 묶음), menu_online, menu_career,
-## menu_settings, loadout
-## 경기: hud, ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), jammed, airstrike,
-## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
+## 세로로 긴 창(위의 마지막 줄)은 세워 든 휴대폰이고 파일 이름이 portrait_로 시작한다.
+## 메뉴: menu(처음 하는 사람), menu_again(다시 온 사람), menu_custom(규칙 화면),
+## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭), loadout,
+## loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
+## 경기: start(CLICK TO PLAY), hud, hud_<색>(색 조합마다), ads(홀로그래픽 + 소음기 + 확장 탄창),
+## ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
+## death_follow(1초 뒤), scoreboard, pause, result.
 ## 화면 하나하나의 배치 검사는 tests/ui/ui_check.tscn이 한다. 여기서는 실제 경기 위에 얹힌 모습을 본다.
 ## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
 ## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).
@@ -19,6 +23,12 @@ const STORE := "user://ui_shots.cfg"
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Options := preload("res://game/core/options.gd")
+const LoadingScreen := preload("res://game/ui/loading_screen.gd")
+const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
+const SETTINGS_TABS := ["controls", "keys", "touch", "video", "audio", "hud", "credits"]
+## 터치 단추를 누를 때 쓰는 손가락 번호.
+const FINGER := 7
 const Attachments := preload("res://game/weapons/attachments.gd")
 ## 캡처용 부착물: 소총은 홀로그래픽 + 소음기 + 확장 탄창, 기관단총은 레드 닷 + 보정기.
 const RIFLE_BUILD := 14
@@ -42,6 +52,9 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	var phone := _args.has("phone")
 	_prefix = "phone_" if phone else "desktop_"
+	var window := get_window().size
+	if phone and window.y > window.x:
+		_prefix = "portrait_"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
 	Settings.path = STORE
 	Settings.write(Settings.TOUCH_MODE, "on" if phone else "off")
@@ -54,6 +67,8 @@ func _ready() -> void:
 	if str(_args.get("shot", "menu")) == "menu":
 		_steps = [
 			[1.5, _snap.bind("menu")],
+			[0.1, _forget_offer],
+			[0.6, _snap.bind("menu_again")],
 			[0.1, _menu_section.bind("custom")],
 			[0.6, _snap.bind("menu_custom")],
 			[0.1, _custom_preset.bind(9, 3)],
@@ -63,26 +78,45 @@ func _ready() -> void:
 			[0.1, _menu_section.bind("career")],
 			[0.6, _snap.bind("menu_career")],
 			[0.1, _menu_section.bind("settings")],
-			[0.6, _snap.bind("menu_settings")],
+		]
+		for tab: String in SETTINGS_TABS:
+			_steps.append([0.1, _settings_tab.bind(tab)])
+			_steps.append([0.6, _snap.bind("settings_" + tab)])
+		if phone:
+			_steps.append([0.1, _cover.bind(TouchEditor)])
+			_steps.append([0.6, _snap.bind("touch_editor")])
+			_steps.append([0.1, _uncover])
+		_steps.append_array([
 			[0.1, _menu_section.bind("play")],
 			[0.1, _open_loadout],
 			[0.8, _snap.bind("loadout")],
+			[0.1, _show_loading],
+			[0.6, _snap.bind("loading")],
 			[0.1, _finish],
-		]
+		])
 	else:
 		_steps = [
-			[0.5, _no_mouse_lock],
+			[0.5, _brief],
+			[2.5, _snap.bind("start")],
+			[0.1, _pause.bind(false)],
 			[0.1, _hold_zone_a],
 			[0.1, _fit.bind(RIFLE_BUILD)],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
-			[0.1, Input.action_press.bind("aim")],
+			[0.1, _palette.bind("blue_orange")],
+			[0.6, _snap.bind("hud_blue_orange")],
+			[0.1, _palette.bind("blue_yellow")],
+			[0.6, _snap.bind("hud_blue_yellow")],
+			[0.1, _palette.bind("standard")],
+			[0.1, _aim.bind(true)],
 			[0.8, _snap.bind("ads")],
-			[0.1, Input.action_release.bind("aim")],
+			[0.1, _aim.bind(false)],
 			[0.1, _fit.bind(RED_DOT_BUILD)],
-			[0.6, Input.action_press.bind("aim")],
+			[0.6, _aim.bind(true)],
 			[0.8, _snap.bind("ads_reddot")],
-			[0.1, Input.action_release.bind("aim")],
+			[0.1, _aim.bind(false)],
+			[0.1, _hurt],
+			[0.8, _snap.bind("low_health")],
 			[0.1, _jam_me],
 			[0.6, _snap.bind("jammed")],
 			[0.1, _call_strike],
@@ -144,6 +178,32 @@ func _custom_preset(preset: int, tab: int) -> void:
 	custom.call("_show_tab", tab)
 
 
+## 처음 하는 사람에게만 뜨는 사격장 안내를 닫는다.
+func _forget_offer() -> void:
+	_game.call("menu").call("section", "play").call("_dismiss")
+
+
+func _settings_tab(tab: String) -> void:
+	_game.call("menu").call("section", "settings").call("show_tab", tab)
+
+
+func _cover(screen: GDScript) -> void:
+	_panel = screen.new()
+	_game.call("menu").add_child(_panel)
+
+
+func _uncover() -> void:
+	_panel.queue_free()
+	_panel = null
+
+
+func _show_loading() -> void:
+	var screen := LoadingScreen.new()
+	add_child(screen)
+	screen.setup("harbor", "DOMINATION")
+	screen.progress = 0.64
+
+
 func _open_loadout() -> void:
 	var menu: Node = _game.call("menu")
 	if menu != null:
@@ -157,10 +217,48 @@ func _fit(build: int) -> void:
 		player.call("set_primary", Attachments.pack(0, build))
 
 
-func _no_mouse_lock() -> void:
+## 판에 막 들어온 모습: 아직 조작을 시작하지 않아 CLICK TO PLAY가 뜬다.
+func _brief() -> void:
+	var player: Node = _game.call("local_player")
+	if player == null:
+		return
+	_game.call("_add_pause_menu")
+	_pause(true)
+
+
+## 정조준을 켜거나 끈다. 터치 조작은 입력 액션이 아니라 화면의 AIM 단추만 읽는다.
+func _aim(on: bool) -> void:
+	var player: Node = _game.call("local_player")
+	if player == null:
+		return
+	var touch: Object = player.get("touch")
+	if touch != null:
+		# 누를 때마다 켜고 끄는 단추라 켤 때와 끌 때 똑같이 한 번 누른다.
+		var at: Vector2 = touch.call("places")["aim"][0]
+		touch.call("handle_touch", FINGER, at, true)
+		touch.call("handle_touch", FINGER, at, false)
+	elif on:
+		Input.action_press("aim")
+	else:
+		Input.action_release("aim")
+
+
+## 색 조합을 바꾸고, 뜰 때의 색을 그대로 쓰는 킬 로그를 새로 띄운다.
+func _palette(name_of: String) -> void:
+	Options.store("palette", name_of)
+	var player: Node = _game.call("local_player")
+	var view: Object = _game.get("_view")
+	if player != null:
+		view.call("show_kill", player.get("hud"), 1, 1001, 0, false, 1)
+		view.call("show_kill", player.get("hud"), 1003, 1002, 1, false, 1)
+		view.call("show_kill", player.get("hud"), 1004, 1, 1, false, 1)
+
+
+## 체력이 조금만 남은 모습.
+func _hurt() -> void:
 	var player: Node = _game.call("local_player")
 	if player != null:
-		player.set("require_mouse_capture", false)
+		player.set("health", 18.0)
 
 
 ## 경기 화면 캡처용: 내 플레이어를 거점 A(맵 가운데 줄)로 옮기고 맞지 않게 한다.
