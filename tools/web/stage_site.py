@@ -28,6 +28,8 @@ from pathlib import Path
 ENGINE_FILES = ["index.js", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js"]
 VERSION_FILES = ["index.pck", "index.png", "index.icon.png", "index.apple-touch-icon.png"]
 BOOT_PACKS = ["heavy", "light"]
+# 받는 동안 보이는 그림(tools/web/shell.html의 배경).
+BACKDROP = Path("game/ui/maps/backdrop.jpg")
 # 첫 화면까지 받는 양(압축해서 보내는 크기)과 맵 하나의 양.
 BUDGET_MB = {"boot": 32.0, "map": 14.0}
 # 페이지는 시작 팩을 <이름>.pck로 미리 받아 두고, 엔진이 시작하기 전까지 기다린다. 맵 팩은 게임이
@@ -152,6 +154,12 @@ def main() -> None:
         "boot": json.dumps(BOOT_PACKS),
     }
     html = html.replace(anchor, anchor + preload)
+    boot_mb = sent(out / engine_rel / "index.wasm") + sent(version_dir / "index.pck") \
+        + sum(sent(out / packs[name]) for name in BOOT_PACKS)
+    html = html.replace("const BOOT_MB = 0;", "const BOOT_MB = %d;" % round(boot_mb))
+    backdrop = f"assets/{sha(BACKDROP)[:16]}.jpg"
+    shutil.copyfile(BACKDROP, out / backdrop)
+    html = html.replace("backdrop.jpg", up + backdrop)
     (version_dir / "index.html").write_text(html, encoding="utf-8")
 
     (out / "index.html").write_text(REDIRECT % args.version, encoding="utf-8")
