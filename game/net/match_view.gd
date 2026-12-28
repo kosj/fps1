@@ -218,12 +218,14 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 	for index in states.size():
 		var row: Array = states[index]
 		var color := relative_color(int(row[0]))
+		# 두 팀이 함께 서 있으면 깜빡인다.
+		var blink: bool = row.size() > 3 and row[3] and Time.get_ticks_msec() % 600 < 300
 		if float(row[1]) > 0.0:
 			_markers[index].set_state(relative_color(int(row[2])), float(row[1]))
 		else:
 			_markers[index].set_state(color, 0.0)
 		var owner := int(row[0])
-		items.append([str(zones[index][0]), hud_color(owner), owner >= 0,
+		items.append([str(zones[index][0]), UiStyle.ACCENT if blink else hud_color(owner), owner >= 0,
 			hud_color(int(row[2])), float(row[1])])
 	if hud != null:
 		hud.set_zones(items)
