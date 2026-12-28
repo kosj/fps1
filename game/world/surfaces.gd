@@ -141,6 +141,7 @@ const MEANS := {
 	"dry_ground_01": Color(0.52, 0.48, 0.42),
 	"plywood": Color(0.50, 0.38, 0.26),
 	"red_brick_03": Color(0.43, 0.34, 0.31),
+	"rock_face": Color(0.45, 0.44, 0.43),
 	"snow_02": Color(0.65, 0.65, 0.66),
 	"yellow_plaster": Color(0.55, 0.47, 0.30),
 }
