@@ -72,6 +72,14 @@ func fit(slot: int, choice: int) -> void:
 	_refresh()
 
 
+## 목록 차례: 먼저 풀리는 총부터.
+static func in_unlock_order() -> Array:
+	var ids: Array = Armory.PRIMARIES.duplicate()
+	ids.sort_custom(func(a: int, b: int) -> bool:
+		return Progression.unlock_level(a) < Progression.unlock_level(b))
+	return ids
+
+
 func _weapon_list(room: float) -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -90,7 +98,7 @@ func _weapon_list(room: float) -> Control:
 		list = UiStyle.row(6)
 	list.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(list)
-	for id: int in Armory.PRIMARIES:
+	for id: int in in_unlock_order():
 		list.add_child(_weapon_card(id))
 	return scroll
 
@@ -99,7 +107,7 @@ func _weapon_list(room: float) -> Control:
 func _weapon_card(id: int) -> Control:
 	var card := MenuKit.card_toggle(_group, id, id == _shown)
 	# 좁은 화면의 가로 목록에서는 그림을 글자 위에 얹는다(낮으면 글자만).
-	var tall := 60.0 if _short else 78.0
+	var tall := 60.0 if _short else 65.0
 	if not _wide:
 		tall = 52.0 if _short else 104.0
 	card.custom_minimum_size = Vector2(0.0 if _wide else 136.0, tall)
@@ -149,10 +157,9 @@ func _refresh() -> void:
 			_detail.add_child(_slot_row(slot, int(chosen_parts[slot])))
 	else:
 		_detail.add_child(_locked_note())
-	_detail.add_child(_sidearm_row())
 
 
-## 총의 모습과 이름, 능력치 네 줄.
+## 총의 모습과 이름(늘 함께 드는 권총도), 능력치.
 func _weapon_head(build: int) -> Control:
 	var box: BoxContainer = UiStyle.row(20) if _wide else UiStyle.column(8)
 	var look := UiStyle.column(2)
@@ -162,7 +169,8 @@ func _weapon_head(build: int) -> Control:
 	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 118.0)))
 	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
 		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
-	look.add_child(UiStyle.caption(Armory.ROLES[_shown], UiStyle.TEXT_DIM))
+	look.add_child(MenuKit.trimmed(UiStyle.caption("%s  +  %s sidearm" % [
+		Armory.ROLES[_shown], Armory.title(Armory.SIDEARM)], UiStyle.TEXT_DIM)))
 	var stats := UiStyle.column(2 if _short else 8)
 	stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,7 +180,7 @@ func _weapon_head(build: int) -> Control:
 	var texts := _facts(build)
 	for index in mini(STAT_NAMES.size(), now.size()):
 		stats.add_child(StatBar.new(STAT_NAMES[index], float(now[index]), float(plain[index]),
-			texts[index]))
+			texts[index] if index < texts.size() else "%d" % roundi(float(now[index]) * 100.0)))
 	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
 	stats.add_child(UiStyle.label("%d rounds  ·  %.1f s reload" % [int(data.get("magazine_size")),
 		float(data.get("reload_time"))], UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
@@ -189,7 +197,6 @@ func _facts(build: int) -> Array:
 		"%d RPM" % roundi(60.0 / float(data.get("fire_interval"))),
 		"%d M" % roundi(float(data.get("falloff_start"))),
 		"%d MS" % roundi(float(data.get("ads_time")) * 1000.0),
-		"",
 	]
 
 
@@ -251,11 +258,3 @@ func _locked_note() -> Control:
 	box.add_child(UiStyle.label("%d XP to go. Kills, medals and finished matches earn XP."
 		% maxi(goal - xp, 0), UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
 	return box
-
-
-func _sidearm_row() -> Control:
-	var row := UiStyle.row(10)
-	row.add_child(MenuKit.picture(Armory.ICONS[Armory.SIDEARM], Vector2(52.0, 28.0)))
-	row.add_child(MenuKit.trimmed(UiStyle.label("%s sidearm, always carried"
-		% Armory.title(Armory.SIDEARM), UiStyle.SIZE_XS, UiStyle.TEXT_DIM)))
-	return row

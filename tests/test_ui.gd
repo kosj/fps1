@@ -7,6 +7,8 @@ const Hints := preload("res://game/ui/hud/hint_rules.gd")
 const MatchEvents := preload("res://game/ui/hud/match_events.gd")
 const NoticeStack := preload("res://game/ui/hud/notice_stack.gd")
 const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
+const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
+const Armory := preload("res://game/weapons/armory.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const CustomRandom := preload("res://game/ui/menu/custom_random.gd")
@@ -152,6 +154,16 @@ func test_allies_show_a_name_in_sight_and_an_arrow_behind_a_wall() -> String:
 	if WorldLabels.look(true, false, WorldLabels.NAME_RANGE + 1.0) != "arrow":
 		return "a far ally must only show an arrow"
 	return "" if WorldLabels.look(false, true, 90.0) == "name" else "the killer is always named"
+
+
+func test_loadout_lists_guns_in_the_order_they_unlock() -> String:
+	var ids := LoadoutView.in_unlock_order()
+	if ids.size() != Armory.PRIMARIES.size():
+		return "%d guns in the list, %d exist" % [ids.size(), Armory.PRIMARIES.size()]
+	for index in range(1, ids.size()):
+		if Progression.unlock_level(ids[index]) < Progression.unlock_level(ids[index - 1]):
+			return "%s comes too late" % Armory.title(ids[index])
+	return ""
 
 
 func test_kills_to_the_next_streak() -> String:

@@ -141,6 +141,7 @@ func _ready() -> void:
 	for part: Control in _parts.values():
 		_root.add_child(part)
 	_parts["notices"] = _notices
+	_parts["markers"] = _markers
 	streaks.changed.connect(func(states: Dictionary) -> void:
 		if _touch != null:
 			_touch.set("streaks", states))
@@ -150,6 +151,8 @@ func _ready() -> void:
 		wants_next = wants_next or what == "continue")
 	show_fps = Settings.show_fps()
 	get_viewport().size_changed.connect(_arrange)
+	# 경험치 알림처럼 나중에 붙는 것도 자리를 받는다.
+	child_entered_tree.connect(func(_node: Node) -> void: _arrange.call_deferred())
 	_arrange()
 
 

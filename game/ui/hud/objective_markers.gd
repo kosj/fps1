@@ -9,13 +9,15 @@ const NEAR := 9.0
 const LIFT := 3.0
 const TILE := 24.0
 const FADE_RADIUS := 90.0
+const REACH := Vector3(0.74, 0.74, 0.66)
 ## 가장자리에 붙은 표시끼리 떨어져 있어야 하는 거리(칸과 그 아래 거리 글자).
 const APART := Vector2(40.0, 48.0)
 
 ## 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지]. 미니맵이 받은 것과 같다.
 var spots: Array = []
-## 표시를 붙일 타원의 반지름(화면 절반에 대한 비율).
-var reach := Vector2(0.74, 0.66)
+## 표시를 붙일 타원의 반지름(화면 절반에 대한 비율): 왼쪽, 오른쪽, 위아래.
+## 휴대폰에서는 단추 밑에 깔리지 않게 좁아진다(hud_layout.gd).
+var reach := REACH
 
 
 func _init() -> void:
@@ -69,8 +71,12 @@ func _draw() -> void:
 		var distance := camera.global_position.distance_to(spot[1])
 		if distance < NEAR:
 			continue
-		var placed := pin(camera.unproject_position(world), camera.is_position_behind(world), size,
-			reach)
+		var seen := camera.unproject_position(world)
+		var behind := camera.is_position_behind(world)
+		# 뒤에 있는 것은 좌우가 뒤집혀 나온다(pin이 되돌린다).
+		var oval := Vector2(
+			reach.y if (seen.x > size.x * 0.5) != behind else reach.x, reach.z)
+		var placed := pin(seen, behind, size, oval)
 		var at: Vector2 = clear_of(placed[0], taken, size) if placed[1] else placed[0]
 		taken.append(at)
 		_draw_spot(at, bool(placed[1]), spot, distance)
