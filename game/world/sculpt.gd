@@ -103,10 +103,11 @@ func lattice(
 				beam(spots[level][next], spots[level + 1][corner], thick * 0.6, color)
 
 
-## 반구(위쪽이 up). 레이더 지붕, 둥근 꼭대기.
-func dome(center: Vector3, radius: float, color: Color, up := Vector3.UP, sides := 14) -> void:
+## 반구(위쪽이 up). 레이더 지붕, 둥근 꼭대기. 멀리서만 보이는 것은 sides와 rings를 줄인다.
+func dome(
+	center: Vector3, radius: float, color: Color, up := Vector3.UP, sides := 14, rings := 5
+) -> void:
 	var turn := _aim(up)
-	var rings := 5
 	var first := _vertices.size()
 	for ring in rings + 1:
 		var lift := PI * 0.5 * ring / rings

@@ -1,6 +1,7 @@
 extends RefCounted
-## 경기장 벽 너머의 마을과 야적장(보이기만 한다). 종류마다 멀티메시 하나라 수십 채를 놓아도 그리기 호출은
-## 종류 수만큼이다. 벽보다 높은 것들이라 안에서도 지평선에 보인다.
+## 경기장 벽 너머의 마을과 야적장(보이기만 한다). 종류마다 네 방향의 멀티메시로 모아, 수십 채를 놓아도 그리기
+## 호출이 적고 등 뒤의 것은 그리지 않는다. 벽보다 높은 것들이라 안에서도 지평선에 보인다.
+## 늘 25 m 넘게 떨어져 보이므로 삼각형을 아낀다(나무 하나에 400개 안쪽).
 ##
 ## 쓰는 법(맵의 _ready에서): Outskirts.add(self, {"tree": 60, "house": 24}, ARENA * 0.5, 150.0, BACKDROP)
 
@@ -66,12 +67,26 @@ static func _free(at: Vector3, gap: float, avoid: Array, taken: Array) -> bool:
 static func _plant(
 	parent: Node3D, kind: String, spots: Array[Transform3D], rng: RandomNumberGenerator
 ) -> void:
-	if spots.is_empty():
-		return
+	var sides := {}
+	for spot in spots:
+		var side := (1 if spot.origin.x > 0.0 else 0) + (2 if spot.origin.z > 0.0 else 0)
+		if not sides.has(side):
+			sides[side] = [] as Array[Transform3D]
+		(sides[side] as Array[Transform3D]).append(spot)
+	var mesh := _shape(kind)
+	for side: int in sides:
+		_cluster(parent, "Outskirts_%s_%d" % [kind, side], mesh, sides[side], rng)
+
+
+## 한쪽 방향에 있는 것들을 멀티메시 하나로 단다.
+static func _cluster(
+	parent: Node3D, title: String, mesh: ArrayMesh, spots: Array[Transform3D],
+	rng: RandomNumberGenerator
+) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
-	multimesh.mesh = _shape(kind)
+	multimesh.mesh = mesh
 	multimesh.instance_count = spots.size()
 	for index in spots.size():
 		multimesh.set_instance_transform(index, spots[index])
@@ -79,7 +94,7 @@ static func _plant(
 		var warm := rng.randf_range(0.94, 1.06)
 		multimesh.set_instance_color(index, Color(tone * warm, tone, tone / warm))
 	var instance := MultiMeshInstance3D.new()
-	instance.name = "Outskirts_" + kind
+	instance.name = title
 	instance.multimesh = multimesh
 	instance.material_override = Surfaces.painted(0.9, 0.0, true)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -96,7 +111,7 @@ static func _shape(kind: String) -> ArrayMesh:
 		"scrub":
 			for lump: Vector3 in [Vector3(0, 0.9, 0), Vector3(0.9, 0.6, 0.4), Vector3(-0.6, 0.7, 0.7)]:
 				var at := Vector3(lump.x, 0.0, lump.z)
-				work.dome(at, lump.y, LEAF.lerp(WALLS, 0.35), Vector3.UP, 7)
+				work.dome(at, lump.y, LEAF.lerp(WALLS, 0.35), Vector3.UP, 7, 3)
 		"house":
 			_house(work)
 		"shed":
@@ -134,8 +149,8 @@ static func _tree(work: Sculpt) -> void:
 		[Vector3(0.4, 5.9, 0.2), 1.5, -0.08],
 	]:
 		var tint := LEAF.darkened(lump[2]) if lump[2] >= 0.0 else LEAF.lightened(-float(lump[2]))
-		work.dome(lump[0], lump[1], tint, Vector3(0.1, 1.0, 0.05), 8)
-		work.dome(lump[0], lump[1], tint.darkened(0.35), Vector3(0.1, -1.0, 0.05), 8)
+		work.dome(lump[0], lump[1], tint, Vector3(0.1, 1.0, 0.05), 7, 3)
+		work.dome(lump[0], lump[1], tint.darkened(0.35), Vector3(0.1, -1.0, 0.05), 7, 2)
 
 
 ## 야자수: 휜 줄기와 늘어진 잎 아홉.
@@ -182,9 +197,9 @@ static func _stack(work: Sculpt) -> void:
 			break
 		var center := Vector3((row - 0.5) * 2.6, 1.3 + level * 2.6, 0.4 * level - 0.4)
 		work.box(center, Vector3(2.44, 2.56, 12.0), PAINTS[index])
-		for rib in 7:
+		for rib in 5:
 			for side: float in [-1.0, 1.0]:
 				work.box(
-					center + Vector3(side * 1.23, 0, (rib - 3) * 1.8), Vector3(0.06, 2.4, 0.5),
+					center + Vector3(side * 1.23, 0, (rib - 2) * 2.5), Vector3(0.06, 2.4, 0.7),
 					(PAINTS[index] as Color).darkened(0.14)
 				)

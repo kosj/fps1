@@ -42,7 +42,7 @@ server=$!
 trap 'kill $server; rm -rf "$out/next" "$out/live"' EXIT
 sleep 1
 # 844x390 화면의 PLAY: 세 번째 맵(Outpost)을 고르고 START MATCH.
-MENU_WAIT="${MENU_WAIT:-15000}" TAPS="422,215,1500;700,340,25000" GESTURES="shot,match" \
+MENU_WAIT="${MENU_WAIT:-15000}" TAPS="422,272,1500;700,352,25000" GESTURES="shot,match" \
   BEFORE_TAPS="ln -sfn '$out/next' '$out/live'; echo 'NEW DEPLOY' >> '$out/requests.log'" \
   THEN="reload;${base}v/0ld0ld0/index.html?map=depot&bots=1" \
   timeout 400 node tests/web/phone_check.mjs "$base" "$out/phone" mobile | tee "$out/browser.log"
