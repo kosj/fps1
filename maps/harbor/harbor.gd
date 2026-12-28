@@ -273,7 +273,10 @@ static func _shed_half() -> Array:
 ## 창고의 천장과 낮은 박공지붕(지붕도 충돌이 있다), 형광등.
 func _add_shed_top() -> void:
 	var ceiling := Vector3(SHED_SIZE.x + 0.4, 0.3, SHED_SIZE.y + 0.4)
-	add_box(Vector3(0.0, SHED_HEIGHT + 0.15, 0.0), ceiling, "shed_roof")
+	var at := Vector3(0.0, SHED_HEIGHT + 0.15, 0.0)
+	add_box(at, ceiling, "shed_roof")
+	# build_arena 뒤에 놓은 상자는 충돌만 생기므로 모양을 따로 그린다.
+	Kit.add_box_batch(self, [[at, ceiling]], Surfaces.material("shed_roof"))
 	var top := Vector3(0.0, SHED_HEIGHT + 0.31, 0.0)
 	var eaves := Vector2(ceiling.x, ceiling.z) + Vector2.ONE * 0.8
 	Dressing.add_gable_roof(self, top, eaves, 1.4, Surfaces.material("shed_roof"))

@@ -17,6 +17,7 @@ extends SceneTree
 
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
+const MapFiles := preload("res://game/world/map_files.gd")
 const ROOTS := ["res://game", "res://maps"]
 const EXTENSIONS := ["jpg", "png", "glb", "ogg", "wav", "ttf"]
 ## 가벼운 팩에 넣는 폴더.
@@ -117,6 +118,10 @@ func _used_by(map_name: String) -> Array[String]:
 	for path: String in _seen.values():
 		if path.begins_with(MAP_ROOT) and path.get_extension().to_lower() in EXTENSIONS \
 				and not found.has(path):
+			found.append(path)
+	# 창 없이 지으면 그릴 때만 읽는 파일(빛 볼륨, 소품, 자국)이 빠지므로 맵이 적어 둔 목록을 더한다.
+	for path: String in MapFiles.collect(map_name, root):
+		if not found.has(path):
 			found.append(path)
 	# 저사양 설정이면 색 텍스처만 쓴다. 같은 재질의 나머지 텍스처도 함께 담는다.
 	for path: String in found.duplicate():

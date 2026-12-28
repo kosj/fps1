@@ -8,7 +8,7 @@ const Dressing := preload("res://maps/dressing.gd")
 const QUAY_EDGE := 48.0
 const WATER_Y := -1.6
 const LAND_LENGTH := 2400.0
-const CRANE_RED := Color(0.62, 0.2, 0.11)
+const CRANE_BLUE := Color(0.26, 0.34, 0.41)
 const CRANE_GREY := Color(0.72, 0.73, 0.74)
 ## 화물선 갑판 위 컨테이너 색(녹, 파랑, 초록, 회색, 흰색, 주황).
 const CARGO_COLORS := [
@@ -102,12 +102,12 @@ static func _crane_parts(parts: Array, base: Vector3, sea: float, raised: bool) 
 	for leg_x: float in [-0.5, 0.5]:
 		for leg_z: float in [-0.5, 0.5]:
 			var at := base + Vector3(leg_x * gauge, height * 0.5, leg_z * depth)
-			_box(parts, at, Vector3(1.4, height, 1.4), CRANE_RED)
+			_box(parts, at, Vector3(1.4, height, 1.4), CRANE_BLUE)
 		# 다리 사이의 가로대(아래와 중간).
 		for y: float in [6.0, 20.0]:
-			_box(parts, base + Vector3(leg_x * gauge, y, 0.0), Vector3(1.0, 1.0, depth), CRANE_RED)
+			_box(parts, base + Vector3(leg_x * gauge, y, 0.0), Vector3(1.0, 1.0, depth), CRANE_BLUE)
 	var portal := Vector3(gauge + 3.0, 3.0, depth + 1.4)
-	_box(parts, base + Vector3(0.0, height + 1.5, 0.0), portal, CRANE_RED)
+	_box(parts, base + Vector3(0.0, height + 1.5, 0.0), portal, CRANE_BLUE)
 	var house := base + Vector3(-sea * 2.0, height + 5.2, 0.0)
 	_box(parts, house, Vector3(9.0, 4.5, 7.0), CRANE_GREY)
 	var top := base + Vector3(0.0, height + 3.6, 0.0)
@@ -119,12 +119,12 @@ static func _crane_parts(parts: Array, base: Vector3, sea: float, raised: bool) 
 		var boom := BoxMesh.new()
 		boom.size = Vector3(48.0, 2.2, 2.6)
 		var place := Transform3D(Basis(Vector3.BACK, sea * angle), pivot + tilt * 24.0)
-		parts.append([boom, place, CRANE_RED])
+		parts.append([boom, place, CRANE_BLUE])
 	else:
 		# 바다 위로 뻗은 붐과 육지 쪽 뒷붐, 붐 위를 달리는 트롤리, 붐을 잡아 주는 꼭대기 틀.
-		_box(parts, top + Vector3(sea * 24.0, 0.0, 0.0), Vector3(78.0, 2.2, 2.6), CRANE_RED)
+		_box(parts, top + Vector3(sea * 24.0, 0.0, 0.0), Vector3(78.0, 2.2, 2.6), CRANE_BLUE)
 		_box(parts, top + Vector3(sea * 34.0, -2.2, 0.0), Vector3(4.0, 2.4, 4.0), CRANE_GREY)
-		_box(parts, top + Vector3(sea * 4.0, 6.0, 0.0), Vector3(1.2, 12.0, 1.2), CRANE_RED)
+		_box(parts, top + Vector3(sea * 4.0, 6.0, 0.0), Vector3(1.2, 12.0, 1.2), CRANE_BLUE)
 
 
 ## 정박한 화물선: 검푸른 선체와 붉은 흘수선, 선미의 흰 선교, 갑판 위에 줄줄이 쌓인 컨테이너.
@@ -149,7 +149,7 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 	_box(parts, stern, Vector3(beam - 2.0, 16.0, 12.0), Color(0.86, 0.87, 0.86))
 	var windows := Vector3(beam - 1.6, 1.4, 12.4)
 	_box(parts, stern + Vector3(0.0, 5.5, 0.0), windows, Color(0.06, 0.08, 0.1))
-	_box(parts, stern + Vector3(0.0, 12.5, -2.0), Vector3(5.0, 9.0, 6.0), CRANE_RED)
+	_box(parts, stern + Vector3(0.0, 12.5, -2.0), Vector3(5.0, 9.0, 6.0), CRANE_BLUE)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
 	for bay in 9:

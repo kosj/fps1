@@ -219,7 +219,8 @@ func mirror(point: Vector3) -> Vector3:
 
 
 ## 충돌이 있는 상자 구조물 하나. 그 크기의 엄폐물 모델이 있으면 모델을, 없으면 상자를 보여 준다.
-## build_arena 안에서 놓은 상자는 종류마다 한 메시로 묶고, 그 뒤에 따로 놓은 상자는 바로 그린다.
+## build_arena 안에서 놓은 상자는 종류마다 한 메시로 묶는다. 그 뒤에 놓은 상자는 충돌만 생기므로
+## 부른 쪽이 Kit.add_box_batch로 그린다.
 func add_box(center: Vector3, size: Vector3, kind: String) -> void:
 	layout_boxes.append([center, size, kind])
 	Kit.add_solid(self, center, size)

@@ -69,9 +69,8 @@ static var _meshes := {}
 
 ## 맵의 소품 파일이 있으면 읽어 놓는다. 서버에서도 부른다(충돌).
 static func decorate(map: Node3D) -> void:
-	var folder := map.scene_file_path.get_base_dir()
-	var path := "%s/decor_%s.gd" % [folder, folder.get_file()]
-	if folder.is_empty() or not ResourceLoader.exists(path):
+	var path := decor_path(map.scene_file_path)
+	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
 		return
 	var decor: Script = load(path)
 	var constants := decor.get_script_constant_map()
@@ -81,6 +80,12 @@ static func decorate(map: Node3D) -> void:
 	for method: Dictionary in decor.get_script_method_list():
 		if method["name"] == "build":
 			decor.call("build", map)
+
+
+## 맵 씬의 소품 파일: maps/<맵>/decor_<맵>.gd.
+static func decor_path(scene_path: String) -> String:
+	var folder := scene_path.get_base_dir()
+	return "%s/decor_%s.gd" % [folder, folder.get_file()]
 
 
 ## 소품 목록에 180도 돌린 짝을 더한다. 맵이 대칭이라 두 팀의 엄폐물이 같아야 한다.
