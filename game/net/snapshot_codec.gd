@@ -26,7 +26,7 @@ static func pack(
 	return pack_rows(tick, last_seq, coasted, own, encode_rows(others), others.size())
 
 
-## 참가자 줄을 바이트로. 한 사람은 늘 ROW_BYTES라, 서버는 한 번만 만들어 사람마다 자기 줄만 빼고 쓴다.
+## 참가자 줄을 바이트로. 한 사람은 늘 ROW_BYTES라, 서버는 한 번만 만들어 사람마다 보일 줄만 골라 쓴다.
 static func encode_rows(others: Array) -> PackedByteArray:
 	var buffer := StreamPeerBuffer.new()
 	for row: Array in others:
@@ -39,9 +39,17 @@ static func encode_rows(others: Array) -> PackedByteArray:
 	return buffer.data_array
 
 
-## index번째 줄을 뺀 나머지.
-static func without_row(rows: PackedByteArray, index: int) -> PackedByteArray:
-	return rows.slice(0, index * ROW_BYTES) + rows.slice((index + 1) * ROW_BYTES)
+## 고른 줄들만(sight.gd의 shown_to). 이어진 줄은 한꺼번에 옮긴다.
+static func pick_rows(rows: PackedByteArray, chosen: PackedInt32Array) -> PackedByteArray:
+	var picked := PackedByteArray()
+	var from := 0
+	while from < chosen.size():
+		var to := from + 1
+		while to < chosen.size() and chosen[to] == chosen[to - 1] + 1:
+			to += 1
+		picked.append_array(rows.slice(chosen[from] * ROW_BYTES, (chosen[to - 1] + 1) * ROW_BYTES))
+		from = to
+	return picked
 
 
 static func pack_rows(

@@ -66,6 +66,23 @@ func test_matching_prediction_is_left_alone() -> String:
 	return "" if (made[1] as Array).size() == 4 else "%d inputs kept" % (made[1] as Array).size()
 
 
+func test_being_placed_is_not_a_wrong_prediction() -> String:
+	# 접속 직후: 서버는 다른 자리에 세웠고 아직 내 입력을 하나도 받지 못했다. 그 자리에서 다시 시작한다.
+	var made := _run(4)
+	var body: FakeBody = made[0]
+	var stats := _stats()
+	Prediction.reconcile(body, made[1], 0, [Vector3(50.0, 0.0, 0.0), Vector3.ZERO, 0], TICK, stats)
+	if not is_equal_approx(body.global_position.x, 54.0):
+		return "started at %f" % body.global_position.x
+	Prediction.reconcile(body, made[1], 2, [Vector3(52.0, 0.0, 0.0), Vector3.ZERO, 0], TICK, stats)
+	# 태어나서 옮겨진 것(placed)은 따라가되 세지 않는다.
+	Prediction.reconcile(
+		body, made[1], 3, [Vector3(9.0, 0.0, 0.0), Vector3.ZERO, 0], TICK, stats, 0, true)
+	if not is_equal_approx(body.global_position.x, 10.0):
+		return "did not follow the respawn: %f" % body.global_position.x
+	return "" if stats["max_error"] == 0.0 and stats["corrections"] == 0 else "counted %s" % stats
+
+
 func test_wrong_prediction_is_replayed_from_the_server_state() -> String:
 	# 서버에서는 3번 입력까지 2m만 갔다(벽에 막혔다). 남은 입력 셋을 다시 돌려 5m가 된다.
 	var made := _run(6)

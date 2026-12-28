@@ -20,7 +20,7 @@ extends Node
 ##   --server --port=7777        서버로 실행
 ##   --connect=127.0.0.1:7777    서버에 접속 (wss://host/path 형식도 가능, 웹은 주소창에 ?connect=...)
 ##   --map=res://...tscn         맵 지정
-##   --bot=strafer|shooter|runner 사람 대신 봇이 조작(자동 테스트)
+##   --bot=strafer|shooter|runner|thrower|hunter 사람 대신 봇이 조작(자동 테스트)
 ##   --vote=1 --propose=<코드>   그 봇이 다음 판 투표에서 고를 번호와, 제안할 규칙 코드(자동 테스트)
 ##   --net-delay-ms=50           나쁜 회선 흉내(자동 테스트). 흔들림과 막힘은 game/net/test_line.gd
 ##   --no-lagcomp                지연 보상 끄기(비교 테스트)
@@ -28,6 +28,9 @@ extends Node
 ##   --speedhack                 입력을 두 배로 보낸다(서버가 막는지 보는 자동 테스트)
 ##   --match-seconds=90          한 판의 시간(자동 테스트)
 ##   --perf                      5초마다 프레임 시간과 통신량을 찍는다(웹은 ?perf=1)
+##   --print=<글자>              내용 지문(game/net/content_print.gd)을 셈하지 않고 이것으로 한다(자동 테스트)
+##   --cut-at=9                  접속하고 9초 뒤에 회선이 끊긴 척한다(다시 붙는지 보는 자동 테스트)
+##   --stop-file=<경로>          이 파일이 생기면 접속한 사람들에게 알리고 서버를 끈다(tools/serve.sh)
 ##   --exit-after=10             N초 뒤 통계를 출력하고 종료. --crash도 주면 인사 없이 죽는다(자동 테스트)
 ##   --expect-...                종료 시 검증할 조건(자동 테스트)
 
@@ -102,6 +105,7 @@ static var _left_game := false
 var mode := Mode.LOCAL_MATCH
 var stats := {
 	"connected": false,
+	"connects": 0,
 	"grenades": 0,
 	"blast_hits": 0,
 	"flashed": 0,
@@ -148,13 +152,14 @@ var _exit_after := 0.0
 var _bot: ScriptBot
 var _local = null
 # 판정 권한이 있는 쪽(서버, 로컬 대전)의 참가자 목록.
-# id -> {kind("peer"|"bot"|"local"), player, team, bot, avatar, queue, last_seq, queued_seq,
-#        history, respawn, kills, deaths}
+# id -> 기록. 처음의 칸은 Authority.new_entry가 만들고, 판의 규칙마다 제 칸을 더한다. 접속한 사람의 입력과
+# 확인 번호는 link(peer_link.gd)에 있다.
 var _peers := {}
 var _clock := MatchClock.new()
 var _director := BotDirector.new()
 ## 서버에 접속한 쪽의 예측과 보간. 접속했을 때만 있다.
 var _client: NetClient
+var _connector: Connector
 ## 접속을 받는 쪽의 통신. 서버일 때만 있다.
 var _server: NetServer
 ## 지난번에 화면에 그린 상태(혼자 하는 경기).
@@ -206,6 +211,8 @@ func _ready() -> void:
 		_bot = ScriptBot.new(str(_args["bot"]))
 		_bot.wants_vote = int(_args.get("vote", "-1"))
 		_bot.wants_rules = str(_args.get("propose", ""))
+		_bot.sees = _director.clear
+		_bot.way = func(from: Vector3) -> Array: return _director.stroll(from, _map)
 	var direct := OS.has_feature("dedicated_server")
 	for key: String in DIRECT_START_ARGS:
 		direct = direct or _args.has(key)
@@ -426,6 +433,8 @@ func _apply_quality() -> void:
 
 func _return_to_menu() -> void:
 	_left_game = true
+	if _client != null and not _client.away and _local != null:
+		_rpc_2_link.rpc_id(1, {"bye": true})
 	multiplayer.multiplayer_peer = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()
@@ -473,8 +482,9 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if _pause != null:
-		# 접속 중에는 접속 안내 화면(BACK 버튼)이 대신한다.
-		_pause.visible = _local != null and _pause.wanted(_local)
+		# 접속 중이거나 다시 붙는 동안에는 접속 안내 화면(BACK 버튼)이 대신한다.
+		_pause.visible = _local != null and not (_client != null and _client.away) \
+			and _pause.wanted(_local)
 	if not _started or mode != Mode.CLIENT:
 		return
 	_client.draw(Engine.get_physics_interpolation_fraction())
@@ -523,18 +533,31 @@ func _start_server(port: int) -> void:
 		get_tree().quit(1)
 
 
-## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃]. 이것을 받아야 판에 넣는다.
+## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃, 그 밖의 것(NetClient.greeting)]. 이것을 받아야 판에 넣는다.
 ## 이름이 가장 앞이라 RPC 번호가 늘 0이다(고도는 이름순으로 번호를 매긴다). 그래서 다른 버전끼리도 통한다.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_0_hello(version: int, wanted_name: String, loadout: int) -> void:
+func _rpc_0_hello(version: int, wanted_name: String, loadout: int, more: Dictionary = {}) -> void:
 	if _server != null:
-		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout)
+		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout, more)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_1_refused(reason: String) -> void:
 	stats["refused"] = reason
+	_connector.stop()
 	_on_connection_lost(reason)
+
+
+## 접속 자체에 관한 소식. 서버는 자리 표(token)와 다시 시작한다는 것(restart)을, 클라이언트는 스스로 나간다는
+## 것(bye)을 알린다.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_2_link(news: Dictionary) -> void:
+	if _server != null:
+		_server.take_news(multiplayer.get_remote_sender_id(), news)
+	elif _client != null:
+		_client.token = str(news.get("token", _client.token))
+		if news.has("restart"):
+			_connector.expect_restart()
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
@@ -774,21 +797,35 @@ func _start_client(address: String) -> void:
 	_client = NetClient.new(self, stats, _args.has("perf"))
 	_client.line = NetClient.TestLine.new(_args)
 	_client.speedhack = _args.has("speedhack")
-	var connector := Connector.new()
-	add_child(connector)
-	connector.connected.connect(_on_connected)
-	connector.failed.connect(_on_connection_lost)
-	connector.start(address)
+	_connector = Connector.new()
+	add_child(_connector)
+	_connector.connected.connect(_on_connected)
+	_connector.dropped.connect(_on_dropped)
+	_connector.failed.connect(_on_connection_lost)
+	_connector.start(address)
 
 
+## 접속했다. 경기 중에 끊겼다가 다시 붙은 것이면 몸과 경험치는 그대로 쓴다.
 func _on_connected() -> void:
 	stats["connected"] = true
-	_local = _spawn_player(true, 0)
-	_local.weapon.resolve_shot = _client_resolve_shot
+	stats["connects"] += 1
+	if _local == null:
+		_local = _spawn_player(true, 0)
+		_local.weapon.resolve_shot = _client_resolve_shot
+		_start_xp()
+		if _args.has("cut-at"):
+			get_tree().create_timer(float(_args["cut-at"])).timeout.connect(_connector.drop)
 	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
-		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary())
-	_start_xp()
+		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
+		_client.greeting(_args))
 	print("connected as peer %d" % multiplayer.get_unique_id())
+
+
+## 경기 중에 끊겼다. 다시 붙는 동안 멈춰 있고, 그사이 창을 닫아도 남게 경험치를 저장해 둔다.
+func _on_dropped() -> void:
+	_client.leave(_view)
+	if _view.xp != null:
+		_view.xp.flush()
 
 
 func _on_connection_lost(reason: String) -> void:

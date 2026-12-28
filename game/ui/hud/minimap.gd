@@ -17,6 +17,7 @@ const VIEW_METERS := 42.0
 const IMAGE_PPM := 6.0
 const IMAGE_MARGIN := 1.5
 const PING_TIME := 2.4
+const FRESH_SHOT := 500
 const DEATH_TIME := 4.0
 const VIEW_CONE := 0.62
 const ZONE_INSET := 12.0
@@ -98,7 +99,8 @@ func set_others(rows: Array) -> void:
 			_ally_alive[id] = alive
 			continue
 		var fired := int(row[5])
-		if alive and _fired_seen.has(id) and fired > int(_fired_seen[id]):
+		# 처음 보는 적(서버는 보이거나 들리는 적만 보낸다)은 방금 쏜 것만 센다.
+		if alive and fired > int(_fired_seen.get(id, Time.get_ticks_msec() - FRESH_SHOT)):
 			_pings[id] = [flat, PING_TIME]
 		elif not alive:
 			_pings.erase(id)

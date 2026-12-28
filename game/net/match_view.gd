@@ -8,6 +8,7 @@ const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const AvatarPool := preload("res://game/net/avatar_pool.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
@@ -60,6 +61,8 @@ var last_kill: Array = []
 ## 경기의 세부 규칙과, 서버가 함께 보내는 그 밖의 상태(Roster.extra_status).
 var custom := CustomRules.new()
 var extra := {}
+## 서버가 지금은 보내지 않는 사람들의 몸.
+var pool := AvatarPool.new()
 ## 데스캠을 켠 횟수(자동 검사 보고).
 var death_cams := 0
 
@@ -486,7 +489,8 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 		_own_assists = assists
 
 
-## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.
+## 서버 스냅샷의 다른 참가자 줄로 아바타를 움직인다. 서버는 보이거나 들리는 사람만 보내므로(sight.gd) 줄이 없는
+## 사람은 숨겨 두고(쓰러진 몸은 다 보인 뒤에), 점수판에도 없으면 떠난 것이라 지운다.
 ## avatars는 id -> RemoteAvatar 사전이고 이 함수가 내용을 바꾼다.
 func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array) -> void:
 	_avatars = avatars
@@ -495,9 +499,10 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		var id: int = row[0]
 		seen[id] = true
 		if not avatars.has(id):
-			var created := RemoteAvatar.new()
-			parent.add_child(created)
-			avatars[id] = created
+			# 못 본 사이에 쓰러진 사람은 이제 와서 쓰러뜨리지 않는다.
+			if (int(row[3]) & Protocol.FLAG_ALIVE) == 0:
+				continue
+			avatars[id] = pool.take(parent, id, row[1])
 		var avatar: RemoteAvatar = avatars[id]
 		var flags: int = row[3]
 		var is_low := (flags & Protocol.FLAG_LOW) != 0
@@ -519,9 +524,9 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 			if not quiet:
 				avatar.set_meta("fired_at", Time.get_ticks_msec())
 	for id: int in avatars.keys():
-		if not seen.has(id):
-			avatars[id].queue_free()
-			avatars.erase(id)
+		if not seen.has(id) and not avatars[id].is_lying():
+			pool.put(avatars, id)
+	pool.tidy(parent, avatars, _rows, _own_id)
 
 
 ## 매 틱 다른 참가자를 살펴 터치 조준 보조 대상과 미니맵을 갱신한다.

@@ -62,21 +62,19 @@ func test_a_bad_line_delays_but_never_reorders_or_loses() -> String:
 	return "" if longest >= 20 else "a 400 ms stall delivered at most %d at once" % longest
 
 
-func test_everyone_gets_all_the_others_and_not_himself() -> String:
+func test_chosen_rows_arrive_whole_and_in_order() -> String:
 	var rows: Array = []
 	for index in 4:
 		rows.append([100 + index, Vector3(index, 0, 0), 0.0, 0, index % 2, 0.0])
 	var bytes := SnapshotCodec.encode_rows(rows)
 	var own := [Vector3.ZERO, Vector3.ZERO, 0, false, 0.0, Vector3.ZERO, Vector3.ZERO, 0.0, 0, 1.8,
 		1.6, false, 0.0, 0.0]
-	for index in 4:
-		var data := SnapshotCodec.pack_rows(
-			1, 1, 0, own, SnapshotCodec.without_row(bytes, index), 3)
+	for chosen: Array in [[], [0], [3], [1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2, 3]]:
+		var picked := SnapshotCodec.pick_rows(bytes, PackedInt32Array(chosen))
+		var data := SnapshotCodec.pack_rows(1, 1, 0, own, picked, chosen.size())
 		var ids: Array = SnapshotCodec.unpack(data)[4].map(func(row: Array) -> int: return row[0])
-		var wanted: Array = [100, 101, 102, 103]
-		wanted.erase(100 + index)
-		if ids != wanted:
-			return "player %d was sent %s" % [100 + index, ids]
+		if ids != chosen.map(func(index: int) -> int: return 100 + index):
+			return "asked for %s, got %s" % [chosen, ids]
 	return ""
 
 
