@@ -121,6 +121,8 @@ func build() -> void:
 ## 들고 있는 무기를 바꾼다. id는 game/weapons/armory.gd의 무기 번호.
 ## 머리 위 이름표. 아군에게만 보인다(적은 이름을 숨겨 위치를 들키지 않게 한다).
 func set_tag(text: String, shown: bool) -> void:
+	if _audio != null:
+		_audio.ally = shown
 	shown = shown and text != ""
 	if _tag == null:
 		if not shown:
@@ -163,6 +165,12 @@ func set_weapon(id: int) -> void:
 	var muzzle := _rifle.find_child("muzzle", true, false) as Node3D
 	_flash.position = muzzle.position if muzzle != null else Vector3(0.0, 0.0, -0.7)
 	_rifle.add_child(_flash)
+
+
+## 서버가 알려 준 장전 상태. 가까이서 장전 소리가 들린다.
+func set_reloading(on: bool) -> void:
+	if _audio != null:
+		_audio.reloading(on)
 
 
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).

@@ -1,0 +1,189 @@
+extends RefCounted
+## 소리 버스와 음량을 한곳에서 다룬다. 설정 화면은 값을 저장하고 apply()만 부르면 된다.
+## 모든 소리는 play()로 튼다. 화면 없이 도는 서버와 봇 경기(headless)에서는 아무것도 틀지 않는다.
+##
+## 버스는 위에서 아래로만 이어진다:
+##   Master ← Effects ← Field ← Weapons, World, Ambience
+##                    ← UI
+##          ← Voice, Music
+## Field는 게임 세계의 소리다. 섬광탄에 맞으면 이 버스만 먹먹해진다.
+##
+## 웹에서는 소리를 브라우저가 직접 틀어(샘플 방식) 버스 효과가 듣지 않는다. 그래서 먹먹함과
+## 넘침 막기를 브라우저의 필터로 따로 건다(_web_setup).
+
+const Settings := preload("res://game/core/settings.gd")
+
+## [이름, 보낼 버스, 기본 음량(dB)]. 순서가 버스 번호다(보낼 버스가 늘 앞에 있어야 한다).
+const BUSES := [
+	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", 0.0],
+	["Weapons", "Field", 0.0], ["World", "Field", 0.0], ["Ambience", "Field", 0.0],
+	["UI", "Effects", 0.0], ["Voice", "Master", 0.0], ["Music", "Master", 0.0],
+]
+## 설정 키(0~1) → 그 값이 정하는 버스.
+const SLIDERS := {
+	"audio/master": "Master", "audio/effects": "Effects",
+	"audio/voice": "Voice", "audio/music": "Music",
+}
+const SILENT_DB := -80.0
+const CLEAR_HZ := 20000.0
+## 이보다 큰 소리는 누른다(폭발 여러 개가 겹칠 때만 닿는다).
+const CEILING_DB := -1.0
+## 말이나 큰 소리에 자리를 내줄 때 줄어들고 돌아오는 빠르기(dB/초).
+const DUCK_DOWN := 40.0
+const DUCK_UP := 12.0
+
+## 화면이 없어도 소리를 튼다. 실제 재생을 재는 테스트와 녹음 도구만 켠다.
+static var force := false
+
+static var _ready_buses := false
+## 버스 이름 → [줄일 양(dB), 남은 시간(초), 지금 줄인 양(dB)].
+static var _ducks := {}
+static var _filter: AudioEffectLowPassFilter
+
+
+## 소리를 틀 수 있는지. 서버와 화면 없는 봇 경기는 아무도 듣지 않으므로 틀지 않는다.
+static func audible() -> bool:
+	return force or DisplayServer.get_name() != "headless"
+
+
+## AudioStreamPlayer, 2D, 3D 어느 것이든 튼다. 틀었으면 true.
+static func play(player: Node, from := 0.0) -> bool:
+	if player == null or not audible() or not player.is_inside_tree():
+		return false
+	player.call("play", from)
+	return true
+
+
+## 버스를 만들고(처음 한 번) 저장된 음량을 옮긴다. 설정이 바뀔 때마다 불러도 된다.
+static func apply() -> void:
+	_build()
+	for key: String in SLIDERS:
+		_refresh(SLIDERS[key])
+
+
+## 저장된 음량(0~1). 예전 음악 설정은 켜고 끄는 값이었다: 참은 1, 거짓은 0.
+static func volume(key: String) -> float:
+	return clampf(float(Settings.read(key, 1.0)), 0.0, 1.0)
+
+
+## 음량을 저장하고 바로 옮긴다.
+static func set_volume(key: String, value: float) -> void:
+	Settings.write(key, clampf(value, 0.0, 1.0))
+	apply()
+
+
+## 0~1을 dB로. 귀는 비율로 듣기 때문에 제곱해서, 가운데가 절반쯤 크기로 들리게 한다.
+static func slider_db(value: float) -> float:
+	return SILENT_DB if value <= 0.0 else maxf(linear_to_db(value * value), SILENT_DB)
+
+
+## bus를 seconds 동안 amount dB만큼 줄인다(아나운서가 말하는 동안 총소리를 낮추는 식).
+static func duck(bus: String, amount: float, seconds: float) -> void:
+	var now: Array = _ducks.get(bus, [0.0, 0.0, 0.0])
+	_ducks[bus] = [maxf(amount, now[0] if now[1] > 0.0 else 0.0), maxf(seconds, now[1]), now[2]]
+
+
+## 매 프레임 줄인 음량을 움직인다(자동 로드 UiSound가 부른다).
+static func tick(delta: float) -> void:
+	for bus: String in _ducks.keys():
+		var state: Array = _ducks[bus]
+		state[1] = maxf(state[1] - delta, 0.0)
+		var goal: float = state[0] if state[1] > 0.0 else 0.0
+		state[2] = move_toward(state[2], goal, (DUCK_DOWN if goal > state[2] else DUCK_UP) * delta)
+		_refresh(bus)
+		if state[1] <= 0.0 and state[2] <= 0.0:
+			_ducks.erase(bus)
+
+
+## 게임 세계의 소리를 hz 아래만 들리게 한다. CLEAR_HZ 이상이면 되돌린다.
+static func muffle(hz: float) -> void:
+	_build()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.fps1Audio && window.fps1Audio.muffle(%f)" % hz, true)
+		return
+	var bus := AudioServer.get_bus_index("Field")
+	if _filter == null:
+		_filter = AudioEffectLowPassFilter.new()
+		AudioServer.add_bus_effect(bus, _filter)
+	_filter.cutoff_hz = hz
+	AudioServer.set_bus_effect_enabled(bus, 0, hz < CLEAR_HZ)
+
+
+static func _refresh(bus: String) -> void:
+	var index := AudioServer.get_bus_index(bus)
+	if index < 0:
+		return
+	var level := 0.0
+	for row: Array in BUSES:
+		if row[0] == bus:
+			level = row[2]
+	for key: String in SLIDERS:
+		if SLIDERS[key] == bus:
+			level += slider_db(volume(key))
+	if _ducks.has(bus):
+		level -= float(_ducks[bus][2])
+	AudioServer.set_bus_volume_db(index, maxf(level, SILENT_DB))
+
+
+static func _build() -> void:
+	if _ready_buses and AudioServer.bus_count >= BUSES.size():
+		return
+	_ready_buses = true
+	# add_bus()는 웹에서 새 버스를 Master 앞에 끼워 넣는다. 개수를 정하면 뒤에 차례로 생긴다.
+	AudioServer.bus_count = BUSES.size()
+	for index in range(1, BUSES.size()):
+		AudioServer.set_bus_name(index, BUSES[index][0])
+	if OS.has_feature("web"):
+		_web_setup()
+	for index in range(1, BUSES.size()):
+		AudioServer.set_bus_send(index, BUSES[index][1])
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.fps1Audio && window.fps1Audio.done()", true)
+		return
+	var limiter := AudioEffectHardLimiter.new()
+	limiter.ceiling_db = CEILING_DB
+	AudioServer.add_bus_effect(0, limiter)
+
+
+## 웹: 버스끼리 이을 때(set_bus_send) 그 사이에 브라우저의 필터를 끼운다. Field → Effects에는
+## 저역 통과, Master로 가는 길에는 넘침을 누르는 압축기. 잇는 일이 끝나면 done()이 되돌린다.
+static func _web_setup() -> void:
+	JavaScriptBridge.eval("""(function () {
+	if (window.fps1Audio) { return; }
+	var join = AudioNode.prototype.connect, order = %s, step = 0, low = null, squash = null;
+	AudioNode.prototype.connect = function (to) {
+		var via = order[step++];
+		if (!(to instanceof AudioNode) || !via) { return join.apply(this, arguments); }
+		var ctx = this.context;
+		if (via === 'low') {
+			low = ctx.createBiquadFilter();
+			low.type = 'lowpass'; low.frequency.value = %f; low.Q.value = 0.5;
+			join.call(this, low); return join.call(low, to);
+		}
+		if (!squash) {
+			squash = ctx.createDynamicsCompressor();
+			squash.threshold.value = -8; squash.knee.value = 6; squash.ratio.value = 20;
+			squash.attack.value = 0.002; squash.release.value = 0.12;
+			var back = ctx.createGain(); back.gain.value = %f;
+			join.call(squash, back); join.call(back, to);
+		}
+		return join.call(this, squash);
+	};
+	window.fps1Audio = {
+		done: function () { AudioNode.prototype.connect = join; },
+		muffle: function (hz) {
+			if (low) { low.frequency.setTargetAtTime(Math.min(hz, 20000), low.context.currentTime, 0.02); }
+		}
+	};
+})()""" % [JSON.stringify(_web_route()), CLEAR_HZ, db_to_linear(-3.4)], true)
+
+
+## 버스를 잇는 차례대로, 그 사이에 끼울 것: "low"(저역 통과), "squash"(압축기), ""(없음).
+static func _web_route() -> Array:
+	var route: Array = []
+	for index in range(1, BUSES.size()):
+		if BUSES[index][0] == "Field":
+			route.append("low")
+		else:
+			route.append("squash" if BUSES[index][1] == "Master" else "")
+	return route

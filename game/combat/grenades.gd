@@ -6,10 +6,8 @@ extends Node3D
 signal exploded(owner_id: int, at: Vector3, kind: String)
 
 const Effects := preload("res://game/fx/effects.gd")
-const SOUND := preload("res://game/audio/sfx/explosion.ogg")
-const FLASH_SOUND := preload("res://game/audio/sfx/flashbang.ogg")
+const WorldSound := preload("res://game/audio/world_sound.gd")
 ## 땅이나 벽에 튈 때 나는 쇳소리. 이 속도(m/s)보다 느리게 부딪히면 내지 않는다.
-const BOUNCE_SOUND := preload("res://game/audio/sfx/bounce.ogg")
 const BOUNCE_SOUND_SPEED := 1.5
 ## 던지는 힘. 눈높이에서 정면으로 던지면 17 m쯤, 20도 위로 32 m쯤, 가장 멀리(40도쯤) 39 m쯤
 ## 날아가 처음 땅에 닿는다(Warzone 수류탄이 약 30 m, 튀어서 50 m까지 가는 것을 맵 크기에 맞춰 줄였다).
@@ -153,34 +151,15 @@ func tick(delta: float) -> void:
 func _explode(at: Vector3, kind: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = SOUND
 	if kind == "flash":
 		# 섬광탄: 하얀 섬광과 날카로운 파열음.
 		Effects.flash_burst(self, at)
-		audio.stream = FLASH_SOUND
 	else:
 		Effects.explosion(self, at)
-	audio.unit_size = 22.0
-	audio.max_distance = 120.0
-	audio.volume_db = 2.0
-	add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	WorldSound.at(self, "flashbang" if kind == "flash" else "explosion", at)
 
 
 ## 튈 때의 쇳소리. 세게 부딪힐수록 크다(speed는 면에 수직인 속도, m/s).
 func _clink(at: Vector3, speed: float) -> void:
-	if speed < BOUNCE_SOUND_SPEED or DisplayServer.get_name() == "headless":
-		return
-	var audio := AudioStreamPlayer3D.new()
-	audio.stream = BOUNCE_SOUND
-	audio.unit_size = 5.0
-	audio.max_distance = 40.0
-	audio.volume_db = clampf(linear_to_db(speed / 10.0), -18.0, 0.0)
-	audio.pitch_scale = randf_range(0.92, 1.1)
-	add_child(audio)
-	audio.global_position = at
-	audio.play()
-	audio.finished.connect(audio.queue_free)
+	if speed >= BOUNCE_SOUND_SPEED:
+		WorldSound.at(self, "bounce", at, clampf(linear_to_db(speed / 10.0), -18.0, 0.0))

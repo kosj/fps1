@@ -32,3 +32,5 @@ const SLOT_SHIFT := 8
 const SLOT_MASK := 15
 ## 들고 있는 총에 소음기가 있다(game/weapons/attachments.gd). 총소리가 작고 미니맵에 뜨지 않는다.
 const FLAG_SUPPRESSED := 128
+## 장전하고 있다. 가까이 있는 사람에게 장전 소리를 들려준다.
+const FLAG_RELOADING := 32768
