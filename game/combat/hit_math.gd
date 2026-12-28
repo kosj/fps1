@@ -6,6 +6,9 @@ const STAND_HEIGHT := 1.8
 const LOW_HEIGHT := 1.1
 const BODY_HALF_WIDTH := 0.3
 const HEAD_HALF := 0.14
+## 가슴 위쪽(어깨에서 명치까지)의 아래 끝 높이(m). 몸통 상자에서 이보다 위를 맞히면 가슴이다.
+const CHEST_BOTTOM := 1.1
+const LOW_CHEST_BOTTOM := 0.5
 
 
 ## 광선과 축 정렬 상자의 교차 거리. 맞지 않으면 -1.
@@ -29,7 +32,7 @@ static func ray_box(origin: Vector3, direction: Vector3, center: Vector3, half: 
 	return near
 
 
-## 발 위치가 feet인 플레이어에 대한 판정. [거리, 헤드샷 여부]를 돌려주고 빗나가면 거리가 -1.
+## 발 위치가 feet인 플레이어에 대한 판정. [거리, 헤드샷 여부, 가슴 위쪽인지]를 돌려주고 빗나가면 거리가 -1.
 ## 머리와 몸통을 모두 지나면 먼저 닿는 쪽을 택한다.
 static func player_hit(origin: Vector3, direction: Vector3, feet: Vector3, low: bool) -> Array:
 	var height := LOW_HEIGHT if low else STAND_HEIGHT
@@ -41,8 +44,24 @@ static func player_hit(origin: Vector3, direction: Vector3, feet: Vector3, low: 
 	var body := ray_box(origin, direction, body_center, body_half)
 	var head := ray_box(origin, direction, head_center, head_half)
 	if head >= 0.0 and (body < 0.0 or head <= body):
-		return [head, true]
-	return [body, false]
+		return [head, true, false]
+	return [body, false, body >= 0.0 and is_chest(origin.y + direction.y * body - feet.y, low)]
+
+
+## 발에서 잰 높이(m)가 가슴 위쪽인지.
+static func is_chest(height: float, low: bool) -> bool:
+	return height >= (LOW_CHEST_BOTTOM if low else CHEST_BOTTOM)
+
+
+## 탄이 지나간 줄(from에서 to까지)이 point에 가장 가까웠던 거리(m)와 그 자리: [거리, 위치].
+## 귓가를 스친 탄을 알아내는 데 쓴다.
+static func closest_pass(from: Vector3, to: Vector3, point: Vector3) -> Array:
+	var along := to - from
+	var span := along.length_squared()
+	var at := from
+	if span > 0.000001:
+		at = from + along * clampf((point - from).dot(along) / span, 0.0, 1.0)
+	return [at.distance_to(point), at]
 
 
 ## 위치 기록([틱, 위치, low] 목록)에서 특정 틱의 [위치, low]를 보간해 구한다. 기록이 없으면 빈 배열.

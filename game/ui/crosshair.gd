@@ -1,30 +1,64 @@
 extends Control
-## 조준선과 히트마커. 퍼짐이 커지면 벌어지고, 정조준하면 사라진다.
+## 화면 가운데의 총격 정보: 조준선(퍼짐만큼 벌어진다), 산탄이 퍼지는 원, 히트마커와 킬 마커,
+## 피격 방향, 발밑 수류탄 경고, 들고 있는 수류탄의 남은 신관, 저격 조준경.
+## 벌어진 틈은 실제 퍼짐 각도와 같은 크기다(gap_pixels): 조준선 안쪽 어디로든 탄이 갈 수 있다.
 
 const CrosshairStyle := preload("res://game/ui/crosshair_style.gd")
 const LINE_WIDTH := 2.0
 const HIT_TIME := 0.18
+## 킬 마커는 더 오래, 크게 튀어나왔다가 제 크기로 줄어든다.
+const KILL_TIME := 0.45
+const KILL_POP := 0.6
 const HIT_COLOR := Color(1.0, 1.0, 1.0)
 const HEADSHOT_COLOR := Color(1.0, 0.85, 0.3)
 const KILL_COLOR := Color(1.0, 0.25, 0.2)
+const DAMAGE_RADIUS := 120.0
+const GRENADE_RADIUS := 96.0
+const GRENADE_COLOR := Color(1.0, 0.62, 0.12)
+const COOK_RADIUS := 26.0
+## 신관이 이만큼 타면 고리가 붉어진다(곧 손에서 터진다).
+const COOK_DANGER := 0.7
+const DIAGONALS := [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]
 
 var spread_deg := 2.0
 var aim_blend := 0.0
 var fov := 80.0
+## 산탄이 조준점 둘레로 퍼지는 각도(도). 0이면 원을 그리지 않는다.
+var pellet_deg := 0.0
 ## 조준경을 쓰는 총을 정조준했을 때 1에 가까워진다. 조준경 화면(검은 테두리와 십자선)을 그린다.
 var scope_blend := 0.0
 
 ## 하드코어 규칙: 조준선을 그리지 않는다(히트마커와 조준경은 그린다).
 var hide_lines := false
-## 피격 방향 표시. 각 항목은 [화면 기준 각도(라디안, 0이 정면, 시계 방향), 불투명도].
+## 피격 방향 표시. 각 항목은 [화면 기준 각도(라디안, 0이 정면, 시계 방향), 불투명도, 세기(0~1)].
 var damage_marks: Array = []
+## 발밑의 수류탄: [화면 기준 각도, 가까운 정도(0~1), 터질 때까지 남은 시간(초)].
+var grenade_marks: Array = []
+## 들고 있는 수류탄의 신관이 탄 정도(0~1). 0이면 그리지 않는다.
+var cook := 0.0
 
 var _hit_left := 0.0
+var _hit_time := HIT_TIME
 var _hit_color := HIT_COLOR
+var _hit_ring := false
+
+
+## 퍼짐 각도가 화면에서 차지하는 길이(픽셀). view_fov는 세로 시야각, height는 화면 높이.
+static func gap_pixels(angle_deg: float, view_fov: float, height: float) -> float:
+	var half := tan(deg_to_rad(clampf(view_fov, 1.0, 170.0)) * 0.5)
+	return tan(deg_to_rad(clampf(angle_deg, 0.0, 80.0))) / half * height * 0.5
+
+
+## 킬 마커의 크기 배율. left는 남은 시간의 비율(1에서 0으로).
+static func kill_scale(left: float) -> float:
+	var pop := clampf((left - 0.6) / 0.4, 0.0, 1.0)
+	return 1.0 + KILL_POP * pop * pop
 
 
 func flash_hit(headshot: bool, killed: bool) -> void:
-	_hit_left = HIT_TIME
+	_hit_time = KILL_TIME if killed else HIT_TIME
+	_hit_left = _hit_time
+	_hit_ring = killed and headshot
 	_hit_color = HIT_COLOR
 	if killed:
 		_hit_color = KILL_COLOR
@@ -41,22 +75,93 @@ func _draw() -> void:
 	var center := size / 2.0
 	var alpha := 1.0 - aim_blend
 	if alpha > 0.01 and not hide_lines:
-		# 퍼짐 각도를 화면 픽셀로 근사한다. 모양과 색은 설정을 따른다.
-		CrosshairStyle.draw(self, center, 4.0 + spread_deg * size.y / maxf(fov, 1.0), alpha)
+		_draw_lines(center, alpha)
 	if scope_blend > 0.01:
 		_draw_scope(center)
 	for mark: Array in damage_marks:
-		var middle := float(mark[0]) - PI / 2.0
-		var mark_color := Color(1.0, 0.15, 0.1, 0.85 * float(mark[1]))
-		draw_arc(center, 120.0, middle - 0.3, middle + 0.3, 12, mark_color, 7.0)
+		_draw_damage(center, mark)
+	for mark: Array in grenade_marks:
+		_draw_grenade(center, mark)
+	if cook > 0.0:
+		_draw_cook(center)
 	if _hit_left > 0.0:
-		var hit_alpha := _hit_left / HIT_TIME
-		var color := Color(_hit_color.r, _hit_color.g, _hit_color.b, hit_alpha)
-		var shade := Color(0.0, 0.0, 0.0, 0.5 * hit_alpha)
-		for direction: Vector2 in [Vector2(1, 1), Vector2(1, -1), Vector2(-1, 1), Vector2(-1, -1)]:
-			var unit := direction.normalized()
-			draw_line(center + unit * 6.0, center + unit * 16.0, shade, LINE_WIDTH + 2.5)
-			draw_line(center + unit * 7.0, center + unit * 15.0, color, LINE_WIDTH + 0.5)
+		_draw_hit(center)
+
+
+## 조준선. 모양과 색은 설정을 따른다. 산탄은 대부분 안에 박히는 원을 그린다.
+func _draw_lines(center: Vector2, alpha: float) -> void:
+	if pellet_deg <= 0.0:
+		CrosshairStyle.draw(
+			self, center, maxf(gap_pixels(spread_deg, fov, size.y), 4.0), alpha)
+		return
+	var color := CrosshairStyle.tint(alpha)
+	var shade := Color(0.0, 0.0, 0.0, 0.5 * alpha)
+	var gap := gap_pixels(spread_deg + pellet_deg, fov, size.y)
+	for side in 4:
+		var from := side * PI * 0.5 + PI * 0.25 - 0.5
+		draw_arc(center, gap, from, from + 1.0, 14, shade, LINE_WIDTH + 2.0)
+		draw_arc(center, gap, from, from + 1.0, 14, color, LINE_WIDTH)
+	draw_circle(center, 2.5, shade)
+	draw_circle(center, 1.5, color)
+
+
+## 맞은 방향의 붉은 호. 크게 맞을수록 넓고 두껍다.
+func _draw_damage(center: Vector2, mark: Array) -> void:
+	var strength := float(mark[2]) if mark.size() > 2 else 0.5
+	var middle := float(mark[0]) - PI / 2.0
+	var half := lerpf(0.16, 0.42, strength)
+	var color := Color(1.0, 0.15, 0.1, lerpf(0.6, 0.95, strength) * float(mark[1]))
+	draw_arc(center, DAMAGE_RADIUS, middle - half, middle + half, 16, color,
+		lerpf(4.0, 11.0, strength))
+
+
+## 수류탄 쪽을 가리키는 화살표와 수류탄 그림. 터질 때가 가까울수록 빨리 깜박인다.
+func _draw_grenade(center: Vector2, mark: Array) -> void:
+	var direction := Vector2.UP.rotated(float(mark[0]))
+	var across := direction.orthogonal()
+	var closeness := clampf(float(mark[1]), 0.0, 1.0)
+	var left := maxf(float(mark[2]), 0.0)
+	var beat := lerpf(40.0, 12.0, minf(left, 2.0) / 2.0)
+	var pulse := 0.72 + 0.28 * sin(Time.get_ticks_msec() * 0.001 * beat)
+	var color := Color(GRENADE_COLOR, pulse)
+	var shade := Color(0.0, 0.0, 0.0, 0.55 * pulse)
+	var scale_by := lerpf(0.85, 1.25, closeness)
+	var at := center + direction * GRENADE_RADIUS
+	draw_circle(at, 15.0 * scale_by, shade)
+	draw_circle(at + Vector2(0.0, 2.5) * scale_by, 6.0 * scale_by, color)
+	draw_rect(Rect2(at + Vector2(-2.5, -8.0) * scale_by, Vector2(5.0, 5.0) * scale_by), color)
+	draw_line(at + Vector2(2.0, -7.0) * scale_by, at + Vector2(7.0, -1.0) * scale_by, color, 2.0)
+	var tip := at + direction * 27.0 * scale_by
+	var base := at + direction * 18.0 * scale_by
+	draw_colored_polygon(PackedVector2Array([
+		tip, base + across * 8.0 * scale_by, base - across * 8.0 * scale_by]), color)
+
+
+## 들고 있는 수류탄의 남은 신관: 위에서부터 줄어드는 고리.
+func _draw_cook(center: Vector2) -> void:
+	var left := clampf(1.0 - cook, 0.0, 1.0)
+	var color := KILL_COLOR if cook > COOK_DANGER else GRENADE_COLOR
+	draw_arc(center, COOK_RADIUS, 0.0, TAU, 40, Color(0.0, 0.0, 0.0, 0.4), 6.0)
+	draw_arc(center, COOK_RADIUS, -PI / 2.0, -PI / 2.0 + TAU * left, 40, color, 3.5)
+
+
+func _draw_hit(center: Vector2) -> void:
+	var left := _hit_left / _hit_time
+	var killed := _hit_time == KILL_TIME
+	var alpha := minf(left * 1.6, 1.0) if killed else left
+	var grow := kill_scale(left) if killed else 1.0
+	var color := Color(_hit_color, alpha)
+	var shade := Color(0.0, 0.0, 0.0, 0.5 * alpha)
+	var near := 7.0 * grow
+	var far := (19.0 if killed else 15.0) * grow
+	var width := LINE_WIDTH + (1.5 if killed else 0.5)
+	for direction: Vector2 in DIAGONALS:
+		var unit := direction.normalized()
+		draw_line(center + unit * (near - 1.0), center + unit * (far + 1.0), shade, width + 2.0)
+		draw_line(center + unit * near, center + unit * far, color, width)
+	if _hit_ring:
+		draw_arc(center, far + 5.0, 0.0, TAU, 32, shade, 4.5)
+		draw_arc(center, far + 5.0, 0.0, TAU, 32, Color(HEADSHOT_COLOR, alpha), 2.5)
 
 
 func _draw_scope(center: Vector2) -> void:

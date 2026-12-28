@@ -56,7 +56,7 @@ var show_fps := false:
 		show_fps = value
 		if _fps != null:
 			_fps.visible = value
-## 조준선.
+## 조준선. 총격 연출(player_feedback.gd)이 산탄 원, 수류탄 경고 같은 값을 바로 넣는다.
 var crosshair: Crosshair:
 	get:
 		return _crosshair
@@ -319,9 +319,9 @@ func set_zones(items: Array) -> void:
 ## 킬 로그 한 줄. mine이면 나와 관련된 줄로 강조한다.
 func add_kill(
 	killer: String, killer_color: Color, victim: String, victim_color: Color,
-	headshot: bool, mine: bool
+	headshot: bool, mine: bool, how := []
 ) -> void:
-	_feed.add(killer, killer_color, victim, victim_color, headshot, mine)
+	_feed.add(killer, killer_color, victim, victim_color, headshot, mine, how)
 
 
 func set_damage_marks(marks: Array) -> void:

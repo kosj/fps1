@@ -31,11 +31,16 @@ static func refresh() -> void:
 	_dot = Options.on("crosshair_dot")
 
 
+## 고른 색. 산탄 원처럼 따로 그리는 조준선도 같은 색을 쓴다.
+static func tint(alpha: float) -> Color:
+	refresh()
+	return Color(_color, 0.95 * alpha)
+
+
 ## center에 조준선을 그린다. gap은 퍼짐으로 벌어진 거리(px), alpha는 진하기.
 ## 밝은 하늘과 눈밭에서도 보이도록 어두운 테두리를 먼저 그린다.
 static func draw(canvas: CanvasItem, center: Vector2, gap: float, alpha: float) -> void:
-	refresh()
-	var color := Color(_color, 0.95 * alpha)
+	var color := tint(alpha)
 	var shade := Color(0.0, 0.0, 0.0, 0.55 * alpha)
 	var reach := LINE_LENGTH * _size
 	if _shape == "circle":

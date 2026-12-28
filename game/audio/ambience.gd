@@ -12,6 +12,8 @@ const SurfaceSound := preload("res://game/audio/surface_sound.gd")
 const SFX := "res://game/audio/sfx/"
 ## 바탕 소리의 크기(dB). 파일이 -20 LUFS이므로 듣는 자리에서 -46 LUFS가 된다. 발소리가 묻히지 않는다.
 const BED_DB := -26.0
+## 계속 도는 짧은 소리(펌프)를 웹에서 겹치는 시간(초).
+const HUM_OVERLAP := 0.6
 const RANGES := {
 	"near": {"unit": 5.0, "max": 45.0, "cap": -14.0, "bus": "Ambience"},
 	"far": {"unit": 18.0, "max": 150.0, "cap": -14.0, "bus": "Ambience"},
@@ -49,7 +51,6 @@ const SPOTS := {
 var _bed: AudioStream
 ## [표의 줄, 자리, 다음까지 남은 시간].
 var _spots: Array = []
-var _hum: AudioStreamPlayer3D
 
 
 ## 맵에 배경음을 붙인다. bed는 맵이 정한 바탕 소리 파일이다.
@@ -75,9 +76,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	for spot: Array in _spots:
 		var row: Dictionary = spot[0]
-		if not row.has("every"):
-			_keep_humming(row, spot[1])
-			continue
 		spot[2] -= delta
 		if spot[2] > 0.0:
 			continue
@@ -92,8 +90,10 @@ func _place() -> void:
 	var map := get_parent()
 	for row: Dictionary in SPOTS.get(SurfaceSound.map_name(map), []):
 		var point := find_spot(map.get("layout_boxes"), str(row["at"]))
-		var wait: Array = row.get("every", [0, 0])
-		_spots.append([row, point, randf_range(1.0, float(wait[1]))])
+		if row.has("every"):
+			_spots.append([row, point, randf_range(1.0, float(row["every"][1]))])
+		else:
+			_hum(row, point)
 
 
 ## at으로 시작하는 재질의 상자 가운데 가장 큰 것의 자리. "sky"면 경기장 위 바깥쪽,
@@ -122,21 +122,11 @@ static func _range(row: Dictionary) -> Dictionary:
 	return RANGES[row.get("range", "near")]
 
 
-## 계속 도는 소리는 플레이어 하나로 이어 튼다.
-func _keep_humming(row: Dictionary, point: Vector3) -> void:
-	if _hum == null:
-		var shape := _range(row)
-		var loop := WorldSound.stream(SFX + str(row["sound"]) + ".ogg").duplicate() as AudioStream
-		loop.set("loop", true)
-		_hum = AudioStreamPlayer3D.new()
-		_hum.stream = loop
-		_hum.unit_size = shape["unit"]
-		_hum.max_distance = shape["max"]
-		_hum.max_db = shape["cap"]
-		_hum.volume_db = row["db"]
-		_hum.panning_strength = WorldSound.PANNING
-		_hum.bus = &"Ambience"
-		add_child(_hum)
-		_hum.global_position = point
-	if not _hum.playing:
-		Mixer.play(_hum)
+## 계속 도는 소리. 처음 한 번만 부른다.
+func _hum(row: Dictionary, point: Vector3) -> void:
+	var loop := LoopPlayer.new()
+	add_child(loop)
+	loop.setup(WorldSound.stream(SFX + str(row["sound"]) + ".ogg"), &"Ambience", HUM_OVERLAP,
+		_range(row).merged({"panning": WorldSound.PANNING}))
+	loop.place(point)
+	loop.start(row["db"], 1.5)

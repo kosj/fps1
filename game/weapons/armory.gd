@@ -10,6 +10,8 @@ const WEAPONS := [
 	preload("res://game/weapons/data/sniper_lr12.tres"),
 	preload("res://game/weapons/data/pistol_p9.tres"),
 	preload("res://game/weapons/data/knife_k7.tres"),
+	preload("res://game/weapons/data/dmr_dr8.tres"),
+	preload("res://game/weapons/data/lmg_l75.tres"),
 ]
 ## 선택 화면의 아이콘(옆모습). tools/asset_pipeline/build_weapons.py --icons로 만든다.
 const ICONS := [
@@ -19,9 +21,15 @@ const ICONS := [
 	preload("res://game/ui/icons/sniper_lr12.png"),
 	preload("res://game/ui/icons/pistol_p9.png"),
 	preload("res://game/ui/icons/knife_k7.png"),
+	preload("res://game/ui/icons/dmr_dr8.png"),
+	preload("res://game/ui/icons/lmg_l75.png"),
 ]
-const ROLES := ["Assault rifle", "Submachine gun", "Shotgun", "Sniper rifle", "Pistol", "Knife"]
-const PRIMARIES := [0, 1, 2, 3]
+const ROLES := [
+	"Assault rifle", "Submachine gun", "Shotgun", "Sniper rifle", "Pistol", "Knife",
+	"Marksman rifle", "Light machine gun",
+]
+## 고를 수 있는 주무기(선택 화면의 차례이기도 하다).
+const PRIMARIES := [0, 1, 2, 7, 6, 3]
 const SIDEARM := 4
 const KNIFE := 5
 const DEFAULT_PRIMARY := 0
@@ -30,7 +38,9 @@ const DEFAULT_PRIMARY := 0
 const MAX_SHOT_DAMAGE := 100.0
 const MAX_RPM := 950.0
 const MAX_RANGE := 70.0
-const SLOWEST_ADS := 0.4
+const SLOWEST_ADS := 0.45
+## 반동 막대가 바닥이 되는 세기(정조준 중 1초에 위로 튀는 도). 손으로 넘기는 총은 한 발의 튐으로 잰다.
+const WILDEST_CLIMB := 9.0
 
 
 static func is_primary(id: int) -> bool:
@@ -66,7 +76,7 @@ static func title(id: int) -> String:
 	return str(WEAPONS[id].get("display_name"))
 
 
-## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작]. build는 부착물.
+## 선택 화면에 보여 줄 능력치(0~1): [피해, 연사, 사거리, 조작, 반동 제어]. build는 부착물.
 static func stats(id: int, build := 0) -> Array:
 	var data: Resource = Attachments.apply(WEAPONS[id], build)
 	var shot := float(data.get("damage")) * int(data.get("pellets"))
@@ -78,4 +88,17 @@ static func stats(id: int, build := 0) -> Array:
 		clampf(rpm / MAX_RPM, 0.05, 1.0),
 		clampf(reach / MAX_RANGE, 0.05, 1.0),
 		clampf(handling, 0.05, 1.0),
+		clampf(1.0 - _climb(data) / WILDEST_CLIMB, 0.05, 1.0),
 	]
+
+
+## 정조준하고 1초 동안 쏘면 위로 튀는 각도(도). 느린 총은 첫 발의 튐.
+static func _climb(data: Resource) -> float:
+	var pattern: PackedVector2Array = data.get("recoil_pattern")
+	if pattern.is_empty():
+		return 0.0
+	var shots := clampi(ceili(1.0 / float(data.get("fire_interval"))), 1, 12)
+	var sum := 0.0
+	for index in shots:
+		sum += absf(pattern[mini(index, pattern.size() - 1)].y)
+	return sum * float(data.get("ads_recoil_scale"))
