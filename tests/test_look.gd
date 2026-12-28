@@ -6,6 +6,7 @@ const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
 const Props := preload("res://game/world/props.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
+const ContainerMarks := preload("res://game/world/container_marks.gd")
 const Rooms := preload("res://game/world/rooms.gd")
 const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
@@ -68,6 +69,21 @@ func test_layout_hash_changes_with_boxes_and_sun() -> String:
 		return "moving a box must change the hash"
 	if first == WorldLight.layout_hash(boxes, Vector3.BACK):
 		return "turning the sun must change the hash"
+	return ""
+
+
+## 스텐실 한 장에 모은 칸끼리 겹치면 회사 이름 옆에 엉뚱한 조각이 함께 찍힌다.
+func test_container_stencils_do_not_overlap() -> String:
+	var names: Array = ContainerMarks.CELLS.keys()
+	var sheet := Rect2(Vector2.ZERO, Image.load_from_file(
+		ProjectSettings.globalize_path(ContainerMarks.ATLAS)).get_size())
+	for index in names.size():
+		var cell: Rect2 = ContainerMarks.CELLS[names[index]]
+		if not sheet.encloses(cell):
+			return "%s leaves the sheet" % names[index]
+		for other in range(index + 1, names.size()):
+			if cell.intersects(ContainerMarks.CELLS[names[other]]):
+				return "%s overlaps %s" % [names[index], names[other]]
 	return ""
 
 

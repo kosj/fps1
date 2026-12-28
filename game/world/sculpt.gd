@@ -20,6 +20,8 @@ const FACES := [
 ## 칠의 밝기에 곱하는 값. 텍스처를 입힌 맵 재질 옆에서 새로 칠한 것처럼 떠 보이지 않게 맞춘다.
 const TONE := 0.72
 
+## 땅보다 낮은 수로 바닥에 선 것이면 참: 재질이 튄 흙을 땅이 아니라 수로 바닥에서부터 잰다.
+var sunk := false
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -207,7 +209,8 @@ func _cap(
 func _add(point: Vector3, normal: Vector3, color: Color) -> void:
 	_vertices.append(_place * point)
 	_normals.append((_tilt * normal).normalized())
-	_colors.append(Color(color.r * TONE, color.g * TONE, color.b * TONE))
+	var foot := 0.0 if sunk else 1.0
+	_colors.append(Color(color.r * TONE, color.g * TONE, color.b * TONE, foot))
 
 
 func _quad(a: int, b: int, c: int, d: int) -> void:

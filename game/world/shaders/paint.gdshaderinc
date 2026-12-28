@@ -1,5 +1,6 @@
 // 텍스처 없이 칠한 물체(합친 배경 구조물, 탱크, 드럼통)의 재질: 색 하나에 얼룩, 빗물 자국, 녹을 얹는다.
-// 켜는 것: LOW_GRAPHICS, VERTEX_PAINT 정점 색을 곱한다(harbor_dressing.merged로 합친 메시),
+// 켜는 것: LOW_GRAPHICS, VERTEX_PAINT 정점 색을 곱한다(harbor_dressing.merged로 합친 메시. 알파 0은 땅보다
+// 낮은 수로 바닥에 선 것),
 // FAR 경기장 밖 배경(구운 빛과 그림자를 읽지 않는다).
 
 #include "res://game/world/shaders/world_light.gdshaderinc"
@@ -12,14 +13,17 @@ uniform float roughness = 0.6;
 uniform float metallic = 0.0;
 
 varying vec3 paint;
+varying float sunk;
 
 void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 #ifdef VERTEX_PAINT
 	paint = painted_color(COLOR.rgb);
+	sunk = 1.0 - COLOR.a;
 #else
 	paint = vec3(1.0);
+	sunk = 0.0;
 #endif
 }
 
@@ -55,7 +59,7 @@ void fragment() {
 #ifndef FAR
 		vec3 light = baked_light(at, n);
 		float open = light.x;
-		float low = exp(-above_floor(at.y) * 3.0);
+		float low = exp(-above_floor(at.y, sunk) * 3.0);
 		rust = max(rust, smoothstep(0.4, 1.0, low + (fine.r - 0.5) * 0.7));
 #else
 		vec3 light = vec3(1.0, 0.3, 1.0);

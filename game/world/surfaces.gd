@@ -160,6 +160,7 @@ const SHADER_VALUES := [
 ## 직접 만든 칠한 골판(tools/asset_pipeline/make_container.py). 얼룩은 옅고, orm의 파랑이 녹슨 자리다.
 const PAINTED_STEEL := "container_paint"
 const STEEL_BLOTCH := 0.45
+const STEEL_GRAIN := 0.35
 ## 회벽이 떨어져 나간 자리(bare)에 보이는 벽돌.
 const UNDER_PLASTER := "red_brick_03"
 ## 색 텍스처마다의 평균 색(tests/test_look.gd가 그림과 견준다). tint는 여기에 곱하는 값이라, 눈에 보이는
@@ -314,6 +315,7 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 		if spec["map"] == PAINTED_STEEL:
 			made.set_shader_parameter("chipped", 1.0)
 			made.set_shader_parameter("blotch", STEEL_BLOTCH)
+			made.set_shader_parameter("grainy", STEEL_GRAIN)
 		if spec.has("bare") and variant in ["boxes", "coat"]:
 			made.set_shader_parameter("bare", spec["bare"])
 			made.set_shader_parameter("under_map", _use(TEXTURE_DIR + UNDER_PLASTER + "_diff.jpg"))

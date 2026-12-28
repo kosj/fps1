@@ -11,7 +11,7 @@ const SHADER := "res://game/world/shaders/stencil%s.gdshader"
 const ATLAS_SIZE := Vector2(1024.0, 768.0)
 ## 그림의 칸(픽셀). tools/asset_pipeline/make_container_marks.py의 CELLS와 같다.
 const CELLS := {
-	"logo_0": Rect2(0, 0, 512, 128), "logo_1": Rect2(512, 0, 512, 128),
+	"logo_0": Rect2(0, 0, 512, 128), "logo_1": Rect2(512, 0, 448, 128),
 	"logo_2": Rect2(0, 128, 512, 128), "logo_3": Rect2(512, 128, 512, 128),
 	"code_0": Rect2(0, 256, 256, 128), "code_1": Rect2(256, 256, 256, 128),
 	"code_2": Rect2(512, 256, 256, 128), "code_3": Rect2(768, 256, 256, 128),

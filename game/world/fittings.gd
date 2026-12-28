@@ -41,7 +41,9 @@ static func dress(map: Node3D) -> void:
 		if kind == "machine":
 			_machine(work, marks, box[0], box[1])
 		elif kind in SLABS:
+			work.sunk = false
 			_slab(work, box[0], box[1], SLAB_TONES.get(kind, CONCRETE))
+	work.sunk = false
 	for ramp: Array in map.get("half_ramps"):
 		if ramp[4] == "steps":
 			_stairs(work, ramp[0], ramp[1], ramp[2])
@@ -67,6 +69,7 @@ static func _machine(work: Sculpt, marks: ContainerMarks, center: Vector3, size:
 	var place := _facing(center, size)
 	var pick := absi(int(center.x * 3.0) + int(center.z * 5.0))
 	var paint: Color = CABINETS[pick % CABINETS.size()]
+	work.sunk = place.origin.y < -0.05
 	work.at(place)
 	work.box(Vector3(0, 0.05, 0), Vector3(wide + 0.05, 0.1, deep + 0.05), FRAME)
 	work.box(Vector3(0, high - 0.02, 0), Vector3(wide + 0.09, 0.05, deep + 0.09), paint.darkened(0.1))

@@ -15,7 +15,7 @@ from make_grunge import noise as tile_noise
 
 W, H = 1024, 768
 CELLS = {
-    "logo_0": (0, 0, 512, 128), "logo_1": (512, 0, 512, 128),
+    "logo_0": (0, 0, 512, 128), "logo_1": (512, 0, 448, 128),
     "logo_2": (0, 128, 512, 128), "logo_3": (512, 128, 512, 128),
     "code_0": (0, 256, 256, 128), "code_1": (256, 256, 256, 128),
     "code_2": (512, 256, 256, 128), "code_3": (768, 256, 256, 128),
@@ -81,7 +81,8 @@ for index, name in enumerate(LOGOS):
         size -= 2
         font = face("Anton-Regular", size)
     words(draw, (mark, 62), name, font, WHITE, "lm")
-    put(f"logo_{index}", image)
+    # 이름이 짧은 회사의 칸은 좁다. 남은 자리에 다른 칸(paint)이 있다.
+    put(f"logo_{index}", image.crop((0, 0, CELLS[f"logo_{index}"][2] * OVER, 128 * OVER)))
 
 for index, code in enumerate(CODES):
     image, draw = sheet(256, 128)
