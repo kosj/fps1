@@ -6,9 +6,9 @@
 #include "res://game/world/shaders/world_light.gdshaderinc"
 
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 cloth : source_color = vec3(0.36, 0.34, 0.28);
-uniform vec3 cloth_dark : source_color = vec3(0.25, 0.25, 0.21);
-uniform vec3 cloth_light : source_color = vec3(0.47, 0.43, 0.34);
+uniform vec3 cloth : source_color = vec3(0.30, 0.285, 0.235);
+uniform vec3 cloth_dark : source_color = vec3(0.215, 0.215, 0.18);
+uniform vec3 cloth_light : source_color = vec3(0.365, 0.34, 0.27);
 
 varying vec3 baked;
 
@@ -23,7 +23,7 @@ void fragment() {
 	float region = baked.g * 5.0;
 	bool woven = region < 1.5;
 	float fold = baked.b;
-	vec3 marks = texture(detail, UV / 0.06).rgb;
+	vec3 marks = texture(detail, UV / (woven ? 0.06 : 0.034)).rgb;
 	float relief = woven ? marks.r : marks.g;
 	vec3 color;
 	float rough;
@@ -39,21 +39,21 @@ void fragment() {
 	} else if (region < 2.5) {
 		color = vec3(0.185, 0.185, 0.19);
 		rough = 0.68;
-		depth = 0.00055;
+		depth = 0.00016;
 	} else if (region < 3.5) {
 		color = vec3(0.30, 0.275, 0.235);
 		rough = 0.82;
-		depth = 0.0007;
+		depth = 0.0002;
 	} else if (region < 4.5) {
 		color = vec3(0.115, 0.115, 0.12);
 		rough = 0.55;
-		depth = 0.0002;
+		depth = 0.0001;
 	} else {
 		color = vec3(0.25, 0.29, 0.21);
 		rough = 0.6;
 		depth = 0.0001;
 	}
-	color *= 0.80 + 0.36 * relief;
+	color *= woven ? 0.80 + 0.36 * relief : 0.90 + 0.17 * relief;
 	color *= 1.0 - 0.55 * fold;
 	rough += (0.5 - relief) * 0.12;
 #ifndef LOW_GRAPHICS

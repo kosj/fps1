@@ -35,7 +35,7 @@ void fragment() {
 			luma = pow(luma, 1.0 / 2.2);
 		}
 		float cloth = smoothstep(0.40, 0.49, luma);
-		vec3 dyed = team * mix(0.62, 1.08, smoothstep(0.42, 0.60, luma));
+		vec3 dyed = team * mix(0.34, 0.84, smoothstep(0.44, 0.61, luma));
 		vec3 color = mix(texel * gear * 1.45, dyed, cloth);
 		vec3 light = baked_light(world_position, n);
 		float open = light.x * (0.6 + 0.4 * light.z);

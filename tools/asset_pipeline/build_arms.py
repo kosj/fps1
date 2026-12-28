@@ -287,7 +287,12 @@ def tube(name, profile, segments, flat=0.86, lift=-0.004, wrinkle=None):
         for seg in range(segments):
             bm.faces.new((grid[ring][seg], grid[ring][(seg + 1) % segments],
                           grid[ring + 1][(seg + 1) % segments], grid[ring + 1][seg]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # 양 끝이 뚫린 관은 바깥을 저절로 알 수 없다. 첫 마디가 바깥을 보게 맞춘다(접힌 안쪽은 따라 뒤집힌다).
+    bm.normal_update()
+    bm.faces.ensure_lookup_table()
+    center = Vector((0.0, profile[0][0], lift))
+    if (bm.faces[0].calc_center_median() - center).dot(bm.faces[0].normal) < 0.0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -316,7 +321,7 @@ def build_sleeve(name):
     for ring in range(rings + 1):
         t = ring / rings
         y = near + (far - near) * t ** 1.25
-        profile.append((y, 0.0425 + 0.017 * min(t * 1.8, 1.0)))
+        profile.append((y, 0.0365 + 0.0145 * min(t * 1.8, 1.0)))
     sleeve = tube(name + "_sleeve", profile, 30, wrinkle=folds)
 
     def valley(at):
@@ -329,8 +334,8 @@ def build_sleeve(name):
     set_data(sleeve, "sleeve", valley, wrap)
     # 끝단: 조금 조인 납작한 띠. 안쪽 턱이 있어 소매 속이 들여다보이지 않는다.
     cuff = tube(name + "_cuff", [
-        (-0.070, 0.0445), (-0.066, 0.0452), (-0.046, 0.0412), (-0.0425, 0.0398),
-        (-0.0425, 0.0372), (-0.050, 0.030), (-0.055, 0.024),
+        (-0.070, 0.0385), (-0.066, 0.0392), (-0.046, 0.0362), (-0.0425, 0.0350),
+        (-0.0425, 0.0330), (-0.050, 0.028), (-0.055, 0.023),
     ], 30)
 
     def stitch(at):

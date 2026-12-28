@@ -2,7 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-path="res://.godot/imported/fx_atlas.png-0.ctex"
+uid="uid://dakp1rsrat21u"
+path="res://.godot/imported/fx_atlas.png-7e9a2a270d241decf2c2a1e4b390b7c8.ctex"
 metadata={
 "vram_texture": false
 }
@@ -10,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://game/fx/fx_atlas.png"
-dest_files=["res://.godot/imported/fx_atlas.png-0.ctex"]
+dest_files=["res://.godot/imported/fx_atlas.png-7e9a2a270d241decf2c2a1e4b390b7c8.ctex"]
 
 [params]
 

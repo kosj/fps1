@@ -44,9 +44,9 @@ void fragment() {
 		vec3 speck = texture(grunge, at * grain_scale).rgb;
 		vec3 broad = texture(grunge, at * grain_scale * 0.21).rgb;
 		// 플라스틱은 오톨도톨하게, 쇠는 결을 따라 옅게.
-		float rougher = mix(0.30, 0.16, orm.b) * grain;
-		color *= 1.0 + (speck.g - 0.5) * rougher + (broad.r - 0.5) * 0.22 * grain;
-		rough += (speck.g - 0.5) * 0.18 * grain + (broad.g - 0.5) * 0.14 * grain;
+		float rougher = mix(0.24, 0.14, orm.b) * grain;
+		color *= 1.0 + (speck.g - 0.5) * rougher + (broad.r - 0.5) * 0.09 * grain;
+		rough += (speck.g - 0.5) * 0.18 * grain + (broad.g - 0.5) * 0.10 * grain;
 #endif
 #ifndef LOW_GRAPHICS
 		NORMAL_MAP = texture(normal_map, UV).rgb;
