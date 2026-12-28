@@ -328,43 +328,58 @@ static func add_mountains(
 static func _add_range(
 	tool: SurfaceTool, radius: float, height: float, low: Color, high: Color, seed_value: int
 ) -> void:
-	const SEGMENTS := 144
-	# 능선에서 바닥까지 네 줄. 줄마다 앞으로 나온 정도를 흔들어 산줄기와 골짜기를 만든다.
-	const ROWS := [1.0, 0.66, 0.36, -0.25]
+	const SEGMENTS := 220
+	const ROWS := 7
 	const SUNWARD := Vector3(0.62, 0.62, 0.48)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var phases: Array[float] = []
 	for index in 5:
 		phases.append(rng.randf() * TAU)
-	var rows: Array = []
-	for row in ROWS.size():
-		var ring: Array[Vector3] = []
+	var points: Array[Vector3] = []
+	for row in ROWS:
+		var share := float(row) / (ROWS - 1)
 		for index in SEGMENTS + 1:
-			var angle := TAU * index / SEGMENTS
-			var ridge := 0.5 + 0.25 * sin(angle * 3.0 + phases[0]) + 0.2 * sin(angle * 7.0 + phases[1])
-			ridge += 0.16 * absf(sin(angle * 17.0 + phases[2])) + 0.1 * sin(angle * 31.0 + phases[3])
-			var spur := sin(angle * 23.0 + phases[4]) + 0.6 * sin(angle * 41.0 + phases[2] + row)
-			var out := radius - height * (0.42 * row + 0.16 * spur * float(row > 0 and row < 3))
-			var way := Vector3(sin(angle), 0.0, cos(angle))
-			ring.append(way * out + Vector3.UP * maxf(ridge, 0.15) * height * float(ROWS[row]))
-		rows.append(ring)
-	for row in ROWS.size() - 1:
+			points.append(_slope_point(TAU * index / SEGMENTS, share, radius, height, phases))
+	# 이웃한 점과의 기울기로 점마다 밝기를 정해, 면이 접힌 종이처럼 보이지 않고 부드럽게 이어진다.
+	var colors: Array[Color] = []
+	var wide := SEGMENTS + 1
+	for row in ROWS:
+		for index in wide:
+			var along := points[row * wide + mini(index + 1, SEGMENTS)]
+			along -= points[row * wide + maxi(index - 1, 0)]
+			var down := points[mini(row + 1, ROWS - 1) * wide + index]
+			down -= points[maxi(row - 1, 0) * wide + index]
+			var normal := along.cross(down).normalized()
+			var at := points[row * wide + index]
+			if normal.y < 0.0:
+				normal = -normal
+			var lit := clampf(normal.dot(SUNWARD) * 0.5 + 0.5, 0.0, 1.0)
+			var snow := smoothstep(0.22, 0.70, at.y / height + (lit - 0.5) * 0.45)
+			colors.append(low.lerp(high, snow).darkened(0.24 * (1.0 - lit)))
+	for row in ROWS - 1:
 		for index in SEGMENTS:
-			var a: Vector3 = rows[row][index]
-			var b: Vector3 = rows[row][index + 1]
-			var c: Vector3 = rows[row + 1][index]
-			var d: Vector3 = rows[row + 1][index + 1]
-			for face: Array in [[a, b, c], [b, d, c]]:
-				var normal := ((face[1] - face[0]) as Vector3).cross(face[2] - face[0]).normalized()
-				if normal.dot(a) > 0.0:
-					normal = -normal
-				var lit := clampf(normal.dot(SUNWARD) * 0.5 + 0.5, 0.0, 1.0)
-				for point: Vector3 in face:
-					var snow := smoothstep(0.24, 0.62, point.y / height + (lit - 0.5) * 0.3)
-					var color := low.lerp(high, snow)
-					tool.set_color(color.darkened(0.30 * (1.0 - lit)))
-					tool.add_vertex(point)
+			var corner := row * wide + index
+			for spot: int in [
+				corner, corner + 1, corner + wide, corner + 1, corner + wide + 1, corner + wide
+			]:
+				tool.set_color(colors[spot])
+				tool.add_vertex(points[spot])
+
+
+## 비탈의 한 점. share는 능선(0)에서 바닥(1)까지. 아래로 갈수록 앞으로 나오고, 산줄기와 골짜기가 갈린다.
+static func _slope_point(
+	angle: float, share: float, radius: float, height: float, phases: Array[float]
+) -> Vector3:
+	var ridge := 0.46 + 0.24 * sin(angle * 3.0 + phases[0]) + 0.18 * sin(angle * 7.0 + phases[1])
+	ridge += 0.20 * (1.0 - absf(sin(angle * 11.0 + phases[2])))
+	ridge += 0.09 * (1.0 - absf(sin(angle * 29.0 + phases[3])))
+	var spur := 1.0 - absf(sin(angle * 19.0 + phases[4] + share * 1.3))
+	spur += 0.5 * (1.0 - absf(sin(angle * 43.0 + phases[2] - share * 2.1)))
+	var middle := sin(share * PI)
+	var out := radius - height * (1.5 * share + 0.34 * spur * middle)
+	var tall := maxf(ridge, 0.15) * (pow(1.0 - share, 1.35) + 0.10 * (spur - 0.7) * middle)
+	return Vector3(sin(angle) * out, tall * height - 0.25 * height * share, cos(angle) * out)
 
 
 static func _inside_any(at: Vector3, boxes: Array, margin: float) -> bool:

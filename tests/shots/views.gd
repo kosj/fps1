@@ -54,7 +54,7 @@ const VIEWS := {
 }
 ## 메뉴 사진의 자리: 맵마다 그 맵의 랜드마크가 가운데에 크게 보인다.
 const MENU := {
-	"depot": [[Vector3(-9, 4.6, 25), Vector3(0, 5.4, 0)]],
+	"depot": [[Vector3(-5.5, 4.8, 26), Vector3(0.5, 5.4, 0)]],
 	"compound": [[Vector3(9, 7.5, 32), Vector3(-5, 7.0, 8)]],
 	"outpost": [[Vector3(-14, 5, 27), Vector3(1, 9, 0)]],
 	"harbor": [[Vector3(-11, 5.6, 28), Vector3(1, 7.5, 0)]],
