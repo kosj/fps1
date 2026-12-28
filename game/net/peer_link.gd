@@ -3,7 +3,8 @@ extends RefCounted
 ## 단위 테스트한다. 들이고 내보내는 일은 server_door.gd가 한다.
 ## - 순서: 입력 번호는 하나씩만 오른다. 번호가 탄 퍼짐의 씨앗이라, 마음에 드는 번호로 건너뛰지 못하게 한다.
 ## - 속도: 서버의 한 틱에 입력 하나 몫이 생기고, 지연으로 밀린 만큼(BUDGET_CAP)만 모아 쓸 수 있다.
-##   입력을 두 배로 보내도 두 배로 빨라지지 않고, 계속 그러면 내보낸다.
+##   입력을 두 배로 보내도 두 배로 빨라지지 않고, 계속 그러면 내보낸다. 서버가 벅차 틱을 버리면 버린 만큼의
+##   몫을 더 준다: 서버가 느린 것이지 그 사람이 빠른 것이 아니다.
 ## - 끊김: 입력이 끊기면 몸이 공중에 멈춰 있지 않게 마지막 이동을 대신 잇는다(coast). 그동안 놓친 입력이
 ##   뒤늦게 몰려오면 이미 지나간 시간이라 버린다. 늘 몰아서 오는 연결은 한 틱에 하나씩만 꺼내 고르게
 ##   움직인다. 그래서 상대 화면에서 멈췄다가 두 배로 달려 나오지 않는다.
@@ -16,6 +17,8 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const BUDGET_CAP := 12.0
 ## 클라이언트의 시계가 조금 빠른 정도(2%)는 봐준다.
 const BUDGET_RATE := 1.02
+## 서버의 틱이 이만큼까지 밀린 것은 엔진이 몰아서 돌며 따라잡는다. 그보다 밀린 시간은 버려진다.
+const CATCH_UP := 8.0
 ## 실제 시간보다 이만큼(초) 앞서 보냈으면 시계를 빨리 돌리는 것이다.
 const LEAD_LIMIT := 2.0
 ## 형식이나 번호가 틀린 입력을 이만큼 보내면 내보낸다. 제대로 된 클라이언트는 하나도 보내지 않는다.
@@ -65,6 +68,8 @@ var bad := 0
 
 var _queued_seq := 0
 var _budget := BUDGET_CAP
+## 실제 시간보다 밀린 서버 틱.
+var _late := 0.0
 var _last: InputCmd
 var _starved := 0
 var _shaky := 0
@@ -110,7 +115,10 @@ func receive(cmd: InputCmd, now: int) -> void:
 
 ## 한 틱이 지났다. seconds는 실제로 지난 시간. 내보낼 사람이면 그 이유, 아니면 빈 글자.
 func tick(seconds: float) -> String:
-	_budget = minf(_budget + BUDGET_RATE, BUDGET_CAP)
+	_late = maxf(_late + seconds * Protocol.TICK_RATE - 1.0, -CATCH_UP)
+	var lost := maxf(_late - CATCH_UP, 0.0)
+	_late -= lost
+	_budget = minf(_budget + (1.0 + lost) * BUDGET_RATE, BUDGET_CAP)
 	# 연결이 막혔다가 한꺼번에 오는 것은 앞선 것이 아니므로, 말없이 지난 시간은 빼 둔다.
 	_lead = maxf(_lead - seconds * BUDGET_RATE, -SILENT_TIME)
 	_silent += seconds

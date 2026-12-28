@@ -19,6 +19,22 @@ func test_doubling_inputs_does_not_double_the_speed() -> String:
 	return "" if str(cheat["reason"]) == PeerLink.TOO_FAST else "a speed cheat was never sent away"
 
 
+func test_a_slow_server_does_not_slow_the_players_down() -> String:
+	# 서버가 벅차 1초에 60번이 아니라 40번 돈다. 입력은 틱마다 한두 개씩 온다.
+	var link := PeerLink.new()
+	var steps := 0
+	var seq := 0
+	for tick in 1200:
+		for index in 1 + tick % 2:
+			seq += 1
+			link.receive(_input(seq), tick)
+		steps += link.take().size()
+		link.tick(1.0 / 40.0)
+	if link.rejected > 0:
+		return "%d of %d inputs were thrown away" % [link.rejected, seq]
+	return "" if steps > seq - 24 else "only %d of %d inputs were played" % [steps, seq]
+
+
 func test_a_blocked_connection_is_not_called_cheating() -> String:
 	# 5초 막혔다가 300개가 한꺼번에 와도, 실제 시간보다 많이 보낸 것은 아니다.
 	var burst := func(tick: int) -> int:

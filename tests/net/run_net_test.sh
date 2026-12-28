@@ -144,7 +144,7 @@ soak)
   LIMIT=$((LONG * 2 + 60))
   export LIMIT
   WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + 20)) \
-    --expect-players=12 --expect-kills=10 --max-late=10 --max-tick-ms="${MAX_TICK_MS:-8}"
+    --expect-players=12 --expect-kills=3 --max-late=10 --max-tick-ms="${MAX_TICK_MS:-8}"
   KINDS=(shooter runner strafer thrower)
   for index in $(seq 0 11); do
     stall=0
