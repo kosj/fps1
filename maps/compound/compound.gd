@@ -142,7 +142,7 @@ const HALF_RAILS := [
 	[Vector3(2.0, FLOOR, -1.6), Vector3(2.0, FLOOR, 1.6)],
 ]
 const HALF_SIGNS := [
-	[Vector3(23.9, 2.2, -10.0), -90.0, "C", "A", 1.8],
+	[Vector3(-23.9, 2.2, 10.0), 90.0, "A", "C", 1.8],
 	[Vector3(4.75, 2.0, 11.6), -90.0, "S", "N", 1.7],
 	[Vector3(-0.4, 1.9, 6.3), 0.0, "B", "B", 1.5],
 	[Vector3(0.0, 2.0, 31.9), 180.0, "SOUTH BASE", "NORTH BASE", 1.0],

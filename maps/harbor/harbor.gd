@@ -212,7 +212,7 @@ const HALF_NODES := [
 	# 위층: 동쪽 통로, 다리, 구름다리, 하역대
 	Vector3(6.5, FLOOR, 6.0), Vector3(6.4, FLOOR, 0.0), Vector3(6.4, FLOOR, -4.6),
 	Vector3(6.6, FLOOR, 9.6), Vector3(6.6, FLOOR, 13.0), Vector3(11.2, FLOOR, 14.8),
-	Vector3(8.6, FLOOR, 12.9), Vector3(18.2, 0.0, 14.9), Vector3(-0.6, 0.0, 6.0),
+	Vector3(10.9, FLOOR, 12.8), Vector3(18.2, 0.0, 14.9), Vector3(-0.6, 0.0, 6.0),
 	# 뛰어내리기: 다리에서 거점 B로(71, 72)
 	Vector3(0.0, FLOOR, 0.6), Vector3(0.0, 0.0, 2.6),
 ]

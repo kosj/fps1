@@ -25,7 +25,7 @@ const BOUNDARY_HEIGHT := 4.4
 const STONE := "stone"
 const PLANKS := "planks"
 const SNOW := "snow"
-const STEEL := "rack_steel"
+const STEEL := "shed"
 ## 언덕과 다락의 바닥 높이, 언덕 위 허리 높이 돌담의 윗면.
 const FLOOR := 2.6
 ## 막사(남서쪽, 돌린 짝은 북동쪽): x -24 ~ -13, z 6 ~ 18.
@@ -265,6 +265,8 @@ func _add_cabin_top(center: Vector3) -> void:
 	var top := center + Vector3.UP * CABIN_HEIGHT
 	Dressing.add_gable_roof(self, top, eaves, 2.6, Surfaces.material("roof_snow"))
 	Kit.add_gable_solid(self, top, eaves, 2.6)
+	var ceiling := [top + Vector3.DOWN * 0.06, Vector3(CABIN_SIZE.x, 0.1, CABIN_SIZE.y)]
+	Kit.add_box_batch(self, [ceiling], Surfaces.material(PLANKS))
 	var lamp := OmniLight3D.new()
 	lamp.position = center + Vector3(0.0, CABIN_HEIGHT - 0.8, 1.0)
 	lamp.light_color = Color(1.0, 0.8, 0.55)
