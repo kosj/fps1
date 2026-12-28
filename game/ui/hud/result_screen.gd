@@ -218,6 +218,10 @@ func _bar(room: float, short: bool) -> Control:
 	if can_skip:
 		var go := _action("continue", "forward", stacked, "PrimaryButton")
 		MenuKit.first_focus(go)
+		if stacked and grid.get_child_count() % 2 == 1:
+			# 두 칸씩 놓다가 혼자 남으면 한 줄을 다 쓴다.
+			grid.remove_child(go)
+			bar.add_child(go)
 	return bar
 
 

@@ -318,6 +318,8 @@ func _bottom_menu() -> Control:
 		column.add_child(UiStyle.icon(item[2], UiStyle.SIZE_L, UiStyle.TEXT))
 		var text := UiStyle.caption(item[1], UiStyle.TEXT, UiStyle.SIZE_XS)
 		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		# 여섯 칸이 좁아 자간을 넓히지 않은 글꼴을 쓴다.
+		text.add_theme_font_override("font", UiStyle.FONT_BOLD)
 		column.add_child(text)
 		button.add_child(column)
 		row.add_child(button)

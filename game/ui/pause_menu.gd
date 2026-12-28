@@ -214,7 +214,8 @@ func _build_briefing() -> void:
 	var info := _info()
 	var mode := str(info.get("mode", ""))
 	if not mode.is_empty():
-		var title := UiStyle.label(ModeLine.title(mode), 44 if short else 64, Color.WHITE,
+		var small := short or UiScreen.is_narrow(_canvas)
+		var title := UiStyle.label(ModeLine.title(mode), 44 if small else 64, Color.WHITE,
 			UiStyle.display_font())
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(title)
