@@ -5,7 +5,7 @@
   python3 tools/audio/make_world.py --level game/audio     (이미 있는 파일의 크기만 표에 맞춘다)
 
 원본은 VARCO Sound가 만들어 준 파일이다. 이름은 <이름>_<번호>__<파일 ID 앞 8자리>.wav이고, 온전한 ID는
-game/audio/README.md에 있다. 필요한 것: numpy, scipy, soundfile, ffmpeg.
+tools/audio/SOURCES.md에 있다. 필요한 것: numpy, scipy, soundfile, ffmpeg.
 
 모든 파일은 K 가중 400 ms 최대 음량을 LEVELS와 각 표의 값에 맞추고, 봉우리는 -1.8 dBTP 아래로 누른다.
 """
@@ -88,10 +88,14 @@ LEVELS = {
     "dry": -26, "bounce": -23, "land": -22, "slide": -20, "vault": -21, "throw": -21,
     "medal": -20, "level_up": -19, "streak_ready": -19, "uav": -19, "jam": -19, "alarm": -18, "tag": -21,
     "ui_click": -27, "jet_flyby": -16, "impact_1": -19, "impact_2": -19, "impact_3": -19,
+    "far_rifle_1": -17.5, "far_rifle_2": -17.5, "far_rifle_3": -17.5, "far_smg_1": -19,
+    "far_smg_2": -19, "far_heavy_1": -17, "far_heavy_2": -17, "far_heavy_3": -17,
+    "far_shotgun_1": -17.5, "far_shotgun_2": -17.5, "far_pistol_1": -20, "far_pistol_2": -20,
     "step_1": -24, "step_2": -24, "step_3": -24, "step_4": -24, "step_5": -24, "step_6": -24,
 }
 # 이미 있던 파일에서 쓸 구간: (시작 초, 길이 초, 끝 페이드 초).
-SHORTEN = {"level_up": (0.30, 1.9, 0.8)}
+SHORTEN = {"level_up": (0.30, 1.9, 0.8), "impact_1": (0.028, 0.48, 0.15), "step_2": (0.030, 0.22, 0.08),
+           "step_6": (0.014, 0.24, 0.08)}
 
 
 def db(value):
@@ -280,12 +284,13 @@ def relevel(folder):
     for name, target in LEVELS.items():
         path = folder / "sfx" / (name + ".ogg")
         x = read(path).mean(axis=1)
-        if name in SHORTEN and len(x) > (SHORTEN[name][1] + 0.1) * RATE:
+        shorten = name in SHORTEN and len(x) > (SHORTEN[name][1] + 0.02) * RATE
+        if shorten:
             begin, seconds, fade = SHORTEN[name]
-            x = fades(x[int(begin * RATE):int((begin + seconds) * RATE)], 0.02, fade)
+            x = fades(x[int(begin * RATE):int((begin + seconds) * RATE)], 0.001, fade)
         have = loudness(x)
         peak = 20 * np.log10(np.abs(signal.resample_poly(x, 4, 1)).max())
-        if abs(have - target) > 0.5 or peak > -1.0:
+        if shorten or abs(have - target) > 0.5 or peak > -1.0:
             save(fit(x, target), path)
             print("%-14s %.1f -> %.1f LUFS" % (name, have, target))
 

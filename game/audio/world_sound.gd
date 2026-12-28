@@ -103,7 +103,8 @@ static func play(
 ) -> AudioStreamPlayer3D:
 	if stream == null or not Mixer.audible() or not from.is_inside_tree():
 		return null
-	if distance(from, point) > float(shape["max"]):
+	var away := distance(from, point)
+	if away > float(shape["max"]):
 		return null
 	var blocked: bool = is_hidden(from, point) if hidden == null else hidden
 	var voice := _voice(from.get_tree())
@@ -111,6 +112,8 @@ static func play(
 	voice.unit_size = shape["unit"]
 	voice.max_distance = shape["max"]
 	var change := (BEHIND_WALL_DB if blocked else 0.0) + rear_db(from, point)
+	if shape.has("ease"):
+		change += float(shape["ease"]) * maxf(log(away / float(shape["unit"])) / log(2.0), 0.0)
 	voice.max_db = float(shape["cap"]) + change
 	voice.volume_db = db + change
 	voice.pitch_scale = pitch
