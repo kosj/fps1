@@ -406,6 +406,10 @@ func _show_result() -> void:
 		return
 	player.set("require_mouse_capture", false)
 	_game.set("_team_scores", [99, 62])
+	# 점령전은 매 틱 제 점수로 덮어쓴다.
+	var domination: Object = (_game.get("_rules") as Object).get("domination")
+	if domination != null:
+		domination.set("scores", [99.0, 62.0])
 	(_game.get("_clock") as Object).set("time_left", 0.05)
 
 
