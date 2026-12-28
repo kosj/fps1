@@ -17,6 +17,7 @@ extends "res://maps/arena_base.gd"
 
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/depot/depot_nav.gd")
+const Outskirts := preload("res://maps/outskirts.gd")
 const ARENA := Vector2(60.0, 80.0)
 const WALL_HEIGHT := 4.0
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
@@ -29,6 +30,8 @@ const WALL := "wall"
 const SHEET := "shed"
 const DECK := "deck"
 const STEEL := "rack_steel"
+const WAGON := "container_blue"
+const BOGIE := "shed_unseen"
 
 ## 창고(남동쪽, 돌린 짝은 북서쪽): x 12 ~ 30, z 6 ~ 26.
 const HOUSE_WEST := 12.0
@@ -55,8 +58,10 @@ const BACKDROP := [
 const HALF_OBJECTS := [
 	# 진영 앞줄: 철길에 멈춰 선 화물 열차(z = 30). 서쪽부터 유개화차, 속으로 지나는 열린 화차(_boxcar), 기관차.
 	# 나가는 길: 서쪽 바깥 철길, 화차 사이 틈 둘, 열린 화차 속, 창고 앞마당, 배차 사무실(창고로 이어진다).
-	[Vector3(-20.5, 1.85, 30.0), Vector3(11.0, 3.7, 3.0), SHEET],
-	[Vector3(7.9, 1.95, 30.0), Vector3(7.8, 3.9, 3.0), "machine"],
+	# 화차의 밑(바퀴와 차대)은 보이지 않는 상자이고 겉은 decor_depot.gd가 그린다.
+	[Vector3(-20.5, 2.35, 30.0), Vector3(11.0, 2.7, 3.0), "container_rust"],
+	[Vector3(-20.5, 0.5, 30.0), Vector3(11.0, 1.0, 3.0), BOGIE],
+	[Vector3(7.9, 1.95, 30.0), Vector3(7.8, 3.9, 3.0), "machine_unseen"],
 	# 틈 뒤의 가림막과 진영의 구석: 기관고
 	[Vector3(-27.4, 1.25, 33.8), Vector3(4.0, 2.5, 1.0), CONTAINER],
 	[Vector3(-13.3, 1.3, 34.4), Vector3(6.1, 2.6, 2.45), CONTAINER],
@@ -68,8 +73,10 @@ const HALF_OBJECTS := [
 	[Vector3(25.0, 0.6, 30.2), Vector3(3.0, 1.2, 1.2), "crate"],
 	[Vector3(21.6, 1.25, 28.4), Vector3(1.0, 2.5, 2.2), SHEET],
 	# 철길 야적장: 유개화차(높다)와 평판화차(낮다)가 긴 길(x < -26)과 거점 A 사이를 가른다.
-	[Vector3(-24.5, 1.6, 17.5), Vector3(3.0, 3.2, 9.0), SHEET],
-	[Vector3(-24.5, 0.6, 6.5), Vector3(3.0, 1.2, 7.0), SHEET],
+	[Vector3(-24.5, 2.1, 17.5), Vector3(3.0, 2.2, 9.0), "container_rust"],
+	[Vector3(-24.5, 0.5, 17.5), Vector3(3.0, 1.0, 9.0), BOGIE],
+	[Vector3(-24.5, 1.05, 6.5), Vector3(3.0, 0.3, 7.0), "planks"],
+	[Vector3(-24.5, 0.45, 6.5), Vector3(3.0, 0.9, 7.0), BOGIE],
 	[Vector3(-17.2, 0.6, 14.6), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(-20.6, 0.5, 9.4), Vector3(1.4, 1.0, 1.4), "barrels"],
 	[Vector3(-16.4, 1.25, 7.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
@@ -243,6 +250,7 @@ func _ready() -> void:
 	($Floor/Mesh as MeshInstance3D).material_override = Surfaces.material("floor")
 	build_arena(ARENA, WALL_HEIGHT, WALL)
 	add_buildings(BACKDROP, "warehouse")
+	Outskirts.add(self, {"stack": 26, "shed": 12, "mast": 7, "tree": 70}, ARENA * 0.5, 170.0, BACKDROP)
 	# 창고 안이 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(17.0, 5.0, 14.0), Vector3(23.6, 5.0, 20.6)]:
 		for spot: Vector3 in [at, mirror(at)]:
@@ -287,11 +295,12 @@ static func _warehouse() -> Array:
 static func _boxcar() -> Array:
 	var y := Vector2(CAR_FLOOR, 3.45)
 	var boxes: Array = [
-		[Vector3(-5.5, CAR_FLOOR * 0.5, 30.0), Vector3(12.0, CAR_FLOOR, 3.0), DECK],
+		[Vector3(-5.5, CAR_FLOOR - 0.1, 30.0), Vector3(12.0, 0.2, 3.0), "planks"],
+		[Vector3(-5.5, 0.45, 30.0), Vector3(12.0, 0.9, 3.0), BOGIE],
 		[Vector3(-5.5, 3.575, 30.0), Vector3(12.0, 0.25, 3.0), "roof"],
 	]
-	boxes.append_array(Walls.wall("x", 28.6, -11.5, 0.5, y, SHEET, [[-9.6, -7.0, 1.0, 3.3]], 0.2))
-	boxes.append_array(Walls.wall("x", 31.4, -11.5, 0.5, y, SHEET, [[-4.3, -1.7, 1.0, 3.3]], 0.2))
+	boxes.append_array(Walls.wall("x", 28.6, -11.5, 0.5, y, WAGON, [[-9.6, -7.0, 1.0, 3.3]], 0.2))
+	boxes.append_array(Walls.wall("x", 31.4, -11.5, 0.5, y, WAGON, [[-4.3, -1.7, 1.0, 3.3]], 0.2))
 	for x: float in [-11.4, 0.4]:
-		boxes.append_array(Walls.wall("z", x, 28.7, 31.3, y, SHEET, [], 0.2))
+		boxes.append_array(Walls.wall("z", x, 28.7, 31.3, y, WAGON, [], 0.2))
 	return boxes
