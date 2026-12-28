@@ -105,6 +105,8 @@ static var _rows := {}
 ## 이 규칙이 커스텀 게임에서 왔는지. 공개 경기(기본값)는 꺼져 있고, 서버는 켜진 것만 알린다.
 var custom := false
 var _index := {}
+## 이름 -> 지금 값. 규칙은 틱마다 여러 번 읽으므로 한 번 찾은 값을 기억한다.
+var _values := {}
 
 
 func _init() -> void:
@@ -124,7 +126,11 @@ static func fields_in(group: String) -> Array:
 
 
 func value(key: String) -> Variant:
-	return field(key)[4][index_of(key)]
+	var known: Variant = _values.get(key)
+	if known == null:
+		known = field(key)[4][index_of(key)]
+		_values[key] = known
+	return known
 
 
 func label(key: String) -> String:
@@ -141,6 +147,7 @@ func is_default(key: String) -> bool:
 
 func set_index(key: String, index: int) -> void:
 	_index[key] = clampi(index, 0, (field(key)[4] as Array).size() - 1)
+	_values.clear()
 	_fit_players()
 
 
@@ -222,3 +229,4 @@ func changes() -> Array:
 func _fit_players() -> void:
 	var room := MAX_PARTICIPANTS - 1 - (int(value("allies")) if applies("allies") else 0)
 	_index["enemies"] = mini(index_of("enemies"), room - 1)
+	_values.clear()

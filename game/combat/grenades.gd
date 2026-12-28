@@ -131,6 +131,8 @@ func live() -> Array:
 
 ## 한 틱 진행한다. 세션이 물리 틱마다 부른다(일시 정지 중에는 부르지 않는다).
 func tick(delta: float) -> void:
+	if _live.is_empty():
+		return
 	var space := get_world_3d().direct_space_state
 	for item: Array in _live:
 		var body: MeshInstance3D = item[1]

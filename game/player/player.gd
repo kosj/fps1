@@ -688,9 +688,12 @@ func _update_stance(delta: float) -> void:
 	elif crouching:
 		target_height = CROUCH_HEIGHT
 		target_eye = CROUCH_EYE
-	_shape.height = move_toward(_shape.height, target_height, delta * 6.0)
-	_collision.position.y = _shape.height / 2.0
-	_head.position.y = move_toward(_head.position.y, target_eye, delta * 5.0)
+	# 바뀔 때만 넣는다. 같은 값을 넣어도 물리 엔진이 충돌 모양을 새로 만든다(사람마다 틱마다).
+	if _shape.height != target_height:
+		_shape.height = move_toward(_shape.height, target_height, delta * 6.0)
+		_collision.position.y = _shape.height / 2.0
+	if _head.position.y != target_eye:
+		_head.position.y = move_toward(_head.position.y, target_eye, delta * 5.0)
 
 
 func _update_footsteps(delta: float) -> void:
