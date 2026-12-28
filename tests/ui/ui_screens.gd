@@ -30,9 +30,9 @@ const DrillCard := preload("res://game/ui/hud/drill_card.gd")
 const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
 const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
-	"menu_play", "menu_play_new", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
-	"menu_loadout_locked", "menu_career", "menu_career_goals", "menu_career_record",
-	"menu_career_weapons", "menu_notice",
+	"menu_play", "menu_play_new", "menu_online", "menu_online_down", "menu_custom",
+	"menu_custom_players", "menu_loadout", "menu_loadout_locked", "menu_career",
+	"menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_notice",
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
@@ -391,6 +391,9 @@ func _show_menu(screen: String) -> void:
 	match screen:
 		"menu_online", "menu_career", "menu_loadout":
 			menu.show_section(screen.trim_prefix("menu_"))
+		"menu_online_down":
+			menu.show_section("online")
+			menu.section("online").call("_set_state", "down")
 		"menu_career_goals", "menu_career_record", "menu_career_weapons":
 			menu.show_section("career")
 			menu.section("career").show_tab(

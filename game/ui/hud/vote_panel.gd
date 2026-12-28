@@ -133,15 +133,18 @@ func _card(choice: int, title: String, about: String, map_name: String) -> Butto
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
-	text.add_child(MenuKit.trimmed(UiStyle.label(title, UiStyle.SIZE_XS if _short
+	# 내가 고른 것이라는 말은 이름과 같은 줄에 둔다. 카드 옆에 두면 좁은 화면에서 방식 이름이 잘린다.
+	var top := UiStyle.row(6)
+	text.add_child(top)
+	top.add_child(MenuKit.trimmed(UiStyle.label(title, UiStyle.SIZE_XS if _short
 		else UiStyle.SIZE_M, Color.WHITE, UiStyle.display_font()), true))
+	var mark := UiStyle.caption("", UiStyle.ACCENT, UiStyle.SIZE_XS)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(mark)
+	_marks[choice] = mark
 	text.add_child(MenuKit.trimmed(UiStyle.label(about, UiStyle.SIZE_XS,
 		UiStyle.ACCENT if choice == NextVote.PROPOSAL else UiStyle.TEXT_DIM.lightened(0.2)),
 		true))
-	var mark := UiStyle.caption("", UiStyle.ACCENT, UiStyle.SIZE_XS)
-	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(mark)
-	_marks[choice] = mark
 	var count := UiStyle.label("", UiStyle.SIZE_M if _short else UiStyle.SIZE_L, Color.WHITE,
 		UiStyle.FONT_BOLD)
 	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER

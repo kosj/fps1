@@ -27,7 +27,7 @@ var _blink := 0.0
 static func alarm(fraction: float, calm := false) -> float:
 	if fraction <= 0.0 or fraction > LOW:
 		return 0.0
-	return lerpf(0.62, 0.22, fraction / LOW) * (0.55 if calm else 1.0)
+	return lerpf(0.42, 0.17, fraction / LOW) * (0.55 if calm else 1.0)
 
 
 func _init() -> void:
