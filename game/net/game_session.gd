@@ -70,7 +70,7 @@ const DIRECT_START_ARGS := [
 	"server", "connect", "range", "spectate", "bots", "bot", "exit-after", "rules",
 ]
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
-const DEFAULT_MAP := "res://maps/depot/depot.tscn"
+const DEFAULT_MAP_NAME := "depot"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
 ## 봇의 번호는 여기서부터. 접속한 사람의 번호는 훨씬 크다.
@@ -167,8 +167,9 @@ func _ready() -> void:
 	add_child(_grenades)
 	_grenades.exploded.connect(_on_grenade_exploded)
 	if _left_game:
-		# 링크(?connect=)로 들어왔다가 나온 뒤에는 다시 자동 접속하지 않고 시작 화면을 보여 준다.
-		_args.erase("connect")
+		# 링크(?connect=, ?bots=, ?rules=)로 들어왔다가 나온 뒤에는 다시 시작하지 않고 시작 화면을 보여 준다.
+		for key: String in ["connect", "bots", "rules"]:
+			_args.erase(key)
 	if _args.has("perf"):
 		add_child(PerfLog.new())
 	_exit_after = float(_args.get("exit-after", "0"))
@@ -179,8 +180,11 @@ func _ready() -> void:
 	for key: String in DIRECT_START_ARGS:
 		direct = direct or _args.has(key)
 	# 메뉴는 배경을 따로 그리므로 가벼운 맵만 깔아 둔다. 서버에 접속할 때도 맵은 서버가 알려 준다.
-	var bare := not direct or _args.has("range") or not AssetPack.has_map("depot")
-	_load_map(Catalog.path(str(_args.get("map", RANGE_MAP if bare else DEFAULT_MAP))))
+	# 웹에서 아직 받지 않은 맵도 깔지 않는다. 바로 시작하는 주소(?map=harbor&bots=5)는 받은 뒤에 바꾼다.
+	var bare := not _args.has("map") and (not direct or _args.has("range"))
+	var first := str(_args.get("map", DEFAULT_MAP_NAME))
+	bare = bare or not AssetPack.has_map(first)
+	_load_map(RANGE_MAP if bare else Catalog.path(first))
 	if direct:
 		_start_from_args()
 	else:
@@ -288,6 +292,10 @@ func _start_from_args() -> void:
 		game_mode = str(custom.value("mode"))
 		bots = custom.bot_total()
 		await _change_map(str(_args.get("map", custom.value("map"))))
+	elif not _args.has("connect") and not _args.has("range"):
+		var map_name := str(_args.get("map", DEFAULT_MAP_NAME))
+		if not AssetPack.has_map(map_name):
+			await _change_map(map_name, ModeLine.title(game_mode))
 	_set_game_mode(game_mode)
 	if _args.has("server") or OS.has_feature("dedicated_server"):
 		_start_server(int(_args.get("port", str(Protocol.DEFAULT_PORT))))

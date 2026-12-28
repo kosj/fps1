@@ -6,6 +6,7 @@ const Settings := preload("res://game/core/settings.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const OldSave := preload("res://game/core/old_save.gd")
+const LaunchArgs := preload("res://game/core/launch_args.gd")
 const PerfLog := preload("res://game/core/perf_log.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const MakeAssetPack := preload("res://tools/web/make_asset_pack.gd")
@@ -113,6 +114,17 @@ func test_asset_pack_registers_unknown_uids() -> String:
 
 
 ## 웹 에셋 팩 나누기: 소리·음성·UI는 가벼운 팩, 맵·모델·음악은 무거운 팩. UID 목록 경로는 양쪽이 같아야 한다.
+func test_links_only_carry_known_values() -> String:
+	var good := LaunchArgs.from_address("?map=harbor&mode=dom&bots=9&perf=1")
+	if good != {"map": "harbor", "mode": "dom", "bots": "9", "perf": "1"}:
+		return "a good link read as %s" % good
+	var bad := LaunchArgs.from_address(
+		"?map=res%3A%2F%2Fx.tscn&mode=what&bots=99999&server=1&rules=A&bot")
+	if bad != {"bots": "11"}:
+		return "a bad link read as %s" % bad
+	return ""
+
+
 func test_asset_packs_split_light_and_heavy_assets() -> String:
 	var light := ["res://game/audio/voice/victory.ogg", "res://game/audio/sfx/step.ogg",
 		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg"]

@@ -14,5 +14,12 @@ server=$!
 trap 'kill $server' EXIT
 sleep 1
 mkdir -p build/live
+log="build/live/perf_$map.log"
 CPU="${SLOWDOWN:-4}" MENU_WAIT="${WAIT:-45000}" timeout 240 node tests/web/phone_check.mjs \
-  "http://127.0.0.1:$port/?map=$map&perf=1" "build/live/perf_$map" mobile | grep "^PERF"
+  "http://127.0.0.1:$port/?map=$map&bots=${BOTS:-9}&perf=1" "build/live/perf_$map" mobile > "$log"
+# 바로 시작하는 주소가 맵 파일을 받고 나서 시작하는지도 여기서 본다.
+if grep -E "EXCEPTION|SCRIPT ERROR|asset pack .* is missing|error: " "$log"; then
+  echo "PERF CHECK FAILED: errors in the browser log" >&2
+  exit 1
+fi
+grep "^PERF" "$log" || { echo "PERF CHECK FAILED: no PERF line" >&2; exit 1; }
