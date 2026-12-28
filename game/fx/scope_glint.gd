@@ -25,7 +25,7 @@ static func shine(parent: Node3D, at: Vector3, look: Vector3, wait: float) -> fl
 		return EVERY
 	var strength := 1.0 - facing / deg_to_rad(CONE) * 0.6
 	hub.call("emit",
-		at, Vector3.ZERO, Vector2(0.0, LIFE), Vector2.ONE * clampf(distance * 0.03, 0.5, 2.2) * strength,
+		at, Vector3.ZERO, Vector2(0.0, LIFE), Vector2.ONE * clampf(distance * 0.04, 0.6, 2.6) * strength,
 		Vector2i(FxHub.STAR, FxHub.BIG), Color(1.0, 1.0, 1.0, 0.9), Vector3.ZERO, -1.2
 	)
 	return EVERY

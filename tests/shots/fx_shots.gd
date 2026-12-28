@@ -85,13 +85,13 @@ func _stick() -> void:
 		"throw", [1, eye - _player.global_basis.z * 0.4, -_player.global_basis.z, "sticky", 0.0, 0])
 
 
-## 30 m 앞에서 저격총으로 나를 겨누는 적(진짜 봇은 _clear가 치워 두므로 모습만 세운다).
+## 20 m 앞에서 저격총으로 나를 겨누는 적(진짜 봇은 _clear가 치워 두므로 모습만 세운다).
 func _aim_at_me() -> void:
 	_face(true)
 	var foe := RemoteAvatar.new()
 	_game.add_child(foe)
 	foe.set_weapon(3)
-	foe.global_position = _ahead(30.0)
+	foe.global_position = _ahead(20.0)
 	foe.rotation.y = _player.rotation.y + PI
 	foe.aiming = true
 

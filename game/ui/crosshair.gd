@@ -198,12 +198,13 @@ func _draw_scope(center: Vector2) -> void:
 
 ## 남은 숨과, 숨을 참는 키. 저격총의 조준경 안에 보인다.
 func _draw_breath(at: Vector2) -> void:
-	var ink := Color(0.0, 0.0, 0.0, 0.85 * scope_blend)
-	var back := Color(1.0, 1.0, 1.0, 0.45 * scope_blend)
+	# 밝은 벽과 어두운 바닥 어디에서나 읽히게 흰 글자에 짙은 테두리를 두른다.
+	var ink := Color(UiStyle.TEXT, scope_blend)
+	var back := Color(0.0, 0.0, 0.0, 0.75 * scope_blend)
 	if not breath_key.is_empty():
 		var text := "%s  HOLD BREATH" % breath_key
 		draw_string_outline(UiStyle.FONT_BOLD, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			UiStyle.SIZE_XS, 5, back)
 		draw_string(UiStyle.FONT_BOLD, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, ink)
-	draw_rect(Rect2(at + Vector2(-1.0, 7.0), Vector2(122.0, 6.0)), back)
+	draw_rect(Rect2(at + Vector2(-2.0, 6.0), Vector2(124.0, 8.0)), back)
 	draw_rect(Rect2(at + Vector2(0.0, 8.0), Vector2(120.0 * breath, 4.0)), ink)
