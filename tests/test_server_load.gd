@@ -34,6 +34,15 @@ func test_one_hiccup_does_not_cost_a_bot() -> String:
 	return "" if asked.is_empty() else "one hiccup in a minute asked for %s" % [asked]
 
 
+func test_time_spent_waiting_for_the_cpu_is_not_work() -> String:
+	# 3600틱에 틱마다 8 ms가 걸렸는데 프로세스는 CPU를 14.4초만 썼다: 한 틱의 일은 4 ms다.
+	if not is_equal_approx(ServerLoad.work_ms(8.0, 14.4, 3600), 4.0):
+		return "waiting counted as work"
+	if not is_equal_approx(ServerLoad.work_ms(3.0, 14.4, 3600), 3.0):
+		return "work outside the tick counted"
+	return "" if is_equal_approx(ServerLoad.work_ms(8.0, 0.0, 3600), 8.0) else "no clock, no answer"
+
+
 func test_an_empty_server_is_not_measured() -> String:
 	var asked: Array = []
 	var load_log := _load(asked)

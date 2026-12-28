@@ -90,7 +90,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 			failures.append("stale %.1f %% of the time (limit %s)" % [stale, args["max-stale"]])
 	for limit: Array in [["max-tick-ms", "tick_ms"], ["max-late", "late_share"],
 			["max-rejected", "rejected_inputs"], ["max-error", "max_error"]]:
-		# 서버의 한 틱에 드는 평균 시간(ms), 늦게 시작한 틱의 비율(%), 버린 입력의 수, 예측이 가장 크게 틀린 거리(m).
+		# 서버의 한 틱의 일(ms, 기다린 시간은 뺀다), 늦게 시작한 틱의 비율(%), 버린 입력의 수, 예측이 가장 크게 틀린 거리(m).
 		if args.has(limit[0]) and float(stats.get(limit[1], 0.0)) > float(args[limit[0]]):
 			failures.append("%s is %s (limit %s)" % [limit[1], stats[limit[1]], args[limit[0]]])
 	var shots := int(stats["shots"])
