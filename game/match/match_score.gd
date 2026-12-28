@@ -19,11 +19,13 @@ const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.
 const PODIUM_SIZE := 3
 
-## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수].
+## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수, 핑].
+## 핑은 접속한 사람의 왕복 지연(밀리초)이고, 봇과 혼자 하는 판에서는 -1이다.
 const ROW_SCORE := 6
 const ROW_OBJECTIVE := 7
 const ROW_ASSISTS := 8
 const ROW_ASSIST_XP := 9
+const ROW_PING := 10
 
 
 static func score_of(entry: Dictionary) -> int:
@@ -87,6 +89,10 @@ static func row_assists(row: Array) -> int:
 
 static func row_assist_xp(row: Array) -> int:
 	return int(row[ROW_ASSIST_XP]) if row.size() > ROW_ASSIST_XP else 0
+
+
+static func row_ping(row: Array) -> int:
+	return int(row[ROW_PING]) if row.size() > ROW_PING else -1
 
 
 ## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지], ...]. 점수 0인 사람은 넣지 않는다.

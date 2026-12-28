@@ -39,6 +39,8 @@ const FRESH_TIME := 5.0
 ## 이 시간(초)이 남았을 때 "1분 남았다"고 알린다.
 const LAST_MINUTE := 60.0
 
+## 서버가 잰 내 왕복 지연(밀리초). 혼자 하는 판이면 -1.
+var own_ping := -1
 ## 화면 주인의 팀. 색은 항상 이 팀을 기준으로 아군은 파랑, 적군은 빨강이다.
 var own_team := 0:
 	set(value):
@@ -460,7 +462,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row)])
+				MatchScore.row_assists(row), MatchScore.row_ping(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
@@ -472,6 +474,7 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 	for row: Array in rows:
 		if int(row[0]) != own_id:
 			continue
+		own_ping = MatchScore.row_ping(row)
 		var objective := MatchScore.row_objective(row)
 		if _own_objective >= 0 and xp != null:
 			if _domination:

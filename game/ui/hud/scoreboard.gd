@@ -1,6 +1,7 @@
 extends PanelContainer
 ## 점수판: 왼쪽 내 팀, 오른쪽 적 팀. 팀마다 색 띠 머리글(이름과 경기 점수, 위의 점수 막대와 같은 수),
 ## 줄마다 이름·점수·킬·데스·도움과 방식별 목표 기록(점령 CAPS, 군번줄 TAGS, 하드포인트 TIME).
+## 접속한 사람이 있는 판에서는 끝에 핑(왕복 지연, 밀리초)이 붙는다. 봇의 핑은 없다.
 ## 점수가 높은 순이다. 내 줄은 밝은 띠, 봇은 이름 뒤에 작은 로봇 표시.
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
 
@@ -13,7 +14,12 @@ const GAP := 18.0
 const PADDING := 14.0
 const OBJECTIVE_WIDTH := 44.0
 const SCORE_WIDTH := 48.0
+const PING_WIDTH := 38.0
+## 핑이 이만큼(밀리초)부터 노란색, 붉은색이다.
+const PING_WARN := 120
+const PING_BAD := 200
 const NUMBER_WIDTH := 24.0
+const PING_AT := 9
 
 var compact := false
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
@@ -44,7 +50,7 @@ func _init() -> void:
 		_columns.append(column)
 
 
-## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움]. 점수와 목표가 없으면
+## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움, 핑]. 점수와 목표가 없으면
 ## (예전 서버) 킬로 점수를 셈한다. objective는 목표 칸 머리글이고 비어 있으면 칸이 없다.
 func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	var content_hash := [lines, own_team, compact, objective, solo, room, totals].hash()
@@ -52,12 +58,19 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 		return
 	_hash = content_hash
 	var headings := ["PLAYER", "SCORE", "K", "D", "A"]
+	var widths := [0.0, SCORE_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH]
 	if not objective.is_empty():
 		headings.append(objective)
+		widths.append(OBJECTIVE_WIDTH)
+	var pings := lines.any(func(line: Array) -> bool: return ping_of(line) >= 0)
+	if pings:
+		headings.append("PING")
+		widths.append(PING_WIDTH)
 	var ranked := lines.duplicate()
 	ranked.sort_custom(func(a: Array, b: Array) -> bool:
 		return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
-	var width := _arrange(0.0 if objective.is_empty() else OBJECTIVE_WIDTH)
+	var width := _arrange((0.0 if objective.is_empty() else OBJECTIVE_WIDTH)
+		+ (PING_WIDTH + 5.0 if pings else 0.0))
 	var half := ceili(ranked.size() / 2.0)
 	for side in 2:
 		var team := own_team if side == 0 else 1 - own_team
@@ -76,15 +89,16 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 		else:
 			var color := UiStyle.ally() if side == 0 else UiStyle.enemy()
 			column.add_child(_header(HEADERS[side], header_total(totals, side), color))
-		column.add_child(_row(headings, false, false, -1, true))
+		column.add_child(_row(headings, widths, [], -1))
 		for index in members.size():
 			var line: Array = members[index]
 			var cells := [str(line[1]), str(_score(line)), str(line[2]), str(line[3]),
 				str(MatchScore.row_assists(line))]
 			if not objective.is_empty():
 				cells.append(_objective_text(line, objective))
-			column.add_child(_row(cells, bool(line[4]), bool(line[5]) if line.size() > 5 else false,
-				index, false))
+			if pings:
+				cells.append(str(ping_of(line)) if ping_of(line) >= 0 else "")
+			column.add_child(_row(cells, widths, line, index))
 
 
 ## 머리글에 쓸 수(side 0은 내 팀). 경기 점수를 모르면 -1(쓰지 않는다).
@@ -109,6 +123,11 @@ static func _score(line: Array) -> int:
 	if line.size() > MatchScore.ROW_SCORE:
 		return int(line[MatchScore.ROW_SCORE])
 	return MatchScore.row_score([0, 0, line[2], line[3]])
+
+
+## 줄의 핑(밀리초). 봇이거나 모르면 -1.
+static func ping_of(line: Array) -> int:
+	return int(line[PING_AT]) if line.size() > PING_AT else -1
 
 
 ## 목표 칸 글자. 하드포인트 시간은 1:05처럼 분과 초로.
@@ -136,7 +155,11 @@ func _header(title: String, score: int, color: Color) -> Control:
 	return plate
 
 
-func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Control:
+## 한 줄. widths는 칸마다의 너비, line은 그 사람(lines의 한 항목)이고 비어 있으면 머리글 줄이다.
+func _row(cells: Array, widths: Array, line: Array, index: int) -> Control:
+	var heading := line.is_empty()
+	var me := not heading and bool(line[4])
+	var bot := line.size() > 5 and bool(line[5])
 	var back := Color(1, 1, 1, 0.06 if index % 2 == 0 else 0.02)
 	var style := UiStyle.box(Color(0, 0, 0, 0) if heading else back)
 	if me:
@@ -153,6 +176,8 @@ func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Contr
 			label = UiStyle.caption(text, UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 		else:
 			var color := Color.WHITE if me or index_cell == 1 else UiStyle.TEXT
+			if index_cell > 4 and widths[index_cell] == PING_WIDTH and ping_of(line) >= PING_WARN:
+				color = UiStyle.ENEMY.lightened(0.3) if ping_of(line) >= PING_BAD else UiStyle.ACCENT
 			label = UiStyle.label(text, font_size, color, UiStyle.FONT_BOLD)
 		if index_cell == 0:
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -163,12 +188,7 @@ func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Contr
 			if bot:
 				row.add_child(UiStyle.icon("robot", UiStyle.SIZE_XS, UiStyle.TEXT_FAINT))
 		else:
-			var width := NUMBER_WIDTH
-			if index_cell == 1:
-				width = SCORE_WIDTH
-			elif index_cell == 5:
-				width = OBJECTIVE_WIDTH
-			label.custom_minimum_size = Vector2(width, 0.0)
+			label.custom_minimum_size = Vector2(widths[index_cell], 0.0)
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			row.add_child(label)
 	return plate
