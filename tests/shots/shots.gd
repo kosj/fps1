@@ -4,11 +4,16 @@ extends Node3D
 ## 실행: godot res://tests/shots/shots.tscn -- --out=build/shots
 ## --throw(또는 --throw=flash)를 주면 수류탄(섬광탄)을 던지는 동작을 여러 장으로 찍는다
 ## (프레임 간격이 일정하도록 --fixed-fps 60과 함께 쓴다).
+## --charm=skull을 주면 그 장식을 총에 단다(설정은 따로 둔 파일에 쓴다).
 
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
 const MAP_SCENE := preload("res://maps/depot/depot.tscn")
 const Armory := preload("res://game/weapons/armory.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const Charm := preload("res://game/weapons/charm.gd")
+const Progression := preload("res://game/core/progression.gd")
+const Settings := preload("res://game/core/settings.gd")
+const STORE := "user://shots.cfg"
 const SETTLE_FRAMES := 50
 ## 던지기 버튼을 누른 뒤 찍을 프레임(60 fps 기준: 0.07초 ~ 0.8초).
 const THROW_FRAMES := [4, 9, 14, 18, 21, 25, 30, 38, 48]
@@ -33,6 +38,10 @@ func _ready() -> void:
 			_weapons = Array(listed).map(func(x: String) -> int: return int(x))
 		elif arg.begins_with("--throw"):
 			_throw_action = "tactical" if arg.ends_with("=flash") else "grenade"
+		elif arg.begins_with("--charm="):
+			Settings.path = STORE
+			Settings.write(Progression.XP_KEY, 10_000_000)
+			Charm.choose(arg.trim_prefix("--charm="))
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_out))
 	var map := MAP_SCENE.instantiate()
 	add_child(map)
