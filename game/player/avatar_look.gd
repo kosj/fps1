@@ -12,8 +12,19 @@ const GUN_REST_HEIGHT := 0.06
 const SINK_TIME := 0.7
 const SINK_DEPTH := 0.5
 
+## 적만 차는 어깨 갑옷. 색을 못 가리거나 역광이어도 넓고 네모난 어깨로 적인지 안다. 머리보다 높이
+## 올라가지 않으므로 엄폐물 위로 더 드러나지 않는다. 자리는 병사 모델의 좌표(키 1.0)다.
+const ARMOR_BONE := "Spine2"
+const CENTER_X := 0.029
+## 병사 텍스처에서 고른 천(팀 색으로 물든다)과 장비(어두운 중립색)의 한 점.
+const CLOTH_UV := Vector2(0.2373, 0.793)
+const GEAR_UV := Vector2(0.8203, 0.8408)
+
+static var _armor_mesh: ArrayMesh
+
 var _model: Node3D
 var _material: ShaderMaterial
+var _armor: MeshInstance3D
 var _fall: Tween
 
 
@@ -34,11 +45,67 @@ func _init(model: Node3D) -> void:
 		part.set_surface_override_material(0, _material)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		WorldLight.cast_actor(part)
+	_wear_armor()
 
 
 func set_color(color: Color) -> void:
 	if _material != null:
 		_material.set_shader_parameter("team", color)
+	if _armor != null:
+		# 아군은 푸른색, 적은 붉은색 계열이다(game/net/match_view.gd).
+		_armor.visible = color.r > color.b
+
+
+func _wear_armor() -> void:
+	var skeleton := _model.find_child("Skeleton3D", true, false) as Skeleton3D
+	var bone := skeleton.find_bone(ARMOR_BONE) if skeleton != null else -1
+	if bone < 0:
+		return
+	var holder := BoneAttachment3D.new()
+	holder.bone_name = ARMOR_BONE
+	skeleton.add_child(holder)
+	_armor = MeshInstance3D.new()
+	_armor.mesh = _armor_shape()
+	_armor.transform = skeleton.get_bone_global_rest(bone).affine_inverse()
+	_armor.material_override = _material
+	_armor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(_armor)
+
+
+## 어깨마다 천을 씌운 둥근 판과 그 밑의 어두운 테, 목 뒤의 판. 병사 모두가 메시 하나를 함께 쓴다.
+static func _armor_shape() -> ArrayMesh:
+	if _armor_mesh != null:
+		return _armor_mesh
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side: float in [-1.0, 1.0]:
+		var tilt := Basis(Vector3.BACK, -side * 0.55)
+		var spot := Vector3(CENTER_X + side * 0.128, 0.832, -0.188)
+		_add_shell(tool, Transform3D(tilt.scaled_local(Vector3(0.062, 0.034, 0.066)), spot), CLOTH_UV)
+		var rim := spot + tilt * Vector3(0.0, -0.010, 0.0)
+		_add_shell(tool, Transform3D(tilt.scaled_local(Vector3(0.067, 0.022, 0.071)), rim), GEAR_UV)
+	var nape := Vector3(CENTER_X, 0.846, -0.236)
+	_add_shell(tool, Transform3D(Basis.from_scale(Vector3(0.070, 0.036, 0.026)), nape), CLOTH_UV)
+	_armor_mesh = tool.commit()
+	return _armor_mesh
+
+
+## 눌러 편 공 하나를 더한다. 텍스처는 한 점(uv)만 읽어 판 전체가 한 색이 된다.
+static func _add_shell(tool: SurfaceTool, place: Transform3D, uv: Vector2) -> void:
+	var ball := SphereMesh.new()
+	ball.radius = 1.0
+	ball.height = 2.0
+	ball.radial_segments = 10
+	ball.rings = 5
+	var arrays := ball.get_mesh_arrays()
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var tilt := place.basis.inverse().transposed()
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		var normal := (tilt * points[index]).normalized()
+		tool.set_normal(normal)
+		tool.set_tangent(Plane(normal.cross(Vector3(0.31, 0.2, 0.93)).normalized(), 1.0))
+		tool.set_uv(uv)
+		tool.add_vertex(place * points[index])
 
 
 ## 살아 있거나 쓰러졌을 때 한 번씩 부른다. 쓰러지면 총을 몸 옆 땅에 떨어뜨리고, show_time이 끝나기
