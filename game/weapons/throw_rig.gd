@@ -6,6 +6,7 @@ extends Node3D
 ## (원점이 손목, -Z가 손끝, +Y가 손등).
 
 const ARMS := preload("res://game/weapons/models/arms.glb")
+const GunLook := preload("res://game/weapons/gun_look.gd")
 ## 키 프레임: [시각(초), 손목 위치, 팔꿈치 위치, 손목 회전(도)]. 위치는 카메라 기준
 ## (+X 오른쪽, +Y 위, -Z 앞). 시각은 손을 놓는 순간이 KEY_RELEASE초가 되게 적었고,
 ## play에 준 놓는 시각에 맞춰 늘이거나 줄인다.
@@ -112,6 +113,7 @@ func _build_arm() -> void:
 	var meshes := _arm.find_children("*", "MeshInstance3D", true, false)
 	if _arm is MeshInstance3D:
 		meshes.append(_arm)
+	GunLook.dress_arms(_arm)
 	for found_mesh in meshes:
 		(found_mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_held["frag"] = _frag()

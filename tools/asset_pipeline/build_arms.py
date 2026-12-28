@@ -1,11 +1,15 @@
 """1인칭 팔(장갑 낀 손과 소매)을 코드로 만들어 GLB로 내보낸다.
 
-blender -b --python build_arms.py -- <out.glb> [--preview <png>]
+python tools/asset_pipeline/build_arms.py -- <out.glb> [--preview <png>]   (bpy 또는 blender -b --python)
 
-AI로 만든 팔은 손이 뭉툭하고 소매가 납작한 판처럼 보여서, 손은 메타볼(손바닥 타원체 +
-손가락 마디 캡슐)을 섞어 매끈한 장갑으로, 소매는 주름을 준 원통으로 직접 만든다.
+손은 메타볼(손바닥 타원체 + 손가락 마디 캡슐)을 섞어 매끈한 장갑으로, 소매는 주름을 준 원통으로 만든다.
 손가락은 자세마다 굽힌다: 오른손은 손잡이를 쥐고(arm_r), 왼손은 총열 덮개를 받치고(arm_l),
 던지는 손은 수류탄을 쥔다(hand_throw).
+
+재질은 한 벌이고 색 텍스처가 없다. 대신 정점마다 자료를 구워 두고 셰이더(game/world/shaders/arm.gdshaderinc)가
+천의 올, 가죽 결, 얼룩무늬를 입힌다:
+- COLOR.r 가림(주위에 막힌 정도), COLOR.g 부위(REGIONS), COLOR.b 재봉선과 주름의 골(1이 깊다)
+- UV 겉면을 따라 잰 거리(m): 올과 결의 크기가 어디서나 같다.
 
 좌표(블렌더): 원점이 손목, 손끝이 +Y, 손등이 +Z, 오른손의 엄지는 -X 쪽.
 GLB로 내보내면 Godot에서 손끝이 -Z, 손등이 +Y다(game/weapons/view_model.gd의 _aim_arm과 같은 약속).
@@ -14,24 +18,23 @@ import math
 import os
 import sys
 
+import bpy  # bmesh, mathutils보다 먼저 읽어야 한다(파이썬 모듈 bpy)
 import bmesh
-import bpy
 from mathutils import Matrix, Quaternion, Vector, noise
+from mathutils.bvhtree import BVHTree
 
-## 장갑(짙은 숯색 합성 가죽), 손가락 마디 덧댐, 소매(국방색 면), 소매 끝단.
-## 한낮 맵 조명(해 1.6 + 하늘빛)에서도 검은 장갑과 짙은 국방색으로 보이도록 어둡게 잡는다.
-MATERIALS = {
-    "glove": ((0.011, 0.011, 0.012), 0.66),
-    "sleeve": ((0.042, 0.047, 0.028), 0.92),
-    "cuff": ((0.034, 0.038, 0.022), 0.95),
-}
+## 부위 번호(COLOR.g). 셰이더가 이 값으로 색과 결을 고른다.
+REGIONS = {"sleeve": 0.0, "cuff": 0.2, "glove": 0.4, "pad": 0.6, "guard": 0.8, "grenade": 1.0}
+## 가림을 잴 때 쏘는 광선 수와 길이(m).
+RAYS = 72
+RAY_LENGTH = 0.07
 
 ## 손가락: [x 위치, 마디 길이 셋, 굵기(반지름)]. 오른손 기준(엄지 쪽이 -X).
 FINGERS = {
-    "index": (-0.027, (0.044, 0.026, 0.021), 0.0098),
-    "middle": (-0.008, (0.048, 0.03, 0.023), 0.0102),
-    "ring": (0.011, (0.045, 0.028, 0.021), 0.0096),
-    "pinky": (0.028, (0.035, 0.022, 0.018), 0.0086),
+    "index": (-0.027, (0.044, 0.026, 0.021), 0.0094),
+    "middle": (-0.008, (0.048, 0.03, 0.023), 0.0098),
+    "ring": (0.011, (0.045, 0.028, 0.021), 0.0092),
+    "pinky": (0.028, (0.035, 0.022, 0.018), 0.0082),
 }
 KNUCKLE_Y = 0.094
 
@@ -42,7 +45,7 @@ POSES = {
     "grip": {
         "index": ((10, 16, 10), -2), "middle": ((72, 90, 55), 0),
         "ring": ((74, 92, 55), 2), "pinky": ((76, 94, 55), 5),
-        "thumb": ((0.05, 0.9, -0.42), (5, 10, 10)),
+        "thumb": ((0.02, 0.62, -0.86), (-12, -14, -10)),
     },
     # 권총을 쥔 오른손을 왼손으로 감싼다. 검지까지 모두 감아 방아쇠울 앞을 쥔다.
     "wrap": {
@@ -50,11 +53,11 @@ POSES = {
         "ring": ((70, 88, 52), 2), "pinky": ((72, 90, 52), 5),
         "thumb": ((0.05, 0.9, -0.45), (10, 20, 15)),
     },
-    # 총열 덮개를 아래에서 받친다(손가락을 반쯤 굽혀 감싼다).
+    # 총열 덮개를 아래에서 감싸 쥔다. 손끝이 덮개 옆면에 붙어 가늠자보다 아래에 머문다.
     "support": {
-        "index": ((30, 38, 20), -4), "middle": ((34, 40, 22), 0),
-        "ring": ((36, 42, 22), 3), "pinky": ((38, 44, 24), 7),
-        "thumb": ((-0.55, 0.75, -0.35), (10, 15, 10)),
+        "index": ((34, 66, 44), -3), "middle": ((38, 68, 46), 0),
+        "ring": ((42, 70, 46), 2), "pinky": ((48, 72, 46), 5),
+        "thumb": ((-0.30, 0.80, -0.62), (6, 12, 12)),
     },
     # 수류탄을 손바닥에 쥔다.
     "throw": {
@@ -65,17 +68,14 @@ POSES = {
 }
 
 
-def material(name):
-    mat = bpy.data.materials.get(name)
-    if mat:
-        return mat
-    color, rough = MATERIALS[name]
-    mat = bpy.data.materials.new(name)
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (*color, 1.0)
-    bsdf.inputs["Metallic"].default_value = 0.0
-    bsdf.inputs["Roughness"].default_value = rough
+def material():
+    mat = bpy.data.materials.get("arm")
+    if mat is None:
+        mat = bpy.data.materials.new("arm")
+        mat.use_nodes = True
+        bsdf = mat.node_tree.nodes["Principled BSDF"]
+        bsdf.inputs["Base Color"].default_value = (0.05, 0.05, 0.045, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.85
     return mat
 
 
@@ -109,93 +109,259 @@ def finger_chain(meta, base, direction, lengths, radius, curls, curl_axis):
     """마디마다 curl_axis로 굽히며 캡슐을 이어 붙인다."""
     point = base.copy()
     heading = direction.normalized()
+    path = [(base - heading * 0.02, heading.copy())]
     for index, (length, angle) in enumerate(zip(lengths, curls)):
         heading = Quaternion(curl_axis, math.radians(-angle)) @ heading
         end = point + heading * length
-        capsule(meta, point, end, radius * (1.0 - 0.07 * index))
+        size = radius * (1.0 - 0.08 * index)
+        # 마디는 가운데가 조금 가늘고 관절이 도톰하다.
+        capsule(meta, point.lerp(end, 0.18), point.lerp(end, 0.86), size * 0.95)
+        ellipsoid(meta, point, (size * 1.04, size * 1.08, size * 1.02))
+        path.append((point.copy(), heading.copy()))
         point = end
-    return point
+    path.append((point, heading))
+    return path
+
+
+def set_data(obj, region, crease=None, uv=None):
+    """정점 자료를 적는다: 부위, 골의 깊이(crease(점) -> 0~1), UV(uv(점) -> (u, v) m)."""
+    mesh = obj.data
+    colors = mesh.color_attributes.new(name="data", type="FLOAT_COLOR", domain="POINT")
+    for vertex in mesh.vertices:
+        depth = crease(vertex.co) if crease else 0.0
+        colors.data[vertex.index].color = (1.0, REGIONS[region], depth, 1.0)
+    layer = mesh.uv_layers.new(name="uv")
+    for loop in mesh.loops:
+        at = mesh.vertices[loop.vertex_index].co
+        layer.data[loop.index].uv = uv(at) if uv else (at.x + at.z, at.y)
+    mesh.materials.clear()
+    mesh.materials.append(material())
+    return obj
+
+
+def link(name, mesh):
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
+def along_paths(paths):
+    """점에서 가장 가까운 손가락 마디를 찾아 (손가락, 길이 방향 거리, 관절까지 거리, 뼈까지 거리)를 준다."""
+    def find(at):
+        best = (None, 0.0, 1.0, 9.0)
+        for finger, path in paths.items():
+            travelled = 0.0
+            for index in range(len(path) - 1):
+                start, end = path[index][0], path[index + 1][0]
+                axis = end - start
+                length = axis.length
+                t = max(0.0, min(1.0, (at - start).dot(axis) / (length * length)))
+                away = (at - start.lerp(end, t)).length
+                if away < best[3]:
+                    joint = min(t * length if index else 1.0,
+                                (1.0 - t) * length if index < len(path) - 2 else 1.0)
+                    best = (finger, travelled + t * length, joint, away)
+                travelled += length
+        return best
+    return find
 
 
 def build_glove(name, pose):
-    """오른손 장갑 메타볼을 만들어 메시로 바꾼다."""
+    """오른손 장갑 메타볼을 만들어 메시로 바꾸고, 관절의 주름과 재봉선, 손바닥 덧댐을 적는다."""
     meta = bpy.data.metaballs.new(name + "_meta")
-    meta.resolution = 0.0032
-    meta.render_resolution = 0.0032
+    meta.resolution = 0.0026
+    meta.render_resolution = 0.0026
     meta.threshold = 0.6
     obj = bpy.data.objects.new(name + "_meta", meta)
     bpy.context.scene.collection.objects.link(obj)
     spec = POSES[pose]
     # 손바닥: 손목 쪽이 조금 좁은 납작한 덩어리 두 개.
-    ellipsoid(meta, Vector((0.0, 0.03, -0.003)), (0.03, 0.03, 0.013))
-    ellipsoid(meta, Vector((0.0, 0.07, -0.002)), (0.038, 0.026, 0.012))
-    # 엄지 뿌리 두툼한 살.
+    ellipsoid(meta, Vector((0.0, 0.03, -0.003)), (0.029, 0.03, 0.0125))
+    ellipsoid(meta, Vector((0.0, 0.07, -0.002)), (0.037, 0.026, 0.0115))
+    # 엄지 뿌리와 새끼손가락 쪽의 두툼한 살.
     ellipsoid(meta, Vector((-0.024, 0.032, -0.012)), (0.014, 0.024, 0.011))
+    ellipsoid(meta, Vector((0.024, 0.036, -0.010)), (0.010, 0.026, 0.009))
     # 장갑 손목 밴드(소매 안으로 들어간다).
-    capsule(meta, Vector((0.0, -0.075, -0.003)), Vector((0.0, 0.004, -0.003)), 0.026)
+    capsule(meta, Vector((0.0, -0.075, -0.003)), Vector((0.0, 0.004, -0.003)), 0.025)
+    paths = {}
     for finger, (x, lengths, radius) in FINGERS.items():
         curls, spread = spec[finger]
         base = Vector((x, KNUCKLE_Y - (0.006 if finger == "pinky" else 0.0), 0.0))
         direction = Quaternion(Vector((0, 0, 1)), math.radians(-spread)) @ Vector((0, 1, 0))
-        # 손바닥 쪽으로 이어지는 첫 마디 뿌리(손가락 사이 물갈퀴).
+        # 손바닥 쪽으로 이어지는 첫 마디 뿌리(손가락 사이 물갈퀴)와 손등의 힘줄.
         capsule(meta, base - Vector((0, 0.018, 0.0)), base, radius * 1.05)
-        finger_chain(meta, base, direction, lengths, radius, curls, Vector((1, 0, 0)))
+        capsule(meta, Vector((x * 0.55, 0.03, 0.0045)), base + Vector((0, -0.006, 0.0025)), 0.0048)
+        paths[finger] = finger_chain(meta, base, direction, lengths, radius, curls, Vector((1, 0, 0)))
     # 엄지: 손바닥 옆 아래 뿌리에서 자세마다 정한 방향으로 뻗어 손바닥 쪽으로 조금 굽는다.
     thumb_dir, thumb_curls = spec["thumb"]
     thumb_base = Vector((-0.03, 0.03, -0.012))
     direction = Vector(thumb_dir).normalized()
     curl_axis = direction.cross(Vector((0.55, 0.0, -1.0))).normalized()
-    finger_chain(meta, thumb_base, direction, (0.03, 0.025, 0.021), 0.0112, thumb_curls, curl_axis)
+    paths["thumb"] = finger_chain(
+        meta, thumb_base, direction, (0.03, 0.025, 0.021), 0.0108, thumb_curls, curl_axis)
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph))
+    glove = link(name + "_glove", bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph)))
     bpy.data.objects.remove(obj)
-    glove = bpy.data.objects.new(name + "_glove", mesh)
-    bpy.context.scene.collection.objects.link(glove)
-    glove.data.materials.append(material("glove"))
-    return glove
+    finish(glove, 0.40)
+    nearest = along_paths(paths)
+
+    def crease(at):
+        finger, along, joint, away = nearest(at)
+        # 관절의 가로 주름과, 손가락 끝마디의 재봉선.
+        depth = 0.75 * math.exp(-(joint / 0.0022) ** 2)
+        # 손등과 손바닥을 잇는 옆선(z = 0 근처)과 손목 밴드의 두 줄.
+        if at.y < KNUCKLE_Y - 0.012:
+            depth = 0.6 * math.exp(-((at.z + 0.004) / 0.0022) ** 2) * (abs(at.x) > 0.02)
+        for y in (-0.004, 0.012):
+            depth = max(depth, 0.8 * math.exp(-((at.y - y) / 0.0022) ** 2))
+        return min(depth, 1.0)
+
+    def uv(at):
+        finger, along, joint, away = nearest(at)
+        if at.y > KNUCKLE_Y - 0.01 or finger == "thumb":
+            return (at.x + at.z * 0.7, along)
+        return (at.x, at.y)
+
+    set_data(glove, "glove", crease, uv)
+    # 손바닥과 손가락 안쪽(법선이 굽힘 안쪽)은 덧댄 가죽이다.
+    colors = glove.data.color_attributes["data"]
+    for vertex in glove.data.vertices:
+        if vertex.co.y < KNUCKLE_Y - 0.02 and vertex.co.y > 0.014 and vertex.normal.z < -0.35:
+            color = colors.data[vertex.index].color
+            colors.data[vertex.index].color = (color[0], REGIONS["pad"], color[2], 1.0)
+    return glove, paths
 
 
-def build_sleeve(name):
-    """주름진 소매 원통과 접어 올린 끝단. 손목 쪽 끝이 y=-0.05, 반대쪽 끝은 y=-0.62
-    (팔꿈치를 넘어 화면 밖까지 가도록 넉넉히. 1인칭에서는 아래팔만 보인다)."""
+def build_guards(name, paths):
+    """손가락 뿌리 관절을 덮는 단단한 보호대 넷과 마디 위의 작은 덧댐."""
+    parts = []
+    for finger, (x, lengths, radius) in FINGERS.items():
+        base, _ = paths[finger][1]
+        heading = paths[finger][1][1]
+        back = Vector((1, 0, 0)).cross(heading).normalized()
+        plates = [(base - Vector((0, 0.004, 0)) + Vector((0, 0, radius * 0.95)), Vector((0, 1, 0)),
+                   (radius * 0.86, 0.0125, 0.0042))]
+        middle = base + heading * lengths[0] * 0.52
+        plates.append((middle + back * radius * 0.92, heading, (radius * 0.72, 0.0095, 0.0026)))
+        for center, axis, size in plates:
+            bpy.ops.mesh.primitive_cube_add(size=2.0)
+            plate = bpy.context.active_object
+            up = Vector((1, 0, 0)).cross(axis).normalized()
+            turn = Matrix((Vector((1, 0, 0)), axis, up)).transposed().to_4x4()
+            plate.matrix_world = Matrix.Translation(center) @ turn @ Matrix.Diagonal((*size, 1.0))
+            bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+            bevel = plate.modifiers.new("bevel", "BEVEL")
+            bevel.width = min(size) * 0.75
+            bevel.segments = 2
+            bpy.ops.object.modifier_apply(modifier="bevel")
+            parts.append(set_data(plate, "guard"))
+    # 손목의 조임끈과 찍찍이 끝.
+    for center, size in (((0.0, 0.004, -0.003), (0.0, 0.0, 0.0)),):
+        ring = tube(name + "_strap", [(-0.0035, 0.0278), (-0.003, 0.0296), (0.0115, 0.0296),
+                                      (0.012, 0.0278)], 28, flat=0.80, lift=center[2])
+        parts.append(set_data(ring, "guard"))
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
+    tab = bpy.context.active_object
+    tab.matrix_world = Matrix.Translation((0.006, 0.0042, 0.0212)) @ Matrix.Diagonal(
+        (0.013, 0.0085, 0.0022, 1.0))
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bevel = tab.modifiers.new("bevel", "BEVEL")
+    bevel.width = 0.0014
+    bpy.ops.object.modifier_apply(modifier="bevel")
+    parts.append(set_data(tab, "pad"))
+    return parts
+
+
+def tube(name, profile, segments, flat=0.86, lift=-0.004, wrinkle=None):
+    """팔을 감는 관. profile은 [(y, 반지름)], wrinkle(각도, y)는 반지름에 곱하는 값."""
     bm = bmesh.new()
-    rings, segments = 30, 28
-    near, far = -0.05, -0.62
     grid = []
-    for ring in range(rings + 1):
-        t = ring / rings
-        y = near + (far - near) * t
-        radius = 0.043 + 0.016 * min(t * 1.6, 1.0)
+    for y, radius in profile:
         row = []
         for seg in range(segments):
             angle = 2.0 * math.pi * seg / segments
-            # 주름: 팔을 따라 비스듬히 지나가는 굵은 결 + 잔결.
-            fold = noise.noise(Vector((math.cos(angle) * 2.2, y * 18.0, math.sin(angle) * 2.2)))
-            fold += 0.4 * noise.noise(Vector((math.cos(angle) * 6.0, y * 40.0 + 3.0, math.sin(angle) * 6.0)))
-            r = radius * (1.0 + 0.085 * fold)
-            row.append(bm.verts.new((math.cos(angle) * r, y, math.sin(angle) * r * 0.86 - 0.004)))
+            r = radius * (wrinkle(angle, y) if wrinkle else 1.0)
+            row.append(bm.verts.new((math.cos(angle) * r, y, math.sin(angle) * r * flat + lift)))
         grid.append(row)
-    for ring in range(rings):
+    for ring in range(len(grid) - 1):
         for seg in range(segments):
-            a, b = grid[ring][seg], grid[ring][(seg + 1) % segments]
-            c, d = grid[ring + 1][(seg + 1) % segments], grid[ring + 1][seg]
-            bm.faces.new((a, b, c, d))
+            bm.faces.new((grid[ring][seg], grid[ring][(seg + 1) % segments],
+                          grid[ring + 1][(seg + 1) % segments], grid[ring + 1][seg]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new(name + "_sleeve")
+    mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
-    sleeve = bpy.data.objects.new(name + "_sleeve", mesh)
-    bpy.context.scene.collection.objects.link(sleeve)
-    sleeve.data.materials.append(material("sleeve"))
-    # 끝단: 두툼한 고리(접어 올린 소맷부리). 안쪽이 보이지 않게 막는다.
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.04, minor_radius=0.0085, major_segments=28,
-                                     minor_segments=10, location=(0.0, near - 0.002, -0.004),
-                                     rotation=(math.pi / 2.0, 0.0, 0.0))
-    cuff = bpy.context.active_object
-    cuff.name = name + "_cuff"
-    cuff.scale = (1.0, 1.0, 0.86)
-    cuff.data.materials.append(material("cuff"))
+    obj = link(name, mesh)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    return obj
+
+
+def build_sleeve(name):
+    """주름진 소매와 단추 채운 끝단. 손목 쪽 끝이 y=-0.045, 반대쪽 끝은 y=-0.62
+    (팔꿈치를 넘어 화면 밖까지 가도록 넉넉히. 1인칭에서는 아래팔만 보인다)."""
+    near, far = -0.062, -0.62
+    rings = 34
+
+    def folds(angle, y):
+        # 팔을 비스듬히 감는 굵은 주름 + 잔주름. 손목 가까이에서 천이 몰려 더 잦다.
+        crowd = 1.0 + 1.1 * math.exp((y - near) / 0.07)
+        twist = angle + y * 7.0
+        fold = noise.noise(Vector((math.cos(twist) * 1.5, y * 20.0 * crowd, math.sin(twist) * 1.5)))
+        ridge = 1.0 - abs(noise.noise(
+            Vector((math.cos(twist) * 2.4 + 5.0, y * 26.0 * crowd, math.sin(twist) * 2.4)))) * 2.0
+        return 1.0 + 0.075 * fold + 0.05 * (ridge - 0.4)
+
+    profile = []
+    for ring in range(rings + 1):
+        t = ring / rings
+        y = near + (far - near) * t ** 1.25
+        profile.append((y, 0.0425 + 0.017 * min(t * 1.8, 1.0)))
+    sleeve = tube(name + "_sleeve", profile, 30, wrinkle=folds)
+
+    def valley(at):
+        angle = math.atan2((at.z + 0.004) / 0.86, at.x)
+        return max(0.0, min(1.0, (1.0 - folds(angle, at.y)) * 11.0))
+
+    def wrap(at):
+        return (math.atan2(at.z + 0.004, at.x) * 0.05, at.y)
+
+    set_data(sleeve, "sleeve", valley, wrap)
+    # 끝단: 조금 조인 납작한 띠. 안쪽 턱이 있어 소매 속이 들여다보이지 않는다.
+    cuff = tube(name + "_cuff", [
+        (-0.070, 0.0445), (-0.066, 0.0452), (-0.046, 0.0412), (-0.0425, 0.0398),
+        (-0.0425, 0.0372), (-0.050, 0.030), (-0.055, 0.024),
+    ], 30)
+
+    def stitch(at):
+        return max(math.exp(-((at.y + 0.0485) / 0.0016) ** 2) * 0.8,
+                   math.exp(-((at.y + 0.0655) / 0.0016) ** 2))
+
+    set_data(cuff, "cuff", stitch, wrap)
     return [sleeve, cuff]
+
+
+def bake_occlusion(obj):
+    """정점마다 반구로 광선을 쏘아 막힌 정도를 COLOR.r에 적는다."""
+    mesh = obj.data
+    tree = BVHTree.FromPolygons(
+        [v.co.copy() for v in mesh.vertices], [tuple(p.vertices) for p in mesh.polygons])
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    colors = mesh.color_attributes["data"]
+    for vertex in mesh.vertices:
+        normal = vertex.normal
+        start = vertex.co + normal * 0.0008
+        open_part = 0.0
+        turn = Vector((0, 0, 1)).rotation_difference(normal)
+        for index in range(RAYS):
+            # 코사인 분포(위로 갈수록 촘촘하다).
+            r = math.sqrt((index + 0.5) / RAYS)
+            way = turn @ Vector((r * math.cos(index * golden), r * math.sin(index * golden),
+                                 math.sqrt(max(0.0, 1.0 - r * r))))
+            hit = tree.ray_cast(start, way, RAY_LENGTH)
+            open_part += 1.0 if hit[0] is None else min(hit[3] / RAY_LENGTH, 1.0) ** 0.7
+        color = colors.data[vertex.index].color
+        colors.data[vertex.index].color = (open_part / RAYS, color[1], color[2], 1.0)
 
 
 def build_grenade():
@@ -204,14 +370,9 @@ def build_grenade():
                                          location=(-0.002, 0.1, -0.04))
     body = bpy.context.active_object
     body.scale = (1.0, 1.0, 1.18)
-    mat = bpy.data.materials.new("grenade")
-    mat.use_nodes = True
-    bsdf = mat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (0.05, 0.065, 0.035, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.6
-    body.data.materials.append(mat)
     body.name = "grenade"
-    return body
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    return set_data(body, "grenade")
 
 
 def join(objects, name):
@@ -241,12 +402,12 @@ def finish(obj, ratio):
 
 
 def build_arm(name, pose, mirror=False, grenade=False):
-    glove = build_glove(name, pose)
-    finish(glove, 0.45)
-    parts = [glove, *build_sleeve(name)]
+    glove, paths = build_glove(name, pose)
+    parts = [glove, *build_guards(name, paths), *build_sleeve(name)]
     if grenade and "--grenade" in sys.argv:
         parts.append(build_grenade())
     arm = join(parts, name)
+    bake_occlusion(arm)
     if mirror:
         arm.data.transform(Matrix.Scale(-1.0, 4, Vector((1, 0, 0))))
         arm.data.flip_normals()
@@ -258,7 +419,7 @@ def build_arm(name, pose, mirror=False, grenade=False):
 def preview(objects, path):
     """확인용 렌더(손등 위, 옆)."""
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.render.engine = "CYCLES"
     scene.render.resolution_x, scene.render.resolution_y = 900, 500
     world = bpy.data.worlds.new("w")
     world.use_nodes = True
@@ -302,7 +463,8 @@ def main():
     for arm in arms:
         arm.select_set(True)
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True,
-                              export_yup=True, export_apply=True, export_animations=False)
+                              export_yup=True, export_apply=True, export_animations=False,
+                              export_vertex_color="ACTIVE", export_all_vertex_colors=False)
     print(f"ARMS done bytes={os.path.getsize(out)}")
 
 

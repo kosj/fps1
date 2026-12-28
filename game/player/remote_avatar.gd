@@ -5,6 +5,8 @@ extends Node3D
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
+const AvatarLook := preload("res://game/player/avatar_look.gd")
+const GunLook := preload("res://game/weapons/gun_look.gd")
 const SUPPRESSED_SOUND := preload("res://game/audio/sfx/suppressed.ogg")
 ## 멀리서 쏜 총소리(날카로운 파열음 뒤에 건물 사이로 울리는 메아리). 듣는 사람(카메라)과
 ## 이보다 멀면 가까운 발사음 대신 이것을 낸다. 거리를 귀로 가늠할 수 있게 한다.
@@ -35,6 +37,8 @@ const MOVE_THRESHOLD := 0.6
 ## 달리기 동작이 만들어진 기준 속도(m/s). 실제 속도에 맞춰 재생 속도를 바꾼다.
 const RUN_CLIP_SPEED := 4.5
 const CROUCH_CLIP_SPEED := 1.6
+## 다른 병사의 총구 화염 배율(멀리서도 쏘는 것이 보이게).
+const FLASH_SIZE := 1.7
 const DEATH_SHOW_TIME := 3.2
 const GRIP_BONE := "RightHand"
 const SUPPORT_BONE := "LeftHand"
@@ -48,7 +52,7 @@ var low := false
 var _samples: Array = []
 var _model: Node3D
 var _animation: AnimationPlayer
-var _material: StandardMaterial3D
+var _look: AvatarLook
 var _tint := Color(0.75, 0.25, 0.2)
 var _shot_audio: AudioStreamPlayer3D
 ## 소음기 총소리(처음 들을 때 만든다).
@@ -90,8 +94,7 @@ func _process(delta: float) -> void:
 		else:
 			_death_left = DEATH_SHOW_TIME
 			_play("death", 1.0)
-		if _rifle != null:
-			_rifle.visible = alive
+		_look.set_alive(alive, _rifle, DEATH_SHOW_TIME)
 	if not alive:
 		# 쓰러지는 동작을 보여 준 뒤 사라진다.
 		_death_left -= delta
@@ -121,11 +124,7 @@ func build() -> void:
 	_model.scale = Vector3.ONE * (HitMath.STAND_HEIGHT / MODEL_HEIGHT)
 	add_child(_model)
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	for found in _model.find_children("*", "MeshInstance3D", true, false):
-		var part := found as MeshInstance3D
-		# 회색 군복 텍스처에 팀 색을 곱한다. 아바타마다 색이 달라야 하므로 재질을 복제한다.
-		_material = (part.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
-		part.set_surface_override_material(0, _material)
+	_look = AvatarLook.new(_model)
 	set_color(_tint)
 	_skeleton = _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if _skeleton != null:
@@ -190,9 +189,10 @@ func set_weapon(id: int) -> void:
 	_hold_offset = Vector2(middle.z, -middle.y + WRIST_LIFT)
 	_rifle.visible = alive
 	add_child(_rifle)
-	_flash = Effects.muzzle_flash()
+	_flash = Effects.muzzle_flash(FLASH_SIZE)
 	var muzzle := _rifle.find_child("muzzle", true, false) as Node3D
-	_flash.position = muzzle.position if muzzle != null else Vector3(0.0, 0.0, -0.7)
+	var muzzle_at := muzzle.position if muzzle != null else Vector3(0.0, 0.0, -0.7)
+	_flash.position = GunLook.prepare(_rifle, data, muzzle_at, false)
 	_rifle.add_child(_flash)
 
 
@@ -218,6 +218,7 @@ func play_shot(quiet := false) -> void:
 	var wall := get_world_3d().direct_space_state.intersect_ray(query)
 	if not wall.is_empty():
 		to = wall["position"]
+		Effects.wall_hit(get_parent(), to, wall["normal"])
 	Effects.tracer(get_tree().current_scene, from, to)
 
 
@@ -268,9 +269,8 @@ func _step(velocity: Vector3, delta: float) -> void:
 
 func set_color(color: Color) -> void:
 	_tint = color
-	if _material != null:
-		# 텍스처 디테일이 남도록 팀 색을 밝게 섞어 곱한다.
-		_material.albedo_color = color.lerp(Color.WHITE, 0.25)
+	if _look != null:
+		_look.set_color(color)
 
 
 ## 보간 없이 자세만 바로 반영한다. 같은 프로세스에 있는 플레이어(봇)에 붙여 쓸 때 사용한다.
