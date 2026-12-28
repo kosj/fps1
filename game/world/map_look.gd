@@ -10,6 +10,7 @@ const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const Props := preload("res://game/world/props.gd")
+const Turned := preload("res://maps/turned.gd")
 ## 합칠 때 나누는 구역의 크기(m). 화면 밖 구역은 통째로 그리지 않는다.
 const CHUNK := 32.0
 ## 바닥에 닿은 상자를 바닥 아래로 내리는 깊이(m).
@@ -18,7 +19,7 @@ const PAINT_BEVEL := 0.012
 ## 접지 그림자 판의 묶음 이름(maps/dressing.gd). 구운 간접광이 있으면 필요 없다.
 const CONTACT_GROUP := &"contact_shadow"
 ## 상자 여러 개를 이미 한 메시로 묶은 것(maps/arena_kit.gd의 add_box_batch)이 갖는 상자 목록
-## [[중심, 크기], ...]. 이것이 있으면 상자로 다시 풀어 모서리를 깎고 구역별로 나눈다.
+## [[중심, 크기, (선택) 각도], ...]. 이것이 있으면 상자로 다시 풀어 모서리를 깎고 구역별로 나눈다.
 const BOXES_META := &"boxes"
 
 
@@ -133,7 +134,7 @@ static func _painted_as(paints: Array, kind: String, at: Vector3) -> String:
 static func _parts(instance: MeshInstance3D, surface: int, place: Transform3D) -> Array:
 	if instance.has_meta(BOXES_META):
 		return (instance.get_meta(BOXES_META) as Array).map(func(box: Array) -> Array:
-			return [place * Transform3D(Basis.IDENTITY, box[0]), box[1]])
+			return [place * Turned.place_of(box), box[1]])
 	if instance.mesh is BoxMesh:
 		return [[place, (instance.mesh as BoxMesh).size]]
 	return [[place, instance.mesh, surface]]
@@ -189,7 +190,7 @@ static func _merged_boxes(items: Array, wanted_bevel: float) -> ArrayMesh:
 		var place: Transform3D = item[0]
 		var size: Vector3 = item[1]
 		var bottom := place.origin.y - size.y * 0.5
-		if place.basis.is_equal_approx(Basis.IDENTITY) and absf(bottom) < 0.02:
+		if place.basis.y.is_equal_approx(Vector3.UP) and absf(bottom) < 0.02:
 			size.y += SINK
 			place.origin.y -= SINK * 0.5
 		builder.add(place, size, wanted_bevel)

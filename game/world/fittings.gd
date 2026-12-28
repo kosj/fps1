@@ -6,6 +6,7 @@ extends RefCounted
 
 const Sculpt := preload("res://game/world/sculpt.gd")
 const ContainerMarks := preload("res://game/world/container_marks.gd")
+const Turned := preload("res://maps/turned.gd")
 
 const FRAME := Color(0.15, 0.16, 0.17)
 const STEEL := Color(0.46, 0.47, 0.48)
@@ -37,12 +38,13 @@ static func dress(map: Node3D) -> void:
 	var marks := ContainerMarks.new()
 	for box: Array in boxes:
 		var kind := str(box[2])
-		marks.add(box[0], box[1], kind)
+		var yaw := Turned.yaw_of(box)
+		marks.add(box[0], box[1], kind, yaw)
 		if kind == "machine":
-			_machine(work, marks, box[0], box[1])
+			_machine(work, marks, box[0], box[1], yaw)
 		elif kind in SLABS:
 			work.sunk = false
-			_slab(work, box[0], box[1], SLAB_TONES.get(kind, CONCRETE))
+			_slab(work, box[0], box[1], yaw, SLAB_TONES.get(kind, CONCRETE))
 	work.sunk = false
 	for ramp: Array in map.get("half_ramps"):
 		if ramp[4] == "steps":
@@ -54,19 +56,21 @@ static func dress(map: Node3D) -> void:
 
 
 ## 상자의 긴 쪽이 앞이 되게 돌린 자리. 그 안에서 x가 폭, z가 두께다.
-static func _facing(center: Vector3, size: Vector3) -> Transform3D:
-	var turn := 0.0 if size.x >= size.z else PI * 0.5
+static func _facing(center: Vector3, size: Vector3, yaw: float) -> Transform3D:
+	var turn := deg_to_rad(yaw) + (0.0 if size.x >= size.z else PI * 0.5)
 	return Transform3D(Basis(Vector3.UP, turn), center - Vector3.UP * size.y * 0.5)
 
 
 ## 발전기나 배전반: 얇은 받침과 덮개, 칠한 문짝들, 가는 살창, 옆의 전선관. 높은 것은 위에 배기통이 있다.
-static func _machine(work: Sculpt, marks: ContainerMarks, center: Vector3, size: Vector3) -> void:
+static func _machine(
+	work: Sculpt, marks: ContainerMarks, center: Vector3, size: Vector3, yaw: float
+) -> void:
 	var wide := maxf(size.x, size.z)
 	var deep := minf(size.x, size.z)
 	var high := size.y
 	if wide > MACHINE_LIMIT or high < 0.8:
 		return
-	var place := _facing(center, size)
+	var place := _facing(center, size, yaw)
 	var pick := absi(int(center.x * 3.0) + int(center.z * 5.0))
 	var paint: Color = CABINETS[pick % CABINETS.size()]
 	work.sunk = place.origin.y < -0.05
@@ -168,14 +172,16 @@ static func _louvre(work: Sculpt, at: Vector3, size: Vector2, gap: float) -> voi
 
 
 ## 따로 선 콘크리트 판: 밑동, 기둥, 갓돌. 한쪽 끝은 갓돌이 떨어져 나가 철근이 드러난다.
-static func _slab(work: Sculpt, center: Vector3, size: Vector3, base: Color) -> void:
+static func _slab(
+	work: Sculpt, center: Vector3, size: Vector3, yaw: float, base: Color
+) -> void:
 	var wide := maxf(size.x, size.z)
 	var deep := minf(size.x, size.z)
 	var high := size.y
 	var free := deep >= SLAB_THICK.x and deep <= SLAB_THICK.y
 	if not free or high < SLAB_HIGH.x or high > SLAB_HIGH.y or wide < 2.2:
 		return
-	work.at(_facing(center, size))
+	work.at(_facing(center, size, yaw))
 	var tone := base.darkened(0.12 * absf(sin(center.x * 1.7 + center.z)))
 	work.box(Vector3(0, 0.11, 0), Vector3(wide + 0.1, 0.22, deep + 0.12), tone.darkened(0.18))
 	var posts := maxi(roundi(wide / POST_GAP), 1)

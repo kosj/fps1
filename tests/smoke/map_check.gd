@@ -3,8 +3,8 @@ extends Node3D
 ## - 이동 그래프의 모든 연결과 계단을 실제 플레이어가 양쪽으로 달려서 지나갈 수 있는지
 ## - 스폰, 이동 지점, 거점이 바닥 위에 있고 구조물 속이 아닌지, 양 팀 진영이 그래프로 이어져 있는지
 ## - 어느 스폰에서도 상대 스폰이 보이지 않고, 상대 쪽 바닥과 우리 앞마당에서 거의 안 보이는지
-## - 앞쪽 스폰 무리가 옆길에 있고, 진영을 겨누는 적에게서 떨어져 있는지
-## - 남북으로 끝까지 트인 시야가 적은지, 거점마다 낮은 엄폐물과 높은 엄폐물이 있는지
+## - 앞쪽 스폰 무리가 서로 다른 옆길에 둘 이상 있고, 진영을 겨누는 적에게서 떨어져 있는지
+## - 남북으로 끝까지 트인 시야가 적은지, 거점과 하드포인트 자리마다 낮은 엄폐물과 높은 엄폐물이 있는지
 ## - 높은 자리마다 올라가는 길이 둘 이상인지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
 ## - 소품과 자국이 벽과 바닥에 붙어 있는지(뜨거나 묻히지 않았는지)
 ## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(진짜 경기 장면에서 확인)
@@ -19,6 +19,7 @@ const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const DecorCheck := preload("res://tests/smoke/decor_check.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
+const Turned := preload("res://maps/turned.gd")
 const MatchScene := preload("res://game/main.tscn")
 const WorldLight := preload("res://game/world/world_light.gd")
 const MIN_SPAWNS := 8
@@ -32,7 +33,10 @@ const MAX_FRONT_EXPOSURE := 0.25
 ## 스폰이 있어야 하는 깊이(가운데 선에서 m): 뒤쪽과 앞쪽.
 const BASE_DEPTH := 20.0
 const FRONT_DEPTH := 14.0
+## 앞쪽 스폰 무리의 최소 수, 한 무리의 최소 자리 수, 무리 사이의 최소 거리(m).
 const MIN_FRONTS := 2
+const MIN_FRONT_SPAWNS := 3
+const FRONT_SPREAD := 12.0
 ## 남쪽 벽에서 북쪽 벽까지 트인 세로줄(1 m 간격)의 상한.
 const MAX_COLUMNS := 6
 ## 걸어 올라갈 수 있는 높은 바닥(2 m 이상)의 최소 넓이(m2)와, 그 자리로 오르는 계단의 최소 수.
@@ -222,22 +226,41 @@ func _check_spawns() -> void:
 func _check_exposure() -> void:
 	var spots := _probe.spots(2.0)
 	var worst := Vector2.ZERO
-	var fronts := 0
+	var fronts := {}
 	for index: int in _map.call("spawn_indices_for", 0):
 		var spawn: Vector3 = (_map.call("spawn_point", index) as Transform3D).origin
 		var front: bool = _map.call("spawn_is_front", index)
 		var far := _probe.exposure(spawn, spots)
 		var yard := _probe.exposure(spawn, spots, true, spawn.z - 3.0)
-		fronts += 1 if front else 0
+		if front:
+			(fronts.get_or_add(_map.call("spawn_group", index), []) as Array).append(spawn)
 		worst = worst.max(Vector2(far, 0.0 if front else yard))
 		if far > MAX_EXPOSURE:
 			_fail("spawn %s is seen from %.0f%% of the enemy side" % [spawn, far * 100.0])
 		if yard > (MAX_FRONT_EXPOSURE if front else MAX_YARD_EXPOSURE):
 			_fail("spawn %s is seen from %.0f%% of its own yard" % [spawn, yard * 100.0])
-	if fronts < MIN_FRONTS:
-		_fail("needs a forward spawn group of %d, has %d" % [MIN_FRONTS, fronts])
+	_check_fronts(fronts.values())
 	_notes.append("most exposed spawn: seen from %.1f%% of the enemy side, %.1f%% of its yard" % [
 		worst.x * 100.0, worst.y * 100.0])
+
+
+## 앞쪽 무리가 하나뿐이면 상대가 그 앞을 지키고, 둘이 붙어 있으면 하나나 다름없다.
+func _check_fronts(groups: Array) -> void:
+	var middles: Array = []
+	for spots: Array in groups:
+		if spots.size() < MIN_FRONT_SPAWNS:
+			_fail("a forward group has %d spawns, needs %d" % [spots.size(), MIN_FRONT_SPAWNS])
+		var sum := Vector3.ZERO
+		for at: Vector3 in spots:
+			sum += at
+		middles.append(sum / spots.size())
+	if groups.size() < MIN_FRONTS:
+		_fail("needs %d forward spawn groups, has %d" % [MIN_FRONTS, groups.size()])
+	for index in range(1, middles.size()):
+		var gap: float = (middles[index] as Vector3).distance_to(middles[index - 1])
+		if gap < FRONT_SPREAD:
+			_fail("two forward spawn groups are only %.1f m apart" % gap)
+	_notes.append("forward spawn groups around %s" % [middles])
 
 
 func _check_sight() -> void:
@@ -248,11 +271,13 @@ func _check_sight() -> void:
 
 
 func _check_zones() -> void:
-	for zone: Array in _map.call("capture_zones"):
-		var cover := _probe.zone_cover(zone[1], Domination.RADIUS)
-		_notes.append("zone %s: %d low, %d tall cover" % [zone[0], cover.x, cover.y])
-		if cover.x < 1 or cover.y < 1:
-			_fail("zone %s needs low and tall cover, has %s" % [zone[0], cover])
+	for list: String in ["capture_zones", "hill_zones"]:
+		var what := "zone" if list == "capture_zones" else "hill"
+		for zone: Array in _map.call(list):
+			var cover := _probe.zone_cover(zone[1], Domination.RADIUS)
+			_notes.append("%s %s: %d low, %d tall cover" % [what, zone[0], cover.x, cover.y])
+			if cover.x < 1 or cover.y < 1:
+				_fail("%s %s needs low and tall cover, has %s" % [what, zone[0], cover])
 
 
 ## 걸어서 닿는 바닥을 모두 훑는다: 높은 자리가 있는지, 닿으면 안 되는 곳에 닿는지.
@@ -343,7 +368,8 @@ func _dump(path: String, graph: Dictionary) -> void:
 	var data := {"map": _map.name, "arena": _flat(_map.get("arena_size"))}
 	data["reflect"] = _map.get("reflect")
 	data["boxes"] = (_map.get("layout_boxes") as Array).map(
-		func(box: Array) -> Array: return _flat(box[0]) + _flat(box[1]) + [box[2]]
+		func(box: Array) -> Array: return \
+			_flat(box[0]) + _flat(box[1]) + [box[2], Turned.yaw_of(box)]
 	)
 	for key: String in ["half_ramps", "half_rails", "center_rails", "half_areas", "center_areas",
 			"half_signs", "half_spawns"]:

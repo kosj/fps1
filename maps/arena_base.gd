@@ -10,6 +10,8 @@ extends Node3D
 ##   tests/smoke/map_check로 검사한다.
 ## - 바닥을 파면(half_pits, center_pits) 씬의 평평한 바닥 대신 구덩이를 뺀 바닥판을 놓는다.
 ## - 짝의 종류를 따로 주면(half_boxes, half_rounds) 충돌은 같고 모양만 다르다: 남쪽과 북쪽을 구분하는 표지물.
+## - 상자의 맨 끝에 숫자를 적으면 그 각도(도)만큼 비스듬히 놓는다(maps/turned.gd). 무심코 세워 둔 것처럼
+##   보여야 하는 컨테이너, 상자, 차에 쓴다. 벽과 바닥판은 돌리지 않는다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
@@ -17,6 +19,7 @@ const Ambience := preload("res://game/audio/ambience.gd")
 const Kit := preload("res://maps/arena_kit.gd")
 const MapLook := preload("res://game/world/map_look.gd")
 const Pits := preload("res://maps/arena_pits.gd")
+const Turned := preload("res://maps/turned.gd")
 const CONTAINER_KINDS := ["container", "container_blue", "container_rust"]
 const CONTAINER := "container"
 ## 2단으로 쌓은 컨테이너(위 칸도 총알을 막는다). 크기와 중심은 아래 칸 것을 적는다.
@@ -34,9 +37,9 @@ var reflect := false
 var half_pits: Array = []
 var center_pits: Array = []
 var pit_kinds := ["floor", "slab"]
-## 절반의 구조물: [중심, 크기, 재질 종류, (선택) 돌린 짝의 종류].
+## 절반의 구조물: [중심, 크기, 재질 종류, (선택) 돌린 짝의 종류, (선택) 비스듬히 놓는 각도(도)].
 var half_boxes: Array = []
-## 가운데 한 번만 놓는 구조물(짝이 자기 자신이다): [중심, 크기, 재질 종류].
+## 가운데 한 번만 놓는 구조물(짝이 자기 자신이다): [중심, 크기, 재질 종류, (선택) 각도(도)].
 var center_boxes: Array = []
 ## 둥근 구조물(탱크, 탑): [바닥 중심, 반지름, 높이, 재질 종류, (선택) 돌린 짝의 종류].
 var half_rounds: Array = []
@@ -57,8 +60,8 @@ var center_areas: Array = []
 ## 두 진영의 색(벽의 띠와 글자 판): [남쪽, 북쪽]. 팀 색(파랑, 빨강)과 헷갈리지 않는 색을 쓴다.
 var side_colors := [Color(0.93, 0.62, 0.1), Color(0.1, 0.55, 0.5)]
 
-## 0팀(z > 0) 스폰: [위치, 바라보는 방향(도, 0이 -z), (선택) 앞쪽 스폰이면 true]. 1팀은 짝의 자리를 쓴다.
-## 앞쪽 스폰은 옆길에 둔 작은 무리다. 언제 쓰는지는 game/match/spawn_picker.gd가 정한다.
+## 0팀(z > 0) 스폰: [위치, 바라보는 방향(도, 0이 -z), (선택) 앞쪽 무리의 번호 1, 2]. 1팀은 짝의 자리를 쓴다.
+## 앞쪽 스폰은 서로 다른 옆길에 둔 작은 무리 둘이다. 언제 쓰는지는 game/match/spawn_picker.gd가 정한다.
 var half_spawns: Array = []
 ## 점령전 거점 A(0팀 진영 쪽)와 이름. C는 그 짝이다. B는 보통 가운데이고, 비추는 맵은 z = 0 선 위의 어디든.
 var home_zone := Vector3.ZERO
@@ -75,7 +78,7 @@ var links: Array = []
 ## 뛰어내리는 한쪽 길: [half_nodes 번호, half_nodes 번호].
 var half_drops: Array = []
 
-## 미니맵이 읽는 경기장 크기([가로(x), 세로(z)])와 충돌 상자 목록([중심, 크기, 재질 종류]).
+## 미니맵이 읽는 경기장 크기([가로(x), 세로(z)])와 충돌 상자 목록([중심, 크기, 재질 종류, (선택) 각도(도)]).
 var arena_size := Vector2.ZERO
 var layout_boxes: Array = []
 ## 사람이 걸어서 닿아도 되는 가장 높은 바닥(m). 이보다 높은 곳에 닿으면 map_check가 실패한다.
@@ -95,7 +98,7 @@ func build_arena(size: Vector2, wall_height: float, wall_kind: String) -> void:
 	for index in half_boxes.size():
 		_add_half_box(half_boxes[index], index)
 	for box: Array in center_boxes:
-		add_box(box[0], box[1], box[2])
+		add_box(box[0], box[1], box[2], Turned.yaw_of(box))
 	for item: Array in half_rounds:
 		add_round(item[0], item[1], item[2], item[3])
 		add_round(mirror(item[0]), item[1], item[2], item[4] if item.size() > 4 else item[3])
@@ -141,7 +144,9 @@ func _add_boundary(size: Vector2, wall_height: float, wall_kind: String) -> void
 
 func _add_half_box(box: Array, index: int) -> void:
 	var kind: String = box[2]
-	var other: String = box[3] if box.size() > 3 else kind
+	var other: String = box[3] if box.size() > 3 and box[3] is String else kind
+	var yaw := Turned.yaw_of(box)
+	var twin := twin_turn(yaw)
 	if kind == CONTAINER or kind == STACK:
 		# 컨테이너는 색을 섞는다. 2단은 위 칸도 만든다.
 		var stacked := kind == STACK
@@ -149,13 +154,13 @@ func _add_half_box(box: Array, index: int) -> void:
 		other = CONTAINER_KINDS[(index + 1) % CONTAINER_KINDS.size()]
 		if stacked:
 			var above := Vector3(0.0, (box[1] as Vector3).y, 0.0)
-			add_box(box[0] + above, box[1], other)
-			add_box(mirror(box[0]) + above, box[1], kind)
+			add_box(box[0] + above, box[1], other, yaw)
+			add_box(mirror(box[0]) + above, box[1], kind, twin)
 			# 2단 컨테이너 위는 설 자리가 아니다. 가까운 높은 자리에서 뛰어도 올라서지 못하게 막는다.
-			for center: Vector3 in [box[0], mirror(box[0])]:
-				Kit.add_clip(self, center + above * 2.0, box[1])
-	add_box(box[0], box[1], kind)
-	add_box(mirror(box[0]), box[1], other)
+			Kit.add_clip(self, box[0] + above * 2.0, box[1], yaw)
+			Kit.add_clip(self, mirror(box[0]) + above * 2.0, box[1], twin)
+	add_box(box[0], box[1], kind, yaw)
+	add_box(mirror(box[0]), box[1], other, twin)
 
 
 func spawn_count() -> int:
@@ -174,8 +179,13 @@ func spawn_point(index: int) -> Transform3D:
 
 ## 앞쪽 옆길의 스폰인지.
 func spawn_is_front(index: int) -> bool:
+	return spawn_group(index) > 0
+
+
+## 스폰의 무리: 0은 진영, 1과 2는 앞쪽 옆길의 무리.
+func spawn_group(index: int) -> int:
 	var spawn: Array = half_spawns[index % half_spawns.size()]
-	return spawn.size() > 2 and bool(spawn[2])
+	return int(spawn[2]) if spawn.size() > 2 else 0
 
 
 ## 이 팀이 쓸 수 있는 스폰 번호.
@@ -251,6 +261,11 @@ func twin_yaw(yaw: float) -> float:
 	return 180.0 - yaw if reflect else yaw + 180.0
 
 
+## 비스듬히 놓은 상자의 짝이 도는 각도(도). 상자는 반 바퀴 돌려도 같으므로 비출 때만 뒤집힌다.
+func twin_turn(yaw: float) -> float:
+	return -yaw if reflect else yaw
+
+
 ## 절반으로 짠 모양을 두 번 놓는 자리: 적은 그대로와 그 짝(game/world/sculpt.gd의 at에 준다).
 func twin_places() -> Array:
 	var turn := Basis.from_scale(Vector3(1.0, 1.0, -1.0)) if reflect else Basis(Vector3.UP, PI)
@@ -279,21 +294,22 @@ func _dig_floor(size: Vector2) -> void:
 
 ## 충돌이 있는 상자 구조물 하나. 그 크기의 엄폐물 모델이 있으면 모델을, 없으면 상자를 보여 준다.
 ## build_arena 안에서 놓은 상자는 종류마다 한 메시로 묶는다. 그 뒤에 놓은 상자는 충돌만 생기므로
-## 부른 쪽이 Kit.add_box_batch로 그린다.
-func add_box(center: Vector3, size: Vector3, kind: String) -> void:
-	layout_boxes.append([center, size, kind])
-	Kit.add_solid(self, center, size)
-	_shadows.append([center, size])
+## 부른 쪽이 Kit.add_box_batch로 그린다. yaw는 비스듬히 놓는 각도(도).
+func add_box(center: Vector3, size: Vector3, kind: String, yaw := 0.0) -> void:
+	layout_boxes.append([center, size, kind] if yaw == 0.0 else [center, size, kind, yaw])
+	Kit.add_solid(self, center, size, yaw)
+	_shadows.append([center, size, yaw])
 	if kind.ends_with(UNSEEN):
 		return
 	var model := Surfaces.prop(kind, size)
 	if model != null:
 		model.position = center
+		model.rotation_degrees.y = yaw
 		add_child(model)
 	else:
 		if not _plain_boxes.has(kind):
 			_plain_boxes[kind] = []
-		_plain_boxes[kind].append([center, size])
+		_plain_boxes[kind].append([center, size, yaw])
 
 
 ## 둥근 기둥 구조물. 미니맵에는 바닥 넓이만큼의 사각형으로 보인다.

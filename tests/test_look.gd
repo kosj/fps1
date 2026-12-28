@@ -12,6 +12,7 @@ const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
 const Snow := preload("res://maps/outpost/outpost_snow.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
+const Turned := preload("res://maps/turned.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MAPS := ["depot", "compound", "outpost", "harbor", "refinery"]
 ## 이보다 낮은 상자는 넘겨다보는 엄폐물이다. 위에 얹는 소품은 LOW_ITEM보다 얇아야 한다.
@@ -69,6 +70,8 @@ func test_layout_hash_changes_with_boxes_and_sun() -> String:
 		return "moving a box must change the hash"
 	if first == WorldLight.layout_hash(boxes, Vector3.BACK):
 		return "turning the sun must change the hash"
+	if first == WorldLight.layout_hash([boxes[0] + [20.0]], Vector3.UP):
+		return "turning a box must change the hash"
 	return ""
 
 
@@ -167,7 +170,7 @@ static func _map(map_name: String) -> Node3D:
 	return (load("res://maps/%s/%s.gd" % [map_name, map_name]) as Script).new()
 
 
-## 맵의 상자(짝 포함)를 AABB로.
+## 맵의 상자(짝 포함)를 [중심, 크기, 각도]로.
 static func _boxes(map: Node3D) -> Array:
 	var all: Array = []
 	for box: Array in map.half_boxes:
@@ -176,10 +179,11 @@ static func _boxes(map: Node3D) -> Array:
 		if box[2] == ArenaBase.STACK:
 			at.y += size.y * 0.5
 			size.y *= 2.0
-		all.append(AABB(at - size * 0.5, size))
-		all.append(AABB((map.mirror(at) as Vector3) - size * 0.5, size))
+		var yaw := Turned.yaw_of(box)
+		all.append([at, size, yaw])
+		all.append([map.mirror(at), size, map.twin_turn(yaw)])
 	for box: Array in map.center_boxes:
-		all.append(AABB((box[0] as Vector3) - (box[1] as Vector3) * 0.5, box[1]))
+		all.append([box[0], box[1], Turned.yaw_of(box)])
 	return all
 
 
@@ -197,10 +201,13 @@ static func _items(map_name: String, list: String) -> Array:
 static func _solid(at: Vector3, boxes: Array, arena: Vector2) -> bool:
 	if absf(at.x) > arena.x * 0.5 - 0.02 or absf(at.z) > arena.y * 0.5 - 0.02:
 		return true
-	for box: AABB in boxes:
-		if box.has_point(at):
-			return true
-	return false
+	return boxes.any(func(box: Array) -> bool: return _within(box, at, 0.0))
+
+
+## 점이 상자(slack만큼 부풀린 것) 안에 있는지.
+static func _within(box: Array, at: Vector3, slack: float) -> bool:
+	var gap := Turned.gap(box, at)
+	return gap[gap.max_axis_index()] <= slack
 
 
 ## 벽의 자국은 뒤가 막혀 있고 앞이 트여 있어야 한다. 바닥의 자국은 상자에 다 덮이면 안 된다.
@@ -233,10 +240,11 @@ static func _prop_fault(item: Array, boxes: Array, arena: Vector2) -> String:
 		return ""
 	# 무엇 위에 놓였는지: 바닥이거나 상자의 윗면. 벽에 거는 것은 받침이 없어도 된다.
 	var hung := at.y > 0.5 and not _solid(at + Vector3.DOWN * 0.08, boxes, arena)
-	for box: AABB in boxes:
-		var top := box.end.y
-		var cover := box.size.y > 0.4 and top > 0.4 and top < COVER_TOP
-		if cover and absf(at.y - top) < 0.06 and box.grow(0.02).has_point(Vector3(at.x, top, at.z)):
+	for box: Array in boxes:
+		var size: Vector3 = box[1]
+		var top: float = (box[0] as Vector3).y + size.y * 0.5
+		var cover := size.y > 0.4 and top > 0.4 and top < COVER_TOP
+		if cover and absf(at.y - top) < 0.06 and _within(box, Vector3(at.x, top, at.z), 0.02):
 			return "" if shape.end.y <= LOW_ITEM else "makes low cover look taller"
 	if not hung and at.y >= COVER_TOP:
 		return ""

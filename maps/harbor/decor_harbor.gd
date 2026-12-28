@@ -40,7 +40,7 @@ const COILS := [
 const TRUCKS := [
 	[Vector3(20.2, 0.0, 15.8), 0.0, Color(0.55, 0.52, 0.44), Color(0.42, 0.45, 0.46), false],
 	[Vector3(24.8, 0.0, 21.0), 180.0, Color(0.20, 0.30, 0.34), Color(0.50, 0.47, 0.38), true],
-	[Vector3(-24.4, 0.0, 21.0), 180.0, Color(0.48, 0.42, 0.26), Color(0.60, 0.60, 0.57), false],
+	[Vector3(-24.4, 0.0, 21.0), 194.0, Color(0.48, 0.42, 0.26), Color(0.60, 0.60, 0.57), false],
 ]
 const TRUCK := Vector3(2.4, 2.6, 5.4)
 ## 창고 상자의 문과 창: [벽면의 자리(바닥), 바라보는 각도(도), 폭, 높이, 바닥에서 띄운 높이].
@@ -143,8 +143,8 @@ const HALF_MARKS := [
 	["arrow", Vector3(-12.6, 0.0, 28.6), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
 	["arrow", Vector3(22.5, 0.0, 28.8), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
 	# 벽과 컨테이너의 글자, 녹물
-	["letter", Vector3(-4.4, 1.4, 15.04), 0.0, Vector2(1.2, 1.2), OLD_WHITE, true],
-	["letter", Vector3(-7.8, 0.0, 22.4), 90.0, Vector2(2.4, 2.4), OLD_WHITE],
+	["number", Vector3(-3.976, 1.4, 14.965), 20.0, Vector2(1.2, 1.2), OLD_WHITE, true],
+	["number", Vector3(-7.8, 0.0, 22.4), 90.0, Vector2(2.4, 2.4), OLD_WHITE],
 	["streak", Vector3(-29.96, 2.6, 14.2), 90.0, Vector2(2.8, 2.6), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(-29.96, 2.4, 23.4), 90.0, Vector2(2.6, 3.4), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(-3.0, 2.2, 37.96), 180.0, Vector2(2.6, 3.4), Color(1, 1, 1, 0.8), true],

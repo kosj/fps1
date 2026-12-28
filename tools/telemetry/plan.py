@@ -7,6 +7,7 @@
 스폰(점, 흰 테두리는 앞쪽 무리), 거점 A·B·C(원), 하드포인트 차례(숫자). --nav를 주면 봇 이동 그래프도 그린다.
 """
 import json
+import math
 import sys
 
 from PIL import Image, ImageDraw, ImageFont
@@ -20,6 +21,13 @@ TALL = (206, 210, 216)
 PIT = (24, 40, 58)
 RAMP = (222, 140, 48)
 SOUTH, NORTH = (245, 170, 50), (70, 190, 175)
+
+
+def corners(cx, cz, sx, sz, yaw=0.0):
+    """비스듬히 놓인 상자(maps/turned.gd, 시계 반대 방향 도)의 위에서 본 네 꼭짓점."""
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return [(cx + x * sx / 2 * c + z * sz / 2 * s, cz - x * sx / 2 * s + z * sz / 2 * c)
+            for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
 
 
 def font(size):
@@ -46,8 +54,8 @@ class Plan:
 
     def rect(self, box, fill, outline=None):
         cx, _, cz, sx, _, sz = box[:6]
-        a, b = self.px(cx - sx / 2, cz - sz / 2), self.px(cx + sx / 2, cz + sz / 2)
-        self.draw.rectangle([*a, *b], fill=fill, outline=outline)
+        spots = [self.px(*at) for at in corners(cx, cz, sx, sz, box[7] if len(box) > 7 else 0)]
+        self.draw.polygon(spots, fill=fill, outline=outline)
 
     def text(self, x, z, text, size=14, fill=(255, 255, 255)):
         self.draw.text(self.px(x, z), text, font=font(size), fill=fill, anchor="mm")

@@ -2,6 +2,7 @@ extends RefCounted
 ## 맵을 물리 광선으로 재는 도구. map_check(합격 여부), nav_bake(이동 그래프 굽기), sightlines(수치 출력)가 쓴다.
 ## 눈으로 보기 어려운 것만 잰다: 사람이 설 수 있는 바닥, 걸어서 닿는 곳, 시야, 스폰이 보이는 정도.
 
+const Turned := preload("res://maps/turned.gd")
 const EYE := 1.6
 const WORLD := 1
 const CLIP := 8
@@ -18,6 +19,8 @@ const VAULT := 1.5
 const LEAP_SPEED := 9.5
 const LEAP_RISE := 4.5
 const GRAVITY := 9.8
+## 이보다 좁은 것(기둥, 난간 받침)은 몸을 가려 주지 못하므로 엄폐물로 세지 않는다.
+const COVER_WIDTH := 0.8
 
 var map: Node3D
 var space: PhysicsDirectSpaceState3D
@@ -127,7 +130,7 @@ func exposure(spawn: Vector3, all_spots: Array, own := false, near := 28.0) -> f
 	return float(seen) / maxi(total, 1)
 
 
-## 거점 원(반지름 radius)에 닿는 엄폐물 수: [낮은 것(0.8~2 m), 높은 것(2 m 이상)].
+## 거점 원(반지름 radius)에 닿는 엄폐물 수: [낮은 것(0.8~2 m), 높은 것(2 m 이상)]. 가는 기둥은 세지 않는다.
 func zone_cover(center: Vector3, radius: float) -> Vector2i:
 	var count := Vector2i.ZERO
 	for box: Array in map.get("layout_boxes"):
@@ -136,7 +139,9 @@ func zone_cover(center: Vector3, radius: float) -> Vector2i:
 		var top := middle.y + size.y * 0.5 - center.y
 		if str(box[2]) == "ramp" or middle.y - size.y * 0.5 - center.y > 0.6 or top < 0.8:
 			continue
-		var gap := ((middle - center).abs() - size * 0.5)
+		if maxf(size.x, size.z) < COVER_WIDTH:
+			continue
+		var gap := Turned.gap(box, center)
 		if Vector2(maxf(gap.x, 0.0), maxf(gap.z, 0.0)).length() <= radius:
 			count += Vector2i(0, 1) if top >= 2.0 else Vector2i(1, 0)
 	return count

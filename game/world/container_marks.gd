@@ -40,16 +40,21 @@ const LIGHT_KINDS := ["container_white", "container_sand"]
 
 var _tool := SurfaceTool.new()
 var _count := 0
+## 지금 찍는 컨테이너를 제자리에서 돌리는 움직임.
+var _spin := Transform3D.IDENTITY
 
 
 func _init() -> void:
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 
-## 배치 표의 상자 하나. 컨테이너 모델로 보이는 것에만 찍는다.
-func add(center: Vector3, size: Vector3, kind: String) -> void:
-	if kind.begins_with("container") and Surfaces.has_prop(kind, size):
-		_container(center, size, kind)
+## 배치 표의 상자 하나. 컨테이너 모델로 보이는 것에만 찍는다. yaw는 상자를 돌린 각도(도, maps/turned.gd).
+func add(center: Vector3, size: Vector3, kind: String, yaw := 0.0) -> void:
+	if not kind.begins_with("container") or not Surfaces.has_prop(kind, size):
+		return
+	_spin = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), center).translated_local(-center)
+	_container(center, size, kind)
+	_spin = Transform3D.IDENTITY
 
 
 ## 컨테이너 하나. 긴 옆면 둘에는 이름과 큰 번호, 문이 달린 끝에는 무게 표와 경고를 찍는다.
@@ -151,6 +156,7 @@ func _quad(face: Transform3D, at: Vector2, wide: float, cell: String, color: Col
 
 ## 그림의 자리 spot(픽셀)을 면 위의 네모 area(m, y가 위)에 찍는다.
 func _stamp(face: Transform3D, area: Rect2, spot: Rect2, color: Color) -> void:
+	face = _spin * face
 	_tool.set_normal(face.basis.z)
 	_tool.set_color(color)
 	for corner: Vector2 in [

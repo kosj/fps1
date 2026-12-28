@@ -4,6 +4,7 @@ extends RefCounted
 ## 보이기만 하고 충돌은 없다. 가장 높은 곳도 정강이(0.45 m)보다 낮아 아무것도 가리지 않는다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Turned := preload("res://maps/turned.gd")
 
 const WALLS := [
 	"stone", "planks", "rock_unseen", "machine", "container", "container_blue", "container_rust",
@@ -35,12 +36,14 @@ static func add(map: Node3D) -> void:
 		var grounded := absf(foot) < 0.05 or absf(foot - HILL) < 0.05
 		if not str(box[2]) in WALLS or size.y < 0.9 or not grounded:
 			continue
+		var turn := Turned.basis_of(box)
 		for axis: int in [0, 2]:
 			if size[2 - axis] < LONG_ENOUGH:
 				continue
 			for side: float in [-1.0, 1.0]:
 				var out := Vector3.ZERO
 				out[axis] = side
+				out = turn * out
 				var middle := center + out * (size[axis] * 0.5)
 				middle.y = foot
 				_bank(tool, boxes, [middle, out, size[2 - axis]])
@@ -93,10 +96,9 @@ static func height_at(boxes: Array, spot: Vector3, out: Vector3) -> float:
 	if INDOORS.has_point(probe) or INDOORS.has_point(twin):
 		return 0.0
 	for box: Array in boxes:
-		var half := (box[1] as Vector3) * 0.5
-		var off := (probe - (box[0] as Vector3)).abs()
-		var above := (box[0] as Vector3).y + half.y > probe.y
-		if above and off.x < half.x and off.z < half.z:
+		var gap := Turned.gap(box, probe)
+		var above := (box[0] as Vector3).y + (box[1] as Vector3).y * 0.5 > probe.y
+		if above and gap.x < 0.0 and gap.z < 0.0:
 			return 0.0
 	var wave := 0.5 + 0.3 * sin(spot.x * 0.9 + spot.z * 1.3) + 0.2 * sin(spot.x * 2.3 - spot.z * 1.9)
 	return TALL * (0.3 + 0.7 * wave)

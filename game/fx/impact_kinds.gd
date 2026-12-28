@@ -4,6 +4,7 @@ extends RefCounted
 
 const FxHub := preload("res://game/fx/fx_hub.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Turned := preload("res://maps/turned.gd")
 ## 갈래마다: 적은 종류의 앞머리. 어느 것도 아니면 콘크리트다.
 const FAMILIES := {
 	"metal": [
@@ -54,9 +55,8 @@ static func family(kind: String) -> String:
 static func kind_at(boxes: Array, point: Vector3) -> String:
 	var found := ""
 	for box: Array in boxes:
-		var offset := (point - (box[0] as Vector3)).abs()
-		var half := (box[1] as Vector3) * 0.5
-		if offset.x <= half.x + SLACK and offset.y <= half.y + SLACK and offset.z <= half.z + SLACK:
+		var gap := Turned.gap(box, point)
+		if gap[gap.max_axis_index()] <= SLACK:
 			found = box[2]
 	return found
 
