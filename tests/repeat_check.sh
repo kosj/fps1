@@ -7,8 +7,10 @@ set -eu
 GODOT="${GODOT:-godot}"
 
 play() {
-  "$GODOT" --headless --fixed-fps 60 -- --spectate --bots=6 --exit-after=40 --seed="$1" "${@:2}" \
-    | tee /dev/stderr | grep NETSTATS
+  local log
+  log=$("$GODOT" --headless --fixed-fps 60 -- --spectate --bots=6 --exit-after=40 --seed="$1" "${@:2}" 2>&1)
+  echo "$log" >&2
+  grep NETSTATS <<< "$log"
 }
 
 first=$(play 7 "$@")
