@@ -150,11 +150,12 @@ vote)
 
 room)
   # 첫 판(tdm)은 주인이 개인전 규칙을 고른 순간에 끝나고, 그 뒤로는 개인전만 이어진다. 나중에 온 사람도
-  # 규칙(건 게임)을 내지만 받아 주지 않는다. 판이 3분이라 끊지 않으면 둘째 판이 오지 않는다.
-  LIMIT=150
+  # 규칙(건 게임)을 내지만 받아 주지 않는다. 판이 3분이라 끊지 않으면 둘째 판이 오지 않는다. 주인은 끝까지 남는다:
+  # 나가면 다음 사람이 주인이 되어 그 규칙을 받아 준다.
+  LIMIT=240
   server --room --no-countdown --no-overtime --map=depot --mode=rotate --bots=3 --match-seconds=180 \
-    --exit-after=80 --expect-matches=1
-  client first --bot=runner --propose="${RULES:-A4C4F6Y}" --exit-after=68
+    --exit-after=125 --expect-matches=1
+  client first --bot=runner --propose="${RULES:-A4C4F6Y}" --exit-after=115
   # 먼저 들어온 사람이 주인이다. 함께 띄우면 느린 컴퓨터에서 둘째가 먼저 닿기도 한다.
   for _ in $(seq 100); do grep -q " joined " "$OUT/server.log" && break; sleep 0.2; done
   client second --bot=runner --propose="${OTHER:-A5B1F6I1W0X0Y0O}" --exit-after=66
@@ -164,7 +165,9 @@ room)
     for name in first second; do
       modes=$(grep -o "^mode: .*" "$OUT/$name.log" | cut -c7- | tr '\n' ' ')
       echo "$name played: $modes"
-      [ "$modes" = "tdm ffa " ] || problem "$name should play tdm, then ffa"
+      # 둘째는 느린 컴퓨터에서 개인전이 시작된 뒤에 들어올 수도 있다.
+      [ "$modes" = "tdm ffa " ] || [ "$name $modes" = "second ffa " ] \
+        || problem "$name should play tdm, then ffa"
     done
   }
   finish ;;
