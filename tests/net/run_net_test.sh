@@ -155,6 +155,8 @@ room)
   server --room --no-countdown --no-overtime --map=depot --mode=rotate --bots=3 --match-seconds=180 \
     --exit-after=80 --expect-matches=1
   client first --bot=runner --propose="${RULES:-A4C4F6Y}" --exit-after=68
+  # 먼저 들어온 사람이 주인이다. 함께 띄우면 느린 컴퓨터에서 둘째가 먼저 닿기도 한다.
+  for _ in $(seq 100); do grep -q " joined " "$OUT/server.log" && break; sleep 0.2; done
   client second --bot=runner --propose="${OTHER:-A5B1F6I1W0X0Y0O}" --exit-after=66
   verify() {
     local modes name
