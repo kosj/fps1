@@ -13,6 +13,7 @@ extends "res://maps/arena_base.gd"
 ## - 맞서는 자리: 지붕끼리 서로 보이고, 천장 구멍으로 B 안에서 지붕을 올려다본다. 난간 벽은 허리 높이다.
 ## 생존에서 지키기 좋은 곳은 가운데 집 지붕이다.
 
+const Outskirts := preload("res://maps/outskirts.gd")
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/compound/compound_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v), 조명 고도(도).
@@ -234,6 +235,8 @@ func _ready() -> void:
 	($Floor/Mesh as MeshInstance3D).material_override = Surfaces.material("ground")
 	build_arena(ARENA, BOUNDARY_HEIGHT, BRICK)
 	add_buildings(BACKDROP, "plaster_far")
+	var village := {"house": 34, "mast": 4, "palm": 30, "scrub": 60}
+	Outskirts.add(self, village, ARENA * 0.5, 160.0, BACKDROP)
 	# 지붕 아래가 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(-5.0, 2.6, 0.0), Vector3(11.4, 2.6, 14.5)]:
 		for spot: Vector3 in [at, mirror(at)]:
