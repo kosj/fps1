@@ -90,6 +90,8 @@ const URGENT := [
 const ModeLine := preload("res://game/match/mode_line.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const Playlist := preload("res://game/match/playlist.gd")
+const QuickMatch := preload("res://game/match/quick_match.gd")
+const RangeCourse := preload("res://game/match/range_course.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
@@ -355,8 +357,10 @@ func _start_from_args() -> void:
 
 
 func _on_start_requested(kind: String, options: Dictionary) -> void:
-	_menu.queue_free()
-	_menu = null
+	# 사격장에서 바로 시작할 때는 메뉴가 없다.
+	if _menu != null:
+		_menu.queue_free()
+		_menu = null
 	_started = true
 	match kind:
 		"join":
@@ -373,7 +377,8 @@ func _on_start_requested(kind: String, options: Dictionary) -> void:
 			_start_local(str(options.get("map", "depot")), str(options.get("mode", "tdm")),
 				int(options.get("bots", 5)))
 	_apply_quality()
-	_add_pause_menu()
+	if _pause == null:
+		_add_pause_menu()
 
 
 ## 서버 없이 봇과 하는 경기.
@@ -396,6 +401,17 @@ func _start_range() -> void:
 		_map.call("spawn_offline_targets")
 	_local = _spawn_player(true, 0)
 	_local.set_primary(_saved_primary())
+	var course := RangeCourse.new(_local, _grenades, _map)
+	course.start_requested.connect(_leave_range)
+	_local.add_child(course)
+
+
+## 사격장의 START MATCH: PLAY 판에서 마지막으로 고른 경기를 시작한다.
+func _leave_range() -> void:
+	_local.queue_free()
+	_local = null
+	var wanted := QuickMatch.request(QuickMatch.saved())
+	_on_start_requested(wanted[0], wanted[1])
 
 
 func _add_pause_menu() -> void:
@@ -460,6 +476,8 @@ func _physics_process(delta: float) -> void:
 				if _bot != null:
 					_local.hud.wants_next = _bot.speak(
 						_client.status[MatchStatus.Field.NEXT], _elapsed, _cast_vote, _propose)
+			if _local != null:
+				_local.hud.link.follow(_client.late_for(), _view.own_ping, delta)
 		_:
 			if _local != null:
 				_local.simulate(next_cmd(delta), delta)

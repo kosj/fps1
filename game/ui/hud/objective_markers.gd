@@ -1,23 +1,25 @@
 extends Control
 ## 거점과 하드포인트가 어느 쪽 몇 m에 있는지 화면에 겹쳐 보인다.
 ## - 화면 안에 있으면 그 자리 위에 글자 칸과 거리. 가까우면(NEAR) 바닥 표시만으로 충분하니 지운다.
-## - 화면 밖이면 가장자리 타원 위에 붙이고 방향을 가리키는 화살표를 단다.
+## - 화면 밖이면 가장자리 고리 위에 붙이고 방향을 가리키는 화살표를 단다. 고리는 타원이고, 터치 단추가
+##   있으면 단추를 피한 모양이다(marker_ring.gd).
 ## - 조준선 가까이에서는 옅어져 사격을 가리지 않는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const MarkerRing := preload("res://game/ui/hud/marker_ring.gd")
 const NEAR := 9.0
 const LIFT := 3.0
 const TILE := 24.0
 const FADE_RADIUS := 90.0
-const REACH := Vector3(0.74, 0.74, 0.66)
+## 단추가 없는 화면에서 고리의 반지름(화면 절반에 대한 비율).
+const OVAL := Vector2(0.74, 0.66)
 ## 가장자리에 붙은 표시끼리 떨어져 있어야 하는 거리(칸과 그 아래 거리 글자).
 const APART := Vector2(40.0, 48.0)
 
 ## 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지]. 미니맵이 받은 것과 같다.
 var spots: Array = []
-## 표시를 붙일 타원의 반지름(화면 절반에 대한 비율): 왼쪽, 오른쪽, 위아래.
-## 휴대폰에서는 단추 밑에 깔리지 않게 좁아진다(hud_layout.gd).
-var reach := REACH
+## 터치 단추를 피한 고리의 반지름들(marker_ring.gd). 비어 있으면 OVAL을 쓴다.
+var ring := PackedFloat32Array()
 
 
 func _init() -> void:
@@ -31,21 +33,24 @@ func _process(_delta: float) -> void:
 
 
 ## 월드 위치가 보일 자리: [화면 좌표, 가장자리에 붙였는지]. seen은 카메라가 구한 화면 좌표.
-static func pin(seen: Vector2, behind: bool, area: Vector2, oval: Vector2) -> Array:
+## radii(marker_ring.gd)가 있으면 타원 대신 그 고리에 붙인다.
+static func pin(seen: Vector2, behind: bool, area: Vector2, oval: Vector2,
+		radii := PackedFloat32Array()) -> Array:
 	var half := area * 0.5
 	var from := seen - half
 	if behind:
 		# 뒤에 있는 것은 좌우가 뒤집혀 나오므로 되돌리고, 늘 아래쪽 가장자리로 보낸다.
 		from = Vector2(-from.x, absf(from.y) + area.y)
-	var limits := half * oval
-	var length := (from / limits).length()
+	var length := (from / (half * oval)).length()
+	if not radii.is_empty():
+		length = from.length() / MarkerRing.radius_at(radii, from)
 	if length <= 1.0 and not behind:
 		return [seen, false]
 	return [half + from / maxf(length, 0.001), true]
 
 
 ## 겹치는 가장자리 표시를 위아래로 떼어 놓는다(같은 쪽에 있는 거점 둘이 한 자리에 붙는다).
-## taken은 이미 놓은 자리들. 화면 위쪽이면 아래로, 아래쪽이면 위로 민다.
+## taken은 이미 놓은 자리들. 화면 위쪽이면 아래로, 아래쪽이면 위로 밀되, 조준선에 가까워지면 반대로 민다.
 static func clear_of(at: Vector2, taken: Array, area: Vector2) -> Vector2:
 	var step := APART.y if at.y < area.y * 0.5 else -APART.y
 	var placed := at
@@ -54,6 +59,8 @@ static func clear_of(at: Vector2, taken: Array, area: Vector2) -> Vector2:
 			var gap := (placed - other).abs()
 			if gap.x < APART.x and gap.y < APART.y:
 				placed.y = other.y + step
+				if placed.distance_to(area * 0.5) < FADE_RADIUS:
+					placed.y = other.y - step
 	return placed
 
 
@@ -73,10 +80,7 @@ func _draw() -> void:
 			continue
 		var seen := camera.unproject_position(world)
 		var behind := camera.is_position_behind(world)
-		# 뒤에 있는 것은 좌우가 뒤집혀 나온다(pin이 되돌린다).
-		var oval := Vector2(
-			reach.y if (seen.x > size.x * 0.5) != behind else reach.x, reach.z)
-		var placed := pin(seen, behind, size, oval)
+		var placed := pin(seen, behind, size, OVAL, ring)
 		var at: Vector2 = clear_of(placed[0], taken, size) if placed[1] else placed[0]
 		taken.append(at)
 		_draw_spot(at, bool(placed[1]), spot, distance)
