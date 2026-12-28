@@ -182,8 +182,10 @@ func _place_enemy() -> void:
 	if not peers.has(BOT) or _player == null:
 		return
 	peers[BOT]["protected"] = 0.0
-	# 상대가 쏘는 총에 내가 먼저 쓰러지지 않게 한다.
-	_player.set("health", 100.0)
+	# 상대가 쏘는 총에 내가 먼저 쓰러지지 않게 한다. 봇이 한 발에 쓰러뜨리는 총도 들므로 체력으로는 모자란다.
+	for id: int in peers:
+		if peers[id]["player"] == _player:
+			peers[id]["protected"] = 1.0
 	var enemy: Node3D = peers[BOT]["player"]
 	if bool(enemy.get("alive")):
 		enemy.global_position = _player.global_position - _player.global_basis.z * RANGE
