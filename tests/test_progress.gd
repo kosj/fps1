@@ -58,11 +58,12 @@ func test_every_level_up_to_the_cap_unlocks_something() -> String:
 		return "the pistol must be usable at level 1"
 	for level in range(2, Progression.MAX_LEVEL + 1):
 		var rows := Progression.REWARDS.filter(func(row: Array) -> bool: return row[0] == level)
-		if rows.size() != 1:
+		if rows.is_empty() or rows.size() > 2:
 			return "level %d has %d rewards" % [level, rows.size()]
-		if rows[0][1] == "charm" and not Progression.CHARMS.has(rows[0][2]):
-			return "no data for the charm %s" % rows[0][2]
-	for weapon_id: int in [1, 2, 3]:
+		for row: Array in rows:
+			if row[1] == "charm" and not Progression.CHARMS.has(row[2]):
+				return "no data for the charm %s" % row[2]
+	for weapon_id: int in [1, 2, 3, 8]:
 		var level := Progression.unlock_level(weapon_id)
 		if level < 2 or Progression.is_unlocked(weapon_id, level - 1) \
 				or not Progression.unlocked_at(level).has(weapon_id):
@@ -75,10 +76,15 @@ func test_locked_parts_are_left_off() -> String:
 	if Progression.allowed_build(build, 1) != 0:
 		return "a new player should have no parts"
 	var level := Progression.part_level(1, 1)
-	if Attachments.parts(Progression.allowed_build(build, level)) != [1, 1, 0]:
+	if Attachments.parts(Progression.allowed_build(build, level)) != [1, 1, 0, 0]:
 		return "at level %d the red dot and the suppressor should stay" % level
 	if Progression.allowed_build(build, Progression.MAX_LEVEL) != build:
 		return "everything should be allowed at the top level"
+	var heavy := Attachments.build_code(0, 0, 0, 1)
+	var unlocks := Progression.unlock_level(Armory.SIDEARMS[1])
+	if Progression.allowed_build(heavy, unlocks - 1) != 0 \
+			or Progression.allowed_build(heavy, unlocks) != heavy:
+		return "the revolver should be carried from level %d on" % unlocks
 	return ""
 
 

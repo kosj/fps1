@@ -2,47 +2,57 @@ extends RefCounted
 ## 물리 엔진을 거치지 않는 탄 판정 계산.
 ## 서버가 지연 보상으로 과거 위치를 되감아 판정할 때 쓴다. 순수 계산이라 결과가 항상 같고 테스트하기 쉽다.
 
+## 몸은 세로로 선 원기둥 둘(몸통, 머리)이다. 상자와 달리 어느 쪽에서 쏘아도 폭이 같다. 병사 모델의 어깨는
+## 0.7 m, 방탄모는 0.32 m쯤이라 둘 다 보이는 몸 안쪽에 있다: 맞은 것은 늘 몸에 맞은 것으로 보인다.
 const STAND_HEIGHT := 1.8
 const LOW_HEIGHT := 1.1
-const BODY_HALF_WIDTH := 0.3
-const HEAD_HALF := 0.14
-## 가슴 위쪽(어깨에서 명치까지)의 아래 끝 높이(m). 몸통 상자에서 이보다 위를 맞히면 가슴이다.
+const BODY_RADIUS := 0.3
+const HEAD_RADIUS := 0.14
+const HEAD_HEIGHT := 0.28
+## 가슴 위쪽(어깨에서 명치까지)의 아래 끝 높이(m). 몸통에서 이보다 위를 맞히면 가슴이다.
 const CHEST_BOTTOM := 1.1
 const LOW_CHEST_BOTTOM := 0.5
 
 
-## 광선과 축 정렬 상자의 교차 거리. 맞지 않으면 -1.
-static func ray_box(origin: Vector3, direction: Vector3, center: Vector3, half: Vector3) -> float:
+## 광선과 세로로 선 원기둥(아래 뚜껑의 가운데가 base)의 교차 거리. 맞지 않으면 -1, 안에서 쏘면 0.
+static func ray_cylinder(
+	origin: Vector3, direction: Vector3, base: Vector3, radius: float, height: float
+) -> float:
+	var offset := origin - base
 	var near := 0.0
 	var far := INF
-	for axis in 3:
-		var offset: float = origin[axis] - center[axis]
-		var slope: float = direction[axis]
-		var extent: float = half[axis]
-		if absf(slope) < 0.0000001:
-			if absf(offset) > extent:
-				return -1.0
-			continue
-		var first := (-extent - offset) / slope
-		var second := (extent - offset) / slope
+	# 위아래 뚜껑 사이를 지나는 구간.
+	if absf(direction.y) < 0.0000001:
+		if offset.y < 0.0 or offset.y > height:
+			return -1.0
+	else:
+		var first := -offset.y / direction.y
+		var second := (height - offset.y) / direction.y
 		near = maxf(near, minf(first, second))
 		far = minf(far, maxf(first, second))
-		if near > far:
+	# 위에서 본 원 안을 지나는 구간.
+	var across := direction.x * direction.x + direction.z * direction.z
+	var beyond := offset.x * offset.x + offset.z * offset.z - radius * radius
+	if across < 0.0000001:
+		if beyond > 0.0:
 			return -1.0
-	return near
+	else:
+		var toward := offset.x * direction.x + offset.z * direction.z
+		var depth := toward * toward - across * beyond
+		if depth < 0.0:
+			return -1.0
+		near = maxf(near, (-toward - sqrt(depth)) / across)
+		far = minf(far, (-toward + sqrt(depth)) / across)
+	return near if near <= far else -1.0
 
 
 ## 발 위치가 feet인 플레이어에 대한 판정. [거리, 헤드샷 여부, 가슴 위쪽인지]를 돌려주고 빗나가면 거리가 -1.
 ## 머리와 몸통을 모두 지나면 먼저 닿는 쪽을 택한다.
 static func player_hit(origin: Vector3, direction: Vector3, feet: Vector3, low: bool) -> Array:
-	var height := LOW_HEIGHT if low else STAND_HEIGHT
-	var head_bottom := height - HEAD_HALF * 2.0
-	var body_center := feet + Vector3(0.0, head_bottom / 2.0, 0.0)
-	var body_half := Vector3(BODY_HALF_WIDTH, head_bottom / 2.0, BODY_HALF_WIDTH)
-	var head_center := feet + Vector3(0.0, height - HEAD_HALF, 0.0)
-	var head_half := Vector3(HEAD_HALF, HEAD_HALF, HEAD_HALF)
-	var body := ray_box(origin, direction, body_center, body_half)
-	var head := ray_box(origin, direction, head_center, head_half)
+	var neck := (LOW_HEIGHT if low else STAND_HEIGHT) - HEAD_HEIGHT
+	var body := ray_cylinder(origin, direction, feet, BODY_RADIUS, neck)
+	var head := ray_cylinder(
+		origin, direction, feet + Vector3(0.0, neck, 0.0), HEAD_RADIUS, HEAD_HEIGHT)
 	if head >= 0.0 and (body < 0.0 or head <= body):
 		return [head, true, false]
 	return [body, false, body >= 0.0 and is_chest(origin.y + direction.y * body - feet.y, low)]

@@ -30,7 +30,7 @@ var weapon := 0
 var step := 0
 var views := []
 var map_path := ""
-var weapons: Array = [0, 1, 2, 3, 4, 6, 7]
+var weapons: Array = [0, 1, 2, 3, 4, 6, 7, 8]
 ## 찍을 동작. 비어 있으면 자세만 찍는다.
 var film := ""
 

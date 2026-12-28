@@ -32,34 +32,115 @@ def trigger_and_guard(g, y, z, length=0.082, depth=0.022, guard_mat="metal"):
                (t - 0.003, z - 0.0035)], 0.0055, "steel", bevel=0.0008, segments=1)
 
 
-def sight_base(g, y0, y1, rail_top):
-    """레일에 물리는 조준기 받침과 옆 나사 손잡이."""
+def sight_base(g, y0, y1, rail_top, rise=0.012, group="body"):
+    """레일에 물리는 조준기 받침(윗면이 레일에서 rise만큼 위)과 옆 나사 손잡이."""
     z = rail_top
-    g.prism(y0, y1, [(-0.0125, z), (0.0125, z), (0.0125, z + 0.008), (0.009, z + 0.012),
-                     (-0.009, z + 0.012), (-0.0125, z + 0.008)], "metal", bevel=0.0012)
-    g.lathe([(0.0125, 0.0), (0.0125, 0.0042), (0.017, 0.0042), (0.0175, 0.0)], "knurl", seg=14,
-            axis="x", center=(0.0, (y0 + y1) / 2, z + 0.0045))
+    g.prism(y0, y1, [(-0.0125, z), (0.0125, z), (0.0125, z + rise - 0.004), (0.009, z + rise),
+                     (-0.009, z + rise), (-0.0125, z + rise - 0.004)], "metal", group,
+            bevel=0.0012)
+    g.lathe([(0.0125, 0.0), (0.0125, 0.0042), (0.017, 0.0042), (0.0175, 0.0)], "knurl", group,
+            seg=14, axis="x", center=(0.0, (y0 + y1) / 2, z + 0.0045))
 
 
-def buis(g, y_rear, y_front, rail_top, tip):
-    """레일 위 가늠자(두 귀 사이 홈)와 가늠쇠(보호 날개 사이 기둥). 홈 바닥과 기둥 끝이 tip 높이."""
+# --- 접이식 조준기. 총마다 모양이 다르다: 조준했을 때 어느 총인지 알 수 있고, 조준점 아래로 표적이 보이게
+# 가늠자를 가늘게 했다. 받침은 body에 남고, 젖혀지는 판은 sight_rear/sight_front 그룹이 되어 경첩에서
+# 접힌다(조준경을 달면 게임이 눕힌다: game/weapons/attachment_parts.gd). 기둥 끝이 tip 높이다.
+
+RISE = 0.0085
+
+
+def _leaf(g, group, y, rail_top):
+    """받침과 경첩. 판이 설 바닥 높이를 돌려준다."""
+    sight_base(g, y - 0.007, y + 0.013, rail_top, RISE)
+    hinge = rail_top + RISE + 0.0012
+    g.hinges[group] = (0.0, y + 0.002, hinge)
+    g.lathe([(-0.0078, 0.0), (-0.0078, 0.0023), (0.0078, 0.0023), (0.0078, 0.0)], "steel", group,
+            seg=14, axis="x", center=(0.0, y + 0.002, hinge))
+    return hinge
+
+
+def fork_rear(g, y, rail_top, tip):
+    """U자 가늠자(VK-7): 얇은 두 팔 사이가 받침까지 트였다."""
+    z = _leaf(g, "sight_rear", y, rail_top)
+    top = tip + 0.0022
+    inner = [(0.0043, top), (0.0043, z + 0.0085), (0.0032, z + 0.0058), (0.0012, z + 0.0046)]
+    outer = [(0.0058, top), (0.0067, top - 0.0016), (0.0078, z + 0.003), (0.0078, z - 0.0012)]
+    section = ([(x, h) for x, h in outer] + [(-x, h) for x, h in reversed(outer)]
+               + [(-x, h) for x, h in inner] + [(x, h) for x, h in reversed(inner)])
+    g.prism(y, y + 0.004, section, "metal", "sight_rear", bevel=0.0005, segments=1)
+
+
+def ring_rear(g, y, rail_top, tip):
+    """고리 가늠자(Kestrel): 가는 고리 하나와 가는 다리. 고리 안으로 넓게 보인다."""
+    z = _leaf(g, "sight_rear", y, rail_top)
+    g.lathe([(-0.0016, 0.0056), (0.0016, 0.0056), (0.0022, 0.0062), (0.0016, 0.0069),
+             (-0.0016, 0.0069), (-0.0022, 0.0062)], "steel", "sight_rear", seg=36,
+            center=(0.0, y + 0.002, tip), closed=True)
+    g.prism(y + 0.0004, y + 0.0036, [(-0.0058, z - 0.001), (0.0058, z - 0.001),
+                                     (0.0021, z + 0.0055), (0.0017, tip - 0.0061),
+                                     (-0.0017, tip - 0.0061), (-0.0021, z + 0.0055)], "metal",
+            "sight_rear", bevel=0.0005, segments=1)
+
+
+def chevron_rear(g, y, rail_top, tip):
+    """V자 가늠자(DR-8): 바깥으로 벌어진 얇은 두 날. 리시버 앞쪽에 있어 눈앞을 덜 가린다."""
+    z = _leaf(g, "sight_rear", y, rail_top)
+    top = tip + 0.003
+    for side in (-1, 1):
+        section = [(side * x, h) for x, h in (
+            (0.0135, top), (0.0118, top + 0.0004), (0.0022, z + 0.0046), (0.0008, z + 0.0034),
+            (0.0008, z - 0.001), (0.0066, z - 0.001), (0.0058, z + 0.0032))]
+        g.prism(y, y + 0.0045, section, "metal", "sight_rear", bevel=0.0005, segments=1)
+        # 눈 쪽 면의 흰 줄.
+        g.prism(y - 0.0003, y + 0.0004, [(side * x, h) for x, h in (
+            (0.0122, top - 0.0008), (0.0114, top - 0.0006), (0.0088, top - 0.0048),
+            (0.0096, top - 0.0052))], "mark", "sight_rear", bevel=0.0)
+
+
+def post_front(g, y, rail_top, tip, width=0.0028, kind="ears"):
+    """가늠쇠 기둥(끝에 흰 점)과 보호대: ears는 기둥보다 낮은 두 귀, hood는 둥근 덮개,
+    wings는 바깥으로 벌어진 두 날개."""
+    z = _leaf(g, "sight_front", y, rail_top)
+    group = "sight_front"
+    g.profile([(y - 0.001, z - 0.001), (y + 0.0055, z - 0.001), (y + 0.0034, tip),
+               (y + 0.0008, tip)], width, "steel", group, bevel=0.0003, segments=1)
+    front_mark(g, y + 0.0008, tip, width, group)
+    if kind == "hood":
+        g.lathe([(-0.004, 0.0082), (0.006, 0.0082), (0.006, 0.0094), (-0.004, 0.0094)], "metal",
+                group, seg=32, center=(0.0, y + 0.002, tip - 0.0012), closed=True)
+        g.box(y - 0.002, y + 0.007, z - 0.001, tip - 0.0096, 0.0072, "metal", group,
+              bevel=0.0008)
+        return
+    lean, top = (0.0, tip - 0.0035) if kind == "ears" else (0.0052, tip + 0.0036)
+    for side in (-1, 1):
+        g.prism(y - 0.003, y + 0.0075, [(side * x, h) for x, h in (
+            (0.0062, z - 0.001), (0.0082, z - 0.001), (0.0088 + lean, top - 0.0008),
+            (0.0082 + lean, top), (0.007 + lean, top - 0.0004))], "metal", group, bevel=0.0005,
+                segments=1)
+    g.box(y - 0.002, y + 0.0065, z - 0.001, z + 0.0014, 0.0164, "metal", group, bevel=0.0005)
+
+
+def front_mark(g, y, tip, width, group):
+    """기둥 끝의 눈 쪽 면에 찍은 흰 점."""
+    g.box(y - 0.0009, y + 0.0006, tip - 0.0031, tip - 0.0004, width * 0.72, "mark", group,
+          bevel=0.0)
+
+
+def block_rear(g, y, rail_top, tip):
+    """높은 두 기둥과 홈(L75): 두껍고 튼튼한 옛 가늠자. 젖히면 홈까지 한꺼번에 눕는다."""
+    group = "sight_rear"
     base = rail_top + 0.012
-    sight_base(g, y_rear - 0.004, y_rear + 0.02, rail_top)
+    sight_base(g, y - 0.004, y + 0.02, rail_top, group="cover")
+    g.hinges[group] = (0.0, y + 0.007, base)
     for side in (-1, 1):
-        g.profile([(y_rear - 0.001, base), (y_rear + 0.015, base), (y_rear + 0.013, tip),
-                   (y_rear + 0.01, tip + 0.003), (y_rear + 0.004, tip + 0.003),
-                   (y_rear + 0.001, tip)], 0.005, "metal", x=side * 0.0058, bevel=0.0012)
-    g.profile([(y_rear - 0.001, base), (y_rear + 0.015, base), (y_rear + 0.014, base + 0.0065),
-               (y_rear, base + 0.0065)], 0.0166, "metal", bevel=0.001)
-    sight_base(g, y_front - 0.011, y_front + 0.015, rail_top)
-    g.profile([(y_front - 0.002, base), (y_front + 0.006, base), (y_front + 0.0035, tip),
-               (y_front + 0.0005, tip)], 0.003, "metal", bevel=0.0005, segments=1)
-    for side in (-1, 1):
-        g.profile([(y_front - 0.008, base), (y_front + 0.012, base),
-                   (y_front + 0.009, tip + 0.0015), (y_front + 0.005, tip + 0.0045),
-                   (y_front - 0.001, tip + 0.0045),
-                   (y_front - 0.005, tip + 0.0015)], 0.0028, "metal", x=side * 0.0085,
-                  bevel=0.0009)
+        g.profile([(y - 0.001, base), (y + 0.015, base), (y + 0.013, tip), (y + 0.01, tip + 0.003),
+                   (y + 0.004, tip + 0.003), (y + 0.001, tip)], 0.0046, "metal", group,
+                  x=side * 0.0062, bevel=0.0012)
+        g.lathe([(side * 0.0085, 0.0), (side * 0.0085, 0.005), (side * 0.0125, 0.005),
+                 (side * 0.0132, 0.004), (side * 0.0132, 0.0)], "knurl", "cover", seg=16,
+                axis="x", center=(0.0, y + 0.007, base + 0.003))
+    g.profile([(y - 0.001, base - 0.001), (y + 0.015, base - 0.001), (y + 0.014, base + 0.0065),
+               (y, base + 0.0065)], 0.017, "metal", group, bevel=0.001)
 
 
 def mlok_guard(g, y0, y1, bottom, top, half, mat="metal", side_slots=4, bottom_slots=3,

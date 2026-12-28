@@ -54,6 +54,8 @@ HEARD = {
     "outdoor_lmg": -25.9, "outdoor_pistol": -25.3, "outdoor_rifle": -28.1, "outdoor_shotgun": -22.6,
     "outdoor_smg": -29.6, "outdoor_sniper": -21.1, "own_auto_lmg": -20.0, "own_auto_rifle": -21.1,
     "own_auto_smg": -21.1, "own_dmr": -25.2, "own_last_rounds": -24.8, "own_lmg": -26.8, "own_pistol": -26.0,
+    "own_revolver": -25.2, "enemy_revolver_10": -34.2, "enemy_revolver_60": -47.3,
+    "reload_revolver_empty": -34.8, "reload_revolver_partial": -34.7,
     "own_quiet": -36.4, "own_rifle": -28.9, "own_shotgun": -22.6, "own_smg": -29.9, "own_sniper": -21.2,
     # 남의 총
     "ally_rifle_10": -39.3, "dmr_back_10": -35.6, "dmr_front_10": -33.2, "enemy_auto_rifle_10": -27.9,
@@ -105,7 +107,7 @@ DRIFT = 1.0
 DRIFT_SHOT = 1.8
 DRIFT_WEB = 1.5
 SHAKY = ("own_", "indoor_", "outdoor_", "enemy_", "ally_", "rifle_", "smg_", "dmr_", "fight_", "crowd_", "under_",
-         "impact_shotgun", "reload_pistol", "reload_shotgun")
+         "impact_shotgun", "reload_pistol", "reload_revolver", "reload_shotgun")
 # 총소리가 이 거리(m)를 지날 때마다 적어도 이만큼(dB)은 작아져야 한다.
 STEPS = (5, 10, 14, 18, 24, 30, 38, 50, 60, 90)
 STEP_DOWN = 0.4
@@ -121,7 +123,7 @@ ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
 # 재장전 소리와 손의 어긋남(ms), 총과 총, 앞과 뒤, 실내와 실외가 적어도 이만큼(dB) 달라야 구별된다.
 RELOAD_LATE = 50
 SMOOTH_FRAME = 40
-GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "shotgun", "sniper")
+GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper")
 GUNS_APART = 3.5
 SIDES_APART = 3.0
 ROOMS_APART = 3.0

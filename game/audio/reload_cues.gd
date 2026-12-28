@@ -86,7 +86,9 @@ static func _magazine(style: String, full: float, total: float, empty: bool) -> 
 	var home := _cross(parts["drop"], 0.002, gone, false)
 	var seat := _peak(parts["bump"], home)
 	var cues: Array = []
-	_add(cues, "out", out)
+	# 리볼버의 탄피는 실린더를 젖히는 소리 안에서 떨어진다.
+	if style != "revolver":
+		_add(cues, "out", out)
 	_add(cues, "pouch", gone)
 	_add(cues, "in", seat)
 	# 경기관총: 덮개를 열고, 탄띠를 얹고, 덮개를 닫는다.

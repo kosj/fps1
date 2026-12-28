@@ -60,18 +60,23 @@ func test_input_clamps_cheating_values() -> String:
 	return ""
 
 
-func test_ray_box_hit_and_miss() -> String:
-	var center := Vector3(0.0, 1.0, -10.0)
-	var half := Vector3(0.5, 0.5, 0.5)
-	var hit: float = HitMath.ray_box(Vector3(0.0, 1.0, 0.0), Vector3.FORWARD, center, half)
+func test_ray_cylinder_hit_and_miss() -> String:
+	var base := Vector3(0.0, 0.5, -10.0)
+	var hit: float = HitMath.ray_cylinder(Vector3(0.0, 1.0, 0.0), Vector3.FORWARD, base, 0.5, 1.0)
 	if absf(hit - 9.5) > 0.001:
 		return "expected a hit at 9.5 m, got %f" % hit
-	var miss: float = HitMath.ray_box(Vector3(2.0, 1.0, 0.0), Vector3.FORWARD, center, half)
-	if miss >= 0.0:
-		return "ray 2 m to the side should miss"
-	var behind: float = HitMath.ray_box(Vector3(0.0, 1.0, 0.0), Vector3.BACK, center, half)
-	if behind >= 0.0:
-		return "box behind the ray should not be hit"
+	var down: float = HitMath.ray_cylinder(Vector3(0.2, 5.0, -10.0), Vector3.DOWN, base, 0.5, 1.0)
+	if absf(down - 3.5) > 0.001:
+		return "expected to land on the top at 3.5 m, got %f" % down
+	var inside: float = HitMath.ray_cylinder(Vector3(0.1, 1.0, -10.0), Vector3.RIGHT, base, 0.5, 1.0)
+	if inside != 0.0:
+		return "a shot from inside should hit at once, got %f" % inside
+	for miss: Array in [
+		[Vector3(2.0, 1.0, 0.0), Vector3.FORWARD], [Vector3(0.0, 1.0, 0.0), Vector3.BACK],
+		[Vector3(0.0, 1.6, 0.0), Vector3.FORWARD], [Vector3(0.6, 5.0, -10.0), Vector3.DOWN],
+	]:
+		if HitMath.ray_cylinder(miss[0], miss[1], base, 0.5, 1.0) >= 0.0:
+			return "ray %s should miss" % [miss]
 	return ""
 
 

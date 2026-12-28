@@ -13,6 +13,7 @@ const SUITES := {
 	"rounds": preload("res://tests/test_rounds.gd"),
 	"progress": preload("res://tests/test_progress.gd"),
 	"weapons": preload("res://tests/test_weapons.gd"),
+	"trigger": preload("res://tests/test_trigger.gd"),
 	"domination": preload("res://tests/test_domination.gd"),
 	"touch": preload("res://tests/test_touch.gd"),
 	"controls": preload("res://tests/test_controls.gd"),

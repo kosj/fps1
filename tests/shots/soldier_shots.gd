@@ -9,6 +9,7 @@ const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const LINE := [
 	[0, 0, 0.0, false], [1, 0, 0.6, false], [2, 0, -0.6, false], [3, 0, 0.0, true],
 	[4, 0, 0.0, false], [6, 0, 0.2, false], [7, 0, 0.0, false], [0, 1, 0.0, true],
+	[8, 0, 0.0, false],
 ]
 const FALL_TIMES := [0.1, 0.25, 0.42, 0.6, 1.1]
 

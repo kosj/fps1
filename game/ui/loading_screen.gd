@@ -15,7 +15,7 @@ const FADE := 0.25
 const TIPS := [
 	"Sprint, then crouch to slide. You can shoot while sliding.",
 	"Jump at a ledge to climb it.",
-	"Reload behind cover. Switching to the pistol is faster than reloading.",
+	"Reload behind cover. Switching to your sidearm is faster than reloading.",
 	"Unsuppressed shots show you on the enemy minimap.",
 	"Three kills without dying calls in a UAV.",
 	"Aim down sights before the fight, not during it.",

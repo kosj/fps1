@@ -12,6 +12,7 @@
 | 파일 | 내용 |
 |---|---|
 | shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper, _quiet | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다). quiet는 소음기 |
+| shot_revolver, revolver_open, _load, _close | 리볼버의 총소리 3가지와 실린더 젖히기·넣기·닫기(`tools/audio/make_revolver.py`, 같은 CC0 녹음) |
 | back_shot_* 1~2 | 등 뒤에서 나는 총소리. 귓바퀴가 가리는 높은 대역을 덜었다. 웹에는 소리마다 거는 필터가 없어서 파일로 둔다 |
 | far_rifle, _smg, _lmg, _dmr, _sniper, _shotgun, _pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
 | tail_auto(돌격소총), _smg, _heavy(경기관총), _dmr, _pistol, _shotgun, _sniper | 바깥에서 쏜 뒤의 울림(스테레오). 연발총은 연사가 끝난 뒤, 나머지는 쏠 때마다 |

@@ -1,7 +1,8 @@
-"""총기 7종(주무기 6, 권총 1), 칼과 부착물 묶음(attachments)을 코드로 모델링해 GLB로 내보낸다.
+"""총기 8종(주무기 6, 보조 무기 2), 칼과 부착물 묶음(attachments)을 코드로 모델링해 GLB로 내보낸다.
 
 blender -b --python build_weapons.py -- <out_dir> [--preview <png_dir>] [--icons <png_dir>]
 환경 변수 ONLY=<이름>이면 그 총만 만든다(예: ONLY=rifle_vk7). FAST=1이면 굽지 않고 미리보기만 그린다.
+SIZE=1024면 텍스처를 1K로 굽는다(기본 2048).
 
 --icons는 무기 선택 화면에 쓰는 옆모습 아이콘(배경 투명, 총구가 오른쪽)을 만든다.
 AI 메시는 각진 면이 뭉개지므로 총기는 단면 돌출 + 회전체 + 구멍 뚫기 + 베벨로 직접 만든다.
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 
 import gunkit  # noqa: E402
-from guns import attachments, dmr, knife, lmg, pistol, rifle, shotgun, smg, sniper  # noqa: E402
+from guns import attachments, dmr, knife, lmg, pistol, revolver, rifle, shotgun, smg, sniper  # noqa: E402
 
 BUILDERS = {
     "rifle_vk7": rifle.build,
@@ -23,6 +24,7 @@ BUILDERS = {
     "shotgun_m90": shotgun.build,
     "sniper_lr12": sniper.build,
     "pistol_p9": pistol.build,
+    "revolver_rv6": revolver.build,
     "knife_k7": knife.build,
     "dmr_dr8": dmr.build,
     "lmg_l75": lmg.build,

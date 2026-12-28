@@ -20,6 +20,8 @@ const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const CamoRow := preload("res://game/ui/menu/camo_row.gd")
 ## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
 const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
+## 칸을 보이는 차례(조준경과 탄창, 총구와 보조 무기가 한 줄에 온다).
+const SLOT_ORDER := [0, 2, 1, 3]
 
 ## 지금 든 주무기.
 var selected := Armory.DEFAULT_PRIMARY
@@ -29,6 +31,8 @@ var _shown := Armory.DEFAULT_PRIMARY
 var _level := 1
 var _wide := true
 var _roomy := false
+## 두 칸을 한 줄에 놓되 단추가 좁아 작은 글자를 쓰는 너비인지(일시 정지 화면).
+var _tight := false
 var _short := false
 var _cards := {}
 var _group := ButtonGroup.new()
@@ -39,6 +43,7 @@ func _init(canvas: Vector2, room: float, primary: int) -> void:
 	_short = UiScreen.is_short(canvas)
 	_wide = room >= 640.0
 	_roomy = room >= 840.0
+	_tight = _roomy and room < 900.0
 	_level = Progression.saved_level()
 	selected = Armory.valid_primary(primary)
 	_shown = selected
@@ -165,13 +170,13 @@ func _refresh() -> void:
 	if Progression.is_unlocked(_shown, _level):
 		var chosen_parts := Attachments.parts(build)
 		var line: BoxContainer
-		for slot in Attachments.SLOT_NAMES.size():
+		for slot: int in SLOT_ORDER:
 			var row := _slot_row(slot, int(chosen_parts[slot]))
-			# 넓은 화면은 총구와 탄창을 한 줄에 놓는다. 그래야 위장까지 한눈에 보인다.
-			if slot == 0 or not _roomy:
+			# 넓은 화면은 두 칸씩 한 줄에 놓는다. 그래야 위장까지 한눈에 보인다.
+			if not _roomy:
 				_detail.add_child(row)
 				continue
-			if line == null:
+			if line == null or line.get_child_count() == 2:
 				line = UiStyle.row(14)
 				line.mouse_filter = Control.MOUSE_FILTER_PASS
 				_detail.add_child(line)
@@ -185,7 +190,7 @@ func _refresh() -> void:
 		_detail.add_child(_locked_note())
 
 
-## 총의 모습과 이름(늘 함께 드는 권총도), 능력치.
+## 총의 모습과 이름, 능력치.
 func _weapon_head(build: int) -> Control:
 	var box: BoxContainer = UiStyle.row(20) if _wide else UiStyle.column(8)
 	var look := UiStyle.column(2)
@@ -195,10 +200,7 @@ func _weapon_head(build: int) -> Control:
 	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 84.0)))
 	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
 		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
-	# 낮은 화면은 자리가 좁아 종류만 적는다(권총은 어느 총을 골라도 같다).
-	var role := str(Armory.ROLES[_shown])
-	look.add_child(MenuKit.trimmed(UiStyle.caption(role if _short else "%s  +  %s sidearm" % [
-		role, Armory.title(Armory.SIDEARM)], UiStyle.TEXT_DIM)))
+	look.add_child(MenuKit.trimmed(UiStyle.caption(Armory.ROLES[_shown], UiStyle.TEXT_DIM)))
 	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
 	look.add_child(MenuKit.trimmed(UiStyle.label("%d rounds  ·  %.1f s reload" % [
 		int(data.get("magazine_size")), float(data.get("reload_time"))],
@@ -259,7 +261,7 @@ func _slot_row(slot: int, current: int) -> Control:
 			chip.disabled = true
 		chip.button_pressed = choice == current
 		chip.clip_text = true
-		if not _wide or chip.disabled:
+		if not _wide or _tight or chip.disabled:
 			chip.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
 		chip.custom_minimum_size.y = UiScreen.cell_height()
 		chip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
