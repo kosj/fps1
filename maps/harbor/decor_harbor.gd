@@ -143,7 +143,6 @@ const HALF_MARKS := [
 	["arrow", Vector3(-12.6, 0.0, 28.6), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
 	["arrow", Vector3(22.5, 0.0, 28.8), 0.0, Vector2(1.6, 2.4), OLD_WHITE],
 	# 벽과 컨테이너의 글자, 녹물
-	["number", Vector3(-3.976, 1.4, 14.965), 20.0, Vector2(1.2, 1.2), OLD_WHITE, true],
 	["number", Vector3(-7.8, 0.0, 22.4), 90.0, Vector2(2.4, 2.4), OLD_WHITE],
 	["streak", Vector3(-29.96, 2.6, 14.2), 90.0, Vector2(2.8, 2.6), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(-29.96, 2.4, 23.4), 90.0, Vector2(2.6, 3.4), Color(1, 1, 1, 0.8), true],
