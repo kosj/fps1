@@ -29,6 +29,9 @@ var _settled := 0.0
 var _trail: Array[Vector3] = []
 var _trail_at := 0
 var _last_wanted := Vector2.INF
+## 마지막으로 보려던 곳(look). 판단 사이의 틱에는 이곳으로 시선을 마저 옮긴다.
+var _look := Vector2.ZERO
+var _hurry := false
 var _rate := Vector2.ZERO
 
 
@@ -48,6 +51,7 @@ func reset(start_yaw := INF, switched := false) -> void:
 	_error_left = 0.0
 	off_target = PI
 	if start_yaw != INF:
+		_look = Vector2(start_yaw, 0.0)
 		yaw = start_yaw
 		pitch = 0.0
 		_yaw_speed = 0.0
@@ -83,6 +87,8 @@ func track(eye: Vector3, point: Vector3, velocity: Vector3, calm: float, delta: 
 
 ## 싸우지 않을 때 시선을 옮긴다(길, 살필 곳, 소리 난 곳). hurry면 재빨리.
 func look(wanted_yaw: float, wanted_pitch: float, delta: float, hurry := false) -> void:
+	_look = Vector2(wanted_yaw, wanted_pitch)
+	_hurry = hurry
 	_trail.clear()
 	_trail_at = 0
 	_settled = maxf(_settled - delta, 0.0)
@@ -92,6 +98,11 @@ func look(wanted_yaw: float, wanted_pitch: float, delta: float, hurry := false) 
 	_steer(Vector2(wanted_yaw, wanted_pitch), delta, _skill.spring * (0.8 if hurry else 0.55), limit)
 
 
+## 보려던 곳으로 시선을 마저 옮긴다.
+func look_on(delta: float) -> void:
+	look(_look.x, _look.y, delta, _hurry)
+
+
 ## 던질 각도처럼 정확히 맞춰야 하는 방향으로 돌린다. 다 돌았으면 true.
 func line_up(wanted_yaw: float, wanted_pitch: float, delta: float) -> bool:
 	var step := maxf(_skill.turn, 5.0) * delta
@@ -99,6 +110,7 @@ func line_up(wanted_yaw: float, wanted_pitch: float, delta: float) -> bool:
 	pitch += clampf(wanted_pitch - pitch, -step, step)
 	_yaw_speed = 0.0
 	_pitch_speed = 0.0
+	_look = Vector2(yaw, pitch)
 	return absf(angle_difference(yaw, wanted_yaw)) + absf(pitch - wanted_pitch) < 0.04
 
 

@@ -68,11 +68,11 @@ func consider_entry(view: BotView) -> void:
 
 ## 던지는 중이면 시선과 버튼을 맡고 true.
 func throwing(view: BotView, aim: BotAim, cmd: InputCmd) -> bool:
-	_wait = maxf(_wait - view.delta, 0.0)
+	_wait = maxf(_wait - view.hand, 0.0)
 	if _goal == Vector3.INF:
 		return false
-	_left -= view.delta
-	var lined := aim.line_up(_yaw, _pitch, view.delta)
+	_left -= view.hand
+	var lined := aim.line_up(_yaw, _pitch, view.hand)
 	if not _pressed and lined:
 		_pressed = true
 		_left = HOLD_TIME

@@ -15,8 +15,11 @@ const FLOOR_RISE := 1.0
 const HEIGHT_WEIGHT := 3.0
 ## 같은 곳으로 가는 봇들이 늘 한 길로만 몰리지 않게 지점마다 비용을 흔드는 폭.
 const ROUTE_VARIETY := 0.7
-## 이만한 비율로는 높은 바닥(m)을 싸게 쳐서 지붕과 다리로 올라가고, 나머지는 아래로 다닌다.
-const CLIMB_CHANCE := 0.45
+## 길 취향의 수. 지점마다 비용을 흔든 그래프를 취향마다 하나씩 미리 만들어 두어, 길을 찾을 때마다
+## 비용을 다시 매기지 않는다. CLIMBERS가지는 높은 바닥(m)을 싸게 쳐서 지붕과 다리로 올라가고,
+## 나머지는 아래로 다닌다.
+const TASTES := 11
+const CLIMBERS := 5
 const HIGH_GROUND := 1.9
 const CLIMB_COST := 0.5
 const STAY_LOW_COST := 1.3
@@ -25,9 +28,10 @@ const COST_SCALE := 1.0 / CLIMB_COST
 ## 목적지가 이 칸(m) 안에서 움직이는 동안은 같은 취향으로 길을 찾는다.
 const GOAL_CELL := 8.0
 
-var _astar := AStar3D.new()
+## 취향마다 하나씩.
+var _graphs: Array[AStar3D] = []
 var _points: Array = []
-var _rng := RandomNumberGenerator.new()
+var _query := PhysicsRayQueryParameters3D.new()
 ## 맵의 물리 세계. 있으면 벽 너머의 지점에서 출발하지 않는다(테스트처럼 없으면 가장 가까운 지점).
 var _world: World3D
 
@@ -36,16 +40,26 @@ var _world: World3D
 func _init(graph: Dictionary, world: World3D = null) -> void:
 	_world = world
 	_points = graph["points"]
-	for index in _points.size():
-		_astar.add_point(index, _points[index])
-	for edge: Array in graph["edges"]:
-		_astar.connect_points(edge[0], edge[1])
-	for drop: Array in graph.get("drops", []):
-		_astar.connect_points(drop[0], drop[1], false)
+	_query.collision_mask = WALK_MASK
+	var rng := RandomNumberGenerator.new()
+	for taste in TASTES:
+		rng.seed = taste * 7919 + 1
+		var high_cost := CLIMB_COST if taste < CLIMBERS else STAY_LOW_COST
+		var astar := AStar3D.new()
+		for index in _points.size():
+			var cost := 1.0 + rng.randf() * ROUTE_VARIETY
+			if (_points[index] as Vector3).y > HIGH_GROUND:
+				cost *= high_cost
+			astar.add_point(index, _points[index], cost * COST_SCALE)
+		for edge: Array in graph["edges"]:
+			astar.connect_points(edge[0], edge[1])
+		for drop: Array in graph.get("drops", []):
+			astar.connect_points(drop[0], drop[1], false)
+		_graphs.append(astar)
 
 
 func point_count() -> int:
-	return _astar.get_point_count()
+	return _points.size()
 
 
 ## from에서 to까지 차례로 거쳐 갈 지점들. 마지막 항목은 항상 to다. who는 길을 찾는 봇의 번호(길 취향).
@@ -54,8 +68,7 @@ func path(from: Vector3, to: Vector3, who: int = 0) -> Array:
 	if not _points.is_empty():
 		var start := _start_point(from)
 		var goal: int = nearest(to, 1)[0]
-		_vary_costs(who, to)
-		for point: Vector3 in _astar.get_point_path(start, goal):
+		for point: Vector3 in _graphs[_taste(who, to)].get_point_path(start, goal):
 			route.append(point)
 	# 첫 지점이 진행 방향의 뒤쪽이면(다음 지점이 이미 더 가까우면) 되돌아가지 않고 건너뛴다.
 	if route.size() >= 2:
@@ -68,27 +81,28 @@ func path(from: Vector3, to: Vector3, who: int = 0) -> Array:
 	return route
 
 
-## 지점마다 비용을 흔든다. 같은 봇이 같은 곳으로 갈 때는 늘 같은 값이라, 가는 도중에 길을 다시 찾아도
-## 마음을 바꿔 되돌아가지 않는다.
-func _vary_costs(who: int, to: Vector3) -> void:
-	_rng.seed = hash([who, Vector3i(to / GOAL_CELL)])
-	var high_cost := CLIMB_COST if _rng.randf() < CLIMB_CHANCE else STAY_LOW_COST
-	for index in _points.size():
-		var cost := 1.0 + _rng.randf() * ROUTE_VARIETY
-		if (_points[index] as Vector3).y > HIGH_GROUND:
-			cost *= high_cost
-		_astar.set_point_weight_scale(index, cost * COST_SCALE)
+## 이번 길의 취향. 같은 봇이 같은 곳으로 갈 때는 늘 같아, 가는 도중에 길을 다시 찾아도 마음을 바꿔
+## 되돌아가지 않는다.
+static func _taste(who: int, to: Vector3) -> int:
+	return posmod(hash(Vector4i(who, floori(to.x / GOAL_CELL), floori(to.y / GOAL_CELL),
+		floori(to.z / GOAL_CELL))), TASTES)
 
 
 ## 가까운 순서로 지점 번호 count개. 높이가 다른 층은 멀게 친다.
 func nearest(at: Vector3, count: int) -> Array:
-	var ranked: Array = []
+	# 거리(0.1 m 단위의 제곱)와 번호를 정수 하나로 묶어 줄 세운다. 목록과 비교 함수로 하는 것보다
+	# 훨씬 빠르다. 길을 찾을 때마다 두 번 한다.
+	var ranked := PackedInt64Array()
+	ranked.resize(_points.size())
 	for index in _points.size():
 		var offset: Vector3 = (_points[index] as Vector3) - at
 		offset.y *= HEIGHT_WEIGHT
-		ranked.append([offset.length_squared(), index])
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-	return ranked.slice(0, count).map(func(row: Array) -> int: return row[1])
+		ranked[index] = (int(offset.length_squared() * 100.0) << 16) | index
+	ranked.sort()
+	var found: Array = []
+	for rank in mini(count, ranked.size()):
+		found.append(ranked[rank] & 0xffff)
+	return found
 
 
 ## 출발 지점: 가까운 지점 중 벽에 막히지 않고 곧장 걸어갈 수 있는 것.
@@ -125,5 +139,6 @@ func walkable(from: Vector3, to: Vector3) -> bool:
 
 
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(from, to, WALK_MASK)
-	return _world.direct_space_state.intersect_ray(query)
+	_query.from = from
+	_query.to = to
+	return _world.direct_space_state.intersect_ray(_query)
