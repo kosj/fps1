@@ -18,7 +18,7 @@ const ContentPrint := preload("res://game/net/content_print.gd")
 const Seats := preload("res://game/net/seats.gd")
 const Sight := preload("res://game/net/sight.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
-const FAREWELL := 10.0
+const FAREWELL := 30.0
 const PUMP_ORDER := 100
 ## 서버가 벅찰 때 줄일 수 있는 봇의 수.
 const MAX_FEWER_BOTS := 8
