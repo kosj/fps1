@@ -1,11 +1,14 @@
 extends Node3D
 ## 다른 플레이어가 내는 소리: 총소리, 스치는 총알, 발소리, 장전, 휘두르기, 미끄러지기, 착지, 쓰러짐.
 ## 모습(remote_avatar.gd)이 만들어 붙이고, 일이 생길 때 set_weapon / shot / moved만 부른다.
+## 장전은 내 총과 같은 동작의 순간에 소리가 난다(game/audio/reload_cues.gd). 다 비운 장전인지는 쏜 수로 안다.
 ## 미끄러지기, 착지, 쓰러짐은 움직임과 모습의 상태를 보고 스스로 알아낸다.
 ## 소리를 고르고 트는 일은 game/audio/world_sound.gd가 한다.
 
 const WorldSound := preload("res://game/audio/world_sound.gd")
+const ReloadCues := preload("res://game/audio/reload_cues.gd")
 const Table := preload("res://game/audio/sound_table.gd")
+const WeaponState := preload("res://game/weapons/weapon_state.gd")
 ## 이만큼(m) 걸을 때마다 발소리. 앉아 걷거나 천천히 걸으면 내지 않는다.
 const STEP_DISTANCE := 2.4
 const STEP_MIN_SPEED := 2.0
@@ -21,7 +24,7 @@ const MISS_GAP := 0.09
 
 static var _miss_time := -1.0
 
-## 내 편인지. 내 편의 발소리는 적의 발소리를 가리지 않게 작다.
+## 내 편인지. 내 편의 총소리와 발소리는 적의 소리를 가리지 않게 작다.
 var ally := false
 
 var _data: Resource
@@ -29,7 +32,10 @@ var _step_left := STEP_DISTANCE
 var _fall := 0.0
 var _sliding := false
 var _alive := true
-var _reload_step := 0
+var _reloading := false
+var _cues := ReloadCues.new()
+## 무기(Table.GEAR의 열쇠)마다 마지막 장전 뒤에 쏜 수.
+var _fired := {}
 
 
 ## 같은 프로그램 안의 봇이면 그 무기와 몸의 신호에서 장전과 휘두르기를 바로 안다.
@@ -47,7 +53,8 @@ func _ready() -> void:
 ## 들고 있는 총이 바뀌었다(무기 데이터).
 func set_weapon(data: Resource) -> void:
 	_data = data
-	_reload_step = 0
+	_reloading = false
+	_cues.stop()
 
 
 ## 총소리. quiet는 소음기: 작은 소리가 가까이서만 들린다.
@@ -56,21 +63,37 @@ func shot(quiet: bool) -> void:
 	if name.is_empty():
 		swing()
 		return
-	WorldSound.shot(self, name, global_position + CHEST)
+	var gun := Table.gun(_data)
+	_fired[gun] = int(_fired.get(gun, 0)) + 1
+	WorldSound.shot(self, name, global_position + CHEST, ally)
 
 
 func swing() -> void:
-	WorldSound.at(self, "swing", global_position + CHEST)
+	WorldSound.at(self, "swing", global_position + CHEST, _side_db())
 
 
-## 장전을 시작하고(true) 끝낼 때(false). 탄창을 빼는 소리와 끼우는 소리가 난다.
+## 장전을 시작하고(true) 끝내거나 그만둘 때(false).
 func reloading(on: bool) -> void:
-	if _data == null or on == (_reload_step == 1):
+	if _data == null or on == _reloading:
 		return
-	_reload_step = 1 if on else 0
-	var sound := _data.get("reload_start_sound" if on else "reload_end_sound") as AudioStream
+	_reloading = on
+	_cues.stop()
+	if on:
+		var left := maxi(int(_data.get("magazine_size")) - int(_fired.get(Table.gun(_data), 0)), 0)
+		_cues.begin(_data, WeaponState.reload_duration(_data, left), left <= 0)
+	else:
+		_fired[Table.gun(_data)] = 0
+
+
+## 장전하는 손의 순간마다 소리를 낸다. 조끼를 뒤지는 소리는 가까이서도 들리지 않으므로 뺀다.
+func _follow_reload(delta: float) -> void:
 	var row: Dictionary = Table.WORLD["reload"]
-	WorldSound.play(self, sound, global_position + CHEST, row, row["db"], WorldSound.wobble(0.03))
+	for cue: Array in _cues.advance(delta):
+		if cue[0] in ["pouch", "grip"]:
+			continue
+		var sound: AudioStream = cue[1] if cue[1] is AudioStream else WorldSound.stream(cue[1])
+		WorldSound.play(self, sound, global_position + CHEST, row, row["db"] + _side_db(),
+			WorldSound.wobble(0.03), {"rank": _rank(), "kind": "reload"})
 
 
 ## 매 프레임 실제로 움직인 속도(월드 기준 m/s)를 받는다.
@@ -78,6 +101,7 @@ func moved(velocity: Vector3, low: bool, delta: float) -> void:
 	_check_death()
 	if not _alive:
 		return
+	_follow_reload(delta)
 	var speed := Vector2(velocity.x, velocity.z).length()
 	_check_landing(velocity.y)
 	var sliding := low and speed > SLIDE_SPEED
@@ -91,11 +115,15 @@ func moved(velocity: Vector3, low: bool, delta: float) -> void:
 		return
 	_step_left = STEP_DISTANCE
 	WorldSound.step(self, global_position,
-		_side_db() + (0.0 if speed > RUN_SPEED else Table.WALK_STEP_DB))
+		_side_db() + (0.0 if speed > RUN_SPEED else Table.WALK_STEP_DB), ally)
 
 
 func _side_db() -> float:
 	return Table.ALLY_STEP_DB if ally else 0.0
+
+
+func _rank() -> int:
+	return Table.RANK_ALLY if ally else Table.RANK_BODY
 
 
 func _check_landing(vertical: float) -> void:
@@ -110,6 +138,8 @@ func _check_landing(vertical: float) -> void:
 func _check_death() -> void:
 	var now := bool(get_parent().get("alive"))
 	if _alive and not now:
+		_cues.stop()
+		_reloading = false
 		WorldSound.at(self, "death", global_position + Vector3.UP * 0.5)
 	_alive = now
 

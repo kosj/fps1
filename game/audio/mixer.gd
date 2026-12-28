@@ -4,9 +4,10 @@ extends RefCounted
 ##
 ## 버스는 위에서 아래로만 이어진다:
 ##   Master ← Effects ← Field ← Weapons, World, Ambience
-##                    ← UI
+##                    ← Feel, UI
 ##          ← Voice, Music
-## Field는 게임 세계의 소리다. 섬광탄에 맞으면 이 버스만 먹먹해진다.
+## Field는 게임 세계의 소리다. 섬광탄에 맞으면 이 버스만 먹먹해진다. Feel은 내 몸의 소리다: 맞힘, 킬,
+## 다침, 심장, 장비(player_audio.gd).
 ##
 ## 웹에서는 소리를 브라우저가 직접 틀어(샘플 방식) 버스 효과가 듣지 않는다. 그래서 먹먹함과
 ## 넘침 막기를 브라우저의 필터로 따로 건다(_web_setup).
@@ -18,7 +19,8 @@ const Settings := preload("res://game/core/settings.gd")
 const BUSES := [
 	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", -3.0],
 	["Weapons", "Field", 0.0], ["World", "Field", 0.0], ["Ambience", "Field", 0.0],
-	["UI", "Effects", 0.0], ["Voice", "Master", 0.0], ["Music", "Master", 0.0],
+	["Feel", "Effects", 0.0], ["UI", "Effects", 0.0],
+	["Voice", "Master", 0.0], ["Music", "Master", 0.0],
 ]
 ## 설정 키(0~1) → 그 값이 정하는 버스.
 const SLIDERS := {

@@ -28,6 +28,8 @@ const SUITES := {
 	"attachments": preload("res://tests/test_attachments.gd"),
 	"grenades": preload("res://tests/test_grenades.gd"),
 	"sounds": preload("res://tests/test_sounds.gd"),
+	"reload_sounds": preload("res://tests/test_reload_sounds.gd"),
+	"voice_pool": preload("res://tests/test_voice_pool.gd"),
 	"audio_gate": preload("res://tests/test_audio_gate.gd"),
 	"callouts": preload("res://tests/test_callouts.gd"),
 	"audio": preload("res://tests/test_audio.gd"),

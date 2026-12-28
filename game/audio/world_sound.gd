@@ -1,28 +1,41 @@
 extends RefCounted
-## 맵의 한 자리에서 나는 소리를 튼다: 거리, 방향, 벽에 가림, 총소리의 가까운 것과 먼 것.
-## 일이 생긴 쪽은 at()이나 shot()만 부르면 된다. 플레이어(AudioStreamPlayer3D)는 여기서
-## 정해진 수만큼 만들어 돌려 쓴다. 아무도 듣지 않으면(headless) 아무것도 만들지 않는다.
+## 맵의 한 자리에서 나는 소리를 튼다: 거리, 방향, 벽에 가림, 앞과 뒤, 지붕 아래, 총소리의 가까운 것과
+## 먼 것. 일이 생긴 쪽은 at()이나 shot()만 부르면 된다. 자리가 모자랄 때 무엇을 남길지는 voice_pool.gd가
+## 정한다. 아무도 듣지 않으면(headless) 아무것도 만들지 않는다.
 ##
-## 웹은 거리에 따른 저역 통과가 듣지 않으므로, 벽 뒤의 소리는 무딘 파일로 바꿔서 낸다.
+## 웹은 거리에 따른 저역 통과가 듣지 않으므로, 벽 뒤와 등 뒤의 소리는 무딘 파일로 바꿔서 낸다.
 
 const Mixer := preload("res://game/audio/mixer.gd")
 const Table := preload("res://game/audio/sound_table.gd")
 const SurfaceSound := preload("res://game/audio/surface_sound.gd")
+const VoicePool := preload("res://game/audio/voice_pool.gd")
 const WORLD_MASK := 1
 ## 동시에 낼 수 있는 소리 수. 웹은 소리 하나마다 드는 값이 커서 적게 둔다.
 const VOICES := 32
 const WEB_VOICES := 20
-## 좌우를 이보다 세게 벌린다(1이면 오른쪽 끝의 소리도 왼쪽 귀에 6 dB 작게만 들린다).
-const PANNING := 1.5
-## 벽 뒤에서 나는 소리가 줄어드는 양과, 총소리를 더 먼 곳의 것처럼 들리게 할 거리(m).
+## 완전히 가린 소리가 줄어드는 양과, 총소리를 더 먼 곳의 것처럼 들리게 할 거리(m). 일부만 가리면 그만큼만.
 const BEHIND_WALL_DB := -6.0
 const WALL_DISTANCE := 20.0
 const OPEN_HZ := 20500.0
 const WALL_HZ := 1500.0
-## 등 뒤의 소리는 이만큼 작다. 스테레오에서는 앞뒤가 똑같이 들리기 때문이다.
-const REAR_DB := -2.5
+## 소리가 난 자리의 좌우로 이만큼(m) 떨어진 곳까지 줄 셋을 그어 얼마나 가렸는지 본다.
+const HALF_WIDTH := 0.9
+## 이 비율보다 많이 가리면 발소리를 무딘 파일로 바꾼다.
+const MOSTLY_HIDDEN := 0.6
+## 등 뒤의 소리는 이만큼 작고 무디다. 스테레오에서는 앞뒤가 똑같이 들리기 때문이다.
+const REAR_DB := -1.5
+const REAR_HZ := 5000.0
+## 바로 뒤가 1, 옆이 0일 때 이보다 크면 등 뒤로 본다.
+const REAR_FROM := 0.25
 ## 이보다 가까우면(m) 가렸는지 보지 않는다.
 const CLOSE := 1.5
+## 머리 위와 비스듬한 위쪽으로 이만큼(m) 안에 지붕이 있으면 실내로 본다. 셋 가운데 둘.
+const ROOF := 9.0
+const ROOF_RAYS := [Vector3(0.0, 1.0, 0.0), Vector3(0.5, 1.0, 0.3), Vector3(-0.5, 1.0, -0.3)]
+## 지붕을 다시 재는 간격(ms).
+const ROOF_AGE := 300
+## 남이 지붕 아래에서 쏜 총의 울림은 이 거리(m)까지만 낸다.
+const ROOM_REACH := 30.0
 ## 한 발(산탄 포함)이 내는 탄착음은 이 시간(초) 안에 이만큼만.
 const IMPACT_GAP := 0.05
 const IMPACT_LIMIT := 2
@@ -33,60 +46,88 @@ const BLAST_REACH := 25.0
 const BLAST_DUCK := 5.0
 const BLAST_TIME := 0.35
 
-static var _voices: Array[AudioStreamPlayer3D] = []
+static var pool: VoicePool
+
 static var _last := {}
 static var _bank := {}
 static var _warmed := false
 static var _impact_time := -1.0
 static var _impact_count := 0
+## 누가(노드의 번호) → [잰 때(ms), 지붕 아래인지].
+static var _roofs := {}
 
 
 ## key(Table.WORLD)의 소리를 point에서 낸다. extra_db는 그때그때의 세기.
 static func at(from: Node, key: String, point: Vector3, extra_db := 0.0) -> AudioStreamPlayer3D:
-	if not Mixer.audible() or not from.is_inside_tree():
+	if not _heard(from):
 		return null
 	var row: Dictionary = Table.WORLD[key]
-	if key in BLASTS and distance(from, point) < BLAST_REACH:
-		Mixer.duck("Weapons", BLAST_DUCK, BLAST_TIME)
-	return play(from, _pick(row["file"], row["count"]), point, row, row["db"] + extra_db,
-		float(row.get("pitch", 1.0)) * wobble(row["wobble"]))
+	var pitch := float(row.get("pitch", 1.0)) * wobble(row["wobble"])
+	var note := {"rank": int(row.get("rank", Table.RANK_BODY)), "kind": key}
+	if key in BLASTS:
+		if distance(from, point) < BLAST_REACH:
+			Mixer.duck("Weapons", BLAST_DUCK, BLAST_TIME)
+		if roofed(from, point + Vector3.UP * 0.5, false):
+			var room: Array = Table.BLAST_ROOM
+			play(from, _pick(room[0], 1), point, row, row["db"] + float(room[1]), room[2],
+				{"rank": Table.RANK_FAR, "kind": "blast_room"})
+	return play(from, _pick(row["file"], row["count"]), point, row, row["db"] + extra_db, pitch, note)
 
 
-## 다른 사람의 총소리. 가까우면 날카로운 소리, 멀면 울리는 소리, 그 사이는 섞는다.
-static func shot(from: Node, name: String, point: Vector3) -> void:
-	if not Mixer.audible() or not from.is_inside_tree() or not Table.SHOTS.has(name):
+## 다른 사람의 총소리. 가까우면 날카로운 소리, 멀면 울리는 소리, 그 사이는 섞는다. from은 쏜 사람의
+## 노드(사람마다 자리의 한도가 있다). ally는 우리 편.
+static func shot(from: Node, name: String, point: Vector3, ally := false) -> void:
+	if not _heard(from) or not Table.SHOTS.has(name):
 		return
 	var row: Dictionary = Table.SHOTS[name]
+	var side := Table.ALLY_SHOT_DB if ally else 0.0
+	var note := {"rank": Table.RANK_ALLY if ally else Table.RANK_SHOT, "kind": "shot",
+		"hidden": hidden_share(from, point)}
 	if str(row["far"]).is_empty():
-		play(from, _pick_shot(name, row["near"]), point, Table.QUIET_RANGE, row["db"], wobble(0.03))
+		play(from, _pick_shot(name, row, false), point, Table.QUIET_RANGE, row["db"] + side,
+			wobble(0.03), note)
 		return
-	var hidden := is_hidden(from, point)
-	var away := distance(from, point) + (WALL_DISTANCE if hidden else 0.0)
+	var real := distance(from, point)
+	var away := real + WALL_DISTANCE * float(note["hidden"])
 	var mix := clampf(inverse_lerp(Table.CROSSFADE.x, Table.CROSSFADE.y, away), 0.0, 1.0)
 	var pitch := wobble(0.03)
 	if mix < 0.98:
-		play(from, _pick_shot(name, row["near"]), point, Table.SHOT_RANGE,
-			row["db"] + linear_to_db(cos(mix * PI * 0.5)) + randf_range(-1.0, 1.0), pitch, hidden)
+		play(from, _pick_shot(name, row, is_behind(from, point)), point, Table.SHOT_RANGE,
+			row["db"] + side + linear_to_db(cos(mix * PI * 0.5)) + randf_range(-1.0, 1.0), pitch, note)
 	if mix > 0.02:
+		note["rank"] = Table.RANK_SMALL if ally else Table.RANK_FAR
+		note["kind"] = "far"
 		play(from, _pick(row["far"], Table.FAR[row["far"]]), point, Table.FAR_RANGE,
-			row["far_db"] + linear_to_db(sin(mix * PI * 0.5)), pitch, hidden)
+			row["far_db"] + side + linear_to_db(sin(mix * PI * 0.5)), pitch, note)
+	if real < ROOM_REACH and roofed(from, point):
+		note["rank"] = Table.RANK_SMALL
+		note["kind"] = "room"
+		play(from, _pick(row["room"], 1), point, Table.SHOT_RANGE,
+			row["db"] + side + float(row["room_db"]), pitch, note)
 
 
-## 발소리. db는 달리기, 걷기, 아군에 따라 부르는 쪽이 정한다.
-static func step(from: Node, point: Vector3, db: float) -> void:
-	if not Mixer.audible() or not from.is_inside_tree():
+## 발소리. db는 달리기, 걷기에 따라 부르는 쪽이 정한다. ally면 자리가 모자랄 때 먼저 끊긴다.
+static func step(from: Node, point: Vector3, db: float, ally := false) -> void:
+	if not _heard(from):
 		return
 	var kind := surface(from, point, true)
-	if is_hidden(from, point + Vector3.UP * 0.5):
-		kind = "dull"
-	play(from, step_stream(kind), point, Table.STEP_RANGE, Table.STEP_DB + db, wobble(0.04), false)
+	var hidden := hidden_share(from, point + Vector3.UP * 0.5)
+	var sound: AudioStream
+	if hidden > MOSTLY_HIDDEN:
+		sound = step_stream("dull")
+		# 무딘 파일이 이미 가린 만큼 작다.
+		hidden = 0.0
+	elif is_behind(from, point):
+		sound = _pick("back_" + str(Table.STEPS[kind][0]), Table.BACK_STEPS)
+	else:
+		sound = step_stream(kind)
+	play(from, sound, point, Table.STEP_RANGE, Table.STEP_DB + db, wobble(0.04),
+		{"rank": Table.RANK_ALLY if ally else Table.RANK_BODY, "kind": "step", "hidden": hidden})
 
 
 ## 탄착음. 산탄처럼 한꺼번에 여러 발이 박혀도 IMPACT_LIMIT개만 낸다.
 static func impact(from: Node, point: Vector3) -> void:
-	if not Mixer.audible() or not from.is_inside_tree():
-		return
-	if distance(from, point) > float(Table.IMPACT_RANGE["max"]):
+	if not _heard(from) or distance(from, point) > float(Table.IMPACT_RANGE["max"]):
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if now - _impact_time > IMPACT_GAP:
@@ -95,37 +136,47 @@ static func impact(from: Node, point: Vector3) -> void:
 	_impact_count += 1
 	if _impact_count > IMPACT_LIMIT:
 		return
-	var kind := surface(from, point)
-	var row: Array = Table.IMPACTS[kind]
-	play(from, _pick(row[0], row[1]), point, Table.IMPACT_RANGE, Table.IMPACT_DB, wobble(0.06), false)
+	var row: Array = Table.IMPACTS[surface(from, point)]
+	play(from, _pick(row[0], row[1]), point, Table.IMPACT_RANGE, Table.IMPACT_DB, wobble(0.06),
+		{"rank": Table.RANK_SMALL, "kind": "impact", "hidden": 0.0})
 
 
 static func surface(from: Node, point: Vector3, floor_only := false) -> String:
 	return SurfaceSound.at(from.get_tree().get_first_node_in_group("arena"), point, floor_only)
 
 
-## stream을 point에서 튼다. shape는 unit, max, cap이 있는 표의 줄. hidden을 넘기면 다시 재지 않는다.
+## stream을 point에서 튼다. shape는 unit, max, cap이 있는 표의 줄. note는 rank(중요도), kind(종류),
+## hidden(가린 비율. 넘기면 다시 재지 않는다).
 static func play(
 	from: Node, stream: AudioStream, point: Vector3, shape: Dictionary, db: float, pitch := 1.0,
-	hidden: Variant = null
+	note := {}
 ) -> AudioStreamPlayer3D:
-	if stream == null or not Mixer.audible() or not from.is_inside_tree():
+	if stream == null or not _heard(from):
 		return null
 	var away := distance(from, point)
 	if away > float(shape["max"]):
 		return null
-	var blocked: bool = is_hidden(from, point) if hidden == null else hidden
-	var voice := _voice(from.get_tree())
-	voice.stream = stream
-	voice.unit_size = shape["unit"]
-	voice.max_distance = shape["max"]
-	var change := (BEHIND_WALL_DB if blocked else 0.0) + rear_db(from, point)
+	var hidden: float = note["hidden"] if note.has("hidden") else hidden_share(from, point)
+	var unit := float(shape["unit"])
+	var change := BEHIND_WALL_DB * hidden + rear_db(from, point)
 	if shape.has("ease"):
-		change += float(shape["ease"]) * maxf(log(away / float(shape["unit"])) / log(2.0), 0.0)
-	voice.max_db = float(shape["cap"]) + change
+		change += float(shape["ease"]) * maxf(log(away / unit) / log(2.0), 0.0)
+	var cap := float(shape["cap"])
+	var heard := minf(db - linear_to_db(maxf(away, 0.1) / unit), cap) + change
+	if pool == null:
+		pool = VoicePool.new(WEB_VOICES if OS.has_feature("web") else VOICES)
+	var voice := pool.take(from.get_tree(), [int(note.get("rank", Table.RANK_BODY)),
+		from.get_instance_id(), str(note.get("kind", "")), heard], stream.get_length() / pitch)
+	if voice == null:
+		return null
+	voice.stream = stream
+	voice.unit_size = unit
+	voice.max_distance = shape["max"]
+	voice.max_db = cap + change
 	voice.volume_db = db + change
 	voice.pitch_scale = pitch
-	voice.attenuation_filter_cutoff_hz = WALL_HZ if blocked else OPEN_HZ
+	var clear := REAR_HZ if is_behind(from, point) else OPEN_HZ
+	voice.attenuation_filter_cutoff_hz = clear * pow(WALL_HZ / clear, hidden)
 	voice.bus = StringName(str(shape.get("bus", "World")))
 	voice.global_position = point
 	Mixer.play(voice)
@@ -138,27 +189,57 @@ static func distance(from: Node, point: Vector3) -> float:
 	return 0.0 if camera == null else camera.global_position.distance_to(point)
 
 
-## 듣는 자리와 point 사이를 맵이 가로막는지. 벽에 붙은 자리도 재도록 조금 당겨서 잰다.
-static func is_hidden(from: Node, point: Vector3) -> bool:
+## 듣는 자리와 point 사이를 맵이 가린 비율(0 트임, 1 모두 막힘). point와 그 좌우를 함께 재서, 모서리를
+## 돌아 나올 때 소리가 한 번에 바뀌지 않게 한다. 벽에 붙은 자리도 재도록 조금 당겨서 잰다.
+static func hidden_share(from: Node, point: Vector3) -> float:
 	var camera := from.get_viewport().get_camera_3d()
 	if camera == null or camera.get_world_3d() == null:
-		return false
+		return 0.0
 	var ear := camera.global_position
 	var reach := ear.distance_to(point)
 	if reach < CLOSE:
+		return 0.0
+	var middle := ear.lerp(point, (reach - 0.3) / reach)
+	var aside := ear.direction_to(point).cross(Vector3.UP).normalized() * HALF_WIDTH
+	var space := camera.get_world_3d().direct_space_state
+	var blocked := 0
+	for target: Vector3 in [middle, middle + aside, middle - aside]:
+		var query := PhysicsRayQueryParameters3D.create(ear, target, WORLD_MASK)
+		if not space.intersect_ray(query).is_empty():
+			blocked += 1
+	return blocked / 3.0
+
+
+## point가 지붕 아래인지. cached면 from(쏜 사람)마다 잠깐 기억해 연사할 때마다 재지 않는다.
+static func roofed(from: Node, point: Vector3, cached := true) -> bool:
+	var now := Time.get_ticks_msec()
+	var who := from.get_instance_id()
+	if cached and _roofs.has(who) and now - int(_roofs[who][0]) < ROOF_AGE:
+		return _roofs[who][1]
+	var world := from.get_viewport().find_world_3d()
+	if world == null:
 		return false
-	var target := ear.lerp(point, (reach - 0.3) / reach)
-	var query := PhysicsRayQueryParameters3D.create(ear, target, WORLD_MASK)
-	return not camera.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
+	var space := world.direct_space_state
+	var hits := 0
+	for ray: Vector3 in ROOF_RAYS:
+		var query := PhysicsRayQueryParameters3D.create(
+			point, point + ray.normalized() * ROOF, WORLD_MASK)
+		if not space.intersect_ray(query).is_empty():
+			hits += 1
+	if cached:
+		if _roofs.size() > 64:
+			_roofs.clear()
+		_roofs[who] = [now, hits >= 2]
+	return hits >= 2
 
 
 ## 등 뒤로 갈수록 조금 작게. 옆까지는 그대로다.
 static func rear_db(from: Node, point: Vector3) -> float:
-	var camera := from.get_viewport().get_camera_3d()
-	if camera == null:
-		return 0.0
-	var toward := camera.global_position.direction_to(point)
-	return REAR_DB * maxf(0.0, toward.dot(camera.global_basis.z))
+	return REAR_DB * maxf(0.0, _rear(from, point))
+
+
+static func is_behind(from: Node, point: Vector3) -> bool:
+	return _rear(from, point) > REAR_FROM
 
 
 ## 높낮이를 조금 흔든다. 같은 소리가 되풀이되는 느낌을 줄인다.
@@ -204,29 +285,20 @@ static func _pick(file: String, count: int) -> AudioStream:
 	return stream(Table.path(file, count, next_variant(file, count)))
 
 
-static func _pick_shot(name: String, count: int) -> AudioStream:
-	return stream(Table.shot_path(name, next_variant("shot_" + name, count)))
+static func _pick_shot(name: String, row: Dictionary, behind: bool) -> AudioStream:
+	if behind and int(row["back"]) > 0:
+		return stream(Table.back_path(name, next_variant("back_" + name, row["back"])))
+	return stream(Table.shot_path(name, next_variant("shot_" + name, row["near"])))
 
 
-## 쉬고 있는 플레이어. 모두 쓰고 있으면 가장 먼저 시작한 것을 멈추고 쓴다.
-static func _voice(tree: SceneTree) -> AudioStreamPlayer3D:
-	for index in range(_voices.size() - 1, -1, -1):
-		if not is_instance_valid(_voices[index]):
-			_voices.remove_at(index)
-	var free := 0
-	while free < _voices.size() and _voices[free].playing:
-		free += 1
-	var voice: AudioStreamPlayer3D
-	if free < _voices.size():
-		voice = _voices[free]
-		_voices.remove_at(free)
-	elif _voices.size() < (WEB_VOICES if OS.has_feature("web") else VOICES):
-		voice = AudioStreamPlayer3D.new()
-		voice.panning_strength = PANNING
-		voice.attenuation_filter_db = -24.0
-		tree.root.add_child(voice)
-	else:
-		voice = _voices.pop_front()
-		voice.stop()
-	_voices.append(voice)
-	return voice
+## 소리를 틀 수 있고 듣는 자리도 있는지.
+static func _heard(from: Node) -> bool:
+	return Mixer.audible() and from.is_inside_tree()
+
+
+## 듣는 쪽의 뒤 방향과 얼마나 가까운지: 바로 뒤 1, 옆 0, 앞 -1.
+static func _rear(from: Node, point: Vector3) -> float:
+	var camera := from.get_viewport().get_camera_3d()
+	if camera == null:
+		return 0.0
+	return camera.global_position.direction_to(point).dot(camera.global_basis.z)
