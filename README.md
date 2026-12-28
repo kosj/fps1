@@ -96,25 +96,27 @@ godot -- --connect=127.0.0.1:7777
 
 ## 테스트
 
+CI와 같은 검사를 한 명령으로 돌립니다(목록과 통과 조건은 `tests/checks.sh`).
+
 ```
 godot --headless --import
-godot --headless --script res://tests/run_tests.gd
-godot --headless --fixed-fps 60 res://tests/smoke/smoke.tscn
-GODOT=godot tests/net/run_net_test.sh lagcomp
-GODOT=godot tests/net/run_net_test.sh nolagcomp
-GODOT=godot tests/net/run_net_test.sh prediction
+GODOT=godot tests/checks.sh                 # 전부
+GODOT=godot JOBS=2 tests/checks.sh unit play  # 묶음을 골라서: unit maps play bots net
+GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 ```
 
-- 단위 테스트: 이동, 무기, 판정, 입력 검증 같은 순수 계산
-- 통합 테스트(smoke): 실제 플레이어 씬으로 걷기, 사격, 재장전, 슬라이딩, 난간 넘기
-- 봇 대전 테스트: `godot --headless --fixed-fps 60 -- --spectate --bots=6 --exit-after=60 --expect-kills=3`
+- `unit`: 이동, 무기, 판정, 입력 검증, 규칙, 스냅샷 형식 같은 순수 계산(`tests/run_tests.gd`)
+- `maps`: 맵마다 스폰, 길 찾기 연결, 시야(`tests/smoke/map_check.gd`)
+- `play`: 실제 플레이어로 걷기·사격·재장전·슬라이딩·난간 넘기, 메뉴와 커스텀 게임 화면
+- `bots`: 봇끼리 하는 경기. 방식마다, 맵마다, 커스텀 프리셋마다 킬·점령·군번줄 수를 확인
   - 균형 측정: `--seed=<n>`으로 봇 난수를 바꿔 여러 판의 `match over: a - b` 출력을 집계
-- 네트워크 테스트: 서버와 봇 클라이언트를 실제 프로세스로 띄워 지연을 넣고 확인
-  - `lagcomp`: 양방향 50ms 지연에서 좌우로 움직이는 상대를 맞히는지
-  - `nolagcomp`: 지연 보상을 끄면 같은 조건에서 거의 못 맞히는지(테스트 자체의 검증)
+- `net`: 서버와 봇 클라이언트를 실제 프로세스로 띄워 지연을 넣고 확인(`tests/net/run_net_test.sh`)
+  - `lagcomp`/`nolagcomp`: 양방향 50ms 지연에서 움직이는 상대를 맞히는지, 지연 보상을 끄면 못 맞히는지
   - `prediction`: 80ms 지연에서 달리기, 슬라이딩, 점프의 예측이 서버 결과와 일치하는지
-
-## 빌드
+  - `door`: 예전 버전을 돌려보내고, 입력을 두 배로 보내는 사람을 막는지
+  - `custom`, `map`: 커스텀 규칙과 맵, 로드아웃이 클라이언트까지 전해지는지
+- 웹 빌드: `tests/web/check_build.sh`가 휴대폰 크기의 크롬으로 메뉴에서 경기까지 들어가 봅니다
+- 성능: `--perf`(웹은 `?perf=1`)를 붙이면 5초마다 프레임 시간, 그리기 수, 통신량을 찍습니다
 
 `main` 브랜치에 푸시하거나 PR을 열면 GitHub Actions가 린트, 단위 테스트, 내보내기를 수행합니다.
 결과물은 Actions 실행 페이지의 Artifacts에서 받습니다.
