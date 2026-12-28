@@ -12,6 +12,8 @@ const FlashBlind := preload("res://game/fx/flash_blind.gd")
 ## 이번 입력을 만든 사람이 화면에서 보던 틱. 세션이 참가자마다 움직이기 전에 정한다.
 var view_tick := 0.0
 var lag_comp := true
+## 피해를 주는 때인지. 판이 끝나 결과가 나온 뒤에는 쏘고 던져도 아무도 다치지 않는다.
+var armed := true
 
 var _session: Node
 
@@ -62,6 +64,8 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 func apply_damage(
 	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := ""
 ) -> void:
+	if not armed:
+		return
 	var peers: Dictionary = _session.peers()
 	var shooter_entry: Dictionary = peers[shooter_id]
 	var shooter = shooter_entry["player"]
@@ -69,6 +73,7 @@ func apply_damage(
 	var target = target_entry["player"]
 	target.health = maxf(target.health - amount, 0.0)
 	target_entry["since_damage"] = 0.0
+	target_entry["hurt_by"] = shooter_id
 	var killed: bool = target.health <= 0.0
 	if killed:
 		_on_killed(peers, shooter_id, target_id, headshot, cause)
@@ -78,6 +83,7 @@ func apply_damage(
 		target.show_damage_from(shooter.global_position)
 	if shooter_id == target_id:
 		return
+	_drain(shooter_entry, target_entry, amount)
 	if str(shooter_entry["kind"]) == "peer":
 		_session.send_to(shooter_id, "_rpc_hit", [headshot, killed, at])
 	elif str(shooter_entry["kind"]) == "local":
@@ -140,6 +146,15 @@ func _on_killed(
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else {}, target_entry)
 	_session.announce_kill(shooter_id, target_id, int(shooter_entry["team"]), headshot)
+
+
+## 흡혈 규칙: 준 피해의 일부만큼 회복한다.
+func _drain(entry: Dictionary, target_entry: Dictionary, amount: float) -> void:
+	var share := float(_session.rules().custom.value("drain"))
+	var player = entry["player"]
+	if share > 0.0 and player.alive and int(entry["team"]) != int(target_entry["team"]):
+		var gained := minf(amount, 100.0) * share
+		player.health = minf(player.health + gained, Authority.max_health(entry))
 
 
 func _reward(entry: Dictionary, custom) -> void:

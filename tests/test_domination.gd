@@ -79,13 +79,17 @@ func test_enemy_must_undo_progress_before_capturing() -> String:
 	return ""
 
 
-func test_owner_can_be_displaced() -> String:
+func test_an_enemy_zone_turns_neutral_before_it_turns_yours() -> String:
 	var match_rules := Domination.new(ZONES)
 	_run_until_owned(match_rules, 0, [[AT_A], []], 20.0)
-	for tick in 60 * 8:
-		match_rules.update(TICK, [[], [AT_A]])
+	var first := _run_until_owned(match_rules, 0, [[], [AT_A]], 20.0)
+	if int(match_rules.owners[0]) != Domination.NEUTRAL:
+		return "the zone should lose its owner first, now %d" % int(match_rules.owners[0])
+	var second := _run_until_owned(match_rules, 0, [[], [AT_A]], 20.0)
 	if int(match_rules.owners[0]) != 1:
 		return "an owned zone could not be taken by the other team"
+	if absf(first - Domination.CAPTURE_TIME) > 0.2 or absf(second - Domination.CAPTURE_TIME) > 0.2:
+		return "the two steps took %.1f and %.1f s" % [first, second]
 	if match_rules.captures != 2:
 		return "expected 2 captures in total, counted %d" % match_rules.captures
 	return ""
@@ -106,20 +110,12 @@ func test_score_is_half_a_point_per_zone_per_second() -> String:
 	return ""
 
 
-func test_bot_objectives() -> String:
+func test_the_pace_rule_changes_the_capture_time() -> String:
 	var match_rules := Domination.new(ZONES)
-	# 아무도 차지하지 않은 거점 안에 있으면 그 자리를 지킨다.
-	var holding: Array = match_rules.objectives_for(0, AT_A)
-	if holding.size() != 1 or holding[0] != ZONES[0][1]:
-		return "bot inside a neutral zone should hold it, got %s" % [holding]
-	_run_until_owned(match_rules, 0, [[AT_A], []], 20.0)
-	# 우리 거점 안에서는 아직 못 가진 거점으로 향한다.
-	var next: Array = match_rules.objectives_for(0, AT_A)
-	if next.size() != 1 or next[0] != ZONES[1][1]:
-		return "bot should head for the uncaptured zone, got %s" % [next]
-	_run_until_owned(match_rules, 1, [[AT_B], []], 20.0)
-	if match_rules.objectives_for(0, NOWHERE).size() != 2:
-		return "with every zone owned the bot should patrol all of them"
+	match_rules.pace = 2.0
+	var seconds := _run_until_owned(match_rules, 0, [[AT_A], []], 20.0)
+	if absf(seconds - Domination.CAPTURE_TIME / 2.0) > 0.1:
+		return "double pace captured in %.2f s" % seconds
 	return ""
 
 

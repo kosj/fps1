@@ -66,7 +66,7 @@ func _use_menu() -> void:
 
 func _check_start() -> void:
 	_expect(_game.call("is_started"), "START CUSTOM GAME did not start the match")
-	_expect(_game.call("participant_count") == 8, "gun game should have 8 players")
+	_expect(_game.call("peers").size() == 8, "gun game should have 8 players")
 	var player: Node = _game.call("local_player")
 	player.set("require_mouse_capture", false)
 	_expect(int(player.get("primary")) == Armory.SIDEARM, "gun game should start with the pistol")

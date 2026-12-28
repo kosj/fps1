@@ -1,7 +1,8 @@
 extends RefCounted
 
 const NavGraph := preload("res://game/bots/nav_graph.gd")
-const CombatBot := preload("res://game/bots/combat_bot.gd")
+const BotLegs := preload("res://game/bots/bot_legs.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const Catalog := preload("res://maps/catalog.gd")
@@ -34,15 +35,14 @@ func test_path_skips_a_node_already_passed() -> String:
 
 
 func test_bot_walks_the_route_instead_of_a_straight_line() -> String:
-	var bot := CombatBot.new(2)
-	bot.navigator = NavGraph.new(GRAPH)
-	var goal: Vector3 = GRAPH["points"][2]
-	var cmd: InputCmd
-	for tick in 120:
-		cmd = bot.make_cmd(1.0 / 60.0, Vector3(0.0, 1.6, 0.0), Vector3.ZERO, 5.0, [], [goal])
-	# 목적지는 북동쪽이지만 길은 먼저 동쪽(+x)으로 난다. yaw -90도가 동쪽이다.
-	if absf(angle_difference(cmd.yaw, -PI / 2.0)) > 0.05:
-		return "bot should first head east along the graph, yaw was %f" % cmd.yaw
+	var legs := BotLegs.new()
+	var view := BotView.new()
+	view.navigator = NavGraph.new(GRAPH)
+	view.velocity = Vector3(5.0, 0.0, 0.0)
+	legs.go(InputCmd.new(), view, GRAPH["points"][2], 0.0, true)
+	# 목적지는 북동쪽이지만 길은 먼저 동쪽(+x)으로 난다.
+	if legs.heading.distance_to(Vector3.RIGHT) > 0.05:
+		return "bot should first head east along the graph, heading was %s" % legs.heading
 	return ""
 
 

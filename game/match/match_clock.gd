@@ -31,6 +31,13 @@ func start(match_time: float, countdown := COUNTDOWN) -> void:
 	phase = Phase.COUNTDOWN if countdown > 0.0 else Phase.LIVE
 
 
+## 경기 도중에 seconds초 동안 모두를 세워 둔다(섬멸전의 새 라운드). 경기 시계는 멈춘다.
+func hold(seconds: float) -> void:
+	if phase == Phase.LIVE and seconds > 0.0:
+		wait_left = seconds
+		phase = Phase.COUNTDOWN
+
+
 ## 움직임과 사격을 막는 때인지.
 func frozen() -> bool:
 	return phase == Phase.COUNTDOWN or phase == Phase.OVER

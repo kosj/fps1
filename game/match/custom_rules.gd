@@ -4,7 +4,9 @@ extends RefCounted
 ## 아무것도 바꾸지 않으면(기본값) 원래 경기와 똑같다.
 ## 규칙을 글자로 줄인 공유 코드는 game/match/custom_code.gd가 만들고 읽는다. 코드에는 값의 번호가
 ## 들어가므로 값 목록의 순서를 바꾸면 예전 코드가 다른 뜻이 된다. 새 값은 뒤에만 붙인다.
+## A~Z를 다 써서, 더한 규칙은 숫자 글자(0~9)를 쓴다.
 
+const BotSkill := preload("res://game/bots/bot_skill.gd")
 const GROUPS := ["MATCH", "PLAYERS", "COMBAT", "WEAPONS"]
 ## 무제한 수류탄으로 보는 수.
 const ENDLESS := 99
@@ -14,9 +16,9 @@ const MAX_PARTICIPANTS := 12
 ## 규칙 목록. 각 항목은 [이름, 공유 코드 글자, 묶음, 화면 이름, 값, 보일 글자, 기본 번호].
 const FIELDS := [
 	["mode", "A", "MATCH", "Game mode",
-		["tdm", "dom", "kc", "hp", "ffa", "gun", "surv"],
+		["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim"],
 		["TEAM DEATHMATCH", "DOMINATION", "KILL CONFIRMED", "HARDPOINT", "FREE-FOR-ALL",
-			"GUN GAME", "SURVIVAL"], 0],
+			"GUN GAME", "SURVIVAL", "INFECTED", "ELIMINATION"], 0],
 	["map", "B", "MATCH", "Map",
 		["depot", "compound", "outpost", "harbor", "refinery"],
 		["DEPOT", "COMPOUND", "OUTPOST", "HARBOR", "REFINERY"], 0],
@@ -70,7 +72,28 @@ const FIELDS := [
 	["flashes", "X", "WEAPONS", "Flashbangs",
 		[0, 1, 2, 4, ENDLESS], ["0", "1", "2", "4", "UNLIMITED"], 1],
 	["streaks", "Y", "WEAPONS", "Killstreaks", [false, true], ["OFF", "ON"], 1],
+	["capture", "0", "MATCH", "Objective pace",
+		[1.0, 0.5, 2.0], ["NORMAL", "SLOW", "FAST"], 0],
+	["ally_skill", "1", "PLAYERS", "Friendly bot difficulty",
+		["same", "easy", "normal", "hard", "veteran"],
+		["SAME AS ENEMIES", "EASY", "NORMAL", "HARD", "VETERAN"], 0],
+	["radar", "2", "COMBAT", "Enemies on minimap",
+		["uav", "always", "never"], ["WITH UAV", "ALWAYS", "NEVER"], 0],
+	["drain", "3", "COMBAT", "Life steal",
+		[0.0, 0.25, 0.5, 1.0], ["OFF", "25 % OF DAMAGE", "50 % OF DAMAGE", "ALL DAMAGE"], 0],
+	["refill", "4", "WEAPONS", "Grenade refill",
+		[0.0, 30.0, 15.0, 8.0], ["OFF", "EVERY 30 S", "EVERY 15 S", "EVERY 8 S"], 0],
+	["streak_cost", "5", "WEAPONS", "Killstreak cost",
+		[0, -1, 2], ["NORMAL", "ONE KILL LESS", "TWO KILLS MORE"], 0],
 ]
+## 방식마다 뜻이 없는 규칙.
+const IDLE := {
+	"ffa": ["allies", "ally_skill", "friendly"],
+	"gun": ["allies", "ally_skill", "friendly", "score", "weapons", "ammo"],
+	"surv": ["rotate"],
+	"inf": ["allies", "ally_skill", "friendly", "score", "lives"],
+	"elim": ["lives", "respawn"],
+}
 ## 체력 회복: [맞은 뒤 기다리는 시간(초), 초당 회복량].
 const REGEN := {
 	"off": [1.0e9, 0.0], "slow": [8.0, 15.0], "normal": [5.0, 25.0], "fast": [2.0, 50.0],
@@ -131,20 +154,14 @@ func step(key: String, by: int) -> void:
 	set_index(key, posmod(index_of(key) + by, (field(key)[4] as Array).size()))
 
 
-## 이 방식에서 뜻이 없는 규칙인지(화면에서 흐리게 하고 눌리지 않게 한다).
+## 이 방식에서 뜻이 있는 규칙인지(없으면 화면에서 흐리게 하고 눌리지 않게 한다).
 func applies(key: String) -> bool:
-	var solo := is_solo()
+	if key == "streak_cost":
+		return bool(value("streaks"))
 	var mode := str(value("mode"))
-	match key:
-		"allies", "friendly":
-			return not solo
-		"score":
-			return mode != "gun"
-		"weapons", "ammo":
-			return mode != "gun"
-		"rotate":
-			return mode != "surv"
-	return true
+	if key == "capture":
+		return mode in ["dom", "hp"]
+	return not (IDLE.get(mode, []) as Array).has(key)
 
 
 ## 모두가 적인 방식(개인전, 건 게임).
@@ -153,7 +170,7 @@ func is_solo() -> bool:
 
 
 func friendly_fire() -> bool:
-	return bool(value("friendly")) and not is_solo()
+	return bool(value("friendly")) and applies("friendly")
 
 
 func max_health() -> float:
@@ -166,18 +183,20 @@ func regen() -> Array:
 
 ## 죽은 뒤 다시 살아날 수 있는 횟수. 음수면 제한이 없다.
 func spare_lives() -> int:
-	var lives := int(value("lives"))
+	var lives := int(value("lives")) if applies("lives") else 0
 	return lives - 1 if lives > 0 else -1
 
 
-## 봇의 난이도. 섞기(mixed)면 번호마다 다르다.
-func bot_difficulty(index: int) -> String:
-	var level := str(value("difficulty"))
-	return ["easy", "normal", "hard"][index % 3] if level == "mixed" else level
+## 봇의 난이도. 섞기(mixed)면 번호마다 다르고, 우리 편 봇은 따로 정할 수 있다.
+func bot_difficulty(index: int, ally := false) -> String:
+	var level := str(value("ally_skill")) if ally and applies("ally_skill") else "same"
+	if level == "same":
+		level = str(value("difficulty"))
+	return BotSkill.mixed(index) if level == "mixed" else level
 
 
 func bot_total() -> int:
-	return int(value("enemies")) + (0 if is_solo() else int(value("allies")))
+	return int(value("enemies")) + (int(value("allies")) if applies("allies") else 0)
 
 
 func copy() -> RefCounted:
@@ -198,5 +217,5 @@ func changes() -> Array:
 
 ## 나까지 세어 MAX_PARTICIPANTS를 넘지 않게 적 봇을 줄인다.
 func _fit_players() -> void:
-	var room := MAX_PARTICIPANTS - 1 - (0 if is_solo() else int(value("allies")))
+	var room := MAX_PARTICIPANTS - 1 - (int(value("allies")) if applies("allies") else 0)
 	_index["enemies"] = mini(index_of("enemies"), room - 1)
