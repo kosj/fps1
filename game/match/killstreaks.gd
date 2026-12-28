@@ -85,9 +85,12 @@ func tick(peers: Dictionary, delta: float) -> Array:
 			player.set("streak_request", 0)
 			continue
 		if str(entry.get("kind", "")) == "bot":
+			var ready := ready_list(entry)
+			if ready.is_empty():
+				continue
 			# 봇은 카운터 UAV를 상대 UAV가 떠 있을 때만 쓴다(사람의 미니맵이 너무 자주 막히지 않게).
 			var enemy_uav := _others(uav_left, int(entry["team"])) > 0.0
-			for kind: String in ready_list(entry).duplicate():
+			for kind: String in ready.duplicate():
 				if kind != "counter_uav" or enemy_uav:
 					use(entry, kind, id, peers)
 			continue

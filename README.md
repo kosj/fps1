@@ -122,6 +122,7 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 - `ui`: 모든 화면을 창 크기(1280x720, 1920x1080, 1024x768, 휴대폰 667x375·844x390·932x430과 세로 390x844)와 UI 크기(80~200 %)마다 띄워 잘린 글자, 화면 밖으로 나간 것, 겹친 단추, 단추 밑에 깔린 HUD를 찾는다(`tests/ui/ui_check.gd`)
 - `bots`: 봇끼리 하는 경기. 방식마다, 맵마다, 커스텀 프리셋마다 킬·점령·군번줄 수를 확인
   - 봇 조율: `godot --headless --fixed-fps 60 res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --time=120`이 거리별 명중률, 교전 시간, 무기별 킬, 하는 일의 비율을 찍습니다(`--human`은 사람 흉내, `--one-match`는 판 길이)
+  - 봇의 계산량: `godot --headless --fixed-fps 60 res://tests/telemetry/tick_cost.tscn -- --spectate --bots=9 --no-countdown`이 한 틱에 드는 시간과 일(광선, 길찾기, 판단)의 수를 찍습니다. `--check`는 일의 수가 정한 만큼을 넘으면 실패합니다(`tests/checks.sh bots`의 `bots-cost`)
   - 균형 측정: `--seed=<n>`으로 봇 난수를 바꿔 여러 판의 `match over: a - b` 출력을 집계
 - `net`: 서버와 봇 클라이언트를 실제 프로세스로 띄워 지연을 넣고 확인(`tests/net/run_net_test.sh`)
   - `lagcomp`/`nolagcomp`: 양방향 50ms 지연에서 움직이는 상대를 맞히는지, 지연 보상을 끄면 못 맞히는지

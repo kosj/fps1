@@ -23,6 +23,7 @@ const WORLD_MASK := 1
 const BRAIN_TICKS := 6
 const HAND_TICKS := 2
 ## 한 틱에 모든 봇이 나눠 쓰는 시야 광선. 다 쓰면 못 본 적은 지난번에 보이던 대로 둔다.
+const IDLE_BUILD_STEPS := 4
 const SIGHT_RAYS := 14
 ## 총소리와 발소리를 살피는 간격(틱).
 const LISTEN_TICKS := 3
@@ -65,6 +66,8 @@ var _cmds := {}
 var _shots := {}
 ## 곧 터질 곳: [위치, 부른 팀].
 var _bombs: Array = []
+## 지난 틱에 움직인 봇이 있는지. 모두 멈춰 있으면(시작 카운트다운) 엄폐물을 더 빨리 만든다.
+var _busy := false
 ## 이 틱부터 엄폐물을 찾는다(맵을 연 바로 뒤에는 물리 세계가 비어 있다).
 var _build_from := 0
 ## 최근의 소리: [위치, 크기, 낸 사람의 팀, 틱].
@@ -149,7 +152,9 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 	if _views.is_empty():
 		return
 	if _tick > _build_from:
-		cover.build_step()
+		for step in 1 if _busy else IDLE_BUILD_STEPS:
+			cover.build_step()
+	_busy = false
 	_rays_left = SIGHT_RAYS
 	if _tick % BRAIN_TICKS == 0:
 		_find_bombs(peers, grenades, streaks)
@@ -173,6 +178,7 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 
 ## 살아 있는 봇의 이번 틱 입력.
 func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+	_busy = true
 	var turn := (_tick + id) % BRAIN_TICKS
 	var fresh := not _cmds.has(id)
 	if turn != 0 and not fresh:

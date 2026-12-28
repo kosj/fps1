@@ -5,29 +5,35 @@ extends Node
 ##   godot --headless --fixed-fps 60 res://tests/telemetry/tick_cost.tscn -- \
 ##     --spectate --bots=9 --map=depot --mode=tdm --seed=1 --no-countdown --time=40
 ##
-## 주 스레드가 실제로 돈 시간(리눅스의 schedstat, 다른 프로그램에 밀린 시간은 빠진다)과 부분별 시간,
-## 그리고 한 틱에 뻗은 광선과 찾은 길의 수를 찍는다.
+## 경기의 한 틱에 걸린 시간(가운데 값: 다른 프로그램에 밀려 튄 값에 흔들리지 않는다),
+## 부분별 시간, 그리고 한 틱에 한 일(봇의 광선, 길찾기, 판단)의 수를 찍는다. --check면 일의 수가 BUDGET을 넘을 때
+## 실패한다. 시간은 컴퓨터가 바쁘면 흔들리지만 세어지는 것은 그렇지 않다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const BotMeter := preload("res://tests/telemetry/bot_meter.gd")
-const CLOCK := "/proc/thread-self/schedstat"
+## 봇 하나가 한 틱에 해도 되는 일의 평균과, 봇이 몇이든 한 틱에 몰려도 되는 가장 많은 일.
+const BUDGET := {
+	"rays": [1.2, 45], "paths": [0.02, 4], "path rays": [0.35, 220], "brains": [0.18, 4],
+	"hands": [0.35, 7],
+}
 ## 맵을 연 직후(엄폐물을 만드는 동안)는 빼고 잰다(틱).
 const WARM_UP := 600
 
 var _game: Node
+var _args := {}
 var _meter: BotMeter
 var _tick := 0
 var _limit := 2400
-var _cpu_from := 0
-var _session := 0
+## 틱마다 걸린 시간(마이크로초).
+var _sessions := PackedInt32Array()
 var _sums := {}
 var _peaks := {}
 
 
 func _ready() -> void:
-	var args := LaunchArgs.parse()
-	_limit = WARM_UP + int(float(args.get("time", "40")) * 60.0)
+	_args = LaunchArgs.parse()
+	_limit = WARM_UP + int(float(_args.get("time", "40")) * 60.0)
 	_game = MAIN_SCENE.instantiate()
 	if _game.get("_director") != null:
 		_meter = BotMeter.new()
@@ -38,23 +44,21 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick += 1
-	if _tick == WARM_UP:
-		_cpu_from = _cpu()
-		_session = 0
-		if _meter != null:
-			_meter.spent.clear()
+	var from := Time.get_ticks_usec()
+	if _tick == WARM_UP and _meter != null:
+		_meter.spent.clear()
 	if _meter != null:
 		_meter.start_tick()
-	var from := _cpu()
 	_game._physics_process(delta)
 	if _tick <= WARM_UP:
 		return
-	_session += _cpu() - from
+	_sessions.append(Time.get_ticks_usec() - from)
 	if _meter != null:
 		_count("rays", _meter.rays)
 		_count("path rays", _meter.path_rays)
 		_count("paths", _meter.paths)
 		_count("brains", _meter.brains)
+		_count("hands", _meter.hands)
 	if _tick >= _limit:
 		_report()
 
@@ -66,8 +70,10 @@ func _count(what: String, amount: int) -> void:
 
 func _report() -> void:
 	var ticks := float(_tick - WARM_UP)
-	print("COST main thread %.0f us/tick, session %.0f" % [
-		(_cpu() - _cpu_from) / ticks / 1000.0, _session / ticks / 1000.0])
+	_sessions.sort()
+	print("COST match tick: median %d us, best quarter %d us, worst twentieth %d us" % [
+		_sessions[_sessions.size() / 2], _sessions[_sessions.size() / 4],
+		_sessions[_sessions.size() * 19 / 20]])
 	if _meter != null:
 		for part: String in _meter.spent:
 			var times: PackedInt32Array = _meter.spent[part]
@@ -82,12 +88,17 @@ func _report() -> void:
 				times[times.size() / 2], mean])
 	for what: String in _sums:
 		print("COST   %s %.2f per tick, peak %d" % [what, _sums[what] / ticks, _peaks[what]])
-	get_tree().quit()
+	get_tree().quit(int(_args.has("check") and _over_budget()))
 
 
-## 이 스레드가 지금까지 돈 시간(나노초). 리눅스가 아니면 벽시계.
-static func _cpu() -> int:
-	var file := FileAccess.open(CLOCK, FileAccess.READ)
-	if file == null:
-		return Time.get_ticks_usec() * 1000
-	return int(file.get_line().get_slice(" ", 0))
+func _over_budget() -> bool:
+	var over := false
+	var bots: int = _game.get("_peers").size()
+	for what: String in BUDGET:
+		var mean: float = float(_sums.get(what, 0)) / (_tick - WARM_UP) / bots
+		var peak: int = _peaks.get(what, 0)
+		if mean > BUDGET[what][0] or peak > BUDGET[what][1]:
+			over = true
+			print("FAIL: %s %.3f per bot and tick (limit %.3f), peak %d (limit %d)" % [
+				what, mean, BUDGET[what][0], peak, BUDGET[what][1]])
+	return over

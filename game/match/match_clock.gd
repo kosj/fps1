@@ -58,6 +58,11 @@ func skip() -> void:
 		wait_left = 0.0
 
 
+## 이번 틱에 비겼는지를 알아야 하는지(시간이 다 됐거나 연장전).
+func needs_tie(delta: float) -> bool:
+	return phase == Phase.OVERTIME or time_left <= delta
+
+
 ## 한 틱. decided는 목표 점수 등으로 판이 끝났는지, tied는 지금 비기고 있는지.
 func tick(delta: float, decided: bool, tied: bool) -> String:
 	if frozen():
