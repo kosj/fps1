@@ -94,6 +94,9 @@ func test_map_line_carries_the_rules() -> String:
 	var gun := CustomCode.split_map(CustomCode.map_with_rules("depot", Playlist.rules_for("gun")))
 	if gun[0] != "depot" or gun[1].custom or bool(gun[1].value("streaks")):
 		return "public gun game lost its rules: %s" % [gun]
+	var tags := CustomCode.split_map(CustomCode.map_with_rules("depot", Playlist.rules_for("kc")))
+	if tags[1].custom or int(tags[1].value("time")) != 300:
+		return "the five minutes of Kill Confirmed did not reach the client: %s" % [tags]
 	return ""
 
 
