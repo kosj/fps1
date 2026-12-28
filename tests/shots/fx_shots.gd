@@ -65,8 +65,8 @@ func _gear_plan(at: int) -> Array:
 		[at + 300, "smoke_300"], [at + 570, "smoke_570"],
 		[at + 640, _smoke.bind(5.2)], [at + 760, "smoke_edge"],
 		[at + 1300, _smoke.bind(0.5)], [at + 1420, "smoke_inside"],
-		[at + 2000, _stick], [at + 2012, "sticky"],
-		[at + 2100, _aim_at_me], [at + 2150, "glint"], [at + 2160, _quit],
+		[at + 2000, _aim_at_me], [at + 2050, "glint"],
+		[at + 2060, _stick], [at + 2072, "sticky"], [at + 2080, _quit],
 	]
 
 

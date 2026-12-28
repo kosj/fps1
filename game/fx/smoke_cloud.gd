@@ -1,12 +1,14 @@
 extends Node3D
 ## 연막탄의 연기 한 덩이가 보이는 모습. 어디를 얼마나 가리는지는 game/combat/smoke_field.gd가 정하고,
-## 여기서는 그 크기 그대로 그린다: 속을 채우는 눌린 공 하나(그리기 호출 하나, shaders/smoke.gdshader)와,
+## 여기서는 그 크기에 맞춰 그린다: 속을 채우는 눌린 공 하나(그리기 호출 하나, shaders/smoke.gdshader)와,
 ## 둘레에서 피어나는 연기 조각(fx_hub.gd가 모아 그린다). 눈이 연기 속으로 들어가면 공을 눈둘레로 옮겨 그린다.
 ## 연기 목록에서 사라지면(다 걷혔거나 판이 바뀌면) 스스로 없어진다.
 
 const SmokeField := preload("res://game/combat/smoke_field.gd")
 const FxHub := preload("res://game/fx/fx_hub.gd")
 const SHADER := preload("res://game/fx/shaders/smoke.gdshader")
+## 보이는 공은 시선을 막는 공보다 이만큼 크다. 그 사이가 옅은 가장자리라, 다 가려진 곳이 곧 막힌 곳이다.
+const FRINGE := 1.2
 ## 눈이 연기 속일 때 눈둘레에 두는 막의 반지름(m). 이보다 가까운 것(손에 든 총)은 보인다.
 const VEIL := 1.4
 ## 눈이 가장자리에서 이만큼(m) 앞이면 미리 막으로 바꾼다(공의 앞면이 화면에 너무 가까워 잘리기 전에).
@@ -55,6 +57,7 @@ func _ready() -> void:
 	_material.set_shader_parameter("cloudy", _noise)
 	_material.set_shader_parameter("center", _center)
 	_material.set_shader_parameter("flatten", SmokeField.FLATTEN)
+	_material.set_shader_parameter("ground", _center.y - SmokeField.LIFT)
 	_shell = MeshInstance3D.new()
 	_shell.mesh = _ball
 	_shell.material_override = _material
@@ -80,7 +83,7 @@ func _process(delta: float) -> void:
 
 
 func _draw_shell() -> void:
-	var radius := maxf(SmokeField.RADIUS * SmokeField.size_at(_age), 0.05)
+	var radius := maxf(SmokeField.RADIUS * FRINGE * SmokeField.size_at(_age), 0.05)
 	var camera := get_viewport().get_camera_3d()
 	var eye := camera.global_position if camera != null else Vector3.INF
 	var offset := eye - _center
@@ -90,14 +93,15 @@ func _draw_shell() -> void:
 		_shell.transform = Transform3D(Basis.from_scale(Vector3.ONE * VEIL), eye)
 	else:
 		_shell.transform = Transform3D(
-			Basis.from_scale(Vector3(1.0, SmokeField.FLATTEN, 1.0) * radius), _center)
+			Basis.from_scale(Vector3(1.0, SmokeField.FLATTEN, 1.0) * radius * 1.02), _center)
 	_material.set_shader_parameter("veil", inside)
 	_material.set_shader_parameter("radius", radius)
 	_material.set_shader_parameter("density", SmokeField.density_at(_age))
 	_material.set_shader_parameter("age", _age)
 
 
-## 둘레에서 피어나는 연기 한 조각. 절반은 바닥 가까이에서 나와, 공이 바닥과 만나는 선을 덮는다.
+## 둘레에서 피어나는 연기 한 조각. 공의 겉에서 나와야 깊이에 가리지 않는다. 절반은 바닥 가까이에서 나와,
+## 공이 바닥과 만나는 선을 덮는다.
 func _puff(after: float) -> void:
 	var hub := FxHub.of(self)
 	if hub == null:
@@ -105,12 +109,12 @@ func _puff(after: float) -> void:
 	var way := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	var lift := randf_range(-0.28, -0.1) if randf() < 0.5 else randf_range(0.0, 1.0)
 	var flat := sqrt(maxf(1.0 - lift * lift, 0.0))
-	var radius := SmokeField.RADIUS * SmokeField.size_at(_age + after + 0.3) * 0.86
+	var radius := SmokeField.RADIUS * SmokeField.size_at(_age + after + 0.3) * 1.08
 	var at := _center + Vector3(way.x * flat, lift * SmokeField.FLATTEN, way.z * flat) * radius
 	hub.call("emit",
 		at, way * randf_range(0.1, 0.35) + Vector3.UP * randf_range(0.05, 0.3),
-		Vector2(after, randf_range(2.0, 3.2)), Vector2(1.5, randf_range(2.8, 3.8)),
-		Vector2i(FxHub.SMOKE, 8), Color(COLOR.darkened(randf_range(0.0, 0.18)), 0.7),
+		Vector2(after, randf_range(2.0, 3.2)), Vector2(1.2, randf_range(2.4, 3.4)),
+		Vector2i(FxHub.SMOKE, 8), Color(COLOR.darkened(randf_range(0.05, 0.25)), 0.5),
 		Vector3(-0.02, 0.6, randf_range(-0.25, 0.25))
 	)
 

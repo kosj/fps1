@@ -213,7 +213,8 @@ func threats(at: Vector3) -> Array:
 	return found
 
 
-## 수류탄은 짙은 녹색 공, 섬광탄은 밝은 회색 원통, 연막탄은 짙은 녹색 원통, 점착 폭탄은 붉은 띠 색 공.
+## 수류탄은 짙은 녹색 공, 섬광탄은 밝은 회색 원통, 연막탄은 짙은 녹색 원통, 점착 폭탄은 벽에 붙은 것이
+## 눈에 띄게 붉은 불이 켜진 검은 공.
 func _mesh_for(kind: String) -> Mesh:
 	if _meshes.has(kind):
 		return _meshes[kind]
@@ -235,11 +236,27 @@ func _mesh_for(kind: String) -> Mesh:
 		material.albedo_color = Color(0.16, 0.2, 0.13)
 		if kind == "sticky":
 			ball.height = BODY_RADIUS * 2.0
-			material.albedo_color = Color(0.5, 0.13, 0.08)
+			material.albedo_texture = _sticky_skin()
+			material.albedo_color = Color.WHITE
+			material.emission_enabled = true
+			material.emission_texture = material.albedo_texture
+			material.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			material.emission = Color(1.0, 0.12, 0.05)
 		mesh = ball
 	mesh.material = material
 	_meshes[kind] = mesh
 	return mesh
+
+
+## 점착 폭탄의 겉: 거친 검은 천에, 둘레를 따라 붉은 불 넷.
+static func _sticky_skin() -> Texture2D:
+	var image := Image.create(32, 16, false, Image.FORMAT_RGB8)
+	for x in 32:
+		for y in 16:
+			var weave := 0.07 + 0.05 * float((x + y) % 2)
+			var lamp := x % 8 in [3, 4] and y in [7, 8]
+			image.set_pixel(x, y, Color(1.0, 0.16, 0.06) if lamp else Color(weave, weave, weave * 0.9))
+	return ImageTexture.create_from_image(image)
 
 
 func count() -> int:

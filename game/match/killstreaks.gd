@@ -25,7 +25,7 @@ const NOTES := {
 	"uav": "Every enemy on your team's minimap for 30 s",
 	"counter_uav": "Blanks the enemy minimap for 30 s",
 	"airstrike": "Five bombs along your aim, 3 s after the call",
-	"resupply": "Full health, 50 armor, ammo and grenades for you and allies within 12 m",
+	"resupply": "Heals, armors and rearms you and allies in 12 m",
 	"carpet": "Twelve bombs in two rows along your aim",
 }
 ## 고르지 않았을 때의 셋.
