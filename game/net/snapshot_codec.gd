@@ -1,6 +1,7 @@
 extends RefCounted
 ## 스냅샷을 바이트로 줄인다. 초당 30번 보내므로 여기서 아끼는 만큼 서버와 휴대폰의 통신량이 준다.
-## - 머리: 서버 틱, 서버가 마지막으로 처리한 내 입력 번호, 다른 참가자 수, 내 상태의 추가 칸 여부.
+## - 머리: 서버 틱, 서버가 마지막으로 처리한 내 입력 번호, 입력 없이 대신 움직인 틱 수(peer_link.gd),
+##   다른 참가자 수, 내 상태의 추가 칸 여부.
 ## - 내 상태(player.capture_state): 예측과 비교해야 하므로 위치와 속도를 32비트 그대로 보낸다.
 ## - 다른 참가자 한 사람 16바이트: 번호, 위치(1 cm 단위), 방향, 고개 각도, 플래그, 팀.
 ## 그 밖의 경기 상태는 match_status.gd의 달라진 칸으로 따로 간다.
@@ -8,7 +9,7 @@ extends RefCounted
 const POSITION_STEP := 0.01
 const PITCH_STEP := 0.0125
 const ROW_BYTES := 16
-const HEAD_BYTES := 10
+const HEAD_BYTES := 11
 ## capture_state의 앞쪽 고정 칸 수. 넘으면 나머지를 일반 형식으로 덧붙인다.
 const OWN_FIELDS := 14
 const OWN_BYTES := 50
@@ -19,10 +20,13 @@ const FLAG_MANTLE := 4
 
 
 ## others의 줄은 [id, 위치, 방향, 플래그, 팀, 고개 각도](Authority.snapshot_rows).
-static func pack(tick: int, last_seq: int, own: Array, others: Array) -> PackedByteArray:
+static func pack(
+	tick: int, last_seq: int, coasted: int, own: Array, others: Array
+) -> PackedByteArray:
 	var buffer := StreamPeerBuffer.new()
 	buffer.put_u32(tick)
 	buffer.put_u32(last_seq)
+	buffer.put_u8(clampi(coasted, 0, 255))
 	buffer.put_u8(others.size())
 	buffer.put_u8(1 if own.size() > OWN_FIELDS else 0)
 	_put_own(buffer, own)
@@ -38,7 +42,7 @@ static func pack(tick: int, last_seq: int, own: Array, others: Array) -> PackedB
 	return buffer.data_array
 
 
-## [틱, 입력 번호, 내 상태, 다른 참가자 줄]. 길이가 맞지 않으면 빈 목록.
+## [틱, 입력 번호, 대신 움직인 틱 수, 내 상태, 다른 참가자 줄]. 길이가 맞지 않으면 빈 목록.
 static func unpack(data: PackedByteArray) -> Array:
 	if data.size() < HEAD_BYTES + OWN_BYTES:
 		return []
@@ -46,6 +50,7 @@ static func unpack(data: PackedByteArray) -> Array:
 	buffer.data_array = data
 	var tick := buffer.get_u32()
 	var last_seq := buffer.get_u32()
+	var coasted := buffer.get_u8()
 	var count := buffer.get_u8()
 	var has_more := buffer.get_u8() == 1
 	var own := _get_own(buffer)
@@ -63,7 +68,7 @@ static func unpack(data: PackedByteArray) -> Array:
 		var more: Variant = buffer.get_var()
 		if more is Array:
 			own.append_array(more)
-	return [tick, last_seq, own, others]
+	return [tick, last_seq, coasted, own, others]
 
 
 static func _put_position(buffer: StreamPeerBuffer, at: Vector3) -> void:

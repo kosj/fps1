@@ -35,6 +35,7 @@ const SUITES := {
 	"match_flow": preload("res://tests/test_match_flow.gd"),
 	"wire": preload("res://tests/test_wire.gd"),
 	"server_door": preload("res://tests/test_server_door.gd"),
+	"peer_link": preload("res://tests/test_peer_link.gd"),
 	"hits": preload("res://tests/test_hits.gd"),
 	"prediction": preload("res://tests/test_prediction.gd"),
 	"look": preload("res://tests/test_look.gd"),

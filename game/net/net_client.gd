@@ -29,7 +29,7 @@ var _count_bytes := false
 var _session: Node
 var _stats: Dictionary
 var _seq := 0
-## 아직 서버 확인을 받지 못한 입력: [번호, 입력, 적용한 뒤의 예측 상태, [무기 칸, 탄]].
+## 아직 서버 확인을 받지 못한 입력: [번호, 입력, 적용한 뒤의 예측 상태, 장비(Prediction.kit_of)].
 var _pending: Array = []
 var _latest_tick := -1
 var _render_tick := 0.0
@@ -104,9 +104,9 @@ func _send_input(local, view, delta: float) -> void:
 	_seq += 1
 	cmd.seq = _seq
 	cmd.view_tick = _render_tick
+	cmd.seen = maxi(_latest_tick, 0)
 	local.simulate(cmd, delta)
-	_pending.append([_seq, cmd, local.capture_state(),
-		[local.weapon.slot, local.weapon.state.ammo]])
+	_pending.append([_seq, cmd, local.capture_state(), Prediction.kit_of(local)])
 	if _pending.size() > PENDING_LIMIT:
 		_pending.pop_front()
 	_outgoing.append([_tick + delay_ticks, cmd.to_array()])
@@ -134,7 +134,7 @@ func _apply(
 	_stats["snapshots"] += 1
 	_latest_tick = maxi(_latest_tick, int(parts[0]))
 	view.own_team = int(status[AT.TEAM])
-	view.update_avatars(_session, avatars, int(parts[0]), parts[3])
+	view.update_avatars(_session, avatars, int(parts[0]), parts[4])
 	if local == null:
 		return false
 	var kit := [local.weapon.spread_seed, local.loadout_code, local.alive]
@@ -145,10 +145,8 @@ func _apply(
 	if kit != [local.weapon.spread_seed, local.loadout_code, local.alive]:
 		# 새로 태어났거나 총을 바꿔 탄창이 다시 찼다: 그 전에 예측한 탄 수는 비교할 뜻이 없다.
 		for item: Array in _pending:
-			item[3] = [local.weapon.slot, local.weapon.state.ammo]
-	Prediction.reconcile_ammo(local.weapon, _pending, int(parts[1]),
-		int(status[AT.SLOT]), int(status[AT.AMMO]))
-	local.grenades = int(status[AT.GRENADES])
-	local.flashes = int(status[AT.FLASHES])
-	Prediction.reconcile(local, _pending, int(parts[1]), parts[2], delta, _stats)
+			item[3] = Prediction.kit_of(local)
+	Prediction.reconcile_kit(local, _pending, int(parts[1]), [status[AT.SLOT], status[AT.AMMO],
+		status[AT.GRENADES], status[AT.FLASHES]])
+	Prediction.reconcile(local, _pending, int(parts[1]), parts[3], delta, _stats, int(parts[2]))
 	return true

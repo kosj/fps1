@@ -209,9 +209,10 @@ static func flash_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
 
 
 ## 근접 공격에 맞는 적: 눈앞 MELEE_RANGE 안, 시선에서 MELEE_CONE 안, 벽에 막히지 않은 가장 가까운 적.
-## 없으면 빈 배열, 있으면 [id, 맞은 자리].
+## 상대 위치는 총처럼 rewind_tick 시점으로 되감는다. 없으면 빈 배열, 있으면 [id, 맞은 자리].
 static func melee_target(
-	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false
+	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false,
+	rewind_tick := INF
 ) -> Array:
 	var team := int(peers[id]["team"])
 	var best: Array = []
@@ -224,7 +225,10 @@ static func melee_target(
 			continue
 		if float(entry["protected"]) > 0.0:
 			continue
-		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
+		var past: Array = HitMath.history_at(entry["history"], rewind_tick)
+		if past.is_empty():
+			past = [player.global_position, player.is_low()]
+		var chest: Vector3 = past[0] + Vector3.UP * (0.7 if past[1] else 1.1)
 		var offset := chest - origin
 		var distance := offset.length()
 		if distance > best_distance or direction.dot(offset.normalized()) < cos(MELEE_CONE):
@@ -252,9 +256,8 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"bot": null,
 		"hurt_by": 0,
 		"avatar": null,
-		"queue": [],
-		"last_seq": 0,
-		"queued_seq": 0,
+		# 접속한 사람의 통신 상태(game/net/peer_link.gd). 접속한 사람에게만 있다.
+		"link": null,
 		"history": [],
 		"respawn": 0.0,
 		"kills": 0,

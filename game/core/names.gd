@@ -15,7 +15,8 @@ const BOT_NAMES := [
 ## 허용된 글자만 남기고, 공백을 하나로 줄이고, 길이를 자른다. 남는 게 없으면 빈 문자열.
 static func sanitize(text: String) -> String:
 	var kept := ""
-	for character in text:
+	# 먼저 자른다: 수만 글자짜리 이름 하나로 서버가 멈추지 않게 한다.
+	for character in text.left(MAX_LENGTH * 4):
 		if ALLOWED.contains(character):
 			kept += character
 	while kept.contains("  "):
