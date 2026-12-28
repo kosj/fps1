@@ -38,20 +38,25 @@ func test_buses_are_built_once_in_order() -> String:
 			return "bus %s is not where it should be" % row[0]
 		if AudioServer.get_bus_index(row[1]) >= index:
 			return "bus %s sends to a later bus" % row[0]
+		# 음량 조절이 없는 버스는 줄이는 일이 없어도 처음부터 표의 음량이어야 한다.
+		if not row[0] in Mixer.SLIDERS.values() \
+				and absf(AudioServer.get_bus_volume_db(index) - float(row[2])) > 0.1:
+			return "bus %s starts at %.1f dB" % [row[0], AudioServer.get_bus_volume_db(index)]
 	return ""
 
 
 func test_ducking_comes_back() -> String:
 	Mixer.apply()
 	var index := AudioServer.get_bus_index("Field")
+	var usual := AudioServer.get_bus_volume_db(index)
 	Mixer.duck("Field", 6.0, 0.5)
 	for step in 30:
 		Mixer.tick(1.0 / 60.0)
-	if absf(AudioServer.get_bus_volume_db(index) + 6.0) > 0.1:
+	if absf(AudioServer.get_bus_volume_db(index) - usual + 6.0) > 0.1:
 		return "the field should be 6 dB down, it is %.1f" % AudioServer.get_bus_volume_db(index)
 	for step in 60:
 		Mixer.tick(1.0 / 60.0)
-	if absf(AudioServer.get_bus_volume_db(index)) > 0.1:
+	if absf(AudioServer.get_bus_volume_db(index) - usual) > 0.1:
 		return "the field did not come back"
 	return ""
 

@@ -58,8 +58,9 @@ static func play(player: Node, from := 0.0) -> bool:
 ## 버스를 만들고(처음 한 번) 저장된 음량을 옮긴다. 설정이 바뀔 때마다 불러도 된다.
 static func apply() -> void:
 	_build()
-	for key: String in SLIDERS:
-		_refresh(SLIDERS[key])
+	# 음량 조절이 없는 버스에도 기본 음량(Field의 여유분)이 있다.
+	for row: Array in BUSES:
+		_refresh(row[0])
 
 
 ## 저장된 음량(0~1). 예전 음악 설정은 켜고 끄는 값이었다: 참은 1, 거짓은 0.

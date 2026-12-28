@@ -39,9 +39,6 @@ LOOPS = ["sfx/ambience_harbor", "sfx/ambience_refinery", "sfx/ambience_wind", "s
 AUTOMATIC = {"shot_rifle": 0.085, "shot_smg": 0.065, "shot_lmg": 0.100}
 PULSE_DEPTH = 10.0
 # 녹음 이름 → 듣는 자리에서의 (가장 작은, 가장 큰 음량 LUFS). 봉우리는 모두 PEAK_LIMIT 아래.
-# 싸움(fight)은 겹치는 때가 매번 달라 봉우리 하나로 볼 수 없다. 0 dBFS를 넘은 시간으로 본다(ms).
-# 넘친 것은 데스크톱의 리미터와 웹의 압축기가 받아 낸다.
-CLIPPED_MS = 0.5
 # 게임 세계의 소리는 Field 버스의 여유분(-3 dB)을 지난 뒤의 값이다.
 HEARD = {
     "own_rifle": (-29, -24), "own_auto_rifle": (-23, -19), "own_auto_smg": (-23, -19),
@@ -149,16 +146,13 @@ def check_captures(folder):
         peak = float(decibels(np.abs(x).max()))
         sides = decibels(np.sqrt((x ** 2).mean(axis=0)))
         low, high = HEARD.get(path.stem, (-90, 0))
-        clipped = float((np.abs(x).max(axis=1) > 1).sum()) * 1000 / RATE
-        fight = path.stem.startswith("fight")
-        loud = clipped > CLIPPED_MS if fight else peak > PEAK_LIMIT
-        mark = "" if low <= level <= high and not loud else "  <--"
+        mark = "" if low <= level <= high and peak <= PEAK_LIMIT else "  <--"
         print("%-24s %6.1f LUFS  peak %6.1f dBFS  R-L %5.1f dB%s" % (
             path.stem, level, peak, sides[1] - sides[0], mark))
         if not low <= level <= high:
             problems.append("%s: %.1f LUFS, wanted %d to %d" % (path.stem, level, low, high))
-        if loud:
-            problems.append("%s: peak %.1f dBFS, %.2f ms clipped" % (path.stem, peak, clipped))
+        if peak > PEAK_LIMIT:
+            problems.append("%s: peak %.1f dBFS" % (path.stem, peak))
     problems += ["%s was not captured" % name for name in HEARD if name not in levels]
     for row in ORDER:
         row = [name for name in row if name in levels]
