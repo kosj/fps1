@@ -96,7 +96,7 @@ const KINDS := {
 		"grime": Color(0.2, 0.17, 0.14), "grime_amount": 0.8, "bevel": 0.04,
 		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.6},
 	"tank": {"tint": Color(0.56, 0.56, 0.54), "roughness": 0.55, "metallic": 0.0,
-		"grime": Color(0.32, 0.2, 0.12), "grime_amount": 0.75},
+		"grime": Color(0.40, 0.31, 0.23), "grime_amount": 0.42},
 	"rack_steel": {"tint": Color(0.62, 0.50, 0.23), "roughness": 0.6, "metallic": 0.0,
 		"grime": Color(0.36, 0.25, 0.14), "grime_amount": 0.38},
 	"deck": {"map": "box_profile_metal_sheet", "color_map": "corrugated_iron_02", "tile": 0.8,

@@ -16,6 +16,8 @@ const PIPE_COLORS := [
 const PIPE_RADII := [0.2, 0.14, 0.26, 0.12, 0.17]
 const TANK_ROOF := Color(0.52, 0.53, 0.54)
 const TANK_BAND := Color(0.6, 0.61, 0.62)
+const TANK_SEAM := Color(0.40, 0.38, 0.35)
+const TANK_STRIPE := Color(0.27, 0.38, 0.45)
 const FLAME := Color(1.0, 0.55, 0.15)
 ## 경기장 밖 큰 물체는 그림자를 드리우지 않는다(낮은 해에 긴 그림자가 경기장을 덮지 않게).
 const FAR_HAZE := Color(0.74, 0.7, 0.64)
@@ -88,6 +90,23 @@ static func add_tank(parent: Node3D, base: Vector3, radius: float, height: float
 		band.rings = 1
 		var band_at := base + Vector3.UP * height * level
 		parts.append([band, Transform3D(Basis.IDENTITY, band_at), TANK_BAND])
+	# 철판을 이어 붙인 세로 이음매(단마다 어긋난다)와 위쪽의 바랜 청회색 띠.
+	for course in 3:
+		for seam in 7:
+			var turn := Basis(Vector3.UP, TAU * (seam + course * 0.4) / 7.0)
+			var weld := BoxMesh.new()
+			weld.size = Vector3(0.07, height * 0.32, 0.05)
+			var spot := base + Vector3.UP * height * (0.17 + 0.34 * course)
+			parts.append([weld, Transform3D(turn, spot + turn.z * (radius - 0.01)), TANK_SEAM])
+	var stripe := CylinderMesh.new()
+	stripe.top_radius = radius + 0.02
+	stripe.bottom_radius = radius + 0.02
+	stripe.height = height * 0.13
+	stripe.radial_segments = 28
+	stripe.rings = 1
+	parts.append([
+		stripe, Transform3D(Basis.IDENTITY, base + Vector3.UP * height * 0.88), TANK_STRIPE
+	])
 	var plinth := CylinderMesh.new()
 	plinth.top_radius = radius + 0.25
 	plinth.bottom_radius = radius + 0.3
