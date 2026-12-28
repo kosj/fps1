@@ -27,6 +27,11 @@ func make_cmd(delta: float, eye: Vector3, targets: Array) -> InputCmd:
 	var cmd := InputCmd.new()
 	match kind:
 		"strafer":
+			# 어디서 태어나든 쏘는 사람의 시선을 가로질러 움직인다. 한쪽으로만 보면 시선을 따라 움직이는
+			# 자리가 나와, 지연 보상이 없어도 잘 맞는다.
+			var watcher := _nearest(eye, targets)
+			if watcher != Vector3.INF:
+				cmd.yaw = atan2(eye.x - watcher.x, eye.z - watcher.z)
 			cmd.move.x = 1.0 if fmod(_time, STRAFE_PERIOD) < STRAFE_PERIOD / 2.0 else -1.0
 		"shooter":
 			_aim_and_fire(cmd, delta, eye, targets)
@@ -65,14 +70,8 @@ func _run_course(cmd: InputCmd) -> void:
 
 
 func _aim_and_fire(cmd: InputCmd, delta: float, eye: Vector3, targets: Array) -> void:
-	var best_distance := INF
-	var best := Vector3.ZERO
-	for target: Vector3 in targets:
-		var distance := eye.distance_to(target)
-		if distance < best_distance:
-			best_distance = distance
-			best = target
-	if best_distance == INF:
+	var best := _nearest(eye, targets)
+	if best == Vector3.INF:
 		_tracking_time = 0.0
 		return
 	var to_target := best + Vector3.UP * AIM_HEIGHT - eye
@@ -83,3 +82,12 @@ func _aim_and_fire(cmd: InputCmd, delta: float, eye: Vector3, targets: Array) ->
 	# 정조준이 끝난 뒤부터 쏜다.
 	if _tracking_time >= FIRE_DELAY:
 		cmd.buttons |= InputCmd.FIRE
+
+
+## 가장 가까운 적의 발 위치. 없으면 Vector3.INF.
+static func _nearest(eye: Vector3, targets: Array) -> Vector3:
+	var best := Vector3.INF
+	for target: Vector3 in targets:
+		if best == Vector3.INF or eye.distance_to(target) < eye.distance_to(best):
+			best = target
+	return best

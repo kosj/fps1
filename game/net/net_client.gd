@@ -37,8 +37,8 @@ var _tick := 0
 var _outgoing: Array = []
 var _incoming: Array = []
 var _ready_to_show := false
-var _min_x := INF
-var _max_x := -INF
+var _low := Vector3.INF
+var _high := -Vector3.INF
 
 
 func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
@@ -77,13 +77,13 @@ func draw(fraction: float) -> void:
 		var avatar: RemoteAvatar = avatars[id]
 		avatar.sample(_render_tick + fraction)
 		if avatar.alive:
-			_min_x = minf(_min_x, avatar.position.x)
-			_max_x = maxf(_max_x, avatar.position.x)
+			_low = _low.min(avatar.position)
+			_high = _high.max(avatar.position)
 
 
-## 화면에서 본 다른 참가자의 좌우 이동 폭(자동 테스트).
+## 화면에서 본 다른 참가자가 바닥에서 움직인 폭(자동 테스트). 본 적이 없으면 음수.
 func remote_span() -> float:
-	return _max_x - _min_x
+	return maxf(_high.x - _low.x, _high.z - _low.z)
 
 
 ## 살아 있는 다른 참가자의 위치(테스트용 봇이 겨눈다).

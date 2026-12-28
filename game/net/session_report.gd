@@ -2,7 +2,7 @@ extends RefCounted
 ## 자동 테스트용 검증. 세션 통계가 명령줄의 --expect 조건을 만족하는지 확인한다.
 
 
-## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어의 x 이동 폭(없으면 음수).
+## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어가 바닥에서 움직인 폭(없으면 음수).
 static func collect(stats: Dictionary, local, view, streaks_used: int, remote_span: float) -> void:
 	if local != null:
 		stats["primary"] = local.primary
