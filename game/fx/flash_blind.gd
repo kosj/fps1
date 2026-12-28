@@ -2,6 +2,7 @@ extends ColorRect
 ## 섬광탄에 눈이 먼 화면: 하얗게 덮였다가 천천히 걷히고, 그동안 소리가 먹먹해지며 귀가 울린다.
 ## HUD 위에 하나만 만들어 두고 apply()로 다시 쓴다.
 
+const Options := preload("res://game/core/options.gd")
 const SfxSynth := preload("res://game/audio/sfx_synth.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 ## 완전히 하얀 상태로 있는 시간의 비율. 그 뒤로 걷힌다.
@@ -43,6 +44,7 @@ func start(amount: float) -> void:
 	if amount * Grenades.FLASH_TIME < _left:
 		return
 	_strength = amount
+	color = Color(Options.flash_color(), color.a)
 	_total = 0.5 + Grenades.FLASH_TIME * amount
 	_left = _total
 	_ring.volume_db = linear_to_db(0.25 + 0.75 * amount) + 4.0

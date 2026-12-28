@@ -339,8 +339,8 @@ func _page_hud() -> Control:
 		["Red", "Orange", "Yellow"]))
 	page.add_child(_rows.option("calm_flashes", "Reduce flashes",
 		"Flashbangs turn the screen grey instead of white, and damage glows softer."))
-	page.add_child(_rows.option("calm_camera", "Reduce camera shake",
-		"Hits, explosions and landings barely move the view."))
+	page.add_child(_rows.option("camera_shake", "Camera shake",
+		"Hits and explosions move the view. Turn it off if it makes you uneasy."))
 	page.add_child(_rows.heading("Help"))
 	page.add_child(_rows.option("hints", "Tips while you play",
 		"Short tips the first time something new happens."))

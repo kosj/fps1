@@ -19,6 +19,8 @@ const LATCHED := ["aim", "crouch", "sprint"]
 ## 스틱을 끝까지 밀었을 때 도는 속도(라디안/초)와 가장자리로 갈수록 가팔라지는 정도.
 const PAD_TURN := Vector2(4.4, 2.9)
 const PAD_CURVE := 1.8
+## 마우스가 한 번에 이만큼(px) 움직여야 마우스를 쓰는 것으로 본다.
+const MOUSE_WAKE := 2.0
 
 ## 위아래 시선을 뒤집으면 -1.
 var pitch_sign := 1.0
@@ -56,6 +58,20 @@ static func on_pad() -> bool:
 ## 터치 조작처럼 조준 보조를 받는지.
 func assisted() -> bool:
 	return on_pad() and _pad_assist
+
+
+## 이 입력으로 터치 조작을 켜거나(1) 끌지(-1), 그대로 둘지(0). 화면을 만지면 켜지고, 자판·마우스·패드를 쓰면
+## 꺼진다(터치 노트북에서 화면을 한 번 건드려도 마우스로 계속할 수 있다). 휴대폰의 음량 키 같은 것에
+## 단추가 사라지지 않게, 휴대폰에서는 패드로만 끈다.
+static func touch_change(event: InputEvent, on: bool, mode: String, mobile: bool) -> int:
+	var used := InputSetup.device_of(event)
+	if not on:
+		return 1 if event is InputEventScreenTouch and mode != "off" else 0
+	if used == InputSetup.PAD:
+		return -1
+	var motion := event as InputEventMouseMotion
+	var real := event.is_pressed() or motion != null and motion.relative.length() > MOUSE_WAKE
+	return -1 if used == InputSetup.KEYS and real and mode != "on" and not mobile else 0
 
 
 ## 켜 둔 정조준·앉기·달리기를 모두 끈다(죽음, 일시 정지).

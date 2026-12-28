@@ -17,6 +17,7 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
 const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
+const InputSetup := preload("res://game/core/input_setup.gd")
 const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
 const ControlsHelp := preload("res://game/ui/menu/controls_help.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
@@ -134,7 +135,7 @@ func _try_capture(delta: float) -> void:
 	# 끝내 잡지 못했고 터치 화면이 있으면 휴대폰으로 보고 터치 조작을 켠다
 	# (기기 판단이 틀렸을 때 이 화면에 갇히지 않게).
 	var player = _player()
-	if player != null and player.touch == null and DisplayServer.is_touchscreen_available():
+	if player != null and player.touch == null and InputSetup.device == InputSetup.TOUCH:
 		player.set_touch(true)
 		player.set_paused(false)
 

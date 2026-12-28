@@ -27,7 +27,7 @@ const ALL := {
 	"crosshair_dot": ["crosshair/dot", true, [false, true]],
 	"palette": ["access/palette", "standard", ["standard", "blue_orange", "blue_yellow"]],
 	"calm_flashes": ["access/reduce_flashes", false, [false, true]],
-	"calm_camera": ["access/reduce_shake", false, [false, true]],
+	"camera_shake": ["video/camera_shake", true, [false, true]],
 	"hints": ["hud/hints", true, [false, true]],
 }
 
@@ -67,6 +67,11 @@ static func reset(names: Array = []) -> void:
 			Settings.forget(ALL[option][0])
 
 
-## 카메라 흔들림 배율. 흔들림 줄이기를 켜면 거의 없앤다.
+## 카메라 흔들림 배율(0이면 흔들지 않는다).
 static func shake_scale() -> float:
-	return 0.15 if on("calm_camera") else 1.0
+	return 1.0 if on("camera_shake") else 0.0
+
+
+## 섬광탄이 화면을 덮는 색. 번쩍임 줄이기를 켜면 흰색 대신 어두운 회색이다(못 보는 시간은 같다).
+static func flash_color() -> Color:
+	return Color(0.2, 0.21, 0.23) if on("calm_flashes") else Color(1.0, 1.0, 0.97)
