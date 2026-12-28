@@ -356,6 +356,7 @@ func _add_pause_menu() -> void:
 	_pause.local_player = local_player
 	_pause.choose_primary = choose_primary
 	_pause.menu_requested.connect(_return_to_menu)
+	_pause.custom_rules = func(): return _rules.custom if _rules.custom.custom else null
 	add_child(_pause)
 
 
@@ -414,7 +415,7 @@ func _physics_process(delta: float) -> void:
 func _process(_delta: float) -> void:
 	if _pause != null:
 		# 접속 중에는 접속 안내 화면(BACK 버튼)이 대신한다.
-		_pause.visible = _local != null and not _local.input_active()
+		_pause.visible = _local != null and _pause.wanted(_local)
 	if not _started or mode != Mode.CLIENT:
 		return
 	_client.draw(Engine.get_physics_interpolation_fraction())
@@ -634,6 +635,8 @@ func _tick_authority(delta: float) -> void:
 
 
 func _update_match(delta: float) -> void:
+	if _local != null and _local.hud.wants_next:
+		_clock.skip()
 	if _clock.scoring():
 		_rules.update(delta, _peers, _team_scores, stats)
 		_clock.hold(_rules.hold_time)
@@ -702,6 +705,7 @@ func _update_local_hud() -> void:
 
 
 func _present(status: Array, rows: Array, own_id: int) -> void:
+	_local.hud.result.can_skip = mode == Mode.LOCAL_MATCH
 	_view.present(self, _local.hud, _map, status, rows, own_id)
 	_local.hud.set_health(_local.health, _local.max_health)
 

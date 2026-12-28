@@ -76,8 +76,8 @@ static func describe(current: int, holder: int, contested: bool, own_team: int) 
 	if holder < 0:
 		return ["NEUTRAL", Color(0.0, 0.0, 0.0, 0.55)]
 	if holder == own_team:
-		return ["SECURED", Color(UiStyle.ALLY, 0.75)]
-	return ["ENEMY HOLDS", Color(UiStyle.ENEMY, 0.75)]
+		return ["SECURED", Color(UiStyle.ally(), 0.75)]
+	return ["ENEMY HOLDS", Color(UiStyle.enemy(), 0.75)]
 
 
 func _place_markers(

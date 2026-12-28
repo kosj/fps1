@@ -1,230 +1,197 @@
 extends RefCounted
 ## 메뉴 화면을 코드로 만들 때 쓰는 공통 부품. 모양은 전역 테마(ui_theme.gd)와 ui_style.gd를 따른다.
+## 설정 줄은 menu/option_rows.gd에 있다.
 
-const Settings := preload("res://game/core/settings.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
-## 설정 줄의 이름 칸 너비.
-const CAPTION_WIDTH := 150.0
-
-
-static func label(text: String, font_size: int) -> Label:
-	var node := Label.new()
-	node.text = text
-	node.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	node.add_theme_font_size_override("font_size", font_size)
-	return node
+const UiScreen := preload("res://game/ui/ui_screen.gd")
 
 
 static func button(text: String, variation := "") -> Button:
 	var node := Button.new()
 	node.text = text
-	node.custom_minimum_size = Vector2(300.0, 44.0)
+	node.custom_minimum_size = Vector2(0.0, UiScreen.tap(42.0))
 	node.theme_type_variation = variation
 	return node
 
 
 ## 아이콘이 붙은 버튼. 아이콘은 Font Awesome 글자라 버튼 글꼴과 섞을 수 없어 따로 붙인다.
+## 너비는 글자에 맞춘다.
 static func icon_button(text: String, icon_name: String, variation := "") -> Button:
 	var node := button("", variation)
 	var row := UiStyle.row(10)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var color := UiStyle.ACCENT_DARK if variation == "PrimaryButton" else UiStyle.TEXT
+	var primary := variation == "PrimaryButton"
+	var color := UiStyle.ACCENT_DARK if primary else UiStyle.TEXT
 	row.add_child(UiStyle.icon(icon_name, UiStyle.SIZE_M, color))
-	var font: Font = UiStyle.display_font() if variation == "PrimaryButton" else UiStyle.FONT_BOLD
-	var font_size := UiStyle.SIZE_L + 2 if variation == "PrimaryButton" else UiStyle.SIZE_M
+	var font: Font = UiStyle.display_font() if primary else UiStyle.FONT_BOLD
+	var font_size := UiStyle.SIZE_L + 2 if primary else UiStyle.SIZE_M
 	row.add_child(UiStyle.label(text, font_size, color, font))
 	node.add_child(row)
+	# 화면에 붙기 전에는 글자 칸의 크기를 알 수 없으므로 글꼴로 잰다.
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	# 글자를 따로 붙이므로 소리(game/audio/ui_sound.gd)가 뒤로 가는 단추를 알아보게 적어 둔다.
+	if text.get_slice(" ", 0) in ["BACK", "LEAVE", "MENU", "CANCEL"]:
+		node.set_meta(&"sound", "back")
+	node.custom_minimum_size.x = ceilf(wide) + UiStyle.SIZE_M * 1.3 + 10.0 + 34.0
 	return node
 
 
-## 어두운 배경 위 가운데에 세로로 쌓이는 상자를 만들어 돌려준다.
-static func centered_column(layer: CanvasLayer, background: Color) -> VBoxContainer:
-	var shade := ColorRect.new()
-	shade.color = background
-	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(shade)
-	# 작은 화면에서는 메뉴가 화면보다 길어질 수 있어 스크롤로 감싼다.
+## 버튼 안에 레이아웃을 채운다(버튼 글자 대신 여러 줄과 그림을 넣는다).
+## Button은 자식 크기를 최소 크기에 넣지 않으므로, 내용이 넘치지 않게 높이를 맞춘다.
+static func fill(node: Button, content: Control, horizontal := 10, vertical := 8) -> void:
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side,
+			horizontal if side in ["left", "right"] else vertical)
+	margin.add_child(content)
+	node.add_child(margin)
+	var base := node.custom_minimum_size.y
+	var fit := func() -> void:
+		node.custom_minimum_size.y = maxf(base, margin.get_combined_minimum_size().y)
+	margin.minimum_size_changed.connect(fit)
+	fit.call_deferred()
+
+
+## 세로로 스크롤되는 칸. 내용은 돌려받은 상자에 넣는다. 스크롤 막대가 내용을 가리지 않게 오른쪽을 비운다.
+static func scroll_column(separation := 8) -> Array:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.follow_focus = true
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	# 초점 테두리가 스크롤 칸에 잘리지 않게 둘레도 조금 띄운다.
+	margin.add_theme_constant_override("margin_left", 4)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.add_theme_constant_override("margin_right", 12)
+	scroll.add_child(margin)
+	var column := UiStyle.column(separation)
+	column.mouse_filter = Control.MOUSE_FILTER_PASS
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(column)
+	return [scroll, column]
+
+
+## 화면 전체를 덮는 어두운 막. 뒤의 화면이 눌리지 않게 막는다.
+static func shade(layer: CanvasLayer, color: Color) -> ColorRect:
+	var node := ColorRect.new()
+	node.color = color
+	node.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(node)
+	return node
+
+
+## 안전 영역(노치)과 가장자리 여백을 뺀 칸. parent를 가득 채운다.
+static func page_margin(parent: Control, view: Node, edge: Vector2) -> MarginContainer:
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	var inset := UiScreen.insets(view)
+	margin.add_theme_constant_override("margin_left", int(maxf(edge.x, inset.x + 6.0)))
+	margin.add_theme_constant_override("margin_right", int(maxf(edge.x, inset.z + 6.0)))
+	margin.add_theme_constant_override("margin_top", int(maxf(edge.y, inset.y + 4.0)))
+	margin.add_theme_constant_override("margin_bottom", int(maxf(edge.y, inset.w + 4.0)))
+	parent.add_child(margin)
+	return margin
+
+
+## 가운데에 뜨는 대화 상자. 내용을 넣을 상자를 돌려준다. 화면보다 길어지면 스크롤된다.
+static func dialog(layer: CanvasLayer, background: Color, width: float) -> VBoxContainer:
+	var cover := shade(layer, background)
 	var scroll := ScrollContainer.new()
 	scroll.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	shade.add_child(scroll)
+	cover.add_child(scroll)
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	center.mouse_filter = Control.MOUSE_FILTER_PASS
 	scroll.add_child(center)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
-	center.add_child(column)
-	return column
-
-
-## centered_column처럼 가운데에 놓되, 테두리 있는 판 안에 넣는다(일시 정지 화면 같은 대화 상자).
-static func centered_panel(layer: CanvasLayer, background: Color, width: float) -> VBoxContainer:
-	var outer := centered_column(layer, background)
-	var panel := PanelContainer.new()
-	var style := UiStyle.margins(UiStyle.box(UiStyle.PANEL, UiStyle.LINE_STRONG, 1), 26, 20)
-	panel.add_theme_stylebox_override("panel", style)
-	panel.custom_minimum_size = Vector2(width, 0.0)
-	outer.add_child(panel)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 10)
+	var style := UiStyle.cut_box(UiStyle.PANEL, 16, UiStyle.LINE_STRONG, 1)
+	var panel := UiStyle.panel(UiStyle.margins(style, 26, 20))
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	panel.custom_minimum_size.x = minf(width, UiScreen.view(layer).x - 24.0)
+	center.add_child(panel)
+	var column := UiStyle.column(12)
+	column.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_child(column)
 	return column
 
 
-## 설정 한 줄: 왼쪽에 작은 대문자 이름, 가운데 조작, 오른쪽에 값.
-static func setting_row(caption: String, control: Control, readout: Label = null) -> HBoxContainer:
-	var row := UiStyle.row(12)
-	var name_label := UiStyle.caption(caption, UiStyle.TEXT_DIM, 13)
-	name_label.custom_minimum_size = Vector2(CAPTION_WIDTH, 0.0)
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(name_label)
-	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(control)
-	if readout != null:
-		readout.custom_minimum_size = Vector2(52.0, 0.0)
-		readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(readout)
-	return row
+## 여러 줄로 접히는 설명 글.
+static func note(text: String, color := UiStyle.TEXT_DIM, size := UiStyle.SIZE_S) -> Label:
+	var node := UiStyle.label(text, size, color)
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return node
 
 
-static func _slider(minimum: float, maximum: float, value: float) -> HSlider:
-	var slider := HSlider.new()
-	slider.min_value = minimum
-	slider.max_value = maximum
-	slider.step = 0.05
-	slider.value = value
-	# 늘어나서 남는 폭을 채우므로 최소 폭은 작게 둔다(휴대폰의 두 칸 설정 화면에도 들어가게).
-	slider.custom_minimum_size = Vector2(96.0, 24.0)
-	return slider
+## 칸이 모자라면 끝을 ...으로 줄이는 한 줄. free면 줄어도 되는 글(이름, 긴 목록)이라는 표시를 남긴다
+## (tests/ui/layout_audit.gd는 표시가 없는 글이 줄어들면 실패로 센다).
+static func trimmed(node: Label, free := false) -> Label:
+	if free:
+		node.set_meta("may_trim", true)
+	node.clip_text = true
+	node.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return node
 
 
-static func _readout(text: String) -> Label:
-	return UiStyle.label(text, UiStyle.SIZE_M, UiStyle.TEXT, UiStyle.FONT_BOLD)
+## 비율을 지키는 그림 칸.
+static func picture(texture: Texture2D, size: Vector2, cover := false) -> TextureRect:
+	var node := TextureRect.new()
+	node.texture = texture
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	node.stretch_mode = (TextureRect.STRETCH_KEEP_ASPECT_COVERED if cover
+		else TextureRect.STRETCH_KEEP_ASPECT_CENTERED)
+	node.custom_minimum_size = size
+	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return node
 
 
-## 감도 슬라이더 한 줄. 값이 바뀌면 설정에 저장하고 on_change를 부른다.
-static func sensitivity_row(on_change: Callable) -> HBoxContainer:
-	var slider := _slider(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, Settings.sensitivity())
-	var readout := _readout("%.2f" % slider.value)
-	slider.value_changed.connect(
-		func(value: float) -> void: _apply_sensitivity(value, readout, on_change)
-	)
-	return setting_row("Look sensitivity", slider, readout)
+## 켜고 끄는 단추를 카드 모양으로(묶음에서 하나만 켜진다).
+static func card_toggle(group: ButtonGroup, value: Variant, on: bool) -> Button:
+	var node := Button.new()
+	node.theme_type_variation = "CardButton"
+	node.toggle_mode = true
+	node.button_group = group
+	node.button_pressed = on
+	node.set_meta("value", value)
+	return node
 
 
-## 값을 고르는 슬라이더 한 줄. show(값)은 오른쪽에 보일 글자, apply(값)은 바뀔 때마다 부른다(저장 포함).
-static func slider_row(
-	caption: String, limits: Vector3, value: float, show: Callable, apply: Callable
-) -> HBoxContainer:
-	var slider := _slider(limits.x, limits.y, value)
-	slider.step = limits.z
-	var readout := _readout(show.call(value))
-	slider.value_changed.connect(
-		func(changed: float) -> void:
-			readout.text = show.call(changed)
-			apply.call(changed)
-	)
-	return setting_row(caption, slider, readout)
+## 탭 단추의 글자와 좌우 여백을 줄인다(좁은 화면에서 탭이 한 줄에 들어가게).
+static func tighten(tab: Button) -> void:
+	var theme := ThemeDB.get_default_theme()
+	tab.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		if theme.has_stylebox(state, "TabButton"):
+			var style := theme.get_stylebox(state, "TabButton").duplicate()
+			tab.add_theme_stylebox_override(state, UiStyle.margins(style, 3, 6))
 
 
-## 시야각(16:9 가로 각도). Call of Duty(PC)처럼 60~120도. on_change는 새 각도를 받는다.
-static func fov_row(on_change: Callable) -> HBoxContainer:
-	var limits := Vector3(Settings.MIN_FOV, Settings.MAX_FOV, 1.0)
-	return slider_row("Field of view", limits, roundf(Settings.fov()),
-		func(value: float) -> String: return "%d°" % roundi(value),
-		func(value: float) -> void: _save_and_call(Settings.FOV, value, on_change))
+static func clear(node: Node) -> void:
+	for child in node.get_children():
+		node.remove_child(child)
+		child.queue_free()
 
 
-## 정조준 중 시선 감도 배율(맨눈 감도에 곱한다).
-static func ads_sensitivity_row(on_change: Callable) -> HBoxContainer:
-	var limits := Vector3(Settings.MIN_ADS_SENSITIVITY, Settings.MAX_ADS_SENSITIVITY, 0.05)
-	return slider_row("ADS sensitivity", limits, Settings.ads_sensitivity(),
-		func(value: float) -> String: return "x%.2f" % value,
-		func(value: float) -> void: _save_and_call(Settings.ADS_SENSITIVITY, value, on_change))
+## 한 줄로 두되 room보다 길면 그 너비에서 줄을 바꾼다(글이 바뀔 때마다 부른다).
+static func wrap(node: Label, room: float) -> void:
+	var wide := node.get_theme_font("font").get_string_size(node.text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1, node.get_theme_font_size("font_size")).x
+	var long := wide > room
+	node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if long else TextServer.AUTOWRAP_OFF
+	node.custom_minimum_size.x = maxf(room, 60.0) if long else 0.0
 
 
-## 3D 해상도 배율. 바꾸는 즉시 node가 있는 화면에 적용한다(UI는 그대로).
-static func render_scale_row(node: Node) -> HBoxContainer:
-	var limits := Vector3(Settings.MIN_RENDER_SCALE, 1.0, 0.05)
-	return slider_row("3D resolution", limits, Settings.render_scale(),
-		func(value: float) -> String: return "%d%%" % roundi(value * 100.0),
-		func(value: float) -> void:
-			Settings.write(Settings.RENDER_SCALE, value)
-			Settings.apply_render_scale(node.get_viewport()))
-
-
-## 터치 버튼 불투명도.
-static func touch_opacity_row(on_change: Callable) -> HBoxContainer:
-	var limits := Vector3(Settings.MIN_TOUCH_OPACITY, 1.0, 0.05)
-	return slider_row("Touch buttons", limits, Settings.touch_opacity(),
-		func(value: float) -> String: return "%d%%" % roundi(value * 100.0),
-		func(value: float) -> void: _save_and_call(Settings.TOUCH_OPACITY, value, on_change))
-
-
-## FPS 표시 켜기/끄기.
-static func fps_switch(on_change: Callable) -> CheckButton:
-	var toggle := switch("Show FPS", Settings.show_fps())
-	toggle.toggled.connect(
-		func(enabled: bool) -> void: _save_and_call(Settings.SHOW_FPS, enabled, on_change)
-	)
-	return toggle
-
-
-static func _save_and_call(key: String, value: Variant, on_change: Callable) -> void:
-	Settings.write(key, value)
-	if on_change.is_valid():
-		on_change.call(value)
-
-
-## 화면 글자와 버튼 크기를 조절하는 슬라이더 한 줄. 바꾸는 즉시 전체 UI에 적용하고 저장한다.
-static func ui_scale_row(tree: SceneTree) -> HBoxContainer:
-	var slider := _slider(Settings.MIN_UI_SCALE, Settings.MAX_UI_SCALE, Settings.ui_scale())
-	var readout := _readout("%d%%" % int(round(slider.value * 100.0)))
-	slider.value_changed.connect(
-		func(value: float) -> void: _apply_ui_scale(value, readout, tree)
-	)
-	return setting_row("UI size", slider, readout)
-
-
-static func _apply_ui_scale(value: float, readout: Label, tree: SceneTree) -> void:
-	readout.text = "%d%%" % int(round(value * 100.0))
-	Settings.write(Settings.UI_SCALE, value)
-	Settings.apply_ui_scale(tree.root)
-
-
-## 켜고 끄는 스위치 한 줄(이름은 왼쪽, 스위치는 오른쪽 끝).
-static func switch(caption: String, on: bool) -> CheckButton:
-	var toggle := CheckButton.new()
-	toggle.text = caption.to_upper()
-	toggle.add_theme_font_override("font", UiStyle.caps_font())
-	toggle.add_theme_font_size_override("font_size", 13)
-	toggle.add_theme_color_override("font_color", UiStyle.TEXT_DIM)
-	toggle.add_theme_color_override("font_pressed_color", UiStyle.TEXT)
-	toggle.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
-	toggle.button_pressed = on
-	return toggle
-
-
-## 터치 조작 켜기/끄기. 자동 판단이 틀렸을 때 직접 바꿀 수 있다.
-static func touch_toggle(on_change: Callable) -> CheckButton:
-	var toggle := switch("Touch controls", Settings.touch_enabled())
-	toggle.toggled.connect(
-		func(enabled: bool) -> void: _apply_touch(enabled, on_change)
-	)
-	return toggle
-
-
-static func _apply_touch(enabled: bool, on_change: Callable) -> void:
-	Settings.write(Settings.TOUCH_MODE, "on" if enabled else "off")
-	if on_change.is_valid():
-		on_change.call(enabled)
-
-
-static func _apply_sensitivity(value: float, readout: Label, on_change: Callable) -> void:
-	readout.text = "%.2f" % value
-	Settings.write(Settings.SENSITIVITY, value)
-	if on_change.is_valid():
-		on_change.call(value)
+## 이 단추를 화면의 첫 초점으로 삼는다(키보드나 패드로 방향을 누르면 여기서 시작한다).
+static func first_focus(node: Control) -> void:
+	node.add_to_group(&"menu_focus")

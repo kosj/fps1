@@ -19,11 +19,11 @@ const IMAGE_MARGIN := 1.5
 const PING_TIME := 2.4
 const DEATH_TIME := 4.0
 const VIEW_CONE := 0.62
-const ZONE_INSET := 11.0
+const ZONE_INSET := 12.0
 const UAV_SWEEP := 3.0
 const UAV_PING_TIME := 3.2
 const SWEEP_RING_TIME := 0.7
-const ZONE_BADGE := 9.0
+const ZONE_BADGE := 10.0
 const ROOF_BOTTOM := 2.0
 const LOW_COVER := 1.6
 const GROUND := Color(0.19, 0.21, 0.24, 1.0)
@@ -128,6 +128,11 @@ func set_strikes(strikes: Array) -> void:
 ## 점령전 거점. 각 항목은 [글자, 위치(Vector3), 색, 차지됐는지].
 func set_zones(zones: Array) -> void:
 	_zones = zones
+
+
+## 화면에 겹쳐 그리는 거점 표시(objective_markers.gd)도 같은 것을 쓴다.
+func zones() -> Array:
+	return _zones
 
 
 ## 월드 좌표(x, z)를 미니맵 위 좌표로. 나는 가운데(half)에 있고 앞쪽이 위다.
@@ -246,7 +251,7 @@ func _draw_canvas() -> void:
 	if _uav and _sweep_age < SWEEP_RING_TIME:
 		var grow := _sweep_age / SWEEP_RING_TIME
 		_canvas.draw_arc(half, size.x * 0.75 * grow, 0.0, TAU, 48,
-			Color(UiStyle.ENEMY, 0.5 * (1.0 - grow)), 2.0, true)
+			Color(UiStyle.enemy(), 0.5 * (1.0 - grow)), 2.0, true)
 	var points: Array = []
 	for zone: Array in _zones:
 		var world: Vector3 = zone[1]
@@ -259,7 +264,7 @@ func _draw_canvas() -> void:
 	for tag: Array in _tags:
 		var world: Vector3 = tag[0]
 		var spot := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half)
-		var color: Color = UiStyle.ALLY if tag[1] else UiStyle.ACCENT
+		var color: Color = UiStyle.ally() if tag[1] else UiStyle.ACCENT
 		var diamond := PackedVector2Array([spot + Vector2(0, -4.5), spot + Vector2(4.5, 0),
 			spot + Vector2(0, 4.5), spot + Vector2(-4.5, 0)])
 		_canvas.draw_colored_polygon(diamond, color)
@@ -268,10 +273,10 @@ func _draw_canvas() -> void:
 	for death: Array in _deaths:
 		var at := to_screen(death[0], _center, _yaw, scale_m, half)
 		var fade := clampf(float(death[1]) / 1.0, 0.0, 1.0)
-		_draw_cross(at, 4.0, Color(UiStyle.ALLY, 0.9 * fade))
+		_draw_cross(at, 4.0, Color(UiStyle.ally(), 0.9 * fade))
 	for ally: Array in _allies:
 		var at := to_screen(ally[0], _center, _yaw, scale_m, half)
-		_draw_arrow(at, _yaw - float(ally[1]), 5.5, UiStyle.ALLY)
+		_draw_arrow(at, _yaw - float(ally[1]), 5.5, UiStyle.ally())
 	for id: int in _pings:
 		var ping: Array = _pings[id]
 		var at := to_screen(ping[0], _center, _yaw, scale_m, half)
@@ -280,10 +285,10 @@ func _draw_canvas() -> void:
 		var fresh := clampf((left - PING_TIME + 0.35) / 0.35, 0.0, 1.0)
 		if fresh > 0.0:
 			_canvas.draw_arc(at, 4.0 + (1.0 - fresh) * 9.0, 0.0, TAU, 20,
-				Color(UiStyle.ENEMY, fresh * 0.8), 1.5, true)
+				Color(UiStyle.enemy(), fresh * 0.8), 1.5, true)
 		_canvas.draw_circle(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
-		_canvas.draw_circle(at, 3.8, Color(UiStyle.ENEMY, fade))
-	_draw_arrow(half, 0.0, 7.0, UiStyle.ACCENT)
+		_canvas.draw_circle(at, 3.8, Color(UiStyle.enemy(), fade))
+	_draw_arrow(half, 0.0, 7.0, UiStyle.own())
 	if _uav:
 		_draw_tag("UAV", UiStyle.ACCENT)
 	_draw_frame()
@@ -296,7 +301,7 @@ func _draw_frame() -> void:
 
 ## 폭격 줄: 지점을 잇는 굵은 선과 지점마다 고리. 떨어지기 1초 전부터 깜박이고, 떨어진 뒤 흐려진다.
 func _draw_strike(strike: Array, half: Vector2, scale_m: float) -> void:
-	var color: Color = UiStyle.ALLY if strike[1] else UiStyle.ENEMY
+	var color: Color = UiStyle.ally() if strike[1] else UiStyle.enemy()
 	var left := float(strike[2])
 	var alpha := clampf(1.0 + left, 0.0, 1.0)
 	if left > 0.0 and left < 1.0:
@@ -321,19 +326,19 @@ func _draw_jammed(half: Vector2) -> void:
 		var shade := _noise.randf_range(0.18, 0.5)
 		_canvas.draw_rect(Rect2(x, y, width, _noise.randf_range(1.0, 3.0)),
 			Color(shade, shade, shade * 1.05, 0.55))
-	_draw_arrow(half, 0.0, 7.0, Color(UiStyle.ACCENT, 0.6))
-	_draw_tag("JAMMED", UiStyle.ENEMY)
+	_draw_arrow(half, 0.0, 7.0, Color(UiStyle.own(), 0.6))
+	_draw_tag("JAMMED", UiStyle.enemy())
 	_draw_frame()
 
 
 ## 왼쪽 위 안쪽의 작은 글자 표(UAV, JAMMED).
 func _draw_tag(text: String, color: Color) -> void:
 	var font := UiStyle.FONT_BOLD
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	var rect := Rect2(Vector2(6.0, 6.0), Vector2(width + 10.0, 16.0))
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
+	var rect := Rect2(Vector2(6.0, 6.0), Vector2(width + 10.0, 19.0))
 	_canvas.draw_style_box(UiStyle.box(Color(0.0, 0.0, 0.0, 0.7), color, 1, 3), rect)
-	_canvas.draw_string(font, rect.position + Vector2(5.0, 12.0), text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+	_canvas.draw_string(font, rect.position + Vector2(5.0, 15.0), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, color)
 
 
 func _draw_view_cone(half: Vector2) -> void:
@@ -396,7 +401,7 @@ func _draw_zone(zone: Array, spot: Array, scale_m: float) -> void:
 		_canvas.draw_circle(at, radius, Color(0.0, 0.0, 0.0, 0.6))
 		_canvas.draw_arc(at, radius, 0.0, TAU, 20, Color(color, 0.9), 1.5, true)
 	var font := UiStyle.FONT_BOLD
-	var font_size := 12
+	var font_size := 14
 	var text := str(zone[0])
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var baseline := at + Vector2(-width / 2.0, font.get_ascent(font_size) * 0.5 - 1.0)

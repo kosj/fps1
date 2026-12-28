@@ -46,7 +46,7 @@ func _init() -> void:
 
 ## ally: 우리 편이 쓰러진 자리(주우면 거부)인지.
 func set_ally(ally: bool) -> void:
-	var color: Color = UiStyle.ALLY if ally else UiStyle.ACCENT
+	var color: Color = UiStyle.ally() if ally else UiStyle.ACCENT
 	_plate.albedo_color = color.lerp(Color(0.8, 0.82, 0.85), 0.35)
 	_plate.emission = color
 	_icon.modulate = color

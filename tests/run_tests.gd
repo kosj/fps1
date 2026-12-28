@@ -15,6 +15,8 @@ const SUITES := {
 	"weapons": preload("res://tests/test_weapons.gd"),
 	"domination": preload("res://tests/test_domination.gd"),
 	"touch": preload("res://tests/test_touch.gd"),
+	"controls": preload("res://tests/test_controls.gd"),
+	"ui": preload("res://tests/test_ui.gd"),
 	"nav": preload("res://tests/test_nav.gd"),
 	"rules": preload("res://tests/test_rules.gd"),
 	"minimap": preload("res://tests/test_minimap.gd"),
