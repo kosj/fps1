@@ -157,8 +157,8 @@ vec3 baked_light(vec3 at, vec3 normal) {
 	return vec3(sky, bounce + room, baked.a);
 }
 
-const float HELD_FILL = 0.05;
-const float HELD_KEY = 0.34;
+const float HELD_FILL = 0.17;
+const float HELD_KEY = 1.1;
 
 // 내 손과 총이 받는 빛. 그늘에 서도 모양이 보이도록 바닥값을 둔다(보는 사람에게만 보이므로 괜찮다).
 vec3 held_light(vec3 at, vec3 normal) {

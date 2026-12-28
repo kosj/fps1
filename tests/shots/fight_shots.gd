@@ -107,11 +107,14 @@ func _face(open: bool) -> void:
 	for step in 24:
 		var yaw := TAU * step / 24.0
 		var toward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
-		var wall: Dictionary = _player.get("weapon").call(
-			"world_ray", _player.call("eye_position"), toward, 1)
+		var eye: Vector3 = _player.call("eye_position")
+		var aside := toward.cross(Vector3.UP)
 		var room := 60.0
-		if not wall.is_empty():
-			room = _player.global_position.distance_to(wall["position"])
+		# 트인 쪽은 1.5 m 너비로 잰다: 한 줄만 재면 모서리를 스치는 쪽을 트였다고 본다.
+		for offset: Vector3 in ([Vector3.ZERO, aside * 1.5, -aside * 1.5] if open else [Vector3.ZERO]):
+			var wall: Dictionary = _player.get("weapon").call("world_ray", eye + offset, toward, 1)
+			if not wall.is_empty():
+				room = minf(room, (eye + offset).distance_to(wall["position"]))
 		var score := room if open else 100.0 - room
 		if score > best:
 			best = score
