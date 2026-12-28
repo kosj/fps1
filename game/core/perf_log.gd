@@ -2,7 +2,8 @@ extends Node
 ## 성능 기록. 주소에 ?perf=1을 붙이거나 --perf로 켜면 PERIOD초마다 한 줄을 콘솔에 남긴다.
 ## 휴대폰에서도 원격 디버깅 없이 비교할 수 있게 화면 왼쪽 아래에도 같은 줄을 보여 준다.
 ##   PERF 57.8 fps | frame p50 16.7 p95 18.1 p99 33.4 ms | slow 0.3 % | script 3.1 physics 4.2 ms |
-##   tick 1.2 ms 2.9 units | draws 212 tris 184k | scale 75 % | video 143 MB | net 3.9 kB/s
+##   tick 1.2 ms 2.9 units | draws 212 (3d 120 shadow 12 canvas 80) tris 184k | scale 75 % |
+##   video 143 MB | net 3.9 kB/s
 ## tick의 units는 가운데 값이 고정된 일(cpu_clock.gd)의 몇 배인지다. 기기의 빠르기와 상관없이 견줄 수 있어
 ## tests/web/perf_check.sh의 예산으로 쓴다.
 ## script와 physics는 지난 1초에서 가장 느린 한 번이고, tick은 60Hz 규칙·봇 계산 한 번의 평균이다. scale은
@@ -72,8 +73,9 @@ func _process(_delta: float) -> void:
 		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0]
 	line += " | tick %.1f ms %.1f units" % [
 		_mean(_tick_times), _middle(_tick_times) / maxf(_middle(_references), 0.001)]
-	line += " | draws %d tris %dk" % [
+	line += " | draws %d (%s) tris %dk" % [
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		_draw_parts(get_viewport().get_viewport_rid()),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)]
 	line += " | scale %d %%" % roundi(get_viewport().scaling_3d_scale * 100.0)
 	line += " | video %d MB | net %.1f kB/s" % [
@@ -86,6 +88,17 @@ func _process(_delta: float) -> void:
 	_tick_times.clear()
 	_references.clear()
 	received_bytes = 0
+
+
+## 화면 하나를 그린 횟수를 나눠 적는다: 3D 세계, 그림자, 캔버스(HUD, 이름표, 터치 단추).
+static func _draw_parts(viewport: RID) -> String:
+	var parts := PackedStringArray()
+	for row: Array in [["3d", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_VISIBLE],
+			["shadow", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_SHADOW],
+			["canvas", RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS]]:
+		parts.append("%s %d" % [row[0], RenderingServer.viewport_get_render_info(viewport, row[1],
+			RenderingServer.VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME)])
+	return " ".join(parts)
 
 
 ## 프레임 시간(ms) 목록을 한 줄로: 평균 fps, 중앙값과 느린 쪽 5%, 1%, 끊긴 프레임의 비율.
