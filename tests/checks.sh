@@ -58,6 +58,9 @@ list() {
       local cost="$sim res://tests/telemetry/server_cost.tscn -- --server --map=depot --mode=dom --seed=1 --no-countdown --time=30"
       echo "server-cost-full|300|$cost --port=7831 --people=12 --bots=5 --max-units=10.5"
       echo "server-cost-one|300|$cost --port=7832 --people=1 --bots=5 --max-units=5.5"
+      # 서버가 벽 뒤의 적을 가리는지, 나타날 적을 늦지 않게 보내는지(game/net/sight.gd). 가장 까다로운 Harbor에서 잰
+      # 값은 33.6 %를 가리고 5.2 %가 늦으며(왕복 200ms), 늦은 것은 32 m보다 멀다. 다른 맵도 15 m보다 멀다.
+      echo "sight|300|$sim res://tests/telemetry/sight_check.tscn -- --spectate --bots=12 --map=harbor --mode=tdm --seed=1 --no-countdown --time=40 --min-hidden=25 --max-late=8 --late-beyond=10"
       # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
       local rotate="$bots --mode=rotate --match-seconds=50 --exit-after=240 --expect-matches=3"
       echo "bots-rotate-a|600|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"

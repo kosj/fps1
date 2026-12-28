@@ -8,7 +8,9 @@ extends Node
 ##     --bots=12 --map=depot --mode=tdm --seed=1 --no-countdown --time=120
 ##
 ## SIGHT 줄: hidden은 살아 있는 적의 줄 가운데 보내지 않은 비율, seen은 실제로 보이는 비율. appearances는 안 보이던
-## 적이 나타난 횟수, late는 그때 아직 받지 못한 것의 비율이다. --max-late(%)와 --min-hidden(%)을 주면 판정한다.
+## 적이 나타난 횟수, late는 그때 아직 받지 못한 것의 비율이고, 그 가운데 가장 가까운 것의 거리도 적는다: 먼 틈으로
+## 스친 몇 픽셀은 눈에 띄지 않는다. --max-late(%), --min-hidden(%), --late-beyond(m, 이보다 가까이서 늦으면
+## 안 된다)를 주면 판정한다. --verbose는 늦은 것을 하나씩 적는다.
 
 const Session := preload("res://game/net/game_session.gd")
 const Sight := preload("res://game/net/sight.gd")
@@ -32,6 +34,7 @@ var _sent: Array = []
 ## RTT마다: [본 사람, 적] -> 마지막으로 보인 틱, 늦는 중인 틱 수.
 var _views := {}
 var _late := {}
+var _nearest := INF
 var _rows := [0, 0, 0]
 var _query := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
 var _spent := 0
@@ -132,8 +135,9 @@ func _compare(rtt: int, space: PhysicsDirectSpaceState3D) -> void:
 					view[1] = int(view[1]) + LOOK_EVERY
 
 
-## 늦은 것 하나하나(--verbose).
+## 늦은 것 하나하나.
 func _miss(rtt: int, me: Array, them: Array, id: int, other: int) -> void:
+	_nearest = minf(_nearest, (me[1] as Vector3).distance_to(them[1]))
 	if _args.has("verbose"):
 		var was: Dictionary = _past[_past.size() - 1 - rtt]
 		print("LATE rtt %d: %d at %.1v (was %.1v) sees %d at %.1v (was %.1v), %.0f m" % [rtt, id, me[1],
@@ -180,8 +184,10 @@ func _report() -> void:
 		print("SIGHT rtt %d ms: %d appearances, %.1f %% late, those by %d ms (median), at most %d ms" % [
 			roundi(rtt * 1000.0 / 60.0), times.size(), share, roundi(middle * 1000.0 / 60.0),
 			roundi(most * 1000.0 / 60.0)])
+	print("SIGHT the nearest late one was %.0f m away" % _nearest)
 	var failed: bool = hidden < float(_args.get("min-hidden", "0")) \
-		or worst > float(_args.get("max-late", "100"))
+		or worst > float(_args.get("max-late", "100")) \
+		or _nearest < float(_args.get("late-beyond", "0"))
 	if failed:
 		print("FAIL: the server hides too little or shows enemies too late")
 	get_tree().quit(1 if failed else 0)
