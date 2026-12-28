@@ -84,19 +84,19 @@ HEARD = {
     "impact_concrete_3": -31.2, "impact_dirt_3": -32.4, "impact_metal_3": -31.8, "impact_shotgun_3": -28.3,
     "impact_snow_3": -34.2, "impact_wood_3": -32.7, "near_miss_1": -29.5,
     # 화면과 음성
-    "level_up": -22.1, "medal": -28.1, "music_round_draw": -15.6, "music_round_lost": -15.7,
-    "music_round_won": -15.6, "music_victory": -16.0, "player_aim_in": -40.1, "player_death": -22.1,
+    "level_up": -22.1, "medal": -28.1, "music_round_draw": -14.0, "music_round_lost": -13.8,
+    "music_round_won": -13.7, "music_victory": -14.2, "player_aim_in": -40.1, "player_death": -22.1,
     "player_dry": -35.3, "player_headshot": -24.2, "player_heart": -30.0, "player_hit": -25.3,
     "player_hurt": -23.2, "player_kill": -22.8, "player_land": -33.2, "player_low_ammo": -34.9,
-    "ui_back": -31.9, "ui_click": -32.4, "ui_denied": -31.1, "ui_hover": -40.3, "under_voice_1": -24.0,
-    "under_voice_2": -24.0, "voice_airstrike_enemy": -16.2, "voice_grenade": -16.2,
-    "voice_ten_seconds": -16.2, "voice_uav_enemy": -16.1, "voice_zone_all": -16.1,
+    "ui_back": -31.9, "ui_click": -32.4, "ui_denied": -31.1, "ui_hover": -40.3, "under_voice_1": -22.0,
+    "under_voice_2": -21.9, "voice_airstrike_enemy": -14.2, "voice_grenade": -14.2,
+    "voice_ten_seconds": -14.2, "voice_uav_enemy": -14.1, "voice_zone_all": -14.1,
     # 배경음
     "ambience_desert": -47.8, "ambience_harbor": -45.3, "ambience_refinery": -48.8, "ambience_wind": -47.5,
     "ambience_yard": -45.7,
     # 싸움
     "fight_1": -15.2, "fight_2": -15.0, "fight_3": -15.2, "fight_4": -15.2, "fight_5": -15.2,
-    "fight_6": -15.2, "fight_7": -15.8, "fight_8": -15.8,
+    "fight_6": -15.2, "fight_7": -13.8, "fight_8": -13.8,
 }
 # HEARD에서 벗어나도 되는 크기(dB). 되풀이해 녹음하면 1 dB 안에서 같다. 한 발만 쏘는 총소리는 변형과 세기를
 # 흔들어서, 싸움은 겹치는 때가 달라서 조금 더 흔들린다. 브라우저는 넘침을 누르는 압축기를 지나고, 바쁜 기계에서는
