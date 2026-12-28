@@ -51,8 +51,8 @@ var _teams: TeamPicture
 var _map_picture: TextureRect
 var _changes: VBoxContainer
 var _status: Label
-## 저장할 칸(0부터).
-var _slot := 0
+## 고른 저장 칸(0부터). 아직 고르지 않았으면 -1이고, 저장하면 첫 빈칸에 들어간다.
+var _slot := -1
 var _rng := RandomNumberGenerator.new()
 
 
@@ -95,10 +95,12 @@ func refresh() -> void:
 	var preset := CustomPresets.find(rules)
 	for index in _presets.size():
 		(_presets[index] as Button).set_pressed_no_signal(index == preset)
+	if preset >= 0:
+		_show_preset.call_deferred(_presets[preset])
 	for key: String in _rows:
 		var row: Array = _rows[key]
 		var works := rules.applies(key)
-		(row[0] as Control).modulate.a = 1.0 if works else 0.35
+		(row[0] as Control).modulate.a = 1.0 if works else 0.55
 		(row[1] as Label).text = rules.label(key)
 		var changed: bool = works and not rules.is_default(key) and not key in ["mode", "map"]
 		(row[1] as Label).add_theme_color_override("font_color",
@@ -119,6 +121,15 @@ func refresh() -> void:
 		_map_picture.texture = load(path) if ResourceLoader.exists(path) else null
 	for index in SLOTS:
 		_refresh_slot(index)
+
+
+## 고른 규칙이 목록의 보이는 곳에 오게 스크롤한다.
+func _show_preset(button: Button) -> void:
+	var node: Node = button.get_parent()
+	while node != null and not node is ScrollContainer:
+		node = node.get_parent()
+	if node != null and button.is_visible_in_tree():
+		(node as ScrollContainer).ensure_control_visible(button)
 
 
 ## 값의 이름을 문장 속에 쓰는 모양으로(FREE-FOR-ALL → Free-for-all).
@@ -213,9 +224,9 @@ func _preset_button(index: int) -> Button:
 
 func _save_button() -> Button:
 	var save := Button.new()
-	save.text = "SAVE HERE"
+	save.text = "SAVE"
 	save.theme_type_variation = "GhostButton"
-	save.tooltip_text = "Keep these rules in the selected slot"
+	save.tooltip_text = "Keep these rules in the selected slot, or the first empty one"
 	save.custom_minimum_size.y = UiScreen.tap(30.0)
 	save.pressed.connect(_save_slot)
 	return save
@@ -243,12 +254,15 @@ func _saved_in(index: int) -> CustomRules:
 	return CustomCode.decode(str(Settings.read(SLOT_KEY % (index + 1), "")))
 
 
-## 칸에는 방식의 머리글자(예: "1 TDM")나 비었다는 표시만 넣는다.
+## 칸에는 번호와, 들어 있으면 방식의 머리글자를 넣는다("1  TDM"). 빈칸은 번호만 흐리게 쓴다.
 func _refresh_slot(index: int) -> void:
 	var saved := _saved_in(index)
 	var button: Button = _slots[index]
-	button.text = "%d  %s" % [index + 1, "-" if saved == null else str(saved.value("mode")).to_upper()]
-	button.tooltip_text = "Empty" if saved == null else CustomCode.encode(saved)
+	button.text = str(index + 1)
+	if saved != null:
+		button.text += "  " + str(saved.value("mode")).to_upper()
+	button.tooltip_text = "Empty slot" if saved == null else CustomCode.encode(saved)
+	button.set_pressed_no_signal(index == _slot)
 
 
 func _open_slot(index: int) -> void:
@@ -257,10 +271,13 @@ func _open_slot(index: int) -> void:
 	if saved != null:
 		load_rules(saved)
 	else:
-		_say("Slot %d is empty. Save here to fill it." % (index + 1), UiStyle.TEXT_DIM)
+		_say("Slot %d is empty. Press SAVE to fill it." % (index + 1), UiStyle.TEXT_DIM)
 
 
 func _save_slot() -> void:
+	if _slot < 0:
+		var free := range(SLOTS).filter(func(at: int) -> bool: return _saved_in(at) == null)
+		_slot = 0 if free.is_empty() else int(free[0])
 	Settings.write(SLOT_KEY % (_slot + 1), CustomCode.encode(rules))
 	_refresh_slot(_slot)
 	_say("Saved in slot %d" % (_slot + 1))
@@ -351,7 +368,7 @@ func _arrow(icon_name: String, key: String, by: int) -> Button:
 	button.text = UiStyle.glyph(icon_name)
 	button.add_theme_font_override("font", UiStyle.FONT_ICONS)
 	button.add_theme_font_size_override("font_size", UiStyle.SIZE_XS)
-	button.custom_minimum_size = Vector2(UiScreen.row_height() - 6.0, UiScreen.row_height() - 6.0)
+	button.custom_minimum_size = Vector2(UiScreen.cell_height(), UiScreen.cell_height())
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.pressed.connect(func() -> void:
 		rules.step(key, by)
@@ -391,11 +408,12 @@ func _summary_column() -> Control:
 	text.add_child(UiStyle.caption("Different from standard"))
 	var parts := MenuKit.scroll_column(2)
 	_changes = parts[1]
-	(parts[0] as Control).custom_minimum_size.y = 60.0
+	(parts[0] as Control).custom_minimum_size.y = 40.0
 	text.add_child(parts[0])
 	_status = MenuKit.trimmed(UiStyle.label("", UiStyle.SIZE_XS, UiStyle.GOOD))
 	_status.custom_minimum_size.y = 18.0
 	text.add_child(_status)
+	text.add_child(UiStyle.caption("Rules code"))
 	var share := UiStyle.row(4)
 	share.add_child(_code_field())
 	share.add_child(_copy_button())
@@ -434,6 +452,9 @@ func _bottom_row() -> Control:
 	box.add_child(_status)
 	var row := UiStyle.row(6)
 	box.add_child(row)
+	var label := UiStyle.caption("Code")
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(label)
 	row.add_child(_code_field())
 	row.add_child(_copy_button())
 	random_button = _random_button()

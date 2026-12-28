@@ -10,6 +10,8 @@ const Progression := preload("res://game/core/progression.gd")
 const Names := preload("res://game/core/names.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerPages := preload("res://game/ui/menu/career_pages.gd")
+## 이름 칸이 모두 드는 그룹(위쪽의 내 카드와 CAREER 판에 하나씩 있다).
+const NAME_FIELDS := &"name_fields"
 const TABS := ["REWARDS", "CHALLENGES", "RECORD", "WEAPONS"]
 
 var name_edit: LineEdit
@@ -75,10 +77,16 @@ static func name_field() -> LineEdit:
 	field.max_length = Names.MAX_LENGTH
 	field.placeholder_text = "Your name"
 	field.tooltip_text = "The name other players see"
+	field.add_to_group(NAME_FIELDS)
 	field.text_changed.connect(func(text: String) -> void:
 		var clean := Names.sanitize(text)
 		if not clean.is_empty():
-			Settings.write(Names.KEY, clean))
+			Settings.write(Names.KEY, clean)
+		# 다른 이름 칸도 같은 이름을 보이게 한다.
+		if field.is_inside_tree():
+			for other: LineEdit in field.get_tree().get_nodes_in_group(NAME_FIELDS):
+				if other != field:
+					other.text = text)
 	return field
 
 

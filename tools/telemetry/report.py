@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 # game/weapons/armory.gd의 번호 순서.
-WEAPONS = ["VK-7", "Kestrel-9", "M90", "LR-12", "P-9", "K7 Knife", "DR-8", "L75"]
+WEAPONS = ["VK-7", "Kestrel-9", "M90", "LR-12", "P-9", "K7 Knife", "DR-8", "L75", "RV-6"]
 SCALE = 7  # 픽셀/m
 
 

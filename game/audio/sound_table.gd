@@ -1,32 +1,44 @@
 extends RefCounted
 ## 소리 표: 어떤 일에 어떤 파일을 얼마나 크게 낼지. 값만 둔다(트는 일은 world_sound.gd,
-## player_audio.gd, ui_sound.gd). tools/audio/check_levels.py가 이 파일을 읽어 음량을 잰다.
+## player_audio.gd, remote_audio.gd, ui_sound.gd). tools/audio/check_levels.py가 이 파일을 읽어 음량을 잰다.
 ##
-## 크기는 듣는 자리에서의 목표로 정했다(K 가중, 400 ms 가운데 가장 큰 값):
-##   내 연사 -18, 10 m의 적 총소리 -27, 40 m -35, 5 m의 적 발소리 -33, 배경음 -46 LUFS.
-## 여러 소리가 겹쳐도 넘치지 않게 파일의 봉우리는 -1.5 dBTP 아래다.
+## 크기는 듣는 자리에서 잰 값으로 맞췄다(K 가중, 400 ms 가운데 가장 큰 값, tools/audio/capture.gd):
+##   아나운서 -16, 8 m의 폭발 -18, 내 돌격소총 연사 -21(한 발 -29), 킬 -23, 맞힘 -25,
+##   10 m의 적 연사 -28(한 발 -35), 60 m의 한 발 -48, 5 m의 발소리 -35, 15 m의 발소리 -48,
+##   배경음 -45~-49. 총 셋과 폭발 둘이 겹친 싸움은 -15이고 봉우리는 -2.8 dBFS다.
+## 모든 값은 tools/audio/check_levels.py의 HEARD에 있고, 1~2 dB만 벗어나도 검사가 실패한다.
+## 여러 소리가 겹쳐도 넘치지 않게 파일의 봉우리는 -1 dBTP 아래다.
 
 const SFX := "res://game/audio/sfx/"
 
-## 총마다: near(가까운 소리의 변형 수), far(먼 소리), tail(연사가 끝난 뒤의 울림),
-## own(내 총의 dB), db(다른 사람 총의 dB), far_db, tail_db.
+## 총마다: near(가까운 소리의 변형 수), back(등 뒤에서 나는 변형 수), far(먼 소리), tail(바깥에서 쏜 뒤의
+## 울림), room(지붕 아래의 울림), own(내 총의 dB), db(다른 사람 총의 dB), far_db, tail_db,
+## room_db(총소리에 견준 울림의 dB). 연발총의 tail은 연사가 끝난 뒤, 나머지는 쏠 때마다 난다(player_audio.gd).
 ## 어느 총이든 멀수록 작아져야 거리를 귀로 안다. 바꾸면 tools/audio/check_levels.py로 확인한다.
 const SHOTS := {
-	"rifle": {"near": 4, "far": "far_rifle", "tail": "tail_auto",
-		"own": -8.6, "db": -13.4, "far_db": -22.2, "tail_db": -17.0},
-	"smg": {"near": 4, "far": "far_smg", "tail": "tail_smg",
-		"own": -8.9, "db": -13.2, "far_db": -21.7, "tail_db": -19.0},
-	"lmg": {"near": 4, "far": "far_rifle", "tail": "tail_heavy",
-		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -17.0},
-	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.0, "db": -12.0, "far_db": -21.2},
-	"pistol": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -12.0, "far_db": -20.2},
-	"shotgun": {"near": 3, "far": "far_shotgun", "tail": "", "own": -4.0, "db": -11.0,
-		"far_db": -20.2},
-	"sniper": {"near": 3, "far": "far_heavy", "tail": "", "own": -4.5, "db": -11.0, "far_db": -19.2},
-	"quiet": {"near": 3, "far": "", "tail": "", "own": -13.0, "db": -4.0},
+	"rifle": {"near": 4, "back": 2, "far": "far_rifle", "tail": "tail_auto", "room": "room_rifle",
+		"own": -8.6, "db": -13.4, "far_db": -22.2, "tail_db": -20.0, "room_db": 2.0},
+	"smg": {"near": 4, "back": 2, "far": "far_smg", "tail": "tail_smg", "room": "room_light",
+		"own": -8.9, "db": -13.2, "far_db": -21.7, "tail_db": -22.0, "room_db": 3.0},
+	"lmg": {"near": 4, "back": 2, "far": "far_lmg", "tail": "tail_heavy", "room": "room_heavy",
+		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -20.0, "room_db": -5.0},
+	"dmr": {"near": 3, "back": 2, "far": "far_dmr", "tail": "tail_dmr", "room": "room_rifle",
+		"own": -5.0, "db": -12.0, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
+	"pistol": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol", "room": "room_light",
+		"own": -5.0, "db": -11.0, "far_db": -20.2, "tail_db": -14.0, "room_db": 2.0},
+	"revolver": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol",
+		"room": "room_light", "own": -5.0, "db": -11.0, "far_db": -18.7, "tail_db": -12.0,
+		"room_db": 1.0},
+	"shotgun": {"near": 3, "back": 2, "far": "far_shotgun", "tail": "tail_shotgun",
+		"room": "room_heavy", "own": -4.0, "db": -11.0, "far_db": -20.2, "tail_db": -13.0,
+		"room_db": -4.0},
+	"sniper": {"near": 3, "back": 2, "far": "far_sniper", "tail": "tail_sniper", "room": "room_heavy",
+		"own": -4.5, "db": -11.0, "far_db": -19.2, "tail_db": -12.0, "room_db": -3.0},
+	"quiet": {"near": 3, "back": 0, "far": "", "tail": "", "room": "", "own": -13.0, "db": -4.0},
 }
 ## 먼 소리 묶음의 변형 수.
-const FAR := {"far_rifle": 3, "far_smg": 2, "far_heavy": 3, "far_shotgun": 2, "far_pistol": 2}
+const FAR := {"far_rifle": 3, "far_smg": 2, "far_lmg": 3, "far_dmr": 3, "far_sniper": 3,
+	"far_shotgun": 2, "far_pistol": 2}
 ## 총소리의 거리: unit(이 거리에서 db 그대로), max(이보다 멀면 안 들림), cap(가까워도 이보다 크지
 ## 않음), ease(거리가 두 배가 될 때 되돌려 주는 dB. 멀리서도 방향을 잡을 수 있게 덜 줄인다).
 const SHOT_RANGE := {"unit": 14.0, "max": 120.0, "cap": -6.0, "ease": 3.0, "bus": "Weapons"}
@@ -34,31 +46,67 @@ const FAR_RANGE := {"unit": 40.0, "max": 240.0, "cap": -14.0, "ease": 2.0, "bus"
 const QUIET_RANGE := {"unit": 4.0, "max": 32.0, "cap": -5.0, "bus": "Weapons"}
 ## 이 거리(m) 사이에서 가까운 소리가 먼 소리로 서서히 바뀐다.
 const CROSSFADE := Vector2(18.0, 38.0)
+## 우리 편의 총소리는 적의 것보다 작다.
+const ALLY_SHOT_DB := -4.0
 
-## 맵에서 나는 소리: files(뒤에 _1.._n이 붙는 변형 수, 1이면 그대로), db, unit, max, cap,
-## wobble(높낮이 흔들림), dull(벽 뒤에서 대신 낼 소리), bus.
+## 총마다 손으로 다루는 소리: equip(꺼내 들 때)과 재장전 동작의 순간들(reload_cues.gd).
+## 순간은 [파일, 파일 안에서 그 순간이 오는 때(초)]. 그만큼 먼저 틀어야 손이 닿을 때 소리가 난다.
+## 뒤의 값은 tools/audio/make_gear.py의 hit와 같다.
+const GEAR := {
+	"rifle": {"equip": "equip", "out": ["rl_rifle_out", 0.0], "in": ["rl_rifle_in", 0.235],
+		"rack": ["rl_rifle_rack", 0.0], "slam": ["rl_rifle_slam", 0.02]},
+	"smg": {"equip": "equip_light", "out": ["rl_smg_out", 0.0], "in": ["rl_smg_in", 0.115],
+		"rack": ["rl_smg_rack", 0.0], "slam": ["rl_smg_slam", 0.04]},
+	"dmr": {"equip": "equip", "out": ["rl_dmr_out", 0.0], "in": ["rl_dmr_in", 0.18],
+		"rack": ["rl_dmr_rack", 0.0], "slam": ["rl_dmr_slam", 0.02]},
+	"pistol": {"equip": "equip_light", "out": ["rl_pistol_out", 0.0], "in": ["rl_pistol_in", 0.03],
+		"slam": ["rl_pistol_slam", 0.02]},
+	"revolver": {"equip": "equip_light", "open": ["revolver_open", 0.04],
+		"in": ["revolver_load", 0.09], "close": ["revolver_close", 0.04]},
+	"sniper": {"equip": "equip_heavy", "open": ["rl_sniper_open", 0.21],
+		"out": ["rl_sniper_out", 0.0], "in": ["rl_sniper_in", 0.13], "close": ["rl_sniper_close", 0.0]},
+	"lmg": {"equip": "equip_heavy", "open": ["rl_lmg_open", 0.02], "out": ["rl_lmg_out", 0.0],
+		"in": ["rl_lmg_in", 0.035], "belt": ["rl_lmg_belt", 0.0], "close": ["rl_lmg_close", 0.02],
+		"rack": ["rl_lmg_rack", 0.0], "slam": ["rl_lmg_slam", 0.0]},
+	"shotgun": {"equip": "equip_heavy", "pump": ["pump", 0.0]},
+	"knife": {"equip": "equip_knife"},
+}
+## 어느 총이나 같은 순간: 조끼에서 새 탄창을 꺼내는 소리, 손이 덮개로 돌아가는 소리, 산탄 한 발.
+const HANDS := {"pouch": ["pouch", 0.0, 2], "grip": ["grip", 0.0, 1], "shell": ["shell_in", 0.0, 3]}
+
+## 자리가 모자랄 때 남길 차례(voice_pool.gd). 큰 것이 이긴다.
+const RANK_BLAST := 5
+const RANK_BODY := 4
+const RANK_SHOT := 3
+const RANK_ALLY := 2
+const RANK_FAR := 1
+const RANK_SMALL := 0
+## 맵에서 나는 소리: file과 count(뒤에 _1.._n이 붙는 변형 수, 1이면 그대로), db, unit, max, cap,
+## wobble(높낮이 흔들림), pitch, bus, rank(적지 않으면 RANK_BODY: 적의 몸에서 나는 소리).
 const WORLD := {
-	"explosion": {"file": "explosion", "count": 1, "db": 2.0, "unit": 20.0, "max": 160.0,
-		"cap": 1.0, "wobble": 0.06},
-	"flashbang": {"file": "flashbang", "count": 1, "db": -1.0, "unit": 18.0, "max": 130.0,
-		"cap": -1.0, "wobble": 0.03},
-	"airstrike": {"file": "explosion", "count": 1, "db": -1.0, "unit": 28.0, "max": 200.0,
-		"cap": -1.0, "wobble": 0.10, "pitch": 0.86},
-	"bounce": {"file": "bounce", "count": 1, "db": -8.0, "unit": 5.0, "max": 40.0, "cap": -6.0,
+	"explosion": {"file": "explosion", "count": 3, "db": 4.0, "unit": 20.0, "max": 160.0,
+		"cap": 4.0, "wobble": 0.04, "bus": "Blast", "rank": RANK_BLAST},
+	"flashbang": {"file": "flashbang", "count": 1, "db": 1.0, "unit": 18.0, "max": 130.0,
+		"cap": 1.0, "wobble": 0.03, "bus": "Blast", "rank": RANK_BLAST},
+	"airstrike": {"file": "explosion", "count": 3, "db": -1.0, "unit": 28.0, "max": 200.0,
+		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "bus": "Blast", "rank": RANK_BLAST},
+	"bounce": {"file": "bounce", "count": 3, "db": -8.0, "unit": 5.0, "max": 40.0, "cap": -6.0,
 		"wobble": 0.08},
 	"near_miss": {"file": "near_miss", "count": 4, "db": -7.0, "unit": 4.0, "max": 40.0,
-		"cap": -7.0, "wobble": 0.05},
+		"cap": -7.0, "wobble": 0.05, "rank": RANK_BLAST},
 	"reload": {"file": "", "count": 0, "db": -9.0, "unit": 4.0, "max": 24.0, "cap": -8.0,
 		"wobble": 0.03},
 	"death": {"file": "fall", "count": 3, "db": -7.0, "unit": 5.0, "max": 35.0, "cap": -7.0,
 		"wobble": 0.05},
 	"swing": {"file": "throw", "count": 1, "db": -8.0, "unit": 4.0, "max": 20.0, "cap": -8.0,
 		"wobble": 0.08},
-	"slide": {"file": "slide", "count": 1, "db": -7.0, "unit": 5.0, "max": 30.0, "cap": -7.0,
+	"slide": {"file": "slide", "count": 2, "db": -7.0, "unit": 5.0, "max": 30.0, "cap": -7.0,
 		"wobble": 0.05},
 	"land": {"file": "land", "count": 1, "db": -7.0, "unit": 5.0, "max": 30.0, "cap": -7.0,
 		"wobble": 0.06},
 }
+## 지붕 아래에서 터진 폭발에 얹는 울림: [파일, 폭발에 견준 dB, 높낮이].
+const BLAST_ROOM := ["room_heavy", -12.0, 0.78]
 ## 발소리와 탄착음의 거리.
 const STEP_RANGE := {"unit": 6.0, "max": 30.0, "cap": -9.0}
 const IMPACT_RANGE := {"unit": 6.0, "max": 60.0, "cap": -9.0}
@@ -67,6 +115,8 @@ const IMPACT_DB := -11.0
 ## 표면마다 [파일 이름, 변형 수]. dull은 벽 뒤에서 들리는 무딘 발소리.
 const STEPS := {"concrete": ["step", 6], "metal": ["step_metal", 5], "dirt": ["step_dirt", 5],
 	"snow": ["step_snow", 5], "wood": ["step_wood", 5], "dull": ["step_dull", 4]}
+## 등 뒤의 발소리(back_로 시작하는 파일)의 변형 수.
+const BACK_STEPS := 3
 const IMPACTS := {"concrete": ["impact", 3], "metal": ["impact_metal", 3],
 	"dirt": ["impact_dirt", 3], "snow": ["impact_snow", 3], "wood": ["impact_wood", 3]}
 ## 아군 발소리는 적보다 작게(적의 발소리를 가리지 않게), 걷는 발소리는 달릴 때보다 작게.
@@ -84,33 +134,57 @@ static func shot_path(name: String, index: int) -> String:
 	return SFX + "shot_" + (name if index == 0 else "%s_%d" % [name, index + 1]) + ".ogg"
 
 
+## 등 뒤에서 나는 총소리의 경로.
+static func back_path(name: String, index: int) -> String:
+	return "%sback_shot_%s_%d.ogg" % [SFX, name, index + 1]
+
+
 ## 표에 적힌 파일 모두. 미리 읽기(WorldSound.warm)와 테스트가 쓴다.
 static func files() -> Array:
 	var found: Array = []
 	for name: String in SHOTS:
-		for index in int(SHOTS[name]["near"]):
+		var row: Dictionary = SHOTS[name]
+		for index in int(row["near"]):
 			found.append(shot_path(name, index))
-		if not str(SHOTS[name]["tail"]).is_empty():
-			found.append(SFX + str(SHOTS[name]["tail"]) + ".ogg")
+		for index in int(row["back"]):
+			found.append(back_path(name, index))
+		for key: String in ["tail", "room"]:
+			if not str(row[key]).is_empty() and not SFX + str(row[key]) + ".ogg" in found:
+				found.append(SFX + str(row[key]) + ".ogg")
 	var rows: Array = STEPS.values() + IMPACTS.values()
 	for name: String in FAR:
 		rows.append([name, FAR[name]])
 	for row: Dictionary in WORLD.values():
 		rows.append([row["file"], row["count"]])
+	for kind: String in STEPS:
+		if kind != "dull":
+			rows.append(["back_" + str(STEPS[kind][0]), BACK_STEPS])
+	for row: Array in HANDS.values():
+		rows.append([row[0], row[2]])
+	for gun: Dictionary in GEAR.values():
+		for key: String in gun:
+			rows.append([gun[key] if key == "equip" else gun[key][0], 1])
 	for row: Array in rows:
 		for index in int(row[1]):
-			found.append(path(row[0], row[1], index))
+			var file := path(row[0], row[1], index)
+			if not file in found:
+				found.append(file)
 	return found
 
 
-## 무기 데이터가 쓰는 총소리 묶음의 이름(SHOTS의 열쇠).
+## 무기 데이터가 쓰는 총소리 묶음의 이름(SHOTS의 열쇠). 소음기를 달면 quiet, 칼은 빈 글.
 static func shot_set(data: Resource) -> String:
 	if data == null:
 		return "rifle"
 	if bool(data.get("suppressed")):
 		return "quiet"
-	var sound := data.get("shot_sound") as AudioStream
+	return "" if data.get("shot_sound") == null else gun(data)
+
+
+## 손으로 다루는 소리의 이름(GEAR의 열쇠). 소음기와 상관없이 총마다 같다.
+static func gun(data: Resource) -> String:
+	var sound := data.get("shot_sound") as AudioStream if data != null else null
 	if sound == null:
-		return ""
+		return "knife" if data != null and bool(data.get("blade")) else "rifle"
 	var found := sound.resource_path.get_file().get_basename().trim_prefix("shot_")
 	return found if SHOTS.has(found) else "rifle"

@@ -7,6 +7,8 @@ extends RefCounted
 const Settings := preload("res://game/core/settings.gd")
 const SHORT_HEIGHT := 600.0
 const NARROW_WIDTH := 940.0
+## 손가락으로 누르는 것의 가장 작은 변(캔버스 단위). 휴대폰(390x844, UI 150 %)에서 CSS 44.7 px다.
+const MIN_TAP := 55.0
 
 ## 시험용: 값이 있으면 기기의 안전 영역 대신 쓴다(왼쪽, 위, 오른쪽, 아래. 화면 크기에 대한 비율).
 static var fake_insets := Vector4(-1.0, 0.0, 0.0, 0.0)
@@ -33,9 +35,14 @@ static func shape(size: Vector2) -> Vector3i:
 	return Vector3i(int(is_short(size)), int(is_narrow(size)), int(size.x < size.y))
 
 
-## 손가락으로 누르는 기기인지에 따른 줄 높이(캔버스 단위). 휴대폰에서 CSS 44 px쯤이다.
+## 손가락으로 누르는 기기인지에 따른 줄 높이(캔버스 단위).
 static func row_height() -> float:
-	return 56.0 if Settings.touch_enabled() else 40.0
+	return 58.0 if Settings.touch_enabled() else 40.0
+
+
+## 줄 안에 놓는 단추의 높이. 터치에서도 MIN_TAP보다 작아지지 않는다.
+static func cell_height() -> float:
+	return MIN_TAP if Settings.touch_enabled() else 34.0
 
 
 ## 노치와 둥근 모서리를 피하는 안쪽 여백(왼쪽, 위, 오른쪽, 아래. 캔버스 단위).
@@ -67,6 +74,6 @@ static func _measure(window: Vector2) -> Vector4:
 		maxf(window.x - safe.end.x, 0.0) / window.x, maxf(window.y - safe.end.y, 0.0) / window.y)
 
 
-## 단추 높이: 손가락으로 누르는 기기에서는 적어도 CSS 40 px쯤(캔버스 50)이 되게 키운다.
+## 단추 높이: 손가락으로 누르는 기기에서는 적어도 MIN_TAP(CSS 44 px)이 되게 키운다.
 static func tap(height: float) -> float:
-	return maxf(height, 50.0) if Settings.touch_enabled() else height
+	return maxf(height, MIN_TAP) if Settings.touch_enabled() else height

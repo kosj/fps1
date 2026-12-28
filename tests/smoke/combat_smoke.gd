@@ -1,11 +1,16 @@
 extends Node
 ## 봇 대전 안의 총격 검사: 내 탄이 벽에 자국을 남기는지(발마다 신호 하나), 코앞의 산탄
 ## 한 번에 쓰러지는지, 달리다 쏘면 총을 고쳐 드는 만큼 늦는지, 상대가 쓰러지는 동작을 하는지 본다.
+## 끝으로 터치의 자동 발사가 적을 겨눌 때만, 켜 두었을 때만 쏘는지 본다.
 ## 사격 연습장(smoke.gd)과 달리 판정이 서버와 같은 코드(session_combat.gd)를 지난다.
 ##
 ##   godot --headless --fixed-fps 60 res://tests/smoke/combat_smoke.tscn
 
 const MAIN_SCENE := preload("res://game/main.tscn")
+const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
+## 이 검사만 쓰는 설정 파일(내 설정은 그대로다).
+const STORE := "user://combat_smoke.cfg"
 const RIFLE := 0
 const SHOTGUN := 2
 const SHOTS := 10
@@ -25,9 +30,12 @@ var _impacts := 0
 var _first_shot := 0
 var _pressed_at := 0
 var _hold_enemy := false
+## 자동 발사 검사를 시작할 때까지 쏜 탄 수.
+var _shots_before := 0
 
 
 func _ready() -> void:
+	Settings.path = STORE
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
 
@@ -66,6 +74,23 @@ func _physics_process(_delta: float) -> void:
 			Input.action_release("fire")
 		350:
 			_check_blast()
+			_player.call("set_primary", RIFLE)
+			_player.call("set_touch", true)
+		600:
+			# 상대가 되살아났다. 꺼 둔 채로는 겨누기만 해서 쏘지 않는다.
+			_aim_at_chest()
+			_shots_before = _shots()
+		640:
+			_expect(_shots() == _shots_before, "it fired by itself with automatic fire off")
+			Options.store("touch_autofire", true)
+			_aim_at_chest()
+		670:
+			_expect(_shots() - _shots_before >= 3,
+				"automatic fire shot %d times at a close enemy" % (_shots() - _shots_before))
+			_aim(0.9)
+			_shots_before = _shots()
+		700:
+			_expect(_shots() == _shots_before, "automatic fire went on into the sky")
 			_finish()
 
 
@@ -77,6 +102,10 @@ func _begin() -> void:
 	var weapon: Node = _player.get("weapon")
 	weapon.connect("impact", _on_impact)
 	weapon.connect("fired", _on_fired)
+
+
+func _shots() -> int:
+	return int(_player.get("weapon").get("shots_fired"))
 
 
 ## 위아래로 pitch(라디안)를 겨눈다.
@@ -175,6 +204,8 @@ func _check_blast() -> void:
 func _finish() -> void:
 	for failure in _failures:
 		printerr("COMBAT SMOKE FAIL ", failure)
+	Settings.path = Settings.PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(STORE))
 	print("combat smoke: %d failures" % _failures.size())
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 

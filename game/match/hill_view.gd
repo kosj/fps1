@@ -96,7 +96,7 @@ func _place_markers(
 		marker.visible = index == current or (revealing and index == next and next != current)
 		if index == current:
 			var color: Color = UiStyle.ACCENT if contested else view.relative_color(holder)
-			marker.set_state(color, 0.6)
+			marker.set_state(color, 1.0)
 		else:
 			marker.set_state(Color(0.85, 0.87, 0.9), 0.0)
 

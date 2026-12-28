@@ -1,5 +1,6 @@
 extends RefCounted
-## 효과음 연결: 무기마다 장전 소리, 내 캐릭터 소리 파일, 손으로 넘기는 무기의 펌프·노리쇠 소리.
+## 효과음 연결: 내 캐릭터 소리 파일, 손으로 넘기는 무기의 펌프·노리쇠 소리, 남은 탄 신호.
+## 장전 소리는 test_reload_sounds.gd가 본다.
 ## 소리 파일의 크기도 풀어서 재 본다. 귀에 맞춘 음량(LUFS)은 tools/audio/check_levels.py가 더 자세히 본다.
 
 const Armory := preload("res://game/weapons/armory.gd")
@@ -13,18 +14,6 @@ const SPREAD_LIMIT := 4.5
 const SHOT_START := 0.005
 
 
-func test_every_weapon_has_reload_sounds() -> String:
-	for id in Armory.WEAPONS.size():
-		var data: Resource = Armory.WEAPONS[id]
-		if bool(data.get("blade")):
-			continue
-		# 한 발씩 넣는 총은 시작음 대신 넣을 때마다 소리가 난다(player.gd의 shell_loaded).
-		var starts: bool = data.get("reload_start_sound") != null or data.call("loads_shells")
-		if not starts or data.get("reload_end_sound") == null:
-			return "%s has no reload sounds" % data.get("display_name")
-	return ""
-
-
 ## 한 발씩 손으로 넘기는 산탄총과 저격총은 쏜 뒤 펌프·노리쇠 소리가 난다. 자동 화기는 나지 않는다.
 func test_manual_actions_cycle_after_each_shot() -> String:
 	for id in Armory.WEAPONS.size():
@@ -36,6 +25,13 @@ func test_manual_actions_cycle_after_each_shot() -> String:
 			return "%s cycle sound does not match its action" % data.get("display_name")
 		if data.get("cycle_sound") != null and float(data.get("fire_interval")) < PlayerAudio.CYCLE_DELAY:
 			return "%s fires before its action is cycled" % data.get("display_name")
+	return ""
+
+
+func test_the_last_rounds_get_louder() -> String:
+	for left in range(1, PlayerAudio.LOW_AMMO):
+		if PlayerAudio.low_ammo_db(left) >= PlayerAudio.low_ammo_db(left - 1):
+			return "the warning should grow until the last round"
 	return ""
 
 

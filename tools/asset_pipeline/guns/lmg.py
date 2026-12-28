@@ -11,7 +11,7 @@ import math
 from mathutils import Vector
 
 from gunkit import Gun
-from guns.parts import ergo_grip, sight_base, trigger_and_guard
+from guns.parts import block_rear, ergo_grip, front_mark, trigger_and_guard
 
 BORE_Z = 0.012
 RAIL_TOP = 0.0645
@@ -79,27 +79,8 @@ def _cover(g):
     g.lathe([(-0.027, 0.0), (-0.027, 0.0065), (0.027, 0.0065), (0.027, 0.0)], "steel", seg=18,
             axis="x", center=(0.0, 0.2, 0.044))
     g.rail(-0.104, 0.186, 0.056, group="cover")
-    _rear_sight(g)
-
-
-def _rear_sight(g):
-    """가늠자: 레일에 물린 받침, 두 귀 사이 홈(parts.buis의 뒤쪽과 같은 치수). 덮개와 함께 움직인다."""
-    before = {key: len(value) for key, value in g.parts.items()}
-    y = -0.085
-    base = RAIL_TOP + 0.012
-    sight_base(g, y - 0.004, y + 0.02, RAIL_TOP)
-    for side in (-1, 1):
-        g.profile([(y - 0.001, base), (y + 0.015, base), (y + 0.013, TIP), (y + 0.01, TIP + 0.003),
-                   (y + 0.004, TIP + 0.003), (y + 0.001, TIP)], 0.005, "metal", x=side * 0.0058,
-                  bevel=0.0012)
-        g.lathe([(side * 0.0085, 0.0), (side * 0.0085, 0.005), (side * 0.0125, 0.005),
-                 (side * 0.0132, 0.004), (side * 0.0132, 0.0)], "knurl", seg=16, axis="x",
-                center=(0.0, y + 0.007, base + 0.006))
-    g.profile([(y - 0.001, base), (y + 0.015, base), (y + 0.014, base + 0.0065),
-               (y, base + 0.0065)], 0.0166, "metal", bevel=0.001)
-    moved = g.parts["body"][before["body"]:]
-    del g.parts["body"][before["body"]:]
-    g.parts["cover"].extend(moved)
+    # 가늠자의 받침은 덮개에 붙고, 기둥은 게임이 덮개 밑으로 옮겨 단다(attachment_parts.gd).
+    block_rear(g, -0.085, RAIL_TOP, TIP)
 
 
 def _barrel(g):
@@ -126,16 +107,18 @@ def _barrel(g):
             "knurl", seg=22, center=(0.0, 0.0, -0.021))
     g.profile([(0.538, -0.03), (0.572, -0.03), (0.576, -0.022), (0.574, 0.026), (0.566, 0.032),
                (0.544, 0.032), (0.538, 0.024)], 0.028, "metal", bevel=0.0028)
-    # 가늠쇠 탑: 넓은 다리, 보호 귀 둘, 가운데 기둥. 기둥 끝이 TIP 높이.
+    # 가늠쇠 탑: 넓은 다리 위에 보호 귀 둘과 가운데 기둥(다리 위 경첩에서 접힌다). 기둥 끝이 TIP 높이.
     g.profile([(0.54, 0.028), (0.572, 0.028), (0.566, 0.066), (0.548, 0.066)], 0.014, "metal",
               bevel=0.002)
     y = 0.554
+    g.hinges["sight_front"] = (0.0, y + 0.002, 0.066)
     g.profile([(y - 0.002, 0.064), (y + 0.007, 0.064), (y + 0.0042, TIP), (y + 0.0008, TIP)],
-              0.003, "steel", bevel=0.0005, segments=1)
+              0.0034, "steel", "sight_front", bevel=0.0003, segments=1)
+    front_mark(g, y + 0.0008, TIP, 0.0034, "sight_front")
     for side in (-1, 1):
         g.profile([(y - 0.009, 0.062), (y + 0.014, 0.062), (y + 0.011, TIP + 0.0015),
                    (y + 0.006, TIP + 0.0045), (y - 0.001, TIP + 0.0045), (y - 0.006, TIP + 0.0015)],
-                  0.003, "metal", x=side * 0.0088, bevel=0.0009)
+                  0.003, "metal", "sight_front", x=side * 0.0088, bevel=0.0009)
     g.box(0.543, 0.569, 0.06, 0.066, 0.0206, "metal", bevel=0.0012)
     hider = g.lathe([(0.744, 0.0), (0.744, 0.0125), (0.748, 0.0135), (0.766, 0.0135),
                      (0.77, 0.0122), (0.806, 0.0152), (0.812, 0.0142), (0.812, 0.0)], "metal",

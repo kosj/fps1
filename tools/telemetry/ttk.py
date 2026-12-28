@@ -21,6 +21,7 @@ DEFAULTS = {
     "magazine_size": 30, "reload_time": 1.9, "empty_reload_scale": 1.2, "shell_time": 0.0,
     "ads_time": 0.2, "ads_fov": 55.0, "sprint_out": 0.2, "ads_spread_deg": 0.15,
     "recoil_recovery": 10.0, "pellet_spread_deg": 0.0, "ads_pellet_spread_deg": 0.0, "ads_recoil_scale": 0.5,
+    "recoil_loop": 1,
 }
 DISTANCES = [5, 10, 20, 30, 45, 60]
 ## 사람의 조준 오차(도, 시야각 55도일 때의 표준 편차). 배율이 높으면 그만큼 준다.
@@ -32,7 +33,7 @@ RECOIL_LEFT = 0.25
 ## 쏘기를 멈추고 이만큼(초) 지나야 조준점이 돌아온다(game/weapons/recoil.gd의 HOLD_TIME).
 RECOIL_HOLD = 0.12
 TRIALS = 1500
-## 몸(hit_math.gd와 같은 상자): 몸통 폭의 절반, 몸통 위 끝, 가슴 아래 끝, 머리의 절반.
+## 몸(hit_math.gd와 같은 크기): 몸통과 머리의 반지름은 옆에서 본 폭의 절반이다. 몸통 위 끝, 가슴 아래 끝.
 BODY_HALF, BODY_TOP, CHEST_BOTTOM, HEAD_HALF = 0.3, 1.52, 1.1, 0.14
 AIM_HEIGHT = 1.3
 
@@ -77,6 +78,12 @@ def zone_at(x, y):
     return ""
 
 
+def kick_at(w, index):
+    """이어 쏜 index번째 발의 반동. 패턴이 끝나면 마지막 recoil_loop발을 되풀이한다(weapon_state.gd)."""
+    size, loop = len(w["pattern"]), max(int(w["recoil_loop"]), 1)
+    return w["pattern"][index if index < size else size - loop + (index - size) % loop]
+
+
 def human_time(w, distance, health, rng):
     """정조준부터 쓰러뜨릴 때까지의 평균 시간(초). 탄창 하나로 못 잡으면 재장전까지 더한다."""
     error = AIM_ERROR * (STEADY + (1.0 - STEADY) * w["ads_fov"] / 55.0)
@@ -91,7 +98,7 @@ def human_time(w, distance, health, rng):
         time = w["ads_time"]
         fired = 0
         while left > 0 and time < 12.0:
-            kick = w["pattern"][min(fired, len(w["pattern"]) - 1)]
+            kick = kick_at(w, fired)
             loose = error + kick_share * math.hypot(*kick) * (fired > 0)
             aim_x, aim_y = rng.gauss(0, loose), rng.gauss(0, loose)
             for _pellet in range(int(w["pellets"])):

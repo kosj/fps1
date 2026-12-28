@@ -25,9 +25,9 @@ func add(
 	killer: String, killer_color: Color, victim: String, victim_color: Color,
 	headshot: bool, mine: bool, how := []
 ) -> void:
-	var style := UiStyle.box(Color(0.0, 0.0, 0.0, 0.5))
+	var style := UiStyle.box(UiStyle.HUD_PANEL)
 	if mine:
-		style = UiStyle.stripe_box(Color(0.0, 0.0, 0.0, 0.62), UiStyle.ACCENT, 3)
+		style = UiStyle.stripe_box(UiStyle.HUD_PANEL, UiStyle.ACCENT, 3)
 	var line := UiStyle.panel(UiStyle.margins(style, 8, 2))
 	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var row := UiStyle.row(7)

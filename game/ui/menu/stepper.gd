@@ -1,5 +1,6 @@
 extends HBoxContainer
 ## 숫자를 - 와 + 로 고르는 칸(봇 수 등). 손가락으로 누르기 좋은 크기다. 끝에 닿은 쪽 단추는 꺼진다.
+## name_it을 부르면 숫자 바로 밑에 무엇의 수인지 적는다(위에 제목을 둘 자리가 없는 낮은 화면).
 
 signal value_changed(value: float)
 
@@ -19,6 +20,7 @@ var value := 5.0:
 var _less: Button
 var _more: Button
 var _number: Label
+var _middle: VBoxContainer
 
 
 func _init(minimum: float, maximum: float, start: float) -> void:
@@ -31,10 +33,19 @@ func _init(minimum: float, maximum: float, start: float) -> void:
 	_number.custom_minimum_size.x = 44.0
 	_number.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_number.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	add_child(_number)
+	_middle = UiStyle.column(-4)
+	_middle.alignment = BoxContainer.ALIGNMENT_CENTER
+	_middle.add_child(_number)
+	add_child(_middle)
 	_more = _button("plus", 1.0)
 	add_child(_more)
 	value = start
+
+
+func name_it(text: String) -> void:
+	var label := UiStyle.caption(text)
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_middle.add_child(label)
 
 
 func _button(sign_name: String, by: float) -> Button:

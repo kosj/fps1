@@ -80,8 +80,12 @@ void fragment() {
 		SPECULAR = 0.3 * light.x;
 		ALBEDO = color;
 		AO = orm.r * light.x;
-		EMISSION = color * bounced(light.y, world_position, n) * orm.r;
 		sun_visible = sun_visibility(world_position, n, false);
+#ifdef THIRD_PERSON
+		EMISSION = color * bounced(light.y, world_position, n) * orm.r;
+#else
+		EMISSION = color * held_glow(light.y, world_position, n, NORMAL, sun_visible) * orm.r;
+#endif
 	}
 }
 

@@ -22,7 +22,7 @@ const MIN_UI_SCALE := 0.8
 const MAX_UI_SCALE := 2.0
 ## 휴대폰은 화면이 작아 같은 배율로는 글자가 작게 보이므로 기본값을 키운다.
 const BASE_SIZE := Vector2(1280.0, 720.0)
-const PORTRAIT_WIDTH := 780.0
+const PORTRAIT_WIDTH := 720.0
 const MOBILE_UI_SCALE := 1.5
 ## UI 크기를 키워도 화면이 이보다 좁아지지는 않는다(모든 화면이 이 크기까지는 넘치지 않는다).
 const MIN_CANVAS := Vector2(640.0, 360.0)
@@ -47,6 +47,12 @@ const MIN_RENDER_SCALE := 0.5
 const LOW_RENDER_SCALE := 0.75
 ## 화면 왼쪽 위의 FPS 표시.
 const SHOW_FPS := "video/show_fps"
+
+## 설정 화면이 바꾸는 값 가운데 여기 있는 것(options.gd의 목록과 음량은 따로). 모두 되돌리기가 쓴다.
+const TUNED := [
+	SENSITIVITY, ADS_SENSITIVITY, TOUCH_OPACITY, FOV, LOW_GRAPHICS, RENDER_SCALE, UI_SCALE,
+	SHOW_FPS, TOUCH_MODE,
+]
 
 ## 값을 쓰거나 지울 때마다 오르는 번호. 매 프레임 그리는 화면이 다시 읽을 때를 안다.
 static var revision := 0

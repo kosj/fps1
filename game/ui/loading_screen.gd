@@ -15,7 +15,7 @@ const FADE := 0.25
 const TIPS := [
 	"Sprint, then crouch to slide. You can shoot while sliding.",
 	"Jump at a ledge to climb it.",
-	"Reload behind cover. Switching to the pistol is faster than reloading.",
+	"Reload behind cover. Switching to your sidearm is faster than reloading.",
 	"Unsuppressed shots show you on the enemy minimap.",
 	"Three kills without dying calls in a UAV.",
 	"Aim down sights before the fight, not during it.",
@@ -119,9 +119,10 @@ static func _pick_tip() -> String:
 ## 글자가 놓이는 아래쪽을 어둡게 하는 그늘.
 static func _shadow() -> TextureRect:
 	var gradient := Gradient.new()
-	gradient.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	gradient.offsets = PackedFloat32Array([0.0, 0.3, 0.58, 1.0])
 	gradient.colors = PackedColorArray([Color(0.02, 0.025, 0.03, 0.35),
-		Color(0.02, 0.025, 0.03, 0.3), Color(0.02, 0.025, 0.03, 0.96)])
+		Color(0.02, 0.025, 0.03, 0.3), Color(0.02, 0.025, 0.03, 0.8),
+		Color(0.02, 0.025, 0.03, 0.96)])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
 	texture.fill_to = Vector2(0.0, 1.0)

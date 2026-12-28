@@ -99,6 +99,6 @@ func _card(index: int, entry: Array) -> Control:
 	name_label.set_meta("may_trim", true)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(name_label)
-	column.add_child(UiStyle.caption("%d pts  ·  %d / %d" % [
+	column.add_child(UiStyle.caption("%d pts  ·  %d K  %d D" % [
 		int(entry[2]), int(entry[3]), int(entry[4])], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
 	return plate

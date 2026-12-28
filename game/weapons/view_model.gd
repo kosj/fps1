@@ -9,6 +9,7 @@ extends Node3D
 const Spring := preload("res://game/core/spring.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
+const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
 const ThrowRig := preload("res://game/weapons/throw_rig.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const HIP_POSITION := Vector3(0.17, -0.17, -0.3)
@@ -20,6 +21,7 @@ const SPRINT_IN := 6.0
 const RELOAD_POSES := {
 	"mag": [Vector3(-0.06, 0.05, 0.0), Vector3(0.26, 0.32, -0.55)],
 	"pistol": [Vector3(-0.07, 0.1, 0.0), Vector3(0.42, 0.42, -0.6)],
+	"revolver": [Vector3(-0.09, 0.1, 0.02), Vector3(0.5, 0.3, -0.22)],
 	"bolt": [Vector3(-0.05, 0.04, 0.0), Vector3(0.18, 0.26, -0.42)],
 	"belt": [Vector3(-0.07, -0.03, -0.02), Vector3(0.02, 0.34, 0.12)],
 	"shells": [Vector3(-0.05, 0.05, 0.02), Vector3(0.34, 0.32, -0.75)],
@@ -111,6 +113,8 @@ var _left_active: Node3D
 var _mag: Node3D
 var _action: Node3D
 var _cover: Node3D
+## 리볼버의 실린더와 공이치기(다른 총은 null).
+var _cylinder: CylinderRig
 ## 왼손에 쥔 산탄 한 발(한 발씩 넣는 총에서만 보인다).
 var _hand_shell: Node3D
 var _mag_rest := Vector3.ZERO
@@ -173,7 +177,8 @@ func set_weapon(data: Resource) -> void:
 	_action_rest = _action.position if _action != null else Vector3.ZERO
 	# 부착물(조준경, 총구 장치, 확장 탄창)과 재질. 총구 장치를 달면 화염이 그 끝으로 옮겨 간다.
 	var muzzle_at := GunLook.prepare(_model, _data, true)
-	_mag_hand = _mag_hold(_mag as MeshInstance3D)
+	_cylinder = CylinderRig.of(_model)
+	_mag_hand = _mag_hold(_mag as MeshInstance3D) if _cylinder == null else _cylinder.hand_hold()
 	_flash_energy = 0.4 if _data.suppressed else 2.5
 	if _muzzle_mesh != null:
 		_muzzle_mesh.position = muzzle_at
@@ -205,7 +210,9 @@ func kick(kick_deg: Vector2) -> void:
 	var yaw := deg_to_rad(-kick_deg.x) * 20.0
 	_rotation_spring.add_impulse(Vector3(pitch, yaw, 0.0))
 	_flash_left = FLASH_TIME
-	if _data != null and _data.hand_cycled():
+	if _cylinder != null:
+		_cylinder.fire()
+	elif _data != null and _data.hand_cycled():
 		_cycle_time = -CYCLE_DELAY
 	else:
 		_action_kick = 1.0
@@ -358,6 +365,8 @@ func _place_parts(delta: float) -> void:
 	if _cover != null:
 		var turned := Basis(Vector3.RIGHT, COVER_OPEN * _track.cover * weight)
 		_cover.transform = Transform3D(turned, COVER_HINGE - turned * COVER_HINGE)
+	if _cylinder != null:
+		_cylinder.update(_track, weight, drop, delta)
 
 	var shown := not (_hide_when_aimed and aim_blend > 0.85)
 	if _model != null:

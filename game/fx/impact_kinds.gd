@@ -20,18 +20,18 @@ const FAMILIES := {
 ## chunks [개수, 칸, 크기], tone 표면 색에 곱하는 밝기(먼지와 부스러기는 겉보다 밝다).
 const LOOKS := {
 	"concrete": {"hole": [FxHub.HOLE_CONCRETE, 2], "size": 0.17, "dust": [4, 0.34, 0.75],
-		"sparks": 2, "chunks": [4, FxHub.CHUNK, 0.035], "tone": 1.25},
+		"sparks": 2, "chunks": [4, FxHub.CHUNK, 0.035], "tone": 1.6},
 	"metal": {"hole": [FxHub.HOLE_METAL, 2], "size": 0.10, "dust": [1, 0.2, 0.4],
-		"sparks": 9, "chunks": [0, FxHub.CHUNK, 0.02], "tone": 1.3},
-	"wood": {"hole": [FxHub.HOLE_WOOD, 2], "size": 0.15, "dust": [2, 0.26, 0.55],
-		"sparks": 0, "chunks": [6, FxHub.SPLINTER, 0.10], "tone": 1.35},
+		"sparks": 9, "chunks": [0, FxHub.CHUNK, 0.02], "tone": 1.6},
+	"wood": {"hole": [FxHub.HOLE_WOOD, 2], "size": 0.12, "dust": [2, 0.26, 0.55],
+		"sparks": 0, "chunks": [6, FxHub.SPLINTER, 0.10], "tone": 1.7},
 	"snow": {"hole": [FxHub.HOLE_SOFT, 1], "size": 0.2, "dust": [6, 0.4, 0.95],
-		"sparks": 0, "chunks": [3, FxHub.SPRAY, 0.16], "tone": 1.5},
+		"sparks": 0, "chunks": [3, FxHub.SPRAY, 0.16], "tone": 1.45},
 	"dirt": {"hole": [FxHub.HOLE_SOFT, 1], "size": 0.2, "dust": [6, 0.42, 0.9],
-		"sparks": 0, "chunks": [5, FxHub.CHUNK, 0.035], "tone": 1.05},
-	"brick": {"hole": [FxHub.HOLE_BRICK, 1], "size": 0.2, "dust": [6, 0.4, 0.85],
-		"sparks": 1, "chunks": [6, FxHub.CHUNK, 0.045], "tone": 1.2},
-	"glass": {"hole": [FxHub.HOLE_CONCRETE, 2], "size": 0.16, "dust": [1, 0.2, 0.4],
+		"sparks": 0, "chunks": [5, FxHub.CHUNK, 0.035], "tone": 1.3},
+	"brick": {"hole": [FxHub.HOLE_BRICK, 1], "size": 0.15, "dust": [6, 0.4, 0.85],
+		"sparks": 1, "chunks": [6, FxHub.CHUNK, 0.045], "tone": 1.6},
+	"glass": {"hole": [FxHub.HOLE_CONCRETE, 2], "size": 0.13, "dust": [1, 0.2, 0.4],
 		"sparks": 3, "chunks": [8, FxHub.CHUNK, 0.03], "tone": 2.5},
 }
 ## 상자 면 위의 점도 안으로 치는 여유(m).
@@ -61,11 +61,10 @@ static func kind_at(boxes: Array, point: Vector3) -> String:
 	return found
 
 
-## 먼지와 탄흔 둘레의 색: 표면의 색조를 갈래의 밝기만큼 밝힌 것.
+## 먼지와 탄흔 둘레의 색: 눈에 보이는 표면의 색을 갈래의 밝기만큼 밝힌 것(깨진 속은 겉보다 밝다).
 static func dust_color(kind: String) -> Color:
-	var spec: Dictionary = Surfaces.KINDS.get(kind, {})
-	var tint: Color = spec.get("tint", Color(0.6, 0.6, 0.6))
+	var base := Surfaces.average(kind)
 	var tone := float(LOOKS[family(kind)]["tone"])
 	return Color(
-		minf(tint.r * tone, 0.95), minf(tint.g * tone, 0.95), minf(tint.b * tone, 0.95)
+		minf(base.r * tone, 0.95), minf(base.g * tone, 0.95), minf(base.b * tone, 0.95)
 	)

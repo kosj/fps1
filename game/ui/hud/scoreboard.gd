@@ -1,5 +1,5 @@
 extends PanelContainer
-## 점수판: 왼쪽 내 팀, 오른쪽 적 팀. 팀마다 색 띠 머리글(이름과 점수 합계),
+## 점수판: 왼쪽 내 팀, 오른쪽 적 팀. 팀마다 색 띠 머리글(이름과 경기 점수, 위의 점수 막대와 같은 수),
 ## 줄마다 이름·점수·킬·데스와 방식별 목표 기록(점령 CAPS, 군번줄 TAGS, 하드포인트 TIME).
 ## 점수가 높은 순이다. 내 줄은 밝은 띠, 봇은 이름 뒤에 작은 로봇 표시.
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
@@ -18,6 +18,9 @@ const NUMBER_WIDTH := 28.0
 var compact := false
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
 var solo := false
+## 경기 점수 [내 팀, 적]. 비어 있으면 머리글에 수를 쓰지 않는다. 사람 점수의 합이 아니라 승패를 정한 수다
+## (합을 쓰면 VICTORY 4 - 3 아래에 400과 1000이 나와 진 것처럼 보인다).
+var totals: Array = []
 ## 점수판이 쓸 수 있는 너비.
 var room := 700.0
 
@@ -44,7 +47,7 @@ func _init() -> void:
 ## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 점수와 목표가 없으면
 ## (예전 서버) 킬로 점수를 셈한다. objective는 목표 칸 머리글이고 비어 있으면 칸이 없다.
 func set_lines(lines: Array, own_team: int, objective := "") -> void:
-	var content_hash := [lines, own_team, compact, objective, solo, room].hash()
+	var content_hash := [lines, own_team, compact, objective, solo, room, totals].hash()
 	if content_hash == _hash:
 		return
 	_hash = content_hash
@@ -71,11 +74,8 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 				ranks = "RANK %d - %d" % [half + 1, maxi(ranked.size(), half + 1)]
 			column.add_child(_header(ranks, -1, UiStyle.ACCENT))
 		else:
-			var total := 0
-			for line: Array in members:
-				total += _score(line)
 			var color := UiStyle.ally() if side == 0 else UiStyle.enemy()
-			column.add_child(_header(HEADERS[side], total, color))
+			column.add_child(_header(HEADERS[side], header_total(totals, side), color))
 		column.add_child(_row(headings, false, false, -1, true))
 		for index in members.size():
 			var line: Array = members[index]
@@ -84,6 +84,11 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 				cells.append(_objective_text(line, objective))
 			column.add_child(_row(cells, bool(line[4]), bool(line[5]) if line.size() > 5 else false,
 				index, false))
+
+
+## 머리글에 쓸 수(side 0은 내 팀). 경기 점수를 모르면 -1(쓰지 않는다).
+static func header_total(scores: Array, side: int) -> int:
+	return int(scores[side]) if side < scores.size() else -1
 
 
 ## 두 팀을 나란히 또는 위아래로 놓고, 한 팀 칸의 너비를 돌려준다. extra는 목표 칸 너비.
@@ -124,7 +129,7 @@ func _header(title: String, score: int, color: Color) -> Control:
 	row.add_child(title_label)
 	if score < 0:
 		return plate
-	var total := UiStyle.label(str(score), UiStyle.SIZE_S if compact else UiStyle.SIZE_L, color,
+	var total := UiStyle.label(str(score), UiStyle.SIZE_S if compact else UiStyle.SIZE_L, Color.WHITE,
 		UiStyle.FONT_DISPLAY)
 	row.add_child(total)
 	return plate
@@ -134,7 +139,7 @@ func _row(cells: Array, me: bool, bot: bool, index: int, heading: bool) -> Contr
 	var back := Color(1, 1, 1, 0.06 if index % 2 == 0 else 0.02)
 	var style := UiStyle.box(Color(0, 0, 0, 0) if heading else back)
 	if me:
-		style = UiStyle.stripe_box(Color(UiStyle.own(), 0.2), UiStyle.own(), 3)
+		style = UiStyle.stripe_box(Color(UiStyle.own(), 0.14), UiStyle.own(), 3)
 	var plate := UiStyle.panel(UiStyle.margins(style, 8 if compact else 10,
 		-1 if compact else (0 if heading else 2)))
 	var row := UiStyle.row(6)

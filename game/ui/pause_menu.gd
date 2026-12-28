@@ -7,6 +7,8 @@ extends CanvasLayer
 ## 네트워크 대전은 멈추지 않으므로 화면만 가리고 조작을 쉰다. 설정은 바꾸는 대로 내 플레이어에 적용한다.
 
 signal menu_requested
+## 색 조합을 바꿨다. 이미 서 있는 병사들의 옷 색도 바꿔야 한다.
+signal colors_changed
 
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -212,7 +214,8 @@ func _build_briefing() -> void:
 	var info := _info()
 	var mode := str(info.get("mode", ""))
 	if not mode.is_empty():
-		var title := UiStyle.label(ModeLine.title(mode), 44 if short else 64, Color.WHITE,
+		var small := short or UiScreen.is_narrow(_canvas)
+		var title := UiStyle.label(ModeLine.title(mode), 44 if small else 64, Color.WHITE,
 			UiStyle.display_font())
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(title)
@@ -225,14 +228,17 @@ func _build_briefing() -> void:
 	else:
 		column.add_child(UiStyle.label("SHOOTING RANGE", 44, Color.WHITE, UiStyle.display_font()))
 	column.add_child(UiStyle.spacer(0.0, 4.0 if short else 14.0))
-	resume_button = MenuKit.icon_button("CLICK TO PLAY", "computer-mouse", "PrimaryButton")
+	var touch := _touch()
+	resume_button = MenuKit.icon_button("TAP TO PLAY" if touch else "CLICK TO PLAY",
+		"hand-pointer" if touch else "computer-mouse", "PrimaryButton")
 	resume_button.custom_minimum_size = Vector2(320.0, 58.0 if short else 68.0)
 	resume_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	resume_button.pressed.connect(resume)
 	MenuKit.first_focus(resume_button)
 	column.add_child(resume_button)
 	column.add_child(UiStyle.spacer(0.0, 4.0 if short else 14.0))
-	column.add_child(_first_keys())
+	if not touch:
+		column.add_child(_first_keys())
 	var back := MenuKit.icon_button("MENU", "right-from-bracket", "GhostButton")
 	back.pressed.connect(func() -> void: menu_requested.emit())
 	var inset := UiScreen.insets(self)
@@ -248,7 +254,7 @@ func _first_keys() -> Control:
 	grid.add_theme_constant_override("v_separation", 8)
 	for item: Array in FIRST_KEYS:
 		var row := UiStyle.row(8)
-		var cap := KeyCap.new(KeyCap.key_of(item[0]))
+		var cap := KeyCap.of_action(item[0])
 		cap.custom_minimum_size.x = 48.0
 		row.add_child(cap)
 		row.add_child(UiStyle.label(item[1], UiStyle.SIZE_S))
@@ -327,7 +333,7 @@ func _actions(side: float, tall: bool) -> Control:
 	scroll.size_flags_horizontal = Control.SIZE_FILL
 	scroll.custom_minimum_size.x = side + 16.0
 	resume_button = MenuKit.icon_button("RESUME", "play", "PrimaryButton")
-	resume_button.custom_minimum_size.y = 50.0 if short else 58.0
+	resume_button.custom_minimum_size.y = UiScreen.tap(50.0 if short else 58.0)
 	resume_button.pressed.connect(resume)
 	MenuKit.first_focus(resume_button)
 	list.add_child(resume_button)
@@ -419,6 +425,8 @@ func _is_editing() -> bool:
 
 func _on_setting_changed(key: String) -> void:
 	LiveSettings.apply(self, _player(), key)
+	if key == "palette":
+		colors_changed.emit()
 	if key == Settings.TOUCH_MODE:
 		_build.call_deferred()
 

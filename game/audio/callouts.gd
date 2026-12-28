@@ -125,8 +125,11 @@ func _check_rules(before: Dictionary, now: Dictionary, said: Array) -> void:
 
 ## 섬멸전의 라운드(Elimination.status: [라운드, 남은 시간, 앞 라운드를 딴 팀, 쉬는 중인지]).
 static func _check_round(before: Array, now: Array, team: int, said: Array) -> void:
-	if bool(now[3]) and not bool(before[3]) and int(now[2]) >= 0:
-		said.append("round_won" if int(now[2]) == team else "round_lost")
+	if bool(now[3]) and not bool(before[3]):
+		if int(now[2]) < 0:
+			said.append("round_draw")
+		else:
+			said.append("round_won" if int(now[2]) == team else "round_lost")
 	elif int(now[0]) > int(before[0]):
 		said.append("round_next")
 

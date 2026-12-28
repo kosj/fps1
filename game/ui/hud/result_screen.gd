@@ -63,6 +63,7 @@ func show_result(outcome: String, own: int, other: int, podium: Array) -> void:
 		_shape = Vector3i(-1, -1, -1)
 	_fit()
 	_banner.show_result(outcome, own, other, podium)
+	board.totals = [own, other]
 
 
 ## 매 상태마다: 내 성적과 남은 시간. info는 hud.gd의 follow가 받은 것.
@@ -177,6 +178,7 @@ func _build() -> void:
 func _refill() -> void:
 	if not _last_result.is_empty():
 		_banner.show_result(_last_result[0], _last_result[1], _last_result[2], _last_result[3])
+		board.totals = [_last_result[1], _last_result[2]]
 	if not _last_lines.is_empty():
 		set_lines(_last_lines[0], _last_lines[1], _last_lines[2], _last_lines[3])
 	if not _last_info.is_empty():
@@ -216,6 +218,10 @@ func _bar(room: float, short: bool) -> Control:
 	if can_skip:
 		var go := _action("continue", "forward", stacked, "PrimaryButton")
 		MenuKit.first_focus(go)
+		if stacked and grid.get_child_count() % 2 == 1:
+			# 두 칸씩 놓다가 혼자 남으면 한 줄을 다 쓴다.
+			grid.remove_child(go)
+			bar.add_child(go)
 	return bar
 
 

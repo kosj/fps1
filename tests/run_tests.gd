@@ -13,10 +13,12 @@ const SUITES := {
 	"rounds": preload("res://tests/test_rounds.gd"),
 	"progress": preload("res://tests/test_progress.gd"),
 	"weapons": preload("res://tests/test_weapons.gd"),
+	"trigger": preload("res://tests/test_trigger.gd"),
 	"domination": preload("res://tests/test_domination.gd"),
 	"touch": preload("res://tests/test_touch.gd"),
 	"controls": preload("res://tests/test_controls.gd"),
 	"ui": preload("res://tests/test_ui.gd"),
+	"readability": preload("res://tests/test_readability.gd"),
 	"nav": preload("res://tests/test_nav.gd"),
 	"rules": preload("res://tests/test_rules.gd"),
 	"minimap": preload("res://tests/test_minimap.gd"),
@@ -28,6 +30,8 @@ const SUITES := {
 	"attachments": preload("res://tests/test_attachments.gd"),
 	"grenades": preload("res://tests/test_grenades.gd"),
 	"sounds": preload("res://tests/test_sounds.gd"),
+	"reload_sounds": preload("res://tests/test_reload_sounds.gd"),
+	"voice_pool": preload("res://tests/test_voice_pool.gd"),
 	"audio_gate": preload("res://tests/test_audio_gate.gd"),
 	"callouts": preload("res://tests/test_callouts.gd"),
 	"audio": preload("res://tests/test_audio.gd"),
@@ -40,6 +44,7 @@ const SUITES := {
 	"look": preload("res://tests/test_look.gd"),
 	"layout": preload("res://tests/test_layout.gd"),
 	"gun_motion": preload("res://tests/test_gun_motion.gd"),
+	"soldier": preload("res://tests/test_soldier.gd"),
 }
 
 

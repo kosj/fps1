@@ -2,7 +2,9 @@ extends RefCounted
 ## 맵의 겉모양 검사: 소품과 자국이 제자리에 있는지, 쓰는 소품이 꾸러미에 있는지, 빛 볼륨의 열쇠.
 ## 소품에는 충돌이 없으므로 길 한가운데에 서거나 엄폐물을 높여 보이게 하면 안 된다.
 
+const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
 const Props := preload("res://game/world/props.gd")
+const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const MAPS := ["depot", "compound", "outpost", "harbor", "refinery"]
@@ -154,4 +156,33 @@ static func _wall_fault(place: Transform3D, shape: AABB, boxes: Array, arena: Ve
 			return "is buried in a box"
 	if place.origin.y < COVER_TOP and shape.size.z > REACH:
 		return "sticks out %.2f m into the way" % shape.size.z
+	return ""
+
+
+## 탄흔과 먼지는 벽의 눈에 보이는 색에서 나온다: 적어 둔 평균 색이 실제 그림과 맞아야 한다.
+func test_surface_colors_match_their_pictures() -> String:
+	for name: String in Surfaces.MEANS:
+		var picture := Image.load_from_file(
+			ProjectSettings.globalize_path("%s%s_diff.jpg" % [Surfaces.TEXTURE_DIR, name])
+		)
+		picture.convert(Image.FORMAT_RGBF)
+		picture.resize(64, 64, Image.INTERPOLATE_TRILINEAR)
+		var total := Color.BLACK
+		for y in 64:
+			for x in 64:
+				total += picture.get_pixel(x, y).srgb_to_linear() / 4096.0
+		var seen := total.linear_to_srgb()
+		var listed: Color = Surfaces.MEANS[name]
+		if absf(seen.get_luminance() - listed.get_luminance()) > 0.04:
+			return "%s looks like %s but is listed as %s" % [name, seen, listed]
+	return ""
+
+
+## 새로 난 탄흔은 벽보다 조금 밝을 뿐, 흰 종이처럼 튀지 않는다.
+func test_bullet_marks_stay_close_to_the_wall() -> String:
+	for kind: String in Surfaces.KINDS:
+		var wall := Surfaces.average(kind).get_luminance()
+		var mark := ImpactKinds.dust_color(kind).get_luminance()
+		if mark < wall or (mark > wall * 1.9 and mark - wall > 0.22):
+			return "%s: a mark of %.2f on a wall of %.2f" % [kind, mark, wall]
 	return ""
