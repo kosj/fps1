@@ -32,7 +32,7 @@ USER game
 ENV PORT=10000 BOTS=5 GAME_MODE=rotate MAX_PEOPLE=12
 EXPOSE 10000
 # 접속을 받는 중인지. 서버는 WebSocket만 말하므로 문이 열리는지만 본다(이미지에 curl이 없다).
-HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --start-interval=2s \
+HEALTHCHECK --interval=10s --timeout=5s --start-period=60s \
     CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/${PORT}"]
 # 새 버전으로 바뀔 때(SIGTERM) 접속한 사람들에게 알리고 끝나게 한다.
 CMD ["/app/tools/serve.sh"]
