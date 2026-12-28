@@ -1,15 +1,17 @@
 extends "res://maps/arena_base.gd"
 ## 다섯 번째 맵 "Refinery". 해 질 녘 금빛이 도는 정유 공장의 콘크리트 마당. 가장 큰 맵이다.
-## 한가운데에 쌍둥이 증류탑이 서 있고 그 사이가 거점 B다.
+## 마당을 S자로 가르는 1.8 m 깊이의 배수로가 있고, 한가운데 쌍둥이 증류탑 사이 그 바닥이 거점 B다.
 ##
 ## 크기 64 x 80 m. 0팀은 +z(남쪽, 주황 띠), 1팀은 -z(북쪽, 청록 띠)에서 시작한다.
+## 진영은 탱크 기지다. 크고 둥근 탱크 둘과 배관 묶음 사이로 나간다.
 ## 세 길(0팀에서 본 모습. 1팀은 180도 돌린 것이라 똑같다):
 ## - 왼쪽: 탱크 마당(거점 A). 둥근 탱크와 컨테이너 사이로 난 긴 시야의 길.
-## - 가운데: 증류탑 아래(거점 B). 펌프와 계단이 엄폐가 되는 중거리 싸움이고 머리 위로 다리가 지난다.
-## - 오른쪽: 펌프실을 지나는 근접전, 또는 그 바깥의 좁은 길. 상대 탱크 마당(거점 C)으로 나간다.
-## 높은 자리(3.2 m): 조종실과 옥상, 배관 다리, 탱크 마당 옆 배관 길이 모두 이어진다.
+## - 가운데: 배수로. 진영 앞에서 거점 B까지 몸을 숨기고 간다. 땅 위의 마당은 그 옆으로 트여 있다.
+## - 오른쪽: 펌프실을 지나는 근접전. 상대 탱크 마당(거점 C)으로 나간다.
+## 높이가 셋이다: 배수로 바닥(-1.8 m), 땅, 그리고 조종실과 옥상, 배관 다리, 배관 길이 이어진 3.2 m.
 ## - 오르는 길은 반쪽마다 셋: 옥상 바깥 계단, 배관 길 남쪽 계단, 증류탑 옆 계단.
-## - 맞서는 자리: 조종실 창과 배관 길이 가운데를 사이에 두고 마주 본다.
+## - 거점 B로 내려가는 길은 반쪽마다 셋: 배수로, 남쪽 비탈, 서쪽 비탈. 다리에서 뛰어내릴 수도 있다.
+## - 맞서는 자리: 조종실 창과 배관 길이 가운데를 사이에 두고 마주 본다. 다리에서는 배수로가 내려다보인다.
 ## 생존에서 지키기 좋은 곳은 조종실과 옥상이다.
 
 const RefineryDressing := preload("res://maps/refinery/refinery_dressing.gd")
@@ -37,25 +39,30 @@ const ROOF := 6.2
 ## 가운데 선 위의 배관 묶음(다리보다 높이 지난다): [중심, 크기].
 const PIPE_RACK := [Vector3(0.0, 6.35, 0.0), Vector3(33.0, 0.7, 3.4)]
 const POST := Vector3(0.35, 6.0, 0.35)
+## 배수로 바닥의 높이와 너비.
+const DITCH := -1.8
+const DITCH_WIDE := 4.6
+## 배수로와 거기로 내려가는 비탈의 자리. [가운데, 크기(x, z), 깊이].
+const HALF_PITS := [
+	[Vector3(-9.5, 0.0, 12.65), Vector2(DITCH_WIDE, 20.7), -DITCH],
+	[Vector3(-13.6, 0.0, 0.0), Vector2(3.6, 2.4), -DITCH],
+	[Vector3(0.6, 0.0, 4.1), Vector2(2.4, 3.6), -DITCH],
+	[Vector3(-5.4, 0.0, 14.0), Vector2(3.6, 2.4), -DITCH],
+]
+const CENTER_PITS := [[Vector3.ZERO, Vector2(23.6, DITCH_WIDE), -DITCH]]
 
 const HALF_OBJECTS := [
-	# 진영 앞 담(z = 29)과 틈 뒤의 가림막(z = 32.2)
-	[Vector3(-30.25, 1.6, 29.0), Vector3(3.5, 3.2, 0.6), WALL],
-	[Vector3(-20.0, 1.6, 29.0), Vector3(11.0, 3.2, 0.6), WALL],
-	[Vector3(-6.5, 1.6, 29.0), Vector3(10.0, 3.2, 0.6), WALL],
-	[Vector3(7.0, 1.6, 29.0), Vector3(11.0, 3.2, 0.6), WALL],
-	[Vector3(21.0, 1.6, 29.0), Vector3(11.0, 3.2, 0.6), WALL],
-	[Vector3(30.75, 1.6, 29.0), Vector3(2.5, 3.2, 0.6), WALL],
-	[Vector3(-27.0, 1.6, 32.2), Vector3(7.0, 3.2, 0.6), WALL],
-	[Vector3(-13.0, 1.6, 32.2), Vector3(7.0, 3.2, 0.6), WALL],
-	[Vector3(0.0, 1.6, 32.2), Vector3(7.0, 3.2, 0.6), WALL],
-	[Vector3(14.0, 1.6, 32.2), Vector3(7.0, 3.2, 0.6), WALL],
-	[Vector3(28.5, 1.6, 32.2), Vector3(7.0, 3.2, 0.6), WALL],
-	# 진영 안
-	[Vector3(-9.6, 1.25, 37.6), Vector3(2.0, 2.5, 3.0), CONTAINER],
-	[Vector3(9.6, 1.25, 37.6), Vector3(2.0, 2.5, 3.0), CONTAINER],
-	[Vector3(-20.0, 0.6, 35.0), Vector3(3.0, 1.2, 1.2), "crate"],
-	[Vector3(21.0, 0.6, 35.0), Vector3(3.0, 1.2, 1.2), "crate"],
+	# 진영 앞줄: 큰 탱크 둘(HALF_ROUNDS) 사이의 배관 묶음과 담, 틈 뒤의 가림막
+	[Vector3(-3.2, 1.3, 29.4), Vector3(5.6, 2.6, 1.8), PUMP],
+	[Vector3(-29.4, 1.6, 28.4), Vector3(5.2, 3.2, 0.6), WALL],
+	[Vector3(18.4, 1.6, 30.0), Vector3(5.0, 3.2, 0.6), WALL],
+	[Vector3(29.0, 1.6, 30.0), Vector3(6.0, 3.2, 0.6), WALL],
+	[Vector3(-24.2, 1.6, 33.4), Vector3(6.0, 3.2, 0.6), WALL],
+	[Vector3(-8.0, 1.3, 35.0), Vector3(6.1, 2.6, 2.45), CONTAINER],
+	[Vector3(1.0, 1.3, 35.4), Vector3(6.1, 2.6, 2.45), CONTAINER],
+	[Vector3(15.6, 1.25, 34.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	[Vector3(23.6, 1.6, 33.6), Vector3(6.4, 3.2, 0.6), WALL],
+	[Vector3(-28.6, 0.6, 36.4), Vector3(3.0, 1.2, 1.2), "crate"],
 	# 탱크 마당(거점 A)과 그 북쪽
 	[Vector3(-24.6, 1.25, 8.0), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(-19.4, 0.6, 9.4), Vector3(2.0, 1.2, 2.0), "crate"],
@@ -68,19 +75,24 @@ const HALF_OBJECTS := [
 	# 배관 길 밑의 펌프 벽. 틈: z 1 ~ 4.5, 8.5 ~ 12, 16 ~ 18.
 	[Vector3(-14.0, 1.475, 6.5), Vector3(1.4, 2.95, 4.0), PUMP],
 	[Vector3(-14.0, 1.475, 14.0), Vector3(1.4, 2.95, 4.0), PUMP],
-	# 가운데 길
+	# 가운데 마당
 	[Vector3(-1.0, 1.25, 11.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(-8.2, 0.6, 10.0), Vector3(3.0, 1.2, 1.2), PUMP],
 	[Vector3(4.6, 1.25, 17.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
-	[Vector3(-5.6, 1.25, 20.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
-	[Vector3(0.4, 0.5, 22.6), Vector3(3.0, 1.0, 0.6), "barrier"],
-	[Vector3(-9.6, 0.6, 16.8), Vector3(2.0, 1.2, 2.0), "crate"],
-	[Vector3(6.0, 0.5, 9.0), Vector3(3.0, 1.0, 0.6), "barrier"],
-	[Vector3(7.6, 0.6, 25.0), Vector3(2.0, 1.2, 2.0), "crate"],
-	# 거점 B의 펌프와 드럼통
-	[Vector3(3.2, 0.55, 2.4), Vector3(2.4, 1.1, 1.2), PUMP],
-	[Vector3(-7.4, 1.3, 3.0), Vector3(1.4, 2.6, 2.4), PUMP],
-	[Vector3(0.0, 0.5, 5.6), Vector3(1.4, 1.0, 1.4), "barrels"],
+	[Vector3(-4.4, 1.25, 20.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
+	[Vector3(1.0, 0.5, 22.6), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(6.4, 0.5, 9.6), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(7.6, 0.6, 23.4), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(4.6, 0.55, 3.6), Vector3(2.4, 1.1, 1.2), PUMP],
+	[Vector3(-5.8, 1.3, 7.6), Vector3(1.4, 2.6, 2.4), PUMP],
+	[Vector3(3.4, 0.5, 6.6), Vector3(1.4, 1.0, 1.4), "barrels"],
+	# 배수로 안: 밸브실과 배관 받침. 그 위를 건너는 발판(양 끝은 HALF_RAMPS의 짧은 비탈).
+	[Vector3(-10.8, DITCH + 0.6, 8.4), Vector3(1.6, 1.2, 1.6), PUMP],
+	[Vector3(-8.1, DITCH + 1.2, 5.6), Vector3(1.6, 2.4, 1.4), PUMP],
+	[Vector3(-10.9, DITCH + 1.2, 12.4), Vector3(1.4, 2.4, 1.6), PUMP],
+	[Vector3(-9.5, 0.26, 17.0), Vector3(DITCH_WIDE, 0.18, 1.8), DECK],
+	# 거점 B(배수로 바닥)
+	[Vector3(3.6, DITCH + 0.55, 1.3), Vector3(2.4, 1.1, 1.2), PUMP],
+	[Vector3(-4.0, DITCH + 1.2, 1.4), Vector3(2.0, 2.4, 1.4), PUMP],
 	# 펌프실(남동쪽 건물 1층) 안
 	[Vector3(15.6, 0.6, 14.0), Vector3(2.0, 1.2, 2.6), PUMP],
 	[Vector3(22.6, 0.6, 18.6), Vector3(3.0, 1.2, 1.2), "crate"],
@@ -102,15 +114,20 @@ const HALF_OBJECTS := [
 	[Vector3(-14.0, FLOOR - 0.125, 9.5), Vector3(2.4, 0.25, 17.0), DECK],
 	[Vector3(-14.75, FLOOR + 0.6, 6.0), Vector3(0.7, 1.2, 1.8), PUMP],
 	[Vector3(-13.25, FLOOR + 0.6, 12.6), Vector3(0.7, 1.2, 1.8), PUMP],
-	# 동쪽 바깥 길과 북쪽 마당
-	[Vector3(30.8, 1.25, 7.0), Vector3(2.0, 2.5, 3.0), CONTAINER],
-	[Vector3(30.8, 0.6, 24.0), Vector3(2.0, 1.2, 2.0), "crate"],
+	# 동쪽 바깥 길(막다른 길: 옥상 계단과 펌프실 동쪽 문으로만 이어진다)과 북쪽 마당
+	[Vector3(29.6, 1.6, 9.4), Vector3(4.8, 3.2, 1.6), PUMP],
+	[Vector3(29.2, 0.6, 25.0), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(20.4, 0.6, 5.0), Vector3(3.0, 1.2, 1.2), "crate"],
 	[Vector3(26.2, 1.25, 3.4), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(17.6, 1.25, 25.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	# 가운데 다리: 양옆을 번갈아 가리는 허리 높이 철판과, 서도 가려지는 배전함
+	[Vector3(4.2, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
+	[Vector3(10.6, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
+	[Vector3(-7.4, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
+	[Vector3(-4.6, FLOOR + 1.1, 0.65), Vector3(0.7, 2.2, 0.8), PUMP],
 	# 배관 묶음의 기둥(180도 돌린 짝이 반대편에 선다)
-	[Vector3(7.5, 3.0, 1.5), POST, STEEL],
-	[Vector3(-7.5, 3.0, 1.5), POST, STEEL],
+	[Vector3(7.5, 2.1, 1.5), POST + Vector3(0.0, 1.8, 0.0), STEEL],
+	[Vector3(-7.5, 2.1, 1.5), POST + Vector3(0.0, 1.8, 0.0), STEEL],
 	[Vector3(16.0, 3.0, 1.5), POST, STEEL],
 	[Vector3(-16.0, 3.0, 1.5), POST, STEEL],
 ]
@@ -120,7 +137,10 @@ const CENTER_OBJECTS := [
 ]
 ## 쌍둥이 증류탑과 저장 탱크.
 const HALF_ROUNDS := [
-	[Vector3(-3.4, 0.0, 3.4), 1.3, 18.0, "column_south", "column_north"],
+	[Vector3(-3.4, 0.0, 4.0), 1.3, 18.0, "column_south", "column_north"],
+	# 진영의 큰 탱크 둘
+	[Vector3(-17.0, 0.0, 30.0), 5.2, 7.6, "tank"],
+	[Vector3(8.6, 0.0, 30.2), 5.0, 7.0, "tank"],
 	[Vector3(-28.2, 0.0, 19.0), 2.6, 7.0, "tank"],
 	[Vector3(-20.0, 0.0, 20.4), 2.4, 6.0, "tank"],
 ]
@@ -128,6 +148,14 @@ const HALF_RAMPS := [
 	[Vector3(28.2, 0.0, 19.4), Vector3(28.2, FLOOR, 13.9), 2.0, DECK, "steps"],
 	[Vector3(-14.0, 0.0, 23.4), Vector3(-14.0, FLOOR, 18.0), 2.2, DECK, "steps"],
 	[Vector3(7.4, 0.0, 3.6), Vector3(12.8, FLOOR, 3.6), 1.8, DECK, "steps"],
+	# 배수로로 내려가는 비탈: 남쪽 끝, 서쪽 마당에서 거점 B로, 가운데 마당에서 거점 B로, 가운데 마당에서 배수로로
+	[Vector3(-9.5, DITCH, 19.4), Vector3(-9.5, 0.0, 23.0), DITCH_WIDE, SLAB, "slope"],
+	[Vector3(-11.8, DITCH, 0.0), Vector3(-15.4, 0.0, 0.0), 2.4, SLAB, "slope"],
+	[Vector3(0.6, DITCH, 2.3), Vector3(0.6, 0.0, 5.9), 2.4, SLAB, "slope"],
+	[Vector3(-7.2, DITCH, 14.0), Vector3(-3.6, 0.0, 14.0), 2.4, SLAB, "slope"],
+	# 배수로 위 발판의 양 끝
+	[Vector3(-13.1, 0.0, 17.0), Vector3(-11.8, 0.35, 17.0), 1.8, DECK, "slope"],
+	[Vector3(-5.9, 0.0, 17.0), Vector3(-7.2, 0.35, 17.0), 1.8, DECK, "slope"],
 ]
 const HALF_RAILS := [
 	# 옥상 계단참
@@ -150,10 +178,10 @@ const HALF_SIGNS := [
 	[Vector3(-4.0, 6.35, 1.75), 0.0, "B", "B", 0.7],
 	[Vector3(14.6, 2.72, 7.75), 180.0, "PUMPS", "PUMPS", 0.4],
 	[Vector3(10.75, 5.75, 15.0), -90.0, "S CONTROL", "N CONTROL", 0.7],
-	[Vector3(-20.0, 1.9, 28.65), 180.0, "TANKS S", "TANKS N", 1.0],
 	[Vector3(0.0, 2.2, 39.9), 180.0, "SOUTH BASE", "NORTH BASE", 1.0],
 ]
 const HALF_AREAS := [
+	["S CHANNEL", "N CHANNEL", Vector3(-9.5, -1.2, 12.0), Vector3(12.0, 1.6, 23.0)],
 	["S CONTROL", "N CONTROL", Vector3(15.0, 4.8, 15.0), Vector3(8.4, 3.4, 14.4)],
 	["S TERRACE", "N TERRACE", Vector3(24.4, 4.8, 15.0), Vector3(10.4, 3.4, 14.4)],
 	["S PIPE WALK", "N PIPE WALK", Vector3(-14.0, 4.8, 12.0), Vector3(3.0, 3.4, 22.0)],
@@ -161,77 +189,49 @@ const HALF_AREAS := [
 	["S BASE", "N BASE", Vector3(0.0, 1.5, 34.4), Vector3(64.0, 7.0, 11.4)],
 	["S TANKS", "N TANKS", Vector3(-23.0, 1.5, 17.0), Vector3(18.0, 7.0, 24.0)],
 	["S YARD", "N YARD", Vector3(-1.4, 1.5, 17.0), Vector3(25.0, 7.0, 24.0)],
-	["S BACK LANE", "N BACK LANE", Vector3(21.6, 1.5, 17.0), Vector3(21.0, 7.0, 24.0)],
+	["S PUMP YARD", "N PUMP YARD", Vector3(21.6, 1.5, 17.0), Vector3(21.0, 7.0, 24.0)],
 	["W YARD", "E YARD", Vector3(-22.0, 1.5, 0.0), Vector3(20.0, 7.0, 10.4)],
 ]
 const CENTER_AREAS := [
+	["CHANNEL", Vector3(0.0, -1.2, 0.0), Vector3(31.0, 1.6, 9.0)],
 	["PIPE BRIDGE", Vector3(0.0, 4.8, 0.0), Vector3(30.4, 3.4, 16.0)],
 	["TOWERS", Vector3(0.0, 1.0, 0.0), Vector3(24.0, 4.0, 10.4)],
 ]
 
 const HALF_SPAWNS := [
-	[Vector3(0.0, 0.1, 35.4), 0.0],
-	[Vector3(-5.6, 0.1, 37.8), 0.0],
-	[Vector3(5.6, 0.1, 37.8), 0.0],
-	[Vector3(-13.0, 0.1, 35.6), 0.0],
-	[Vector3(14.0, 0.1, 35.6), 0.0],
-	[Vector3(-16.6, 0.1, 38.4), 0.0],
-	[Vector3(17.4, 0.1, 38.4), 0.0],
-	[Vector3(-26.6, 0.1, 35.4), 0.0],
-	[Vector3(28.0, 0.1, 35.4), 0.0],
-	[Vector3(-29.4, 0.1, 38.4), 0.0],
-	[Vector3(25.0, 0.1, 38.4), 0.0],
+	[Vector3(-24.6, 0.1, 36.6), 0.0],
+	[Vector3(-20.4, 0.1, 37.4), 0.0],
+	[Vector3(-15.0, 0.1, 37.0), 0.0],
+	[Vector3(-9.6, 0.1, 38.0), 0.0],
+	[Vector3(-6.4, 0.1, 38.6), 0.0],
+	[Vector3(0.4, 0.1, 38.2), 0.0],
+	[Vector3(5.4, 0.1, 37.8), 0.0],
+	[Vector3(10.6, 0.1, 37.4), 0.0],
+	[Vector3(15.4, 0.1, 37.8), 0.0],
+	[Vector3(22.4, 0.1, 36.2), 0.0],
+	[Vector3(28.6, 0.1, 35.4), 0.0],
+	# 앞쪽: 펌프실 동쪽의 막다른 길
+	[Vector3(30.6, 0.1, 14.4), 0.0, true],
+	[Vector3(30.6, 0.1, 17.6), 0.0, true],
+	[Vector3(30.6, 0.1, 20.8), 0.0, true],
 ]
 const HOME_ZONE := Vector3(-22.0, 0.0, 11.0)
-## 하드포인트: 증류탑, 남쪽 탱크 마당, 북쪽 탱크 마당, 북쪽 펌프실, 남쪽 펌프실.
+const BASIN := Vector3(0.0, DITCH, 0.0)
+## 하드포인트: 증류탑 밑의 배수로, 남쪽 탱크 마당, 북쪽 탱크 마당, 북쪽 펌프실, 남쪽 펌프실.
 const HILLS := [
-	Vector3.ZERO, HOME_ZONE, Vector3(22.0, 0.0, -11.0), Vector3(-22.4, 0.0, -15.0),
+	BASIN, HOME_ZONE, Vector3(22.0, 0.0, -11.0), Vector3(-22.4, 0.0, -15.0),
 	Vector3(22.4, 0.0, 15.0),
 ]
 
+## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
-	# 진영과 가림막 뒤
-	Vector3(-20.0, 0.0, 33.0), Vector3(-6.5, 0.0, 34.0), Vector3(7.0, 0.0, 34.0),
-	Vector3(21.2, 0.0, 33.0), Vector3(0.0, 0.0, 36.6), Vector3(-27.0, 0.0, 30.6),
-	Vector3(-20.0, 0.0, 30.6), Vector3(-13.0, 0.0, 30.6), Vector3(-6.5, 0.0, 30.6),
-	Vector3(0.0, 0.0, 30.6), Vector3(7.0, 0.0, 30.6), Vector3(14.0, 0.0, 30.6),
-	Vector3(21.2, 0.0, 30.6), Vector3(28.0, 0.0, 30.6),
-	# 탱크 마당
-	Vector3(-27.6, 0.0, 26.8), Vector3(-20.6, 0.0, 25.6), Vector3(-13.6, 0.0, 26.4),
-	Vector3(-31.3, 0.0, 22.0), Vector3(-24.0, 0.0, 20.4), Vector3(-16.4, 0.0, 20.0),
-	Vector3(-31.4, 0.0, 15.0), Vector3(-24.6, 0.0, 15.6), Vector3(-18.6, 0.0, 15.6),
-	HOME_ZONE, Vector3(-28.0, 0.0, 10.4), Vector3(-17.0, 0.0, 11.6), Vector3(-27.4, 0.0, 6.0),
-	Vector3(-20.8, 0.0, 6.2), Vector3(-16.8, 0.0, 5.6), Vector3(-27.6, 0.0, 1.6),
-	Vector3(-21.4, 0.0, 2.6), Vector3(-14.0, 0.0, 10.2), Vector3(-14.0, 0.0, 17.0),
-	Vector3(-14.2, 0.0, 2.8), Vector3(-19.4, 0.0, 0.0),
-	# 가운데 길
-	Vector3(-8.4, 0.0, 26.2), Vector3(0.0, 0.0, 26.0), Vector3(10.6, 0.0, 26.6),
-	Vector3(-10.8, 0.0, 20.0), Vector3(-2.6, 0.0, 18.0), Vector3(1.6, 0.0, 15.0),
-	Vector3(8.6, 0.0, 20.6), Vector3(-10.8, 0.0, 12.2), Vector3(-4.6, 0.0, 13.4),
-	Vector3(8.6, 0.0, 13.0), Vector3(3.6, 0.0, 11.0), Vector3(-6.0, 0.0, 7.4),
-	Vector3(2.4, 0.0, 7.2), Vector3(-10.2, 0.0, 6.0), Vector3(-10.0, 0.0, 1.4),
-	Vector3(8.8, 0.0, 6.6), Vector3(5.6, 0.0, 4.2), Vector3(-5.2, 0.0, 0.4),
-	# 펌프실과 그 둘레
-	Vector3(9.8, 0.0, 17.0), Vector3(13.2, 0.0, 17.4), Vector3(17.6, 0.0, 16.6),
-	Vector3(17.4, 0.0, 20.6), Vector3(17.4, 0.0, 23.6), Vector3(22.8, 0.0, 15.4),
-	Vector3(25.6, 0.0, 14.4), Vector3(17.2, 0.0, 9.8), Vector3(13.0, 0.0, 11.4),
-	Vector3(17.6, 0.0, 6.6), Vector3(23.4, 0.0, 6.4), Vector3(28.4, 0.0, 9.0),
-	Vector3(28.2, 0.0, 20.4), Vector3(23.6, 0.0, 24.6), Vector3(30.6, 0.0, 20.4),
-	Vector3(30.8, 0.0, 14.0), Vector3(28.6, 0.0, 4.6), Vector3(17.8, 0.0, 2.6),
-	Vector3(22.8, 0.0, 2.4), Vector3(22.0, 0.0, 10.0),
-	# 높은 자리: 옥상, 조종실, 조종실로 가는 길, 다리, 배관 길
-	Vector3(28.0, FLOOR, 12.9), Vector3(25.4, FLOOR, 13.2), Vector3(21.0, FLOOR, 15.0),
-	Vector3(24.6, FLOOR, 19.0), Vector3(20.8, FLOOR, 10.2), Vector3(16.6, FLOOR, 15.0),
-	Vector3(12.8, FLOOR, 18.0), Vector3(12.8, FLOOR, 12.0), Vector3(14.0, FLOOR, 7.0),
-	Vector3(14.0, FLOOR, 3.6), Vector3(14.0, FLOOR, 0.0), Vector3(7.4, FLOOR, 0.0),
-	Vector3(-13.6, FLOOR, 5.4), Vector3(-14.2, FLOOR, 10.0), Vector3(-14.0, FLOOR, 16.4),
-	Vector3(6.6, 0.0, 3.8), Vector3(-14.0, 0.0, 24.2),
-	# 뛰어내리기: 다리에서 거점 B로(90, 91), 배관 길에서 탱크 마당으로(92, 93)
-	Vector3(0.0, FLOOR, 0.6), Vector3(0.0, 0.0, 2.8), Vector3(-14.6, FLOOR, 10.2),
-	Vector3(-17.0, 0.0, 10.2),
+	HOME_ZONE,
+	# 뛰어내리기: 다리에서 거점 B로(1, 2), 배관 길에서 탱크 마당으로(3, 4), 탱크 마당 쪽에서 배수로로(5, 6)
+	Vector3(-0.6, FLOOR, 0.6), Vector3(-1.4, DITCH, 1.5), Vector3(-14.6, FLOOR, 10.2),
+	Vector3(-17.0, 0.0, 10.2), Vector3(-12.5, 0.0, 10.2), Vector3(-10.2, DITCH, 10.2),
 ]
-const HALF_DROPS := [[90, 91], [92, 93]]
-const CENTER_NODES := [Vector3.ZERO]
+const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]
+const CENTER_NODES := [BASIN]
 
 @onready var _sun: DirectionalLight3D = $Sun
 
@@ -240,6 +240,9 @@ func _init() -> void:
 	half_boxes = HALF_OBJECTS + _pump_house()
 	center_boxes = CENTER_OBJECTS
 	half_rounds = HALF_ROUNDS
+	half_pits = HALF_PITS
+	center_pits = CENTER_PITS
+	pit_kinds = ["plant_ground", SLAB]
 	half_ramps = HALF_RAMPS
 	half_rails = HALF_RAILS
 	half_signs = HALF_SIGNS
@@ -247,10 +250,11 @@ func _init() -> void:
 	center_areas = CENTER_AREAS
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
+	center_zone = BASIN
 	hills = HILLS
-	half_nodes = HALF_NODES
+	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
-	center_nodes = CENTER_NODES
+	center_nodes = CENTER_NODES + Nav.CENTER
 	links = Nav.LINKS
 	reach_limit = 4.5
 
