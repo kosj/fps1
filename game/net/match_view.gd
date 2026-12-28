@@ -744,6 +744,7 @@ func _update_death_cam(local, others: Dictionary, avatars: bool) -> void:
 		return
 	_player_camera = eye
 	_death_cam = DeathCam.new()
+	_death_cam.others = others
 	death_cams += 1
 	local.get_parent().add_child(_death_cam)
 	var killer: Node3D = others[killer_id] if avatars else others[killer_id]["player"]

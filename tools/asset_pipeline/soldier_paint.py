@@ -12,6 +12,9 @@ import numpy as np
 from scipy import ndimage
 from scipy.spatial import cKDTree
 
+import arm_glove
+import sleeve_folds
+
 MIDDLE = 0.0292
 ZONES = ["gear", "helmet", "shirt", "trousers", "pad", "boot", "glove", "face", "lens", "vest",
          "pack", "belt", "panel", "plate", "metal", "strap", "roll"]
@@ -120,9 +123,12 @@ def zones_of(place, facing, cloth, given):
     zone[torso & back & (y > 0.262) & (wide < 0.056) & (z > 0.770) & (z < 0.812)] = Z["panel"]
     zone[torso & back & (y > 0.262) & (wide < 0.057) & (z > 0.650) & (z < 0.712)] = Z["panel"]
 
-    arms = (wide >= 0.120) & (z > 0.70)
+    # 옆구리의 주머니 위쪽(z 0.72)은 팔이 아니다.
+    arms = (wide >= 0.120) & (z > 0.731)
     zone[arms] = Z["shirt"]
     zone[arms & (wide > 0.335) & ~light] = Z["strap"]
+    # 소매 끝을 막은 면(장갑이 나오는 어두운 속).
+    zone[arms & (wide > 0.372) & (np.abs(facing[:, 0]) > 0.8)] = Z["strap"]
 
     head = (z >= 0.862) & (wide < 0.12) & ((y < 0.245) | (z > 0.89))
     zone[head & ~light] = Z["metal"]
@@ -226,11 +232,14 @@ def paint(maps, size):
     plate = zone == Z["plate"]
     chipped = plate & (edge + (grime - 0.5) * 0.16 > 0.66)
     color[chipped], dye[chipped], rough[chipped] = (0.30, 0.29, 0.28), 0.15, 0.42
-    scratch = plate & (fbm(place * [1.0, 5.0, 1.0], 60.0, 81, 2) > 0.735)
-    color[scratch] *= 0.72
+    scratch = plate & (fbm(place * [1.0, 5.0, 1.0], 60.0, 81, 2) > 0.765)
+    color[scratch] *= 0.85
 
-    # 솔기와 주름: 천은 세게, 장비는 조금.
-    power = np.where(dye > 0.0, 2.1, 1.5)
+    # 원본 그림의 솔기와 주름. 윗옷과 헬멧은 붓자국처럼 번져 보이므로 옅게 하고, 소매에는 새 주름을 넣는다.
+    power = np.where(tops, 0.55, np.where(dye > 0.0, 1.7, 1.5))
+    folds, fold_shade = sleeve_height(place, tops & (wide > 0.12))
+    color *= fold_shade[:, None]
+    power = np.where((wide > 0.15) & tops, 0.35, power)
     color *= (detail ** power)[:, None]
     # 뾰족한 데는 닳아 밝고, 패인 데는 때가 껴 어둡다.
     worn = np.clip((edge - 0.5) * 5.0, -0.5, 0.5)
@@ -249,15 +258,23 @@ def paint(maps, size):
     # 가림.
     color *= (0.40 + 0.60 * shade ** 0.9)[:, None]
 
-    # 새로 만든 장갑의 관절 주름.
-    crease = maps["crease"][inside][:, 2]
+    # 장갑: 1인칭과 같은 겉감. "crease"에는 편 자세의 자리(m)가 들어 있다.
     glove = zone == Z["glove"]
-    color[glove] *= (1.0 - 0.55 * np.clip(crease[glove], 0.0, 1.0))[:, None]
-    palm = glove & (np.abs(maps["crease"][inside][:, 1] - 0.6) < 0.05)
-    color[palm] = color[palm] * [1.55, 1.30, 0.95]
+    rest = maps["crease"][inside][glove][:, :3].astype(np.float64)
+    skin, matte, bumps, _kind = arm_glove.paint(rest, glove_facing(rest))
+    color[glove] = np.maximum(skin, 0.0) ** (1.0 / 2.2) * (0.35 + 0.65 * shade[glove])[:, None]
+    rough[glove] = matte
 
     height = detail_map - 1.0
+    height[inside] *= np.where(tops, 0.35, 1.0)
     normal = maps["normal"][:, :, :3] * 2.0 - 1.0
+    relief = np.zeros(shape)
+    relief[inside] = folds
+    # 장갑의 골은 1.8 m 키로 재므로 모델의 크기로 줄인다.
+    relief[zone_map == Z["glove"]] = bumps * 1.06 / 1.8
+    across, down = slopes(relief, place_map[:, :, :3], inside)
+    normal[:, :, 0] += across
+    normal[:, :, 1] += down
     push = ndimage.gaussian_filter(height, 1.2) * inside
     normal[:, :, 0] -= ndimage.sobel(push, axis=1) * 0.55
     normal[:, :, 1] += ndimage.sobel(push, axis=0) * 0.55
@@ -270,6 +287,53 @@ def paint(maps, size):
         "Image_1": finish(orm, inside, size),
         "Image_2": finish((normal * 0.5 + 0.5)[inside], inside, size),
     }
+
+
+def sleeve_height(place, mine):
+    """소매의 새 주름: 점마다 [높이(모델 단위), 색에 곱할 명암]. 1인칭 소매와 같은 주름(sleeve_folds.py)을 팔에
+    두른다. 팔을 벌린 자세라 팔의 길이는 x고, 가운데 줄은 점들의 평균으로 잰다."""
+    folds = sleeve_folds.folds()
+    valley = folds - ndimage.gaussian_filter(folds, 14.0, mode=("wrap", "nearest"))
+    height, shade = np.zeros(len(place)), np.ones(len(place))
+    for side in (-1.0, 1.0):
+        arm = np.nonzero(mine & ((place[:, 0] - MIDDLE) * side > 0.0))[0]
+        wide = np.abs(place[arm, 0] - MIDDLE)
+        bins = np.linspace(0.12, 0.40, 15)
+        slot = np.clip(np.digitize(wide, bins) - 1, 0, len(bins) - 2)
+        count = np.maximum(np.bincount(slot, minlength=len(bins) - 1), 1)
+        middle = [ndimage.gaussian_filter1d(np.bincount(
+            slot, place[arm, axis], len(bins) - 1) / count, 1.0) for axis in (1, 2)]
+        spots = (bins[1:] + bins[:-1]) * 0.5
+        y = place[arm, 1] - np.interp(wide, spots, middle[0])
+        z = place[arm, 2] - np.interp(wide, spots, middle[1])
+        around = (np.arctan2(z, y) / (2.0 * np.pi) + 0.25 * side) % 1.0
+        along = np.clip((0.3797 - wide) * 1.8 / sleeve_folds.LENGTH, 0.0, 1.0)
+        at = [around * folds.shape[0], along * (folds.shape[1] - 1)]
+        fade = step(0.13, 0.17, wide)
+        height[arm] = ndimage.map_coordinates(folds, at, order=1, mode="grid-wrap") * fade / 1.8
+        deep = ndimage.map_coordinates(valley, at, order=1, mode="grid-wrap")
+        shade[arm] = 1.0 + fade * np.clip(deep / 0.0022, -1.0, 0.7) * 0.27
+    return height, shade
+
+
+def glove_facing(points):
+    """편 자세의 장갑 겉면이 보는 쪽(거리장의 기울기)."""
+    way = np.zeros_like(points)
+    for corner in np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], float):
+        way += corner * arm_glove.distance(points + corner * 0.001)[:, None]
+    return way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+
+
+def slopes(height, place, inside):
+    """높이 그림(모델 단위)의 접선 공간 기울기. 화소 하나의 크기는 자리 그림에서 잰다."""
+    solid = ndimage.binary_erosion(inside, iterations=2)
+    out = []
+    for axis, sign in ((1, -1.0), (0, 1.0)):
+        size = np.sqrt(sum((ndimage.sobel(place[:, :, part], axis=axis) / 8.0) ** 2
+                           for part in range(3)))
+        rise = ndimage.sobel(height, axis=axis) / 8.0
+        out.append(np.where(solid, sign * np.clip(rise / np.maximum(size, 1e-6), -0.9, 0.9), 0.0))
+    return out
 
 
 def finish(values, inside, size):

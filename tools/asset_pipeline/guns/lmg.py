@@ -31,6 +31,7 @@ def build():
     _ammo_box(g)
     _ammo_box(g, extra=0.036, group="mag_ext")
     _stock(g)
+    _markings(g)
     g.muzzle = Vector((0, 0.812, BORE_Z))
     return g.build()
 
@@ -86,7 +87,7 @@ def _cover(g):
 def _barrel(g):
     """무거운 총열, 구멍 뚫린 방열 덮개, 가스통과 블록(가늠쇠 탑), 나팔꼴 소염기."""
     g.lathe([(0.23, 0.0), (0.23, 0.0135), (0.52, 0.0128), (0.528, 0.0112), (0.752, 0.0106),
-             (0.752, 0.0)], "steel", seg=30, center=(0.0, 0.0, BORE_Z))
+             (0.752, 0.0)], "barrel", seg=30, center=(0.0, 0.0, BORE_Z))
     shroud = g.lathe([(0.238, 0.0185), (0.238, 0.0205), (0.24, 0.0212), (0.498, 0.0212),
                       (0.5, 0.0205), (0.5, 0.0185)], "metal", seg=36, center=(0.0, 0.0, BORE_Z),
                      closed=True)
@@ -113,8 +114,8 @@ def _barrel(g):
     y = 0.554
     g.hinges["sight_front"] = (0.0, y + 0.002, 0.066)
     g.profile([(y - 0.002, 0.064), (y + 0.007, 0.064), (y + 0.0042, TIP), (y + 0.0008, TIP)],
-              0.0034, "steel", "sight_front", bevel=0.0003, segments=1)
-    front_mark(g, y + 0.0008, TIP, 0.0034, "sight_front")
+              0.0038, "steel", "sight_front", bevel=0.0003, segments=1)
+    front_mark(g, y + 0.0008, TIP, 0.0044, "sight_front", "mark")
     for side in (-1, 1):
         g.profile([(y - 0.009, 0.062), (y + 0.014, 0.062), (y + 0.011, TIP + 0.0015),
                    (y + 0.006, TIP + 0.0045), (y - 0.001, TIP + 0.0045), (y - 0.006, TIP + 0.0015)],
@@ -237,3 +238,14 @@ def _stock(g):
                 for z in (-0.08, -0.06, -0.04, -0.02, 0.0, 0.02)])
     g.lathe([(-0.0225, 0.0), (-0.0225, 0.007), (-0.025, 0.007), (-0.0256, 0.005),
              (-0.0256, 0.0)], "steel", seg=16, axis="x", center=(0.0, -0.17, -0.01))
+
+
+def _markings(g):
+    """각인: 리시버의 이름과 제조 번호, 구경, 탄통의 흰 글자."""
+    g.label("L75", -0.022, 0.0065, -0.029, 0.036, 0.0165, "white", bold=True)
+    g.label("IRONYARD DEFENSE\nSERIAL L 750318", 0.005, -0.0118, -0.029, 0.034, 0.0096)
+    g.label("L75 BASTION", -0.016, -0.0095, 0.029, 0.062, 0.011, "etch", bold=True)
+    g.label("7.62 MM", 0.165, 0.004, 0.029, 0.034, 0.0075)
+    # 탄통의 눌린 면(왼쪽)에 군용 상자처럼 찍은 글자.
+    g.label("75 RDS\n7.62 LINKED", 0.105, -0.132, -0.0644, 0.07, 0.026, "white", "olive", "mag")
+    g.label("100 RDS\n7.62 LINKED", 0.105, -0.146, -0.0770, 0.07, 0.026, "white", "olive", "mag_ext")

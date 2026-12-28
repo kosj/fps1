@@ -68,8 +68,11 @@ const ADS_TURN := 0.02
 const MUZZLE_POSITION := GunLook.MUZZLE_POSITION
 const FLASH_TIME := 0.045
 const SUPPRESSED_FLASH := 0.3
-## 정조준 중에는 총구 화염이 목표를 가리지 않게 줄인다.
+## 정조준 중에는 총구 화염이 목표를 가리지 않게 줄인다: 불길(배율 1에서 FLASH_REACH m)이 조준선 아래에 머문다.
+## 조준선이 총열에 붙은 권총은 LEAST_FLASH보다 작아지지 않는다.
 const ADS_FLASH := 0.6
+const FLASH_REACH := 0.17
+const LEAST_FLASH := 0.4
 ## 노리쇠·슬라이드와 펌프·볼트가 뒤로 가는 거리(m).
 const ACTION_TRAVEL := 0.035
 const HAND_TRAVEL := 0.075
@@ -228,7 +231,16 @@ func kick(kick_deg: Vector2) -> void:
 		_eject_left = EJECT_TIME
 	Effects.show_flash(_muzzle_mesh)
 	var flash := SUPPRESSED_FLASH if _data != null and _data.suppressed else 1.0
-	_muzzle_mesh.scale *= flash * lerpf(1.0, ADS_FLASH, aim_blend)
+	_muzzle_mesh.scale *= flash
+	if _data != null:
+		var gap := _data.sight_height - _muzzle_mesh.position.y
+		_muzzle_mesh.scale = Vector3.ONE * flash_scale(_muzzle_mesh.scale.x, gap, aim_blend)
+
+
+## 총구 화염의 배율. gap은 총구에서 조준선까지의 높이(m), aimed는 정조준한 정도(0~1).
+static func flash_scale(full: float, gap: float, aimed: float) -> float:
+	var small := minf(full * ADS_FLASH, maxf(gap / FLASH_REACH, LEAST_FLASH))
+	return lerpf(full, small, aimed)
 
 
 ## 재장전 시작. duration은 이번 재장전의 길이(초), empty는 약실까지 비었는지.
