@@ -238,12 +238,12 @@ func _ready() -> void:
 	build_arena(ARENA, WALL_HEIGHT, WALL)
 	add_buildings(BACKDROP, "warehouse")
 	# 창고 안이 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
-	for at: Vector3 in [Vector3(18.0, 5.6, 14.0), Vector3(25.0, 5.6, 19.0)]:
+	for at: Vector3 in [Vector3(17.0, 5.0, 14.0), Vector3(23.6, 5.0, 20.6)]:
 		for spot: Vector3 in [at, mirror(at)]:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.93, 0.8)
-			lamp.light_energy = 2.0
+			lamp.light_energy = 5.0
 			lamp.omni_range = 13.0
 			add_child(lamp)
 	# 야적장의 바람과 먼 기계음. 끝과 처음을 겹쳐 만든 반복 음원이다.
