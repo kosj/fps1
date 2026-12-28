@@ -60,7 +60,9 @@ BATCHES(차분한 교신)와 ACTED(외치는 말)에 있는 줄을 차례로 이
 
 이용 조건: VARCO Sound를 파는 곳([Unity Asset Store](https://assetstore.unity.com/packages/tools/varco-sound-generate-sound-effects-music-and-voice-with-ai-3515231))의
 설명에는 상업적·비상업적 작품에 써도 되고, 소리만 따로 팔거나 나눠 주는 것과 AI 학습에 쓰는 것은 안 된다고 적혀
-있다(2026-12-28 확인). 약관 원문은 확인하지 못했다. 배포하기 전에 사람이 한 번 읽어야 한다.
+있다(2026-12-28 확인). [서비스 화면](https://sound.varco.ai)의 FAQ도 게임과 상업 콘텐츠에 쓸 수 있다고 답하지만, 상업적으로
+쓸 수 있는 범위와 결과물의 소유는 요금제에 따라 다를 수 있다고 덧붙인다(같은 날 확인). 약관 원문은
+https://terms.varco.ai 에 있는데 작업한 곳에서는 열리지 않아 읽지 못했다. 배포하기 전에 사람이 한 번 읽어야 한다.
 
 ## 실제 총 녹음 (CC0)
 
