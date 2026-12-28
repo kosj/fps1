@@ -16,6 +16,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+from plan import corners
+
 # game/weapons/armory.gd의 번호 순서.
 WEAPONS = ["VK-7", "Kestrel-9", "M90", "LR-12", "P-9", "K7 Knife", "DR-8", "L75", "RV-6"]
 SCALE = 7  # 픽셀/m
@@ -25,13 +27,12 @@ def layout(arena, boxes):
     w, h = int((arena[0] + 4) * SCALE), int((arena[1] + 4) * SCALE)
     image = Image.new("RGB", (w, h), (24, 27, 32))
     draw = ImageDraw.Draw(image)
-    for cx, cy, cz, sx, sy, sz in boxes:
+    for cx, cy, cz, sx, sy, sz, *turn in boxes:
         if cy - sy / 2 > 1.5:
             continue
         shade = 70 + int(min(cy + sy / 2, 4) * 22)
-        x, y = to_px(arena, cx - sx / 2, cz - sz / 2)
-        x2, y2 = to_px(arena, cx + sx / 2, cz + sz / 2)
-        draw.rectangle([x, y, x2, y2], fill=(shade, shade, shade + 6))
+        spots = [to_px(arena, *at) for at in corners(cx, cz, sx, sz, *turn)]
+        draw.polygon(spots, fill=(shade, shade, shade + 6))
     return image
 
 

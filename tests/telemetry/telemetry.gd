@@ -7,6 +7,7 @@ extends Node
 ## --equal을 주면(봇 12명) 두 팀이 주무기 여섯 가지를 하나씩 똑같이 든다: 총끼리 견줄 때 쓴다.
 
 const MAIN_SCENE := preload("res://game/main.tscn")
+const Turned := preload("res://maps/turned.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Authority := preload("res://game/net/authority.gd")
@@ -145,7 +146,9 @@ func _note_map() -> void:
 	for box: Array in map.get("layout_boxes"):
 		var center: Vector3 = box[0]
 		var size: Vector3 = box[1]
-		_boxes.append([center.x, center.y, center.z, size.x, size.y, size.z])
+		_boxes.append([
+			center.x, center.y, center.z, size.x, size.y, size.z, Turned.yaw_of(box),
+		])
 
 
 func _save() -> void:

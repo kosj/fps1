@@ -80,6 +80,20 @@ func test_layout_image_draws_walls_over_the_ground() -> String:
 	return ""
 
 
+func test_layout_image_draws_a_turned_box_turned() -> String:
+	var arena := Vector2(20.0, 30.0)
+	var wall := [Vector3(0.5, 1.5, 0.5), Vector3(8.0, 3.0, 1.0), "container", 45.0]
+	var image := Minimap.layout_image(arena, [wall])
+	var origin := Minimap.image_origin(arena)
+	# 위에서 보아 시계 반대 방향으로 돌린 것이라 +x 끝이 -z 쪽으로 간다.
+	for probe: Array in [[Vector2(2.9, -1.9), true], [Vector2(-1.9, 2.9), true],
+			[Vector2(2.9, 2.9), false], [Vector2(3.9, 0.6), false]]:
+		var color := image.get_pixelv(Vector2i(((probe[0] as Vector2) - origin) * Minimap.IMAGE_PPM))
+		if (absf(color.r - Minimap.WALL.r) + absf(color.a - Minimap.WALL.a) < 0.02) != probe[1]:
+			return "the turned box is drawn wrong at %s: %s" % [probe[0], color]
+	return ""
+
+
 func test_zone_badges_at_the_edge_do_not_overlap() -> String:
 	# B와 C가 같은 쪽 밖에 있으면 둘 다 오른쪽 가장자리로 붙는다. 가까운 B가 제자리, C는 비킨다.
 	var area := Vector2(120.0, 120.0)
