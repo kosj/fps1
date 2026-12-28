@@ -236,6 +236,21 @@ static func add_cylinder(
 	return instance
 
 
+## 반구 지붕(표지물의 꼭대기).
+static func add_dome(
+	parent: Node3D, base: Vector3, radius: float, material: Material
+) -> MeshInstance3D:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius
+	mesh.is_hemisphere = true
+	mesh.radial_segments = 24
+	mesh.rings = 8
+	var instance := _add_mesh(parent, mesh, material)
+	instance.position = base
+	return instance
+
+
 ## 바닥에 닿은 구조물들의 접지 그림자를 한 메시로 깐다. 각 항목은 [중심, 크기].
 static func add_contact_shadows(parent: Node3D, items: Array) -> void:
 	var low := Settings.low_graphics()

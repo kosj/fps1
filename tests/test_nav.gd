@@ -5,6 +5,8 @@ const CombatBot := preload("res://game/bots/combat_bot.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const Catalog := preload("res://maps/catalog.gd")
+const Walls := preload("res://maps/arena_walls.gd")
+const Hardpoint := preload("res://game/match/hardpoint.gd")
 ## ㄷ자 길: 0 -(동쪽)- 1 -(북쪽)- 2. 0과 2 사이에는 벽이 있다고 가정한다.
 const GRAPH := {
 	"points": [Vector3(0.0, 0.0, 0.0), Vector3(10.0, 0.0, 0.0), Vector3(10.0, 0.0, -10.0)],
@@ -44,23 +46,116 @@ func test_bot_walks_the_route_instead_of_a_straight_line() -> String:
 	return ""
 
 
-## 가운데 선 위의 비(非)거점 지점은 180도 돌린 짝과 이어져야 양쪽 골목이 한 길이 된다.
-func test_line_nodes_join_both_halves() -> String:
-	var arena: Node3D = ArenaBase.new()
-	arena.half_nodes = [Vector3(-5.0, 0.0, 3.0)]
-	arena.center_nodes = [Vector3(-2.0, 0.0, 0.0), Vector3(0.0, 0.0, 0.0), Vector3(2.0, 0.0, 0.0)]
-	arena.line_nodes = [Vector3(-5.0, 0.0, 0.0), Vector3(5.0, 0.0, 0.0)]
-	arena.half_to_line = [[0, 0]]
+## 뛰어내리는 길은 한쪽으로만 간다: 위에서는 곧장 내려오고, 아래에서는 계단으로 돌아 올라간다.
+func test_drops_are_one_way() -> String:
+	var above := Vector3(0.0, 3.0, 0.0)
+	var below := Vector3(2.0, 0.0, 0.0)
+	var stairs := Vector3(10.0, 0.0, 0.0)
+	var graph := NavGraph.new({
+		"points": [above, below, stairs], "edges": [[0, 2], [1, 2]], "drops": [[0, 1]],
+	})
+	if graph.path(above, below) != [above, below, below]:
+		return "a bot on the deck should jump straight down, got %s" % [graph.path(above, below)]
+	if graph.path(below, above) != [below, stairs, above, above]:
+		return "from below a bot should take the stairs, got %s" % [graph.path(below, above)]
+	return ""
+
+
+## 다리 아래에 있는 사람에게 가장 가까운 지점은 머리 위의 다리가 아니라 같은 바닥의 지점이다.
+func test_nearest_point_prefers_the_same_floor() -> String:
+	var graph := NavGraph.new({
+		"points": [Vector3(0.0, 3.2, 0.0), Vector3(6.0, 0.0, 0.0)], "edges": [],
+	})
+	if graph.nearest(Vector3.ZERO, 1) != [1]:
+		return "a player under the bridge should start from the ground point"
+	return ""
+
+
+## 맵마다 두 팀의 조건이 같다: 스폰, 거점, 이동 지점이 모두 180도 돌린 짝을 가진다.
+func test_every_map_is_fair_and_has_material_for_every_mode() -> String:
+	for map_name: String in Catalog.names():
+		var arena: Node3D = (load(Catalog.path(map_name)) as PackedScene).instantiate()
+		var problem := _zone_problem(arena)
+		if problem.is_empty():
+			problem = _spawn_problem(arena)
+		arena.free()
+		if not problem.is_empty():
+			return "%s: %s" % [map_name, problem]
+	return ""
+
+
+static func _zone_problem(arena: Node3D) -> String:
+	var zones: Array = arena.capture_zones()
+	if not (zones[0][1] as Vector3).is_equal_approx(arena.mirror(zones[2][1])):
+		return "A and C should mirror each other"
+	if (zones[0][1] as Vector3).z < 5.0:
+		return "A should sit on the first team's side, it is at %s" % zones[0][1]
+	var hills: Array = arena.hill_zones()
+	var centers: Array = hills.map(func(hill: Array) -> Vector3: return hill[1])
+	if hills.size() < 5:
+		return "hardpoint should have five hills, has %d" % hills.size()
+	for center: Vector3 in centers:
+		var turned: Vector3 = arena.mirror(center)
+		if not centers.any(func(at: Vector3) -> bool: return at.is_equal_approx(turned)):
+			return "hill at %s has no twin on the other side" % center
+		if arena.callout_at(center).is_empty():
+			return "the hill at %s has no callout" % center
+	return ""
+
+
+static func _spawn_problem(arena: Node3D) -> String:
 	var graph: Dictionary = arena.nav_graph()
-	arena.free()
-	var points: Array = graph["points"]
-	var linked := {}
-	for edge: Array in graph["edges"]:
-		linked[[points[edge[0]], points[edge[1]]]] = true
-	if not linked.has([Vector3(-5.0, 0.0, 3.0), Vector3(-5.0, 0.0, 0.0)]):
-		return "half node should link to its line node"
-	if not linked.has([Vector3(5.0, 0.0, -3.0), Vector3(5.0, 0.0, 0.0)]):
-		return "mirrored half node should link to the mirrored line node, edges %s" % [graph["edges"]]
+	for link: Array in graph["edges"]:
+		if maxi(link[0], link[1]) >= graph["points"].size():
+			return "bake the navigation links again, link %s has no point" % [link]
+	for index in int(arena.spawn_count() / 2.0):
+		var home: Transform3D = arena.spawn_point(index)
+		var away: Transform3D = arena.spawn_point(index + arena.half_spawns.size())
+		if not away.origin.is_equal_approx(arena.mirror(home.origin)):
+			return "spawn %d is not mirrored" % index
+		if home.basis.z.dot(away.basis.z) > -0.99:
+			return "spawn %d and its twin should face opposite ways" % index
+		if arena.callout_at(home.origin).is_empty():
+			return "spawn %d has no callout" % index
+	return ""
+
+
+## 다섯 자리가 있는 맵은 적힌 차례대로 모두 열고 처음으로 돌아온다.
+func test_five_hills_open_in_order() -> String:
+	var zones: Array = []
+	for index in 5:
+		zones.append([str(index + 1), Vector3(index * 10.0, 0.0, 0.0)])
+	var hill := Hardpoint.new(zones)
+	var order: Array = []
+	for step in 6:
+		order.append(hill.next_zone_at(step))
+	return "" if order == [0, 1, 2, 3, 4, 0] else "hills should open in order, got %s" % [order]
+
+
+## 문은 바닥부터, 창은 턱 위부터 뚫리고 나머지는 막혀 있다.
+func test_walls_leave_the_openings_free() -> String:
+	var boxes := Walls.wall("x", 5.0, 0.0, 10.0, Vector2(0.0, 4.0), "wall", [
+		[2.0, 4.0, 0.0, 2.4], [6.0, 8.0, 1.0, 2.2],
+	])
+	var cases := [
+		[Vector3(3.0, 1.0, 5.0), false, "inside the door"],
+		[Vector3(3.0, 3.0, 5.0), true, "above the door"],
+		[Vector3(7.0, 0.5, 5.0), true, "under the window"],
+		[Vector3(7.0, 1.6, 5.0), false, "inside the window"],
+		[Vector3(7.0, 3.0, 5.0), true, "above the window"],
+		[Vector3(1.0, 1.0, 5.0), true, "beside the door"],
+		[Vector3(9.9, 3.9, 5.0), true, "at the far end"],
+	]
+	for case: Array in cases:
+		var spot: Vector3 = case[0]
+		var solid := boxes.any(
+			func(box: Array) -> bool:
+				var offset: Vector3 = (spot - box[0]).abs() * 2.0
+				var size: Vector3 = box[1]
+				return offset.x <= size.x and offset.y <= size.y and offset.z <= size.z
+		)
+		if solid != case[1]:
+			return "%s should be %s" % [case[2], "solid" if case[1] else "open"]
 	return ""
 
 

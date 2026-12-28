@@ -128,6 +128,9 @@ func _add_half_box(box: Array, index: int) -> void:
 			var above := Vector3(0.0, (box[1] as Vector3).y, 0.0)
 			add_box(box[0] + above, box[1], other)
 			add_box(mirror(box[0]) + above, box[1], kind)
+			# 2단 컨테이너 위는 설 자리가 아니다. 가까운 높은 자리에서 뛰어도 올라서지 못하게 막는다.
+			for center: Vector3 in [box[0], mirror(box[0])]:
+				Kit.add_clip(self, center + above * 2.0, box[1])
 	add_box(box[0], box[1], kind)
 	add_box(mirror(box[0]), box[1], other)
 

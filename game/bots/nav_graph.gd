@@ -15,6 +15,9 @@ const FLOOR_RISE := 1.0
 const HEIGHT_WEIGHT := 3.0
 ## 길마다 지점에 붙이는 비용 배율의 폭. 같은 곳으로 가는 봇들이 늘 한 길로만 몰리지 않게 한다.
 const ROUTE_VARIETY := 0.7
+## 높은 바닥(m)의 지점은 비용을 이만큼 깎는다. 조금 돌더라도 지붕과 다리로 올라가 싸우게 한다.
+const HIGH_GROUND := 1.9
+const HIGH_GROUND_COST := 0.6
 
 var _astar := AStar3D.new()
 var _points: Array = []
@@ -46,7 +49,9 @@ func path(from: Vector3, to: Vector3) -> Array:
 		var start := _start_point(from)
 		var goal: int = nearest(to, 1)[0]
 		for index in _points.size():
-			_astar.set_point_weight_scale(index, 1.0 + _rng.randf() * ROUTE_VARIETY)
+			var high: bool = (_points[index] as Vector3).y > HIGH_GROUND
+			var cost := HIGH_GROUND_COST if high else 1.0
+			_astar.set_point_weight_scale(index, cost * (1.0 + _rng.randf() * ROUTE_VARIETY))
 		for point: Vector3 in _astar.get_point_path(start, goal):
 			route.append(point)
 	# 첫 지점이 진행 방향의 뒤쪽이면(다음 지점이 이미 더 가까우면) 되돌아가지 않고 건너뛴다.

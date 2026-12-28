@@ -1,5 +1,6 @@
 extends RefCounted
-## 하드포인트 규칙(Call of Duty). 맵의 거점 A·B·C 가운데 한 곳만 "하드포인트"로 열리고 정해진 순서로 옮겨 간다.
+## 하드포인트 규칙(Call of Duty). 맵이 정한 자리(hill_zones, 다섯 곳) 가운데 한 곳만 "하드포인트"로 열리고
+## 정해진 순서로 옮겨 간다. 자리를 따로 정하지 않은 맵은 거점 A·B·C를 쓴다.
 ## - 판이 시작하고 START_DELAY(5초) 뒤 첫 하드포인트가 열린다.
 ## - 하드포인트는 HILL_TIME(60초) 동안 열려 있다가 다음 자리로 옮긴다. 옮기기 REVEAL_TIME(10초) 전에
 ##   다음 자리를 미리 알린다(원작의 "10초 전 예고").
@@ -16,7 +17,8 @@ const START_DELAY := 5.0
 const REVEAL_TIME := 10.0
 const SCORE_LIMIT := 150
 const NEUTRAL := -1
-## 열리는 순서(거점 번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 매 판 같은 순서라 미리 움직일 수 있다.
+## 거점 세 곳을 쓸 때 열리는 순서(번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 자리가 그보다 많으면
+## 맵이 적은 차례대로 연다. 매 판 같은 순서라 미리 움직일 수 있다.
 const ORDER := [1, 0, 2]
 ## 하드포인트를 잡고 있지 않은 팀의 봇은 옮기기 이 시간(초) 전에 다음 자리로 먼저 간다.
 const BOT_ROTATE_EARLY := 6.0
@@ -102,7 +104,14 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 
 
 func next_zone_at(step: int) -> int:
+	if centers.size() > ORDER.size():
+		return step % centers.size()
 	return int(ORDER[step % ORDER.size()]) % centers.size()
+
+
+## 맵의 하드포인트 자리 [이름, 중심] 목록.
+static func zones_of(map: Node) -> Array:
+	return map.call("hill_zones" if map.has_method("hill_zones") else "capture_zones")
 
 
 ## 봇이 향할 곳: 열린 하드포인트. 우리가 잡고 있지 않으면 옮기기 직전에 다음 자리로 먼저 간다.

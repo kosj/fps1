@@ -48,6 +48,7 @@ const KINDS := {
 	"machine": ["container_side", 0.6, Color(0.32, 0.42, 0.55), "container_grey"],
 	# 여러 맵의 높은 바닥과 계단(철판)
 	"deck": ["box_profile_metal_sheet", 0.8, Color(0.5, 0.52, 0.55)],
+	"shed_glass": ["", 1.0, Color(0.09, 0.14, 0.18)],
 }
 const PROP_DIR := "res://maps/props/"
 
