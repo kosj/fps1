@@ -20,6 +20,7 @@ const CUES := {
 }
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const KeyCap := preload("res://game/ui/key_cap.gd")
+const InputSetup := preload("res://game/core/input_setup.gd")
 const TILE := 50.0
 const TILE_SMALL := 40.0
 const GAP := 14.0
@@ -57,6 +58,11 @@ func _init() -> void:
 		player.bus = &"UI"
 		add_child(player)
 		_cues[cue] = player
+
+
+## 키 이름이 지금 쥔 장치(키보드, 패드)를 따르게 한다.
+func _ready() -> void:
+	InputSetup.follow_device(self, queue_redraw)
 
 
 ## Killstreaks.status_for의 결과를 보인다.
