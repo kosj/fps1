@@ -1,24 +1,26 @@
 extends CanvasLayer
-## 시작 화면. 왼쪽에 큰 메뉴(PLAY, CUSTOM, ONLINE, LOADOUT, RANGE, SETTINGS), 오른쪽에 고른 메뉴의 판,
-## 위 오른쪽에 내 카드(레벨, 이름, 경험치). 뒤에는 실제 맵을 천천히 도는 카메라
-## (저사양 설정에서는 같은 맵의 사진)를 깔고 왼쪽을 어둡게 해 글씨가 잘 보이게 한다.
+## 시작 화면. 메뉴(PLAY, ONLINE, CUSTOM, LOADOUT, CAREER, SETTINGS)와 고른 메뉴의 판, 내 카드(레벨, 이름).
+## - 데스크톱: 왼쪽에 큰 메뉴, 위 오른쪽에 내 카드. 가로 휴대폰과 좁은 창: 위쪽 한 줄에 메뉴.
+##   세로 휴대폰: 아래에 아이콘 메뉴. 창 모양이 달라지면 화면을 다시 만든다(ui_screen.gd의 shape).
+## - 판은 처음 열 때 만든다. 뒤에는 실제 맵을 천천히 도는 카메라(저사양 설정에서는 같은 맵의 사진)를 깐다.
 ## 웹 빌드의 글꼴에 한글이 없어 문구는 영문이다.
 
 signal start_requested(kind: String, options: Dictionary)
 
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const UiScreen := preload("res://game/ui/ui_screen.gd")
 const PlaySection := preload("res://game/ui/menu/play_section.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
+const OnlineSection := preload("res://game/ui/menu/online_section.gd")
+const CareerSection := preload("res://game/ui/menu/career_section.gd")
+const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
+const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
+const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Armory := preload("res://game/weapons/armory.gd")
-const LoadoutPanel := preload("res://game/ui/loadout_panel.gd")
 const Progression := preload("res://game/core/progression.gd")
-const Names := preload("res://game/core/names.gd")
 const MenuMusic := preload("res://game/audio/menu_music.gd")
-## 공용 서버(Render 무료 요금제). 예전 기본값(내 PC)이 저장돼 있으면 이 주소로 바꿔 보여 준다.
-const DEFAULT_ADDRESS := "wss://fps1-server.onrender.com"
-const OLD_DEFAULT_ADDRESS := "127.0.0.1:7777"
 const BACKDROP_MAP := "res://maps/depot/depot.tscn"
 const BACKDROP_PICTURE := "res://game/ui/maps/backdrop.jpg"
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
@@ -26,11 +28,14 @@ const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const ORBIT_RADIUS := 17.0
 const ORBIT_HEIGHT := 5.5
 const ORBIT_PERIOD := 90.0
-## 화면 높이가 이보다 낮으면(가로로 든 휴대폰) 판과 글씨를 줄인다.
-const SHORT_HEIGHT := 620.0
+## 메뉴: [이름, 글자, 아이콘, 판 제목, 한 줄 설명].
 const SECTIONS := [
-	["play", "PLAY"], ["custom", "CUSTOM"], ["online", "ONLINE"], ["loadout", "LOADOUT"],
-	["range", "RANGE"], ["settings", "SETTINGS"],
+	["play", "PLAY", "play", "QUICK MATCH", "Against bots, starts at once"],
+	["online", "ONLINE", "wifi", "PLAY ONLINE", "Other people on the public server"],
+	["custom", "CUSTOM", "dice", "CUSTOM GAME", "Your rules, your bots"],
+	["loadout", "LOADOUT", "gun", "LOADOUT", "Pick a gun and its attachments. Saved at once"],
+	["career", "CAREER", "ranking-star", "CAREER", "Your level and what comes next"],
+	["settings", "SETTINGS", "gear", "SETTINGS", "Saved as you change them"],
 ]
 
 ## 시작 화면에 한 번 보여 줄 알림(접속 실패 이유 등). 화면을 다시 불러와도 남도록 static이다.
@@ -38,82 +43,120 @@ static var notice := ""
 
 var play_button: Button
 var custom: CustomSection
-var range_button: Button
-var join_button: Button
-var loadout_button: Button
-var address_edit: LineEdit
-var name_edit: LineEdit
-var bot_count: SpinBox
-var low_graphics: CheckButton
-var music_toggle: CheckButton
+var bot_count: Control
 
 var _camera: Camera3D
 var _orbit := 0.6
-var _compact := false
-var _play: PlaySection
+var _root: Control
+var _canvas := Vector2(1280.0, 720.0)
+var _shape := Vector3i(-1, -1, -1)
+var _short := false
+## 메뉴가 왼쪽 세로줄인지(아니면 위나 아래의 가로줄).
+var _side_nav := true
+var _tall := false
+## 판 안쪽의 너비.
+var _room := 0.0
+var _content: VBoxContainer
+var _section := "play"
 var _sections := {}
 var _nav := {}
-var _nav_group := ButtonGroup.new()
-var _loadout_label: Label
-## 고른 주무기의 부착물(game/weapons/attachments.gd).
-var _fitted_label: Label
+var _nav_group: ButtonGroup
 var _music: MenuMusic
+var _notice := ""
 
 
 func _ready() -> void:
 	layer = 20
-	_compact = get_viewport().get_visible_rect().size.y < SHORT_HEIGHT
+	_notice = notice
+	notice = ""
 	_build_backdrop()
 	_music = MenuMusic.new()
 	add_child(_music)
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(root)
-	root.add_child(_shade())
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var edge := 18 if _compact else 36
-	for side: String in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, edge)
-	margin.add_theme_constant_override("margin_top", 12 if _compact else 26)
-	margin.add_theme_constant_override("margin_bottom", 10 if _compact else 22)
-	root.add_child(margin)
-	var page := UiStyle.column(10 if _compact else 18)
+	_build()
+	get_viewport().size_changed.connect(_on_resized)
+
+
+## 창 모양이 다른 배치를 써야 할 만큼 바뀌었으면 다시 만든다(회전, 창 줄이기, UI 크기).
+func _on_resized() -> void:
+	var canvas := UiScreen.view(self)
+	if UiScreen.shape(canvas) != _shape or absf(canvas.x - _canvas.x) > 60.0:
+		_build.call_deferred()
+
+
+func _build() -> void:
+	if not is_inside_tree():
+		return
+	if _root != null:
+		remove_child(_root)
+		_root.queue_free()
+	_canvas = UiScreen.view(self)
+	_shape = UiScreen.shape(_canvas)
+	_short = UiScreen.is_short(_canvas)
+	_tall = _canvas.y > _canvas.x
+	_side_nav = not _short and not UiScreen.is_narrow(_canvas)
+	_sections.clear()
+	_nav.clear()
+	_nav_group = ButtonGroup.new()
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	_root.add_child(_shade())
+	var edge := Vector2(36.0, 24.0) if _side_nav else Vector2(14.0, 10.0)
+	var margin := MenuKit.page_margin(_root, self, edge)
+	var page := UiStyle.column(16 if _side_nav else 8)
 	page.mouse_filter = Control.MOUSE_FILTER_PASS
 	margin.add_child(page)
 	page.add_child(_top_bar())
-	var body := UiStyle.row(18 if _compact else 40)
+	if not _side_nav and not _notice.is_empty():
+		page.add_child(_notice_panel())
+	var side := 214.0
+	var gap := 34.0
+	var body := UiStyle.row(int(gap))
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.mouse_filter = Control.MOUSE_FILTER_PASS
 	page.add_child(body)
-	body.add_child(_nav_column())
-	var content := UiStyle.column(0)
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.mouse_filter = Control.MOUSE_FILTER_PASS
-	body.add_child(content)
-	_build_sections(content)
-	show_section("play")
+	var inside := _canvas.x - float(margin.get_theme_constant("margin_left")
+		+ margin.get_theme_constant("margin_right"))
+	if _side_nav:
+		body.add_child(_side_menu(side))
+		inside -= side + gap
+	_content = UiStyle.column(0)
+	_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_content.mouse_filter = Control.MOUSE_FILTER_PASS
+	body.add_child(_content)
+	_room = inside - (48.0 if _side_nav else 24.0)
+	if _tall:
+		page.add_child(_bottom_menu())
+	custom = _make("custom")
+	var play: PlaySection = _make("play")
+	play_button = play.play_button
+	bot_count = play.bot_count
+	show_section(_section)
 
 
-## 오른쪽 판을 바꾼다(play, custom, online, loadout, range, settings).
+## 판을 바꾼다(SECTIONS의 이름). 처음 여는 판은 그때 만든다.
 func show_section(section: String) -> void:
+	_section = section
+	_make(section)
 	for key: String in _sections:
-		(_sections[key] as Control).visible = key == section
+		(_sections[key][0] as Control).visible = key == section
 	if _nav.has(section):
 		(_nav[section] as Button).button_pressed = true
 
 
-## 로드아웃 화면을 연다. 고른 주무기는 저장해 두고 다음 경기부터 쓴다.
-func open_loadout() -> LoadoutPanel:
-	var panel := LoadoutPanel.new()
-	panel.selected = _saved_primary()
-	panel.chosen.connect(
-		func(id: int) -> void:
-			Settings.write(Settings.PRIMARY, id)
-			_show_loadout()
-	)
-	add_child(panel)
-	return panel
+## 판의 내용(처음이면 만든다).
+func section(key: String) -> Control:
+	return _make(key)
+
+
+## 로드아웃 판을 열고 그 내용을 돌려준다. 고른 주무기는 저장해 두고 다음 경기부터 쓴다.
+func open_loadout() -> LoadoutView:
+	if _sections.has("loadout"):
+		# 레벨이 올랐을 수 있으니 새로 만든다.
+		(_sections["loadout"][0] as Control).queue_free()
+		_sections.erase("loadout")
+	show_section("loadout")
+	return _sections["loadout"][1]
 
 
 func _process(delta: float) -> void:
@@ -124,268 +167,240 @@ func _process(delta: float) -> void:
 	_camera.look_at(Vector3(0.0, 1.2, 0.0))
 
 
+## 위쪽 줄: 게임 이름, (좁은 가로 화면이면) 메뉴, 알림, 내 카드.
 func _top_bar() -> Control:
-	var bar := UiStyle.row(14)
+	var bar := UiStyle.row(14 if _side_nav else 8)
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
-	var brand := UiStyle.column(0)
+	var brand := UiStyle.column(-4 if _side_nav else 0)
+	brand.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_child(brand)
-	brand.add_child(UiStyle.label("FPS1", 40 if _compact else 56, Color.WHITE, UiStyle.display_font()))
-	brand.add_child(UiStyle.caption("Tactical arena shooter", UiStyle.ACCENT, 12))
-	bar.add_child(UiStyle.spacer(0.0, 0.0, true))
-	if notice != "":
-		var warning := UiStyle.panel(UiStyle.margins(UiStyle.stripe_box(Color(0, 0, 0, 0.6),
-			UiStyle.enemy(), 3), 12, 6))
-		warning.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		warning.add_child(UiStyle.label(notice, UiStyle.SIZE_S, Color(1.0, 0.75, 0.68)))
-		bar.add_child(warning)
-		notice = ""
+	brand.add_child(UiStyle.label("FPS1", 54 if _side_nav else 32, Color.WHITE,
+		UiStyle.display_font()))
+	if _side_nav:
+		brand.add_child(UiStyle.caption("Arena shooter", UiStyle.ACCENT))
+	if not _side_nav and not _tall:
+		bar.add_child(_tab_menu())
+	else:
+		bar.add_child(UiStyle.spacer(0.0, 0.0, true))
+	if _side_nav and not _notice.is_empty():
+		bar.add_child(_notice_panel())
 	bar.add_child(_player_card())
 	return bar
 
 
-## 내 카드: 레벨 숫자 상자, 이름 칸(온라인에서 다른 사람에게 보이는 이름), 경험치 막대.
+func _notice_panel() -> Control:
+	var panel := UiStyle.panel(UiStyle.margins(
+		UiStyle.stripe_box(Color(0.16, 0.05, 0.04, 0.95), UiStyle.ENEMY, 4), 14, 8))
+	panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := UiStyle.row(10)
+	panel.add_child(row)
+	row.add_child(UiStyle.icon("triangle-exclamation", UiStyle.SIZE_M, Color(1.0, 0.75, 0.68)))
+	var text := MenuKit.note(_notice, Color(1.0, 0.85, 0.8))
+	text.custom_minimum_size.x = 300.0 if _side_nav else 200.0
+	row.add_child(text)
+	return panel
+
+
+## 내 카드: 레벨, 이름 칸(온라인에서 다른 사람에게 보이는 이름), 경험치. 좁으면 레벨만 있고 CAREER로 간다.
 func _player_card() -> Control:
-	var xp := Progression.saved_xp()
-	var progress := Progression.progress_in_level(xp)
-	var card := UiStyle.panel(UiStyle.margins(UiStyle.box(UiStyle.PANEL_SOFT, UiStyle.LINE, 1), 8, 8))
+	if not _side_nav:
+		var open := Button.new()
+		open.theme_type_variation = "GhostButton"
+		open.custom_minimum_size = Vector2(48.0, 48.0)
+		open.tooltip_text = "Career"
+		var small := CareerSection.level_badge(44.0)
+		small.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 2)
+		open.add_child(small)
+		open.pressed.connect(show_section.bind("career"))
+		return open
+	var style := UiStyle.cut_box(UiStyle.PANEL_SOFT, 12, UiStyle.LINE, 1)
+	var card := UiStyle.panel(UiStyle.margins(style, 10, 9))
 	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	var row := UiStyle.row(12)
+	var row := UiStyle.row(14)
 	row.mouse_filter = Control.MOUSE_FILTER_PASS
 	card.add_child(row)
-	var badge := UiStyle.panel(UiStyle.margins(UiStyle.box(UiStyle.ACCENT), 0, 0))
-	badge.custom_minimum_size = Vector2(52.0, 52.0)
-	var level := UiStyle.label(str(Progression.level_for(xp)), UiStyle.SIZE_XL,
-		UiStyle.ACCENT_DARK, UiStyle.FONT_DISPLAY)
-	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	level.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	badge.add_child(level)
-	row.add_child(badge)
-	var info := UiStyle.column(3)
+	row.add_child(CareerSection.level_badge(56.0))
+	var info := UiStyle.column(5)
 	info.mouse_filter = Control.MOUSE_FILTER_PASS
+	info.custom_minimum_size.x = 210.0
 	row.add_child(info)
-	name_edit = LineEdit.new()
-	name_edit.text = Names.saved()
-	name_edit.max_length = Names.MAX_LENGTH
-	name_edit.custom_minimum_size = Vector2(180.0, 0.0)
-	name_edit.add_theme_font_size_override("font_size", UiStyle.SIZE_M)
-	name_edit.add_theme_stylebox_override("normal",
-		UiStyle.margins(UiStyle.box(Color(0, 0, 0, 0.25)), 8, 3))
-	name_edit.add_theme_stylebox_override("focus",
-		UiStyle.margins(UiStyle.box(Color(0, 0, 0, 0.45), UiStyle.ACCENT, 1), 8, 3))
-	name_edit.text_changed.connect(_on_name_changed)
-	info.add_child(name_edit)
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(180.0, 5.0)
-	bar.show_percentage = false
-	bar.max_value = maxf(float(progress[1]), 1.0)
-	bar.value = float(progress[0]) if int(progress[1]) > 0 else bar.max_value
-	info.add_child(bar)
-	var text := "MAX LEVEL" if int(progress[1]) == 0 else "%d / %d XP" % [progress[0], progress[1]]
-	info.add_child(UiStyle.caption(text, UiStyle.TEXT_DIM, 11))
+	var field := CareerSection.name_field()
+	field.add_theme_stylebox_override("normal",
+		UiStyle.margins(UiStyle.box(Color(0, 0, 0, 0.3)), 8, 3))
+	info.add_child(field)
+	info.add_child(CareerSection.xp_bar(5.0))
+	info.add_child(UiStyle.label("%s%s" % [CareerSection.xp_text(), _next_unlock()], UiStyle.SIZE_XS,
+		UiStyle.TEXT_DIM))
 	return card
 
 
-func _nav_column() -> Control:
-	var nav := UiStyle.column(0 if _compact else 6)
-	nav.custom_minimum_size = Vector2(200.0 if _compact else 260.0, 0.0)
+func _next_unlock() -> String:
+	var next := CareerSection.next_unlock(Progression.saved_level())
+	return "" if next.is_empty() else "  ·  next %s" % Armory.title(next[0])
+
+
+func _side_menu(width: float) -> Control:
+	var nav := UiStyle.column(2)
+	nav.custom_minimum_size.x = width
 	nav.mouse_filter = Control.MOUSE_FILTER_PASS
 	for item: Array in SECTIONS:
-		var button := Button.new()
-		button.text = item[1]
-		button.theme_type_variation = "NavButton"
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.toggle_mode = true
-		button.button_group = _nav_group
-		if _compact:
-			button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 1)
-		button.pressed.connect(show_section.bind(item[0]))
-		nav.add_child(button)
-		_nav[item[0]] = button
-	if not OS.has_feature("web"):
-		var quit_button := Button.new()
-		quit_button.text = "QUIT"
-		quit_button.theme_type_variation = "NavButton"
-		quit_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		if _compact:
-			quit_button.add_theme_font_size_override("font_size", UiStyle.SIZE_L + 1)
-		quit_button.pressed.connect(func() -> void: get_tree().quit())
-		nav.add_child(quit_button)
-	nav.add_child(UiStyle.spacer(0.0, 0.0, false))
+		nav.add_child(_nav_button(item, "NavButton", item[1]))
 	var filler := UiStyle.spacer()
 	filler.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	nav.add_child(filler)
-	var device := "MOBILE" if Settings.is_mobile() else "DESKTOP"
+	if not OS.has_feature("web"):
+		var quit_button := Button.new()
+		quit_button.text = "QUIT"
+		quit_button.theme_type_variation = "GhostButton"
+		quit_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		quit_button.custom_minimum_size.y = UiScreen.tap(32.0)
+		quit_button.pressed.connect(func() -> void: get_tree().quit())
+		nav.add_child(quit_button)
 	var build := Settings.build_version()
-	nav.add_child(UiStyle.caption("BUILD %s  ·  %s" % [build if build != "" else "DEV", device],
-		UiStyle.TEXT_FAINT, 11))
+	nav.add_child(UiStyle.label("Build %s" % (build if build != "" else "dev"), UiStyle.SIZE_XS,
+		UiStyle.TEXT_FAINT))
 	return nav
 
 
-func _build_sections(content: VBoxContainer) -> void:
-	_play = PlaySection.new(_compact)
-	_play.start_requested.connect(func(options: Dictionary) -> void:
-		start_requested.emit("bots", options))
-	play_button = _play.play_button
-	bot_count = _play.bot_count
-	_add_section(content, "play", "Quick match vs bots", _play)
-	custom = CustomSection.new(_compact)
-	custom.start_requested.connect(func(rules: RefCounted) -> void:
-		start_requested.emit("custom", {"rules": rules}))
-	_add_section(content, "custom", "Custom game", custom)
-	(_sections["custom"] as Control).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_add_section(content, "online", "Play online", _online_section())
-	_add_section(content, "loadout", "Loadout", _loadout_section())
-	_add_section(content, "range", "Shooting range", _range_section())
-	_add_section(content, "settings", "Settings", _settings_section())
+## 가로 휴대폰과 좁은 창: 게임 이름 옆 한 줄.
+func _tab_menu() -> Control:
+	var row := UiStyle.row(0)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for item: Array in SECTIONS:
+		var button := _nav_button(item, "TabButton", item[1])
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = UiScreen.tap(44.0)
+		if _canvas.x < 900.0:
+			MenuKit.tighten(button)
+		row.add_child(button)
+	return row
 
 
-func _add_section(content: VBoxContainer, key: String, title: String, body: Control) -> void:
-	var style := UiStyle.box(Color(0.04, 0.045, 0.055, 0.8), UiStyle.LINE, 1)
-	var panel := UiStyle.panel(UiStyle.margins(style, 16 if _compact else 24, 12 if _compact else 20))
+## 세로 휴대폰: 엄지가 닿는 아래쪽에 아이콘과 이름.
+func _bottom_menu() -> Control:
+	var row := UiStyle.row(0)
+	for item: Array in SECTIONS:
+		var button := _nav_button(item, "TabButton", "")
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		MenuKit.tighten(button)
+		button.custom_minimum_size = Vector2(0.0, 66.0)
+		var column := UiStyle.column(2)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		column.add_child(UiStyle.icon(item[2], UiStyle.SIZE_L, UiStyle.TEXT))
+		var text := UiStyle.caption(item[1], UiStyle.TEXT, UiStyle.SIZE_XS)
+		text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(text)
+		button.add_child(column)
+		row.add_child(button)
+	return row
+
+
+func _nav_button(item: Array, variation: String, text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.theme_type_variation = variation
+	button.alignment = (HORIZONTAL_ALIGNMENT_LEFT if variation == "NavButton"
+		else HORIZONTAL_ALIGNMENT_CENTER)
+	button.toggle_mode = true
+	button.button_group = _nav_group
+	button.pressed.connect(show_section.bind(item[0]))
+	_nav[item[0]] = button
+	return button
+
+
+## 판 하나를 만들어(이미 있으면 그대로) 내용을 돌려준다.
+func _make(key: String) -> Control:
+	if _sections.has(key):
+		return _sections[key][1]
+	var spec: Array = SECTIONS.filter(func(row: Array) -> bool: return row[0] == key)[0]
+	var body := _body_of(key)
+	var style := UiStyle.cut_box(Color(0.035, 0.04, 0.05, 0.88), 20, UiStyle.LINE, 1)
+	var panel := UiStyle.panel(UiStyle.margins(style, 24, 18) if _side_nav
+		else UiStyle.margins(style, 12, 9))
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var column := UiStyle.column(8 if _compact else 14)
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.visible = false
+	var column := UiStyle.column(12)
 	column.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_child(column)
-	var heading := UiStyle.label(title.to_upper(), UiStyle.SIZE_L + 2 if _compact else UiStyle.SIZE_XL,
-		Color.WHITE, UiStyle.display_font())
-	# 가로 휴대폰에서는 PLAY 판이 화면에 다 들어가도록 제목을 뺀다(왼쪽 메뉴가 이미 알려 준다).
-	heading.visible = key != "custom" and not (_compact and key == "play")
-	column.add_child(heading)
+	# 낮은 화면에서는 위의 메뉴가 이미 제목 노릇을 하므로 제목 줄을 뺀다.
+	if not _short:
+		var head := UiStyle.row(14)
+		head.add_child(UiStyle.label(spec[3], UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font()))
+		var about := UiStyle.label(spec[4], UiStyle.SIZE_S, UiStyle.TEXT_DIM)
+		about.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		head.add_child(MenuKit.trimmed(about))
+		column.add_child(head)
 	column.add_child(body)
-	content.add_child(panel)
-	_sections[key] = panel
+	_content.add_child(panel)
+	_sections[key] = [panel, body]
+	return body
 
 
-func _online_section() -> Control:
-	var column := UiStyle.column(10)
-	column.add_child(UiStyle.caption("Server address"))
-	address_edit = LineEdit.new()
-	var saved := str(Settings.read(Settings.SERVER_ADDRESS, DEFAULT_ADDRESS))
-	address_edit.text = DEFAULT_ADDRESS if saved == OLD_DEFAULT_ADDRESS else saved
-	address_edit.placeholder_text = "host:port or wss://address"
-	column.add_child(address_edit)
-	var note := UiStyle.label(
-		"The public server sleeps when nobody plays. The first connection can take up to a minute.",
-		UiStyle.SIZE_S, UiStyle.TEXT_DIM)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(note)
-	join_button = MenuKit.icon_button("CONNECT", "wifi", "PrimaryButton")
-	join_button.pressed.connect(_on_join)
-	column.add_child(join_button)
-	return column
+func _body_of(key: String) -> Control:
+	match key:
+		"play":
+			var play := PlaySection.new(_canvas, _room)
+			play.start_requested.connect(func(options: Dictionary) -> void: _start("bots", options))
+			return play
+		"custom":
+			var made := CustomSection.new(_canvas, _room)
+			made.start_requested.connect(func(rules: RefCounted) -> void:
+				_start("custom", {"rules": rules}))
+			return made
+		"online":
+			var online := OnlineSection.new(_canvas, _room)
+			online.start_requested.connect(func(options: Dictionary) -> void: _start("join", options))
+			return online
+		"loadout":
+			return _loadout()
+		"career":
+			return CareerSection.new(_canvas, _room)
+	var settings := SettingsSection.new(_canvas, _room)
+	settings.changed.connect(_on_setting_changed)
+	settings.touch_editor_requested.connect(func() -> void: add_child(TouchEditor.new()))
+	return settings
 
 
-func _loadout_section() -> Control:
-	var column := UiStyle.column(10)
-	var row := UiStyle.row(16)
-	column.add_child(row)
-	var picture := TextureRect.new()
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	picture.custom_minimum_size = Vector2(220.0, 90.0) if not _compact else Vector2(160.0, 64.0)
-	picture.set_meta("primary_picture", true)
-	row.add_child(picture)
-	var text := UiStyle.column(2)
-	text.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_child(text)
-	text.add_child(UiStyle.caption("Primary"))
-	_loadout_label = UiStyle.label("", UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())
-	text.add_child(_loadout_label)
-	_fitted_label = UiStyle.caption("", UiStyle.ACCENT)
-	text.add_child(_fitted_label)
-	text.add_child(UiStyle.caption("Sidearm  %s" % Armory.title(Armory.SIDEARM), UiStyle.TEXT_DIM))
-	loadout_button = MenuKit.icon_button("CHANGE WEAPON", "gun")
-	loadout_button.pressed.connect(open_loadout)
-	column.add_child(loadout_button)
-	_show_loadout(picture)
-	return column
+func _loadout() -> Control:
+	var view := LoadoutView.new(_canvas, _room, _saved_primary())
+	view.chosen.connect(func(id: int) -> void: Settings.write(Settings.PRIMARY, id))
+	var footer := UiStyle.row(10)
+	var note := MenuKit.note("The range has targets at 10 to 60 m and no time limit.")
+	note.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	footer.add_child(note)
+	var practice := MenuKit.icon_button("TRY IT IN THE RANGE", "bullseye")
+	practice.pressed.connect(func() -> void: _start("range", {}))
+	footer.add_child(practice)
+	view.add_child(footer)
+	return view
 
 
-func _range_section() -> Control:
-	var column := UiStyle.column(10)
-	var note := UiStyle.label(
-		"Practice on targets at 10 to 60 m. Try every weapon, aim down sights and learn the recoil.",
-		UiStyle.SIZE_S + 1, UiStyle.TEXT_DIM)
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	column.add_child(note)
-	range_button = MenuKit.icon_button("ENTER RANGE", "bullseye", "PrimaryButton")
-	range_button.pressed.connect(func() -> void: start_requested.emit("range", {}))
-	column.add_child(range_button)
-	return column
+## 경기를 시작한다. 누른 그 순간에 마우스를 잡아야 브라우저가 허락하고, 그러면 클릭 한 번 없이 바로 시작한다.
+func _start(kind: String, options: Dictionary) -> void:
+	if not Settings.touch_enabled() and DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	start_requested.emit(kind, options)
 
 
-## 설정: 왼쪽은 조작(감도, 터치)과 소리, 오른쪽은 화면(시야각, 3D 해상도, UI 크기, 저사양, FPS).
-func _settings_section() -> Control:
-	var columns := UiStyle.row(28)
-	var gap := 6 if _compact else 10
-	var controls := UiStyle.column(gap)
-	controls.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(controls)
-	var video := UiStyle.column(gap)
-	video.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(video)
-	controls.add_child(UiStyle.caption("Controls", UiStyle.ACCENT))
-	controls.add_child(MenuKit.sensitivity_row(Callable()))
-	controls.add_child(MenuKit.ads_sensitivity_row(Callable()))
-	controls.add_child(MenuKit.touch_toggle(Callable()))
-	controls.add_child(MenuKit.touch_opacity_row(Callable()))
-	controls.add_child(UiStyle.caption("Audio", UiStyle.ACCENT))
-	music_toggle = MenuKit.switch("Menu music", bool(Settings.read(Settings.MUSIC, true)))
-	music_toggle.toggled.connect(
-		func(enabled: bool) -> void:
-			Settings.write(Settings.MUSIC, enabled)
-			_music.refresh()
-	)
-	controls.add_child(music_toggle)
-	video.add_child(UiStyle.caption("Video", UiStyle.ACCENT))
-	video.add_child(MenuKit.fov_row(Callable()))
-	video.add_child(MenuKit.render_scale_row(self))
-	video.add_child(MenuKit.ui_scale_row(get_tree()))
-	low_graphics = MenuKit.switch("Low graphics (faster on phones)", Settings.low_graphics())
-	low_graphics.toggled.connect(
-		func(enabled: bool) -> void:
-			Settings.write(Settings.LOW_GRAPHICS, enabled)
+func _on_setting_changed(key: String) -> void:
+	match key:
+		Settings.UI_SCALE:
+			Settings.apply_ui_scale(get_tree().root)
+		Settings.LOW_GRAPHICS, Settings.RENDER_SCALE:
 			Settings.apply_render_scale(get_viewport())
-	)
-	video.add_child(low_graphics)
-	video.add_child(MenuKit.fps_switch(Callable()))
-	return columns
+		"audio/music":
+			_music.refresh()
+		Settings.TOUCH_MODE:
+			_build.call_deferred()
 
 
 func _saved_primary() -> int:
 	var saved := Armory.valid_primary(int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY)))
 	return Progression.allowed_primary(saved, Armory.DEFAULT_PRIMARY)
-
-
-func _show_loadout(picture: TextureRect = null) -> void:
-	var primary := _saved_primary()
-	_loadout_label.text = Armory.title(primary).to_upper()
-	var build := Armory.Attachments.allowed(Armory.WEAPONS[primary],
-		Armory.Attachments.saved_build(primary))
-	var fitted := Armory.Attachments.summary(build)
-	_fitted_label.text = fitted if fitted else "No attachments"
-	if picture == null:
-		for node in _sections.get("loadout", self).find_children("*", "TextureRect", true, false):
-			if node.has_meta("primary_picture"):
-				picture = node
-	if picture != null:
-		picture.texture = Armory.ICONS[primary]
-
-
-func _on_name_changed(text: String) -> void:
-	var clean := Names.sanitize(text)
-	if not clean.is_empty():
-		Settings.write(Names.KEY, clean)
-
-
-func _on_join() -> void:
-	var address := address_edit.text.strip_edges()
-	if address.is_empty():
-		return
-	Settings.write(Settings.SERVER_ADDRESS, address)
-	start_requested.emit("join", {"address": address})
 
 
 ## 배경을 왼쪽부터 어둡게 하는 막(글씨가 맵 위에서도 읽히게).

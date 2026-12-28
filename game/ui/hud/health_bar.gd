@@ -7,6 +7,14 @@ const TRAIL_DELAY := 0.35
 const TRAIL_SPEED := 0.7
 const LOW := 0.35
 
+## 터치의 작은 배치: 숫자와 막대를 한 줄에 놓는다.
+var compact := false:
+	set(value):
+		compact = value
+		custom_minimum_size = Vector2(176.0, 38.0) if value else Vector2(236.0, 52.0)
+		queue_redraw()
+
+var _plate := UiStyle.cut_box(UiStyle.HUD_PANEL, 10, Color(0, 0, 0, 0), 0)
 var _fraction := 1.0
 var _trail := 1.0
 var _trail_wait := 0.0
@@ -15,7 +23,7 @@ var _blink := 0.0
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(230.0, 40.0)
+	custom_minimum_size = Vector2(236.0, 52.0)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -41,26 +49,27 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	draw_style_box(_plate, Rect2(Vector2.ZERO, size))
 	var low := _fraction <= LOW
 	var color := UiStyle.TEXT
 	if low:
 		color = UiStyle.enemy().lerp(Color.WHITE, 0.25 + 0.25 * sin(_blink))
-	var font := UiStyle.FONT_DISPLAY
 	var number := str(_value)
-	draw_string_outline(font, Vector2(0.0, 26.0), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, 4,
-		Color(0, 0, 0, 0.6))
-	draw_string(font, Vector2(0.0, 26.0), number, HORIZONTAL_ALIGNMENT_LEFT, -1, 28, color)
-	var number_width := font.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x
-	var caps := UiStyle.caps_font()
-	draw_string_outline(caps, Vector2(number_width + 6.0, 25.0), "HP", HORIZONTAL_ALIGNMENT_LEFT, -1,
-		13, 3, Color(0, 0, 0, 0.6))
-	draw_string(caps, Vector2(number_width + 6.0, 25.0), "HP", HORIZONTAL_ALIGNMENT_LEFT, -1, 13,
-		Color(UiStyle.TEXT, 0.85))
-	var bar := Rect2(0.0, size.y - 8.0, size.x, 6.0)
-	draw_rect(bar.grow(1.0), Color(0.0, 0.0, 0.0, 0.55))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), Color(1, 1, 1, 0.45))
+	var font_size := 22 if compact else 28
+	var baseline := Vector2(12.0, 27.0 if compact else 31.0)
+	draw_string(UiStyle.FONT_DISPLAY, baseline, number, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size,
+		color)
+	var bar := Rect2(56.0, 15.0, size.x - 70.0, 8.0)
+	if not compact:
+		var wide := UiStyle.FONT_DISPLAY.get_string_size(number, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			font_size).x
+		draw_string(UiStyle.caps_font(), baseline + Vector2(wide + 7.0, 0.0), "HP",
+			HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, UiStyle.TEXT_DIM)
+		bar = Rect2(12.0, size.y - 14.0, size.x - 24.0, 7.0)
+	draw_rect(bar, Color(1.0, 1.0, 1.0, 0.16))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _trail, bar.size.y)), Color(1, 1, 1, 0.5))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * _fraction, bar.size.y)), color)
 	# 네 칸 눈금.
 	for step in range(1, 4):
 		var x := bar.position.x + bar.size.x * step / 4.0
-		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.6), 2.0)
+		draw_line(Vector2(x, bar.position.y), Vector2(x, bar.end.y), Color(0, 0, 0, 0.7), 2.0)

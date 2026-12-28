@@ -1,0 +1,382 @@
+extends VBoxContainer
+## 설정 화면. 시작 화면과 일시 정지 화면이 같은 것을 쓴다: 위에 탭, 왼쪽에 설정 줄(길면 스크롤),
+## 넓은 화면에서는 오른쪽에 고른 설정의 설명과 미리보기(조준선, 팀 색).
+## 값은 바로 저장하고 changed로 알린다. 경기 중이면 일시 정지 화면이 그 신호로 내 플레이어에 적용한다.
+
+## 바뀐 설정의 저장 키나 이름(options.gd의 이름, "keys", "touch_layout" 포함).
+signal changed(key: String)
+## 터치 단추 자리 바꾸기 화면을 열어 달라는 요청.
+signal touch_editor_requested
+
+const UiStyle := preload("res://game/ui/ui_style.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
+const UiScreen := preload("res://game/ui/ui_screen.gd")
+const Settings := preload("res://game/core/settings.gd")
+const Options := preload("res://game/core/options.gd")
+const OptionRows := preload("res://game/ui/menu/option_rows.gd")
+const KeyEditor := preload("res://game/ui/menu/key_editor.gd")
+const Preview := preload("res://game/ui/menu/settings_preview.gd")
+const InputSetup := preload("res://game/core/input_setup.gd")
+const TouchLayout := preload("res://game/ui/touch_layout.gd")
+const Hints := preload("res://game/ui/hud/hint_rules.gd")
+## 음량 네 개의 저장 키(0~1). 값을 실제 소리에 옮기는 것은 game/audio/mixer.gd의 apply()다.
+const VOLUMES := [
+	["audio/master", "Master volume", "Everything you hear."],
+	["audio/effects", "Effects", "Guns, steps, explosions and hit sounds."],
+	["audio/voice", "Announcer", "Match calls and killstreak voices."],
+	["audio/music", "Music", "Menu theme and the end of match stinger."],
+]
+const MIXER := "res://game/audio/mixer.gd"
+const HELP_WIDTH := 250.0
+
+## 설정 줄이 이보다 넓은 화면에서만 오른쪽 설명 칸을 만든다.
+var _wide := true
+var _room := 0.0
+var _short := false
+var _tabs := {}
+var _tab_group := ButtonGroup.new()
+var _pages := {}
+var _strip: HBoxContainer
+var _scroll: ScrollContainer
+var _rows := OptionRows.new()
+var _help_title: Label
+var _help_text: Label
+var _preview: Preview
+var _editor: KeyEditor
+
+
+## canvas는 화면 크기, room은 이 판이 쓸 수 있는 너비(캔버스 단위).
+func _init(canvas: Vector2, room: float) -> void:
+	_short = UiScreen.is_short(canvas)
+	_wide = room >= 760.0
+	_room = room
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	add_theme_constant_override("separation", 8 if _short else 12)
+	_rows.control_width = clampf(room * (0.42 if _wide else 0.56), 200.0, 330.0)
+	_rows.on_change = func(key: String) -> void: _notify(key)
+	_strip = UiStyle.row(2)
+	add_child(_strip)
+	var body := UiStyle.row(20)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.mouse_filter = Control.MOUSE_FILTER_PASS
+	add_child(body)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	body.add_child(_scroll)
+	if _wide:
+		body.add_child(_help_panel())
+		_rows.on_describe = describe
+	for tab: Array in _tab_list():
+		_add_tab(tab[0], tab[1])
+	show_tab(_tab_list()[0][0])
+
+
+## 탭을 연다(controls, keys, touch, video, audio, hud).
+func show_tab(tab: String) -> void:
+	if not _tabs.has(tab):
+		return
+	for key: String in _pages:
+		(_pages[key] as Control).visible = key == tab
+	if not _pages.has(tab):
+		var page: Control = call("_page_" + tab)
+		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scroll.add_child(_inset(page, tab))
+	(_tabs[tab] as Button).button_pressed = true
+	_scroll.scroll_vertical = 0
+	if _help_title != null:
+		_preview.show_topic(tab)
+		describe(str((_tabs[tab] as Button).text), _intro(tab))
+
+
+func tabs() -> Array:
+	return _tabs.keys()
+
+
+## 오른쪽 설명 칸의 글을 바꾼다.
+func describe(title: String, text: String) -> void:
+	if _help_title != null:
+		_help_title.text = title.to_upper()
+		_help_text.text = text
+
+
+## 새 키를 기다리는 중이면 Esc가 이 화면을 닫지 않아야 한다.
+func is_busy() -> bool:
+	return _editor != null and _editor.is_waiting()
+
+
+func _tab_list() -> Array:
+	var touch := Settings.touch_enabled()
+	var list := [["controls", "Controls"], ["keys", "Keys"], ["touch", "Touch"], ["video", "Video"],
+		["audio", "Audio"], ["hud", "HUD"]]
+	if touch:
+		list = [list[2], list[0], list[3], list[4], list[5]]
+		if not Input.get_connected_joypads().is_empty():
+			list.append(["keys", "Keys"])
+	elif not DisplayServer.is_touchscreen_available():
+		list.remove_at(2)
+	return list
+
+
+func _add_tab(key: String, title: String) -> void:
+	var button := Button.new()
+	button.theme_type_variation = "TabButton"
+	button.toggle_mode = true
+	button.button_group = _tab_group
+	button.text = title.to_upper()
+	button.custom_minimum_size.y = UiScreen.row_height()
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if _room < 560.0:
+		MenuKit.tighten(button)
+	button.pressed.connect(show_tab.bind(key))
+	_strip.add_child(button)
+	_tabs[key] = button
+
+
+## 스크롤 막대가 줄의 값에 겹치지 않게 오른쪽을 비운다.
+func _inset(page: Control, tab: String) -> Control:
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_right", 14)
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.mouse_filter = Control.MOUSE_FILTER_PASS
+	margin.add_child(page)
+	_pages[tab] = margin
+	return margin
+
+
+func _help_panel() -> Control:
+	var panel := UiStyle.panel(
+		UiStyle.margins(UiStyle.cut_box(Color(0, 0, 0, 0.35), 14, UiStyle.LINE, 1), 16, 14))
+	panel.custom_minimum_size.x = HELP_WIDTH
+	var column := UiStyle.column(10)
+	panel.add_child(column)
+	_preview = Preview.new()
+	column.add_child(_preview)
+	_help_title = UiStyle.label("", UiStyle.SIZE_M, Color.WHITE, UiStyle.display_font())
+	_help_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_help_title)
+	_help_text = UiStyle.label("", UiStyle.SIZE_S, UiStyle.TEXT_DIM)
+	_help_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(_help_text)
+	return panel
+
+
+func _intro(tab: String) -> String:
+	match tab:
+		"keys":
+			return "Select a slot, then press the new key. Taking a key that is in use swaps the two."
+		"touch":
+			return "Changes show on the buttons right away in a match."
+		"hud":
+			return "The crosshair above updates as you change it."
+		"audio":
+			return "Turn the announcer or the music down on their own."
+	return "Point at a setting to see what it does. Everything is saved as you change it."
+
+
+func _page() -> VBoxContainer:
+	var page := UiStyle.column(3)
+	page.mouse_filter = Control.MOUSE_FILTER_PASS
+	return page
+
+
+func _notify(key: String) -> void:
+	if _preview != null:
+		_preview.queue_redraw()
+	changed.emit(key)
+
+
+## settings.gd에 있는 값 하나를 저장하고 알린다.
+func _save(value: Variant, key: String) -> void:
+	Settings.write(key, value)
+	_notify(key)
+
+
+func _page_controls() -> Control:
+	var page := _page()
+	if not Settings.touch_enabled():
+		page.add_child(_rows.heading("Mouse"))
+	var times := func(value: float) -> String: return "%.2f" % value
+	page.add_child(_rows.slider("Look sensitivity",
+		"How far the view turns. In a match, - and = change it too.",
+		Vector3(Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY, 0.05), Settings.sensitivity(),
+		times, _save.bind(Settings.SENSITIVITY)))
+	page.add_child(_rows.slider("Sensitivity while aiming",
+		"Multiplies the look sensitivity while you aim down sights. Lower is steadier.",
+		Vector3(Settings.MIN_ADS_SENSITIVITY, Settings.MAX_ADS_SENSITIVITY, 0.05),
+		Settings.ads_sensitivity(), func(value: float) -> String: return "x%.2f" % value,
+		_save.bind(Settings.ADS_SENSITIVITY)))
+	page.add_child(_rows.option("invert_y", "Invert up and down", "Pull down to look up."))
+	if not Settings.touch_enabled():
+		page.add_child(_rows.heading("Buttons"))
+		page.add_child(_rows.option("aim", "Aim down sights",
+			"Hold the button to aim, or press once to aim and again to stop.", ["Hold", "Toggle"]))
+		page.add_child(_rows.option("crouch", "Crouch",
+			"Toggle stays down until you press again, jump or sprint.", ["Hold", "Toggle"]))
+		page.add_child(_rows.option("sprint", "Sprint",
+			"Always runs whenever you move forward and are not aiming or firing.",
+			["Hold", "Toggle", "Always"]))
+	page.add_child(_rows.heading("Gamepad"))
+	page.add_child(_rows.option("pad_speed", "Stick look speed",
+		"How fast the right stick turns the view."))
+	page.add_child(_rows.option("pad_deadzone", "Stick dead zone",
+		"How far a stick moves before it counts. Raise it if the view drifts."))
+	page.add_child(_rows.option("pad_assist", "Aim assist",
+		"Slows the view a little near an enemy, as on touch screens. Never used with a mouse."))
+	page.add_child(_rows.option("vibration", "Vibration",
+		"Shake the gamepad or phone when you are hit."))
+	return page
+
+
+func _page_keys() -> Control:
+	_editor = KeyEditor.new(_wide)
+	_editor.told.connect(func(message: String) -> void: describe("Keys", message))
+	_editor.changed.connect(_notify.bind("keys"))
+	return _editor
+
+
+func _page_touch() -> Control:
+	var page := _page()
+	page.add_child(_rows.toggle("Touch controls", "Show buttons and a stick on the screen.",
+		Settings.touch_enabled(),
+		func(on: bool) -> void: _save("on" if on else "off", Settings.TOUCH_MODE)))
+	page.add_child(_rows.option("touch_aim", "Aim button",
+		"Tap to aim and tap to stop, or aim only while you hold it.", ["Tap", "Hold"]))
+	page.add_child(_rows.option("touch_left", "Left-handed", "Swap the stick and the buttons."))
+	page.add_child(_rows.option("touch_size", "Button size", "Bigger buttons are easier to hit."))
+	page.add_child(_rows.slider("Button opacity", "Lower it to see more of the map.",
+		Vector3(Settings.MIN_TOUCH_OPACITY, 1.0, 0.05), Settings.touch_opacity(),
+		OptionRows.percent, _save.bind(Settings.TOUCH_OPACITY)))
+	page.add_child(_rows.option("vibration", "Vibration", "A short buzz when you are hit."))
+	var move := MenuKit.button("MOVE BUTTONS")
+	move.pressed.connect(func() -> void: touch_editor_requested.emit())
+	page.add_child(_rows.line("Button layout", "Drag every button where your thumbs want it.", move))
+	var reset := MenuKit.button("RESET LAYOUT")
+	reset.pressed.connect(func() -> void:
+		TouchLayout.reset()
+		Options.reset(["touch_left", "touch_size"])
+		_notify("touch_layout"))
+	page.add_child(_rows.line("Default layout", "Put every button back, at normal size.", reset))
+	return page
+
+
+func _page_video() -> Control:
+	var page := _page()
+	page.add_child(_rows.slider("Field of view",
+		"How wide you see. Wider shows more, but enemies look smaller.",
+		Vector3(Settings.MIN_FOV, Settings.MAX_FOV, 1.0), roundf(Settings.fov()),
+		func(value: float) -> String: return "%d°" % roundi(value), _save.bind(Settings.FOV)))
+	page.add_child(_rows.toggle("Low graphics",
+		"Turns off shadows and smooth edges. Try it first if the game stutters. "
+		+ "Shadows change from the next match.", Settings.low_graphics(),
+		_save.bind(Settings.LOW_GRAPHICS)))
+	page.add_child(_rows.slider("3D resolution",
+		"Draws the world smaller and stretches it. Text stays sharp.",
+		Vector3(Settings.MIN_RENDER_SCALE, 1.0, 0.05), Settings.render_scale(),
+		OptionRows.percent, _save.bind(Settings.RENDER_SCALE)))
+	page.add_child(_rows.slider("Interface size", "Size of all text and buttons.",
+		Vector3(Settings.MIN_UI_SCALE, Settings.MAX_UI_SCALE, 0.05), Settings.ui_scale(),
+		OptionRows.percent, _save.bind(Settings.UI_SCALE), true))
+	if OS.has_feature("web"):
+		var full := Button.new()
+		full.text = "SWITCH"
+		full.pressed.connect(toggle_fullscreen)
+		page.add_child(_rows.line("Full screen", "Uses the whole screen, without browser bars.", full))
+	page.add_child(_rows.toggle("Show frame rate", "Frames per second in the top left corner.",
+		Settings.show_fps(), _save.bind(Settings.SHOW_FPS)))
+	return page
+
+
+static func toggle_fullscreen() -> void:
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(
+		DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _page_audio() -> Control:
+	var page := _page()
+	for volume: Array in VOLUMES:
+		page.add_child(_rows.slider(volume[1], volume[2], Vector3(0.0, 1.0, 0.05), volume_of(volume[0]),
+			OptionRows.percent, _on_volume.bind(volume[0])))
+	return page
+
+
+## 저장된 음량(0~1). 예전에는 음악이 켜고 끄는 값이었으므로 참·거짓도 받는다.
+static func volume_of(key: String) -> float:
+	return clampf(float(Settings.read(key, 1.0)), 0.0, 1.0)
+
+
+func _on_volume(value: float, key: String) -> void:
+	_save(value, key)
+	apply_volumes()
+
+
+## 소리 담당 스크립트가 있으면 음량을 바로 옮긴다. 없으면 전체 음량만 여기서 바꾼다.
+static func apply_volumes() -> void:
+	if ResourceLoader.exists(MIXER):
+		(load(MIXER) as Script).call("apply")
+		return
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume_of("audio/master"), 0.0001)))
+
+
+func _page_hud() -> Control:
+	var page := _page()
+	page.add_child(_rows.heading("Crosshair"))
+	page.add_child(_rows.option("crosshair_shape", "Shape",
+		"The mark in the middle while you are not aiming.",
+		["Cross", "T", "Circle", "Dot"]))
+	page.add_child(_rows.line("Colour", "Pick one that stands out on every map.", _color_row()))
+	page.add_child(_rows.option("crosshair_size", "Size", "Length of the lines."))
+	page.add_child(_rows.option("crosshair_width", "Thickness", "Width of the lines."))
+	page.add_child(_rows.option("crosshair_dot", "Centre dot", "A small dot at the exact aim point."))
+	page.add_child(_rows.heading("Easier to see"))
+	page.add_child(_rows.option("palette", "Enemy colour",
+		"Your team stays blue. Pick orange or yellow if blue and red look alike to you.",
+		["Red", "Orange", "Yellow"]))
+	page.add_child(_rows.option("calm_flashes", "Reduce flashes",
+		"Flashbangs turn the screen grey instead of white, and damage glows softer."))
+	page.add_child(_rows.option("calm_camera", "Reduce camera shake",
+		"Hits, explosions and landings barely move the view."))
+	page.add_child(_rows.heading("Help"))
+	page.add_child(_rows.option("hints", "Tips while you play",
+		"Short tips the first time something new happens."))
+	var again := MenuKit.button("SHOW AGAIN")
+	again.pressed.connect(func() -> void:
+		Hints.forget_all()
+		Options.store("hints", true)
+		describe("Tips", "Every tip will show once more."))
+	page.add_child(_rows.line("Seen tips", "Show every tip once more, as in your first match.", again))
+	return page
+
+
+## 조준선 색 고르기: 색 단추 여섯 개.
+func _color_row() -> Control:
+	var row := GridContainer.new()
+	row.columns = 6 if _rows.control_width > 320.0 or not Settings.touch_enabled() else 3
+	row.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
+	var group := ButtonGroup.new()
+	for color_name: String in Options.ALL["crosshair_color"][2]:
+		var button := Button.new()
+		button.theme_type_variation = "CardButton"
+		button.toggle_mode = true
+		button.button_group = group
+		button.tooltip_text = color_name.capitalize()
+		button.button_pressed = color_name == str(Options.value("crosshair_color"))
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(28.0, UiScreen.row_height() - 6.0)
+		var swatch := ColorRect.new()
+		swatch.color = Preview.CrosshairStyle.COLORS[color_name]
+		swatch.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 7)
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(swatch)
+		button.pressed.connect(func() -> void:
+			Options.store("crosshair_color", color_name)
+			_notify("crosshair_color"))
+		row.add_child(button)
+	return row

@@ -33,9 +33,9 @@ static func shape(size: Vector2) -> Vector3i:
 	return Vector3i(int(is_short(size)), int(is_narrow(size)), int(size.x < size.y))
 
 
-## 손가락으로 누르는 기기인지에 따른 줄 높이(캔버스 단위). 휴대폰에서 손가락 폭 44 px에 가깝다.
+## 손가락으로 누르는 기기인지에 따른 줄 높이(캔버스 단위). 휴대폰에서 CSS 44 px쯤이다.
 static func row_height() -> float:
-	return 50.0 if Settings.touch_enabled() else 38.0
+	return 56.0 if Settings.touch_enabled() else 40.0
 
 
 ## 노치와 둥근 모서리를 피하는 안쪽 여백(왼쪽, 위, 오른쪽, 아래. 캔버스 단위).
@@ -65,3 +65,8 @@ static func _measure(window: Vector2) -> Vector4:
 	var safe := Rect2(DisplayServer.get_display_safe_area())
 	return Vector4(safe.position.x / window.x, safe.position.y / window.y,
 		maxf(window.x - safe.end.x, 0.0) / window.x, maxf(window.y - safe.end.y, 0.0) / window.y)
+
+
+## 단추 높이: 손가락으로 누르는 기기에서는 적어도 CSS 40 px쯤(캔버스 50)이 되게 키운다.
+static func tap(height: float) -> float:
+	return maxf(height, 50.0) if Settings.touch_enabled() else height

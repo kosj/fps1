@@ -1,8 +1,8 @@
-extends VBoxContainer
+extends PanelContainer
 ## 죽었을 때 화면 아래 가운데에 뜨는 카드.
-##   KILLED BY / 죽인 사람(팀 색) / [무기 그림] 무기 · 남은 체력 · 거리 · HEADSHOT
-##   RESPAWNING...
-## 사정(Authority.death_info)을 모르면(자폭, 옛 서버) 이름 또는 RESPAWNING만 보인다.
+##   왼쪽: KILLED BY / 죽인 사람(팀 색) / [무기 그림] 무기 · 남은 체력 · 거리 · HEADSHOT
+##   오른쪽: 다시 나올 때까지 남은 초(크게). 목숨이 없으면 OUT.
+## 사정(Authority.death_info)을 모르면(자폭, 옛 서버) 이름 또는 남은 초만 보인다.
 ## TF2의 데스캠 화면처럼 죽인 사람의 이름, 남은 체력, 무기를 보여 준다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -22,8 +22,13 @@ var compact := false:
 
 ## 목숨을 다 써서 다시 나오지 않는지.
 var out := false
+## 다시 나올 때까지 남은 시간(초). 모르면 음수.
+var wait := -1.0
+## 남은 초만 보인다(낮은 화면에서 점수판을 함께 볼 때).
+var brief := false
 
-var _panel: PanelContainer
+var _killer: VBoxContainer
+var _divider: ColorRect
 var _style: StyleBoxFlat
 var _caption: Label
 var _name: Label
@@ -36,7 +41,7 @@ var _distance: Label
 var _small_icons: Array = []
 var _headshot: Label
 var _respawn: Label
-var _dots := 0.0
+var _number: Label
 
 
 ## 원인의 이름: 총이면 무기 이름, 그 밖에는 FRAG, AIRSTRIKE, MELEE. info는 Authority.death_info.
@@ -74,18 +79,17 @@ static func distance_text(info: Array) -> String:
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	alignment = BoxContainer.ALIGNMENT_CENTER
-	add_theme_constant_override("separation", 6)
 	# 위쪽 띠는 죽인 사람의 팀 색이다.
-	_style = UiStyle.box(UiStyle.HUD_PANEL)
+	_style = UiStyle.box(Color(0.03, 0.035, 0.045, 0.88))
 	_style.border_width_top = 3
-	UiStyle.margins(_style, 18, 7)
-	_panel = UiStyle.panel(_style)
-	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	add_child(_panel)
+	add_theme_stylebox_override("panel", UiStyle.margins(_style, 20, 8))
+	var sides := UiStyle.row(20)
+	sides.alignment = BoxContainer.ALIGNMENT_CENTER
+	add_child(sides)
 	var column := UiStyle.column(1)
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel.add_child(column)
+	sides.add_child(column)
+	_killer = column
 	_caption = UiStyle.caption("KILLED BY", UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	_name = UiStyle.label("", UiStyle.SIZE_XL, UiStyle.enemy(), UiStyle.display_font())
 	for label: Label in [_caption, _name]:
@@ -112,18 +116,28 @@ func _init() -> void:
 		UiStyle.spacer(4.0), _small_icons[1], _distance, _headshot,
 	]:
 		_facts.add_child(node)
-	_respawn = UiStyle.caption("RESPAWNING", UiStyle.TEXT, UiStyle.SIZE_S)
-	_respawn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_respawn.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	_respawn.add_theme_constant_override("outline_size", 4)
-	add_child(_respawn)
+	_divider = ColorRect.new()
+	_divider.color = UiStyle.LINE_STRONG
+	_divider.custom_minimum_size.x = 1.0
+	_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sides.add_child(_divider)
+	var right := UiStyle.column(-4)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
+	right.custom_minimum_size.x = 84.0
+	sides.add_child(right)
+	_respawn = UiStyle.caption("RESPAWN IN", UiStyle.TEXT, UiStyle.SIZE_XS)
+	_number = UiStyle.label("", UiStyle.SIZE_XXL, UiStyle.ACCENT, UiStyle.display_font())
+	for label: Label in [_respawn, _number]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		right.add_child(label)
 	_apply_size()
 
 
-## killer가 비어 있으면 RESPAWNING만 보인다. info는 Authority.death_info(비어 있으면 이름만),
+## killer가 비어 있으면 남은 초만 보인다. info는 Authority.death_info(비어 있으면 이름만),
 ## color는 죽인 사람의 팀 색.
 func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
-	_panel.visible = not killer.is_empty()
+	_killer.visible = not killer.is_empty() and not brief
+	_divider.visible = _killer.visible
 	_name.text = killer
 	_name.add_theme_color_override("font_color", color)
 	_style.border_color = color
@@ -146,6 +160,9 @@ func _apply_size() -> void:
 	if _name == null:
 		return
 	_name.add_theme_font_size_override("font_size", UiStyle.SIZE_L if compact else UiStyle.SIZE_XL)
+	_number.add_theme_font_size_override("font_size",
+		UiStyle.SIZE_XL if compact else UiStyle.SIZE_XXL)
+	UiStyle.margins(_style, 14 if compact else 20, 5 if compact else 8)
 	_weapon.custom_minimum_size = Vector2(56.0, 22.0) if compact else Vector2(72.0, 28.0)
 	var size := UiStyle.SIZE_XS if compact else UiStyle.SIZE_S
 	for label: Label in [_cause, _health, _distance, _headshot]:
@@ -158,5 +175,13 @@ func _apply_size() -> void:
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	_dots = fmod(_dots + delta * 2.5, 4.0)
-	_respawn.text = "ELIMINATED" if out else "RESPAWNING" + ".".repeat(int(_dots))
+	# 상태는 몇 틱에 한 번 오므로 그 사이는 스스로 센다.
+	if wait > 0.0:
+		wait = maxf(wait - delta, 0.0)
+	if out:
+		_respawn.text = "ELIMINATED"
+		_number.text = "OUT"
+	else:
+		_respawn.text = "RESPAWN IN" if wait >= 0.0 else "RESPAWNING"
+		_number.text = str(ceili(wait)) if wait >= 0.0 else ""
+	_number.visible = not _number.text.is_empty()
