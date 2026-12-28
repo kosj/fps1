@@ -51,7 +51,11 @@ void fragment() {
 #ifndef LOW_GRAPHICS
 		NORMAL_MAP = texture(normal_map, UV).rgb;
 #endif
+#ifdef THIRD_PERSON
 		vec3 light = baked_light(world_position, n);
+#else
+		vec3 light = held_light(world_position, n);
+#endif
 		ROUGHNESS = clamp(rough, 0.32, 1.0);
 		// 쇠를 온전한 금속으로 두면 하늘색을 그대로 비춰 윗면이 남색이 된다. 조금만 금속으로 다루고,
 		// 위를 보는 면은 따뜻한 쪽으로 물들여 파란 하늘빛을 지운다.

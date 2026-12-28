@@ -67,7 +67,7 @@ void fragment() {
 	vec3 grade = sign(area) * (dFdx(height) * r1 + dFdy(height) * r2);
 	NORMAL = normalize(abs(area) * NORMAL - grade);
 #endif
-	vec3 light = baked_light(world_position, n);
+	vec3 light = held_light(world_position, n);
 	ALBEDO = color;
 	ROUGHNESS = clamp(rough, 0.3, 1.0);
 	SPECULAR = 0.3 * light.x * baked.r;

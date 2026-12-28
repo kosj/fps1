@@ -157,6 +157,11 @@ vec3 baked_light(vec3 at, vec3 normal) {
 	return vec3(sky, bounce + room, baked.a);
 }
 
+// 내 손과 총이 받는 빛. 그늘에 서도 모양이 보이도록 바닥값을 둔다(보는 사람에게만 보이므로 괜찮다).
+vec3 held_light(vec3 at, vec3 normal) {
+	return max(baked_light(at, normal), vec3(0.78, 0.10, 0.85));
+}
+
 // 폭발 빛이 그 면을 비추는 양(선형).
 vec3 blast_on(vec3 at, vec3 normal) {
 	if (blast_light.w <= 0.0) {
