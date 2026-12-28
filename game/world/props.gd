@@ -14,6 +14,7 @@ extends RefCounted
 ## 서버와 클라이언트에 똑같은 충돌이 생긴다.
 ## 자리는 바닥 가운데이고 도는 각도 0이면 정면이 +z를 본다.
 
+const Fittings := preload("res://game/world/fittings.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const KIT := "res://maps/props/kit.glb"
@@ -69,6 +70,8 @@ static var _meshes := {}
 
 ## 맵의 소품 파일이 있으면 읽어 놓는다. 서버에서도 부른다(충돌).
 static func decorate(map: Node3D) -> void:
+	if DisplayServer.get_name() != "headless":
+		Fittings.dress(map)
 	var path := decor_path(map.scene_file_path)
 	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
 		return

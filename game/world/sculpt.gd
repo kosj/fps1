@@ -140,23 +140,28 @@ func ring(
 func finish(
 	parent: Node3D, title: String, roughness := 0.65, far := false, look: Material = null
 ) -> MeshInstance3D:
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _vertices
-	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var instance := MeshInstance3D.new()
 	instance.name = title
-	instance.mesh = mesh
+	instance.mesh = mesh()
 	instance.material_override = look if look != null else Surfaces.painted(roughness, 0.0, far)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	if not far:
 		WorldLight.cast_static(instance)
 	return instance
+
+
+## 모은 모양의 메시(여러 번 놓을 것은 MultiMesh에 넣는다).
+func mesh() -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made
 
 
 func triangles() -> int:

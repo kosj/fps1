@@ -87,6 +87,9 @@ static func merge(map: Node3D) -> void:
 			for part: Array in _parts(instance, surface, place):
 				var at: Vector3 = (part[0] as Transform3D).origin
 				var cell := Vector2i(floori(at.x / CHUNK + 0.5), floori(at.z / CHUNK + 0.5))
+				# 칠한 것은 가볍고 색마다 흩어져 있어, 구역으로 나누면 호출만 는다.
+				if painted:
+					cell = Vector2i.ZERO
 				var key := [kind, material.get_meta("variant", ""), square, casts, cell]
 				if not groups.has(key):
 					groups[key] = []
