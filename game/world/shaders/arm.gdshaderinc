@@ -15,6 +15,9 @@ uniform vec3 cloth_light : source_color = vec3(0.455, 0.425, 0.33);
 // UV 1이 겉면의 몇 m인지: 소매(길이, 둘레)와 장갑.
 const vec2 SLEEVE_METERS = vec2(0.594, 0.824);
 const float GLOVE_METERS = 0.40;
+// 소매 한 바퀴가 UV에서 차지하는 폭과, 박음질한 솔기의 자리(build_arms.py의 sleeve_sheet).
+const float SLEEVE_TURN = 0.3470;
+const float SLEEVE_SEAM = 0.2494;
 
 varying vec3 baked;
 
@@ -49,7 +52,9 @@ void fragment() {
 	float grain = sleeve ? marks.r : marks.g;
 	vec3 color = painted;
 	if (sleeve) {
-		color *= camouflage(at, baked.b) * 1.25 * (0.74 + 0.42 * grain);
+		// 천은 둥글게 이어지지 않으므로 무늬가 어딘가에서 끊긴다. 끊기는 자리를 소매 밑의 박음질에 맞춘다.
+		float turn = fract((UV.y - SLEEVE_SEAM) / SLEEVE_TURN) * SLEEVE_TURN;
+		color *= camouflage(vec2(at.x, turn * SLEEVE_METERS.y), baked.b) * 1.25 * (0.74 + 0.42 * grain);
 	} else {
 		color *= 0.82 + 0.32 * grain;
 	}
