@@ -3,9 +3,10 @@ extends "res://maps/arena_base.gd"
 ## 근접전 맵이다. 남쪽에는 첨탑, 북쪽에는 급수탑이 서 있어 어디서나 방향을 안다.
 ##
 ## 크기 48 x 64 m. 0팀은 +z(남쪽, 주황 띠), 1팀은 -z(북쪽, 청록 띠)에서 시작한다.
+## 진영은 집들 뒤의 안마당이고, 골목 넷과 가운데 상점 집(안으로 지난다)이 나가는 길이다.
 ## 세 길(0팀에서 본 모습. 1팀은 180도 돌린 것이라 똑같다):
 ## - 왼쪽: 장터 마당(거점 A). 좌판과 우물, 무너진 담 사이의 중거리 싸움.
-## - 가운데: 골목을 지나 가운데 집(거점 B). 문, 창, 천장 구멍으로 드나드는 근접전.
+## - 가운데: 상점 집이나 골목을 지나 가운데 집(거점 B). 문, 창, 천장 구멍으로 드나드는 근접전.
 ## - 오른쪽: 우리 집을 지나거나 옆 골목으로 돌아 상대 장터(거점 C)로 나간다.
 ## 높은 자리(3.2 m): 가운데 집 지붕과 두 집의 지붕이 널빤지 다리로 이어진다.
 ## - 오르는 길은 반쪽마다 둘: 집 옆 골목의 계단과 가운데 집 벽의 계단.
@@ -48,21 +49,22 @@ const BACKDROP := [
 ]
 
 const HALF_OBJECTS := [
-	# 진영 앞 담(z = 21.5)과 틈 뒤의 가림막(z = 24.8)
-	[Vector3(-17.0, 1.5, 21.5), Vector3(7.0, 3.0, 0.6), BRICK],
-	[Vector3(-6.0, 1.5, 21.5), Vector3(8.0, 3.0, 0.6), BRICK],
-	[Vector3(5.5, 1.5, 21.5), Vector3(7.0, 3.0, 0.6), BRICK],
-	[Vector3(16.5, 1.5, 21.5), Vector3(8.0, 3.0, 0.6), BRICK],
-	[Vector3(-21.75, 1.5, 24.8), Vector3(4.5, 3.0, 0.6), BRICK],
-	[Vector3(-11.75, 1.5, 24.8), Vector3(6.5, 3.0, 0.6), BRICK],
-	[Vector3(0.0, 1.5, 24.8), Vector3(7.0, 3.0, 0.6), BRICK],
-	[Vector3(10.75, 1.5, 24.8), Vector3(6.5, 3.0, 0.6), BRICK],
-	[Vector3(21.75, 1.5, 24.8), Vector3(4.5, 3.0, 0.6), BRICK],
-	# 진영 안을 나누는 낮은 것들
-	[Vector3(-7.0, 1.25, 29.8), Vector3(0.6, 2.5, 4.0), WALL],
-	[Vector3(7.0, 1.25, 29.8), Vector3(0.6, 2.5, 4.0), WALL],
-	[Vector3(-16.0, 0.6, 28.4), Vector3(3.0, 1.2, 1.2), "crate"],
-	[Vector3(16.0, 0.6, 28.4), Vector3(3.0, 1.2, 1.2), "crate"],
+	# 진영 앞줄: 속이 찬 집 둘(서쪽은 꺾인 집). 가운데는 지나갈 수 있는 상점 집이다(_houses).
+	# 집과 집 사이가 3~5 m 골목 넷이고, 골목마다 좌판이나 튀어나온 담이 곧은 시야를 끊는다.
+	[Vector3(-14.4, 2.3, 24.2), Vector3(9.6, 4.6, 5.0), WALL],
+	[Vector3(-12.6, 1.7, 28.0), Vector3(4.0, 3.4, 2.6), BRICK],
+	[Vector3(15.2, 2.3, 25.2), Vector3(9.4, 4.6, 5.4), WALL],
+	[Vector3(12.4, 1.7, 29.0), Vector3(3.8, 3.4, 2.2), BRICK],
+	[Vector3(-22.8, 1.5, 25.0), Vector3(2.4, 3.0, 0.6), BRICK],
+	[Vector3(-20.0, 1.5, 28.6), Vector3(3.2, 3.0, 0.6), BRICK],
+	[Vector3(-7.4, 0.55, 23.0), Vector3(3.0, 1.1, 1.2), WOOD],
+	[Vector3(-6.0, 1.5, 28.8), Vector3(4.4, 3.0, 0.6), BRICK],
+	[Vector3(8.6, 1.5, 28.6), Vector3(3.4, 3.0, 0.6), BRICK],
+	[Vector3(22.0, 1.5, 28.4), Vector3(4.0, 3.0, 0.6), BRICK],
+	[Vector3(3.4, 1.25, 30.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	# 상점 집 안: 칸막이와 짐(남쪽 문에서 북쪽 문이 곧장 보이지 않는다)
+	[Vector3(1.4, 1.45, 25.0), Vector3(0.4, 2.9, 3.2), WALL],
+	[Vector3(-1.8, 0.55, 26.0), Vector3(3.0, 1.1, 1.2), WOOD],
 	# 장터 마당(거점 A): 무너진 담, 좌판, 옆길을 가르는 담
 	[Vector3(-17.4, 1.4, 7.6), Vector3(4.0, 2.8, 0.5), WALL],
 	[Vector3(-16.2, 0.55, 14.0), Vector3(3.0, 1.1, 1.2), WOOD],
@@ -70,21 +72,18 @@ const HALF_OBJECTS := [
 	[Vector3(-20.2, 1.5, 14.8), Vector3(0.5, 3.0, 5.0), WALL],
 	[Vector3(-14.4, 0.55, 18.2), Vector3(1.2, 1.1, 3.0), WOOD],
 	# 옆길을 막아선 짐수레와 상자
-	[Vector3(-22.4, 1.25, 4.6), Vector3(2.2, 2.5, 4.0), "shed"],
-	[Vector3(-22.6, 0.6, 18.4), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(-22.4, 1.25, 4.6), Vector3(2.2, 2.5, 4.0), "shed_unseen"],
 	[Vector3(-16.6, 0.6, 1.2), Vector3(2.0, 1.2, 2.0), "crate"],
-	# 마당과 골목 사이의 담. 틈: z 8.8 ~ 13.
-	[Vector3(-6.4, 1.5, 16.0), Vector3(0.5, 3.0, 6.0), WALL],
-	[Vector3(-6.4, 1.5, 20.4), Vector3(0.5, 3.0, 1.8), WALL],
+	# 마당과 골목 사이의 담. 틈: z 8.8 ~ 13, 17.6 ~ 20.6.
+	[Vector3(-6.4, 1.5, 15.3), Vector3(0.5, 3.0, 4.6), WALL],
 	# 가운데 골목
 	[Vector3(-3.4, 0.55, 16.4), Vector3(1.2, 1.1, 3.0), WOOD],
-	[Vector3(1.6, 1.25, 13.4), Vector3(2.0, 2.5, 3.4), "shed"],
+	[Vector3(1.6, 1.25, 13.4), Vector3(2.0, 2.5, 3.4), "shed_unseen"],
 	[Vector3(3.4, 0.6, 18.0), Vector3(2.0, 1.2, 2.0), "crate"],
-	[Vector3(-1.4, 0.5, 9.0), Vector3(3.0, 1.0, 0.6), "barrier"],
 	# 동쪽 마당(상대 장터의 끝)과 옆 골목
 	[Vector3(14.0, 1.4, 3.8), Vector3(3.0, 2.8, 0.5), WALL],
 	[Vector3(19.0, 0.6, 5.4), Vector3(2.0, 1.2, 2.0), "crate"],
-	[Vector3(23.0, 0.5, 9.0), Vector3(1.4, 1.0, 1.4), "barrels"],
+	[Vector3(22.6, 1.25, 11.0), Vector3(2.0, 2.5, 1.2), "shed"],
 	# 가운데 집 안: 칸막이와 상자
 	[Vector3(3.6, 1.45, 2.8), Vector3(0.4, 2.9, 2.4), WALL],
 	[Vector3(-2.8, 0.6, 2.6), Vector3(2.0, 1.2, 2.0), "crate"],
@@ -141,14 +140,24 @@ const HALF_RAILS := [
 	[Vector3(0.0, FLOOR, 1.6), Vector3(2.0, FLOOR, 1.6)],
 	[Vector3(2.0, FLOOR, -1.6), Vector3(2.0, FLOOR, 1.6)],
 ]
+## 진영 앞줄 집들과 우리 집 남쪽 난간 벽에는 올라설 수 없다(진영이 보인다).
+const HALF_CLIPS := [
+	[Vector3(-14.4, 6.6, 24.2), Vector3(9.6, 4.0, 5.0)],
+	[Vector3(-12.6, 5.4, 28.0), Vector3(4.0, 4.0, 2.6)],
+	[Vector3(15.2, 6.6, 25.2), Vector3(9.4, 4.0, 5.4)],
+	[Vector3(12.4, 5.4, 29.0), Vector3(3.8, 4.0, 2.2)],
+	[Vector3(0.7, 5.2, 24.5), Vector3(11.4, 4.0, 6.2)],
+	[Vector3(12.0, 7.5, 18.9), Vector3(14.2, 4.0, 0.3)],
+]
 const HALF_SIGNS := [
 	[Vector3(-23.9, 2.2, 10.0), 90.0, "A", "C", 1.8],
 	[Vector3(4.75, 2.0, 11.6), -90.0, "S", "N", 1.7],
 	[Vector3(-0.4, 1.9, 6.3), 0.0, "B", "B", 1.5],
 	[Vector3(0.0, 2.0, 31.9), 180.0, "SOUTH BASE", "NORTH BASE", 1.0],
-	[Vector3(-17.0, 1.9, 21.15), 180.0, "SOUTH", "NORTH", 0.9],
+	[Vector3(0.4, 2.6, 21.35), 180.0, "BAZAAR", "BAZAAR", 0.5],
 ]
 const HALF_AREAS := [
+	["S BAZAAR", "N BAZAAR", Vector3(0.7, 1.0, 24.5), Vector3(11.4, 4.0, 6.2)],
 	["S ROOF", "N ROOF", Vector3(12.8, 4.8, 13.5), Vector3(17.6, 3.4, 11.4)],
 	["S HOUSE", "N HOUSE", Vector3(12.0, 1.0, 14.5), Vector3(14.0, 4.0, 9.0)],
 	["S BASE", "N BASE", Vector3(0.0, 1.5, 26.8), Vector3(48.0, 7.0, 10.6)],
@@ -163,15 +172,19 @@ const CENTER_AREAS := [
 ]
 
 const HALF_SPAWNS := [
-	[Vector3(0.0, 0.1, 27.6), 0.0],
-	[Vector3(-4.0, 0.1, 30.4), 0.0],
-	[Vector3(4.0, 0.1, 30.4), 0.0],
-	[Vector3(-10.5, 0.1, 28.0), 0.0],
-	[Vector3(10.5, 0.1, 28.0), 0.0],
-	[Vector3(-14.5, 0.1, 30.8), 0.0],
-	[Vector3(14.5, 0.1, 30.8), 0.0],
-	[Vector3(-21.0, 0.1, 28.2), 0.0],
-	[Vector3(21.0, 0.1, 28.2), 0.0],
+	[Vector3(-21.0, 0.1, 30.4), 0.0],
+	[Vector3(-17.0, 0.1, 30.0), 0.0],
+	[Vector3(-12.0, 0.1, 30.8), 0.0],
+	[Vector3(-7.0, 0.1, 30.6), 0.0],
+	[Vector3(-3.0, 0.1, 30.8), 0.0],
+	[Vector3(-0.4, 0.1, 29.2), 0.0],
+	[Vector3(9.0, 0.1, 30.6), 0.0],
+	[Vector3(16.4, 0.1, 30.2), 0.0],
+	[Vector3(20.6, 0.1, 30.6), 0.0],
+	# 앞쪽: 우리 집 옆 골목, 손수레 뒤
+	[Vector3(22.8, 0.1, 16.2), 0.0, true],
+	[Vector3(22.8, 0.1, 18.6), 0.0, true],
+	[Vector3(22.8, 0.1, 21.0), 0.0, true],
 ]
 const HOME_ZONE := Vector3(-15.0, 0.0, 11.0)
 ## 하드포인트: 가운데 집, 남쪽 장터, 북쪽 장터, 북쪽 집, 남쪽 집.
@@ -180,44 +193,14 @@ const HILLS := [
 	Vector3(9.4, 0.0, 15.0),
 ]
 
+## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
-	# 진영과 가림막 뒤
-	Vector3(-18.0, 0.0, 26.6), Vector3(-6.2, 0.0, 26.4), Vector3(5.6, 0.0, 26.4),
-	Vector3(18.0, 0.0, 26.6), Vector3(0.0, 0.0, 27.4), Vector3(-22.2, 0.0, 23.2),
-	Vector3(-18.0, 0.0, 23.2), Vector3(-11.7, 0.0, 23.2), Vector3(-6.0, 0.0, 23.2),
-	Vector3(0.0, 0.0, 23.2), Vector3(5.6, 0.0, 23.2), Vector3(10.8, 0.0, 23.2),
-	Vector3(16.6, 0.0, 23.2), Vector3(22.2, 0.0, 23.2),
-	# 장터와 옆길
-	Vector3(-22.2, 0.0, 20.4), Vector3(-22.4, 0.0, 12.0), Vector3(-22.4, 0.0, 8.0),
-	Vector3(-19.6, 0.0, 4.6), Vector3(-19.6, 0.0, 0.0), Vector3(-11.8, 0.0, 19.8),
-	Vector3(-17.0, 0.0, 18.6), Vector3(-12.6, 0.0, 14.6), HOME_ZONE,
-	Vector3(-19.0, 0.0, 10.6), Vector3(-10.0, 0.0, 11.8), Vector3(-6.4, 0.0, 11.0),
-	Vector3(-12.0, 0.0, 7.4), Vector3(-12.4, 0.0, 2.6),
-	# 골목과 남쪽 길
-	Vector3(0.0, 0.0, 19.6), Vector3(-1.0, 0.0, 14.8), Vector3(-4.0, 0.0, 11.0),
-	Vector3(-4.0, 0.0, 7.6), Vector3(3.2, 0.0, 9.8), Vector3(3.8, 0.0, 15.2),
-	Vector3(9.0, 0.0, 8.0), Vector3(15.2, 0.0, 8.0), Vector3(21.6, 0.0, 7.4),
-	Vector3(11.0, 0.0, 4.2), Vector3(17.6, 0.0, 2.0),
-	# 우리 집 안: 서쪽 문, 가운데, 남쪽 문, 동쪽 방, 북쪽 문
-	Vector3(6.6, 0.0, 15.0), Vector3(9.6, 0.0, 14.8), Vector3(10.6, 0.0, 17.4),
-	Vector3(10.6, 0.0, 20.2), Vector3(14.6, 0.0, 15.4), Vector3(15.2, 0.0, 12.0),
-	# 옆 골목: 계단 앞, 계단 옆, 북쪽 끝
-	Vector3(20.6, 0.0, 19.4), Vector3(22.6, 0.0, 18.0), Vector3(22.6, 0.0, 12.0),
-	Vector3(16.0, 0.0, 20.2),
-	# 가운데 집 안과 서쪽 문
-	Vector3(-4.0, 0.0, 4.6), Vector3(-5.4, 0.0, 1.0), Vector3(0.6, 0.0, 4.4),
-	Vector3(6.0, 0.0, 3.0), Vector3(-9.6, 0.0, 0.0), Vector3(-9.4, 0.0, 7.6),
-	# 지붕들: 계단참, 우리 집 지붕, 다리, 가운데 지붕
-	Vector3(20.2, FLOOR, 12.0), Vector3(17.0, FLOOR, 12.0), Vector3(14.6, FLOOR, 12.6),
-	Vector3(10.4, FLOOR, 11.8), Vector3(6.4, FLOOR, 11.6), Vector3(6.3, FLOOR, 8.0),
-	Vector3(6.3, FLOOR, 4.4), Vector3(0.0, FLOOR, 4.0), Vector3(-5.0, FLOOR, 3.0),
-	Vector3(-5.0, FLOOR, 0.0), Vector3(-9.3, FLOOR, 0.6), Vector3(16.0, FLOOR, 16.6),
-	Vector3(8.6, FLOOR, 16.6),
-	# 뛰어내리기: 천장 구멍(68, 69), 남쪽 문 위(70, 71), 우리 집 북쪽(72, 73)
+	HOME_ZONE,
+	# 뛰어내리기: 천장 구멍(1, 2), 남쪽 문 위(3, 4), 우리 집 북쪽(5, 6)
 	Vector3(-1.0, FLOOR, 2.4), Vector3(-1.0, 0.0, 0.2), Vector3(-3.2, FLOOR, 5.4),
 	Vector3(-3.2, 0.0, 7.6), Vector3(15.6, FLOOR, 10.8), Vector3(15.6, 0.0, 8.4),
 ]
-const HALF_DROPS := [[68, 69], [70, 71], [72, 73]]
+const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]
 const CENTER_NODES := [Vector3.ZERO]
 
 @onready var _sun: DirectionalLight3D = $Sun
@@ -229,15 +212,16 @@ func _init() -> void:
 	half_rounds = HALF_ROUNDS
 	half_ramps = HALF_RAMPS
 	half_rails = HALF_RAILS
+	half_clips = HALF_CLIPS
 	half_signs = HALF_SIGNS
 	half_areas = HALF_AREAS
 	center_areas = CENTER_AREAS
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
-	half_nodes = HALF_NODES
+	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
-	center_nodes = CENTER_NODES
+	center_nodes = CENTER_NODES + Nav.CENTER
 	links = Nav.LINKS
 	reach_limit = 4.5
 
@@ -280,6 +264,14 @@ static func _houses() -> Array:
 		[8.6, 10.6, 1.0, 2.2], [14.0, 16.4, 0.0, 2.4],
 	]))
 	boxes.append([Vector3(12.0, 3.075, 14.5), Vector3(14.4, 0.25, 9.4), ROOF])
+	# 진영 앞줄 가운데의 상점 집: 남쪽 문은 동쪽에, 북쪽 문과 창은 서쪽에 있다.
+	boxes.append_array(Walls.wall("x", 27.4, -4.8, 6.2, y, WALL, [[2.8, 5.2, 0.0, 2.4]]))
+	boxes.append_array(Walls.wall("x", 21.6, -4.8, 6.2, y, WALL, [
+		[-3.6, -1.2, 0.0, 2.4], [2.6, 4.8, 1.0, 2.2],
+	]))
+	for x: float in [-4.6, 6.0]:
+		boxes.append_array(Walls.wall("z", x, 21.8, 27.2, y, WALL))
+	boxes.append([Vector3(0.7, 3.075, 24.5), Vector3(11.4, 0.25, 6.2), ROOF])
 	return boxes
 
 
