@@ -2,6 +2,7 @@ extends "res://tests/bot_bench.gd"
 ## 전투 봇: 사람이 느끼는 버릇(반응, 조준, 기억, 숨기, 받은 일)이 맞는지.
 
 const BotSkill := preload("res://game/bots/bot_skill.gd")
+const BotOrders := preload("res://game/bots/bot_orders.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
 
 
@@ -207,6 +208,16 @@ func test_an_infected_bot_does_not_hide() -> String:
 		if bot.mode == CombatBot.Mode.COVER:
 			return "an infected bot should keep coming"
 	return ""
+
+
+## 몰려가는 저격수는 자리를 잡았다가도 다시 민다(눌러앉으면 생존의 물결이 끝나지 않는다).
+func test_a_sniper_in_a_wave_does_not_perch_forever() -> String:
+	var perched := 0
+	var turn := int(BotOrders.PERCH_TURN)
+	for second in turn:
+		perched += int(BotOrders._perches(1003, 100.0 + second))
+	var wanted := int(BotOrders.PERCH_TIME)
+	return "" if absi(perched - wanted) <= 1 else "perched %d of %d s" % [perched, turn]
 
 
 func test_bot_runs_from_a_grenade() -> String:

@@ -23,6 +23,9 @@ const POST_TRIES := 7
 const TAG_REACH := 34.0
 ## 하드포인트가 옮기기 이만큼(초) 전에 바깥 사람이 다음 자리로 간다.
 const ROTATE_EARLY := 13.0
+## 몰려가는 쪽의 저격수: 이만큼(초)마다 한 번, 앞의 PERCH_TIME초만 자리를 잡고 나머지는 함께 밀고 간다.
+const PERCH_TURN := 26.0
+const PERCH_TIME := 11.0
 
 var roam := BotRoam.new()
 
@@ -282,7 +285,8 @@ func _stronghold(group: int, near: Vector3) -> Vector3:
 	return _forts[group]
 
 
-## 생존의 적: 가장 가까운 사람에게 몰려간다. 멀리 보는 총은 전망 좋은 자리에서 쏜다.
+## 생존의 적: 가장 가까운 사람에게 몰려간다. 멀리 보는 총은 전망 좋은 자리에서 쏘지만, 거기 눌러앉지는
+## 않는다(마지막 사람도 숨어 있으면 물결이 끝나지 않는다).
 func _attack_wave(peers: Dictionary, views: Dictionary, ids: Array, now: float) -> void:
 	for id: int in ids:
 		var prey := _nearest_enemy(peers, id)
@@ -290,7 +294,7 @@ func _attack_wave(peers: Dictionary, views: Dictionary, ids: Array, now: float) 
 			continue
 		var view: BotView = views[id]
 		var sense: WeaponSense = WeaponSense.of(view.primary) if view.primary != null else null
-		if sense != null and sense.style == WeaponSense.Style.SCOPE:
+		if sense != null and sense.style == WeaponSense.Style.SCOPE and _perches(id, now):
 			_job(id, "perch", 0)
 			if view.order != BotView.Order.HOLD or peers[id]["bot"].done:
 				_give(peers, views, id, BotView.Order.HOLD, roam.perch(id, prey), 7.0)
@@ -300,6 +304,11 @@ func _attack_wave(peers: Dictionary, views: Dictionary, ids: Array, now: float) 
 		if view.order != BotView.Order.GO:
 			via = roam.lane_point(id, view.feet, prey)
 		_give(peers, views, id, BotView.Order.GO, prey, 0.0, now > 0.0, via)
+
+
+## 저격수가 지금 자리를 잡을 차례인지. 저마다 때가 달라 한꺼번에 움직이지 않는다.
+static func _perches(id: int, now: float) -> bool:
+	return fposmod(now + id * 7.0, PERCH_TURN) < PERCH_TIME
 
 
 # ---------------------------------------------------------------- 자리
