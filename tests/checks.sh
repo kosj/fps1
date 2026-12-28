@@ -57,7 +57,7 @@ list() {
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
       echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N1O --exit-after=90 --expect-kills=8"
-      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J4R5T5U2W0X0Y0X --exit-after=120 --expect-kills=3"
+      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=120 --expect-kills=3"
       echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)

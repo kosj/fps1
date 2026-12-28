@@ -269,7 +269,8 @@ func test_mode_line_tells_the_state() -> String:
 	if not wave.contains("WAVE 3 OF 10  ·  RUSH") or not wave.contains("STARTS IN 5") \
 			or not wave.contains("LAST LIFE"):
 		return "survival line is %s" % wave
-	var event := ModeLine.event({"tier": 8}, {"tier": 9})
+	var last := GunGame.size() - 1
+	var event := ModeLine.event({"tier": last - 1}, {"tier": last})
 	if event != "FINAL TIER: %s" % Armory.title(Armory.KNIFE):
 		return "gun game event is %s" % event
 	if ModeLine.event({"wave": [5, 1.0, 0, true, "X"]}, {"wave": [5, 0.0, 9, true, "X"]}) \
