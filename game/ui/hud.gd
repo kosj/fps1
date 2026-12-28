@@ -82,6 +82,7 @@ var _touch: Control
 ## 이름 -> 노드. hud_layout.gd가 자리를 정한다.
 var _parts := {}
 var _dead := false
+var _watching := false
 var _hardcore := false
 var _solo_board := false
 var _frags := 2
@@ -219,6 +220,7 @@ func set_health(health: float, max_health: float) -> void:
 ## 커스텀 규칙이 바꾸는 표시.
 ## - "hardcore": 조준선, 탄약, 체력, 미니맵, 킬스트릭 칸을 감춘다(히트마커와 점수판은 남긴다).
 ## - "out": 목숨을 다 썼으면 사망 카드가 남은 초 대신 ELIMINATED를 보인다.
+## - "watching": 우리 편을 관전하는 중이다(spectate_bar.gd). 사망 카드와 내 체력·탄약을 감춘다.
 ## - "solo": 개인전 점수판. 팀을 나누지 않고 한 줄로 순위를 매긴다.
 func set_rule(rule: String, on: bool) -> void:
 	match rule:
@@ -229,6 +231,9 @@ func set_rule(rule: String, on: bool) -> void:
 			streaks.visible = not on and not streaks.touch_mode
 		"out":
 			_death.out = on
+		"watching":
+			_watching = on
+			_death.visible = _dead and not on
 		"solo":
 			_solo_board = on
 			if _scoreboard != null:
@@ -247,7 +252,7 @@ func set_match_score(
 ## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색.
 func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
 	_dead = dead
-	_death.visible = dead
+	_death.visible = dead and not _watching
 	# 죽어 있는 동안은 조준선을 지운다(데스캠이 죽인 사람을 가운데에 비춘다).
 	_crosshair.visible = not dead
 	if dead:
@@ -410,7 +415,7 @@ func _uncover() -> void:
 	_notices.muted = board or _dead
 	banner.modulate.a = 0.0 if board else 1.0
 	streaks.modulate.a = 0.0 if board or counting or _dead else 1.0
-	_health.modulate.a = 0.0 if low or small and _dead else 1.0
+	_health.modulate.a = 0.0 if low or small and _dead or _watching else 1.0
 	_ammo.modulate.a = _health.modulate.a
 	_fps.modulate.a = _health.modulate.a
 	_crosshair.hide_lines = _hardcore or counting

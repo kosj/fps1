@@ -22,7 +22,7 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 		stats["names"] = view.names.values()
 	if remote_span > 0.0:
 		stats["remote_travel"] = remote_span
-	stats["death_cams"] = view.death_cams
+	stats["death_cams"] = view.death_view.death_cams
 
 
 ## 이 프로세스가 제 속도로 돌지 못했으면 QUALITY를 뺀 조건을, 아니면 그대로 돌려준다. seconds는 게임에서
