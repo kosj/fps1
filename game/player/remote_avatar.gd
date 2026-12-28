@@ -213,6 +213,8 @@ func set_weapon(id: int, attachments := 0) -> void:
 	_flash.position = GunLook.prepare(_rifle, _data, false)
 	_rifle.add_child(_flash)
 	_hold.set_weapon(_rifle, _data)
+	# 바꾼 바로 그 프레임에 쓰러져도 총이 발밑이 아니라 쥐고 있던 자리에서 떨어지게 한다.
+	_rifle.transform = _hold.gun
 	_look.show_wrap(_data.support_grips or _data.blade)
 
 
@@ -475,9 +477,10 @@ func _fall() -> void:
 	var headshot: bool = _last_hit[1]
 	_last_hit = [Vector3.ZERO, false]
 	push_to.y = 0.0
-	if push_to.length_squared() < 0.0001 or not is_inside_tree():
-		push_to = global_transform.basis.z if is_inside_tree() else Vector3.BACK
-	_fall_push = (global_transform.basis.inverse() * push_to).normalized()
+	var stood := global_transform.basis if is_inside_tree() else basis
+	if push_to.length_squared() < 0.0001:
+		push_to = stood.z
+	_fall_push = (stood.inverse() * push_to).normalized()
 	var clip := fall_clip(_fall_push, headshot)
 	# 뒤로 넘어지는 동작은 +Z(등 쪽)로, 앞으로 엎어지는 동작은 -Z로 쓰러진다.
 	var falls := Vector3.FORWARD if clip == "front" else Vector3.BACK

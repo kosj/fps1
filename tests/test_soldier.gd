@@ -168,6 +168,17 @@ func test_dying_mid_reload_drops_a_whole_gun() -> String:
 	return ""
 
 
+## 총을 바꾼 바로 그 프레임에 쓰러져도 새 총은 발밑이 아니라 손이 있던 높이에서 떨어진다.
+func test_a_gun_swapped_at_death_falls_from_the_hands() -> String:
+	var avatar := _soldier(0)
+	_hold_at(avatar, "idle", 0.0)
+	avatar.set_weapon(PISTOL)
+	avatar._fall()
+	var from: float = avatar._gun_from.origin.y
+	avatar.free()
+	return "" if from > 0.9 else "the new gun falls from %.2f m" % from
+
+
 ## 미끄러지는 몸은 낮은 자세의 판정 상자 높이를 넘지 않고, 공중의 발은 판정 상자의 바닥 근처에 있다.
 func test_slide_and_air_poses_match_the_hitbox() -> String:
 	var avatar := _soldier(0)
