@@ -53,12 +53,16 @@ func spotted(team: int, _enemy: int, at: Vector3, now: float) -> void:
 	roam.spotted(team, at, now)
 
 
-## 모두의 일을 다시 나눈다(1초에 두세 번).
-func update(peers: Dictionary, views: Dictionary, rules, now: float) -> void:
+## 일을 다시 나눈다. 팀마다 1초에 두세 번이면 되므로, turns번에 나눠 부르면 이번 차례(turn)의 팀만 한다.
+func update(
+	peers: Dictionary, views: Dictionary, rules, now: float, turn := 0, turns := 1
+) -> void:
 	var teams := {}
 	for id: int in views:
 		if peers.has(id) and peers[id]["player"].alive:
 			var team := int(peers[id]["team"])
+			if posmod(team, turns) != turn:
+				continue
 			if not teams.has(team):
 				teams[team] = []
 			teams[team].append(id)

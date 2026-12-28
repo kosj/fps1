@@ -28,6 +28,9 @@ var spots: Array = []
 ## 이동 그래프의 지점들과, 지점마다 보이는 다른 지점 번호 목록.
 var points: Array = []
 var vistas: Array = []
+## 지점마다 얼마나 트여 있는지(exposure)와 전망 좋은 차례(overlooks). 다 더듬은 뒤 한 번만 센다.
+var _open_counts := PackedInt32Array()
+var _best_views: Array = []
 
 var _space: PhysicsDirectSpaceState3D
 var _query := PhysicsRayQueryParameters3D.new()
@@ -64,6 +67,8 @@ func build_step() -> bool:
 			vistas[_next].append(other)
 			vistas[other].append(_next)
 	_next += 1
+	if is_ready():
+		_count_views()
 	return is_ready()
 
 
@@ -116,26 +121,12 @@ func outlook(at: Vector3) -> Array:
 
 ## 이동 지점이 얼마나 트여 있는지: 15 m보다 먼 곳에서 이 지점이 보이는 지점 수.
 func exposure(index: int) -> float:
-	var at: Vector3 = points[index]
-	var count := 0
-	for other: int in vistas[index]:
-		count += int(at.distance_to(points[other]) > 15.0)
-	return count
+	return _open_counts[index] if index < _open_counts.size() else 0
 
 
-## 가장 멀리 보이는 지점들(저격 자리). 앞쪽 절반만 고르려면 side(그쪽을 보는 방향)를 준다.
-func overlooks(side: Vector3, count: int) -> Array:
-	var rated: Array = []
-	for index in points.size():
-		var at: Vector3 = points[index]
-		var value := 0.0
-		for other: int in vistas[index]:
-			value += clampf(at.distance_to(points[other]) - 12.0, 0.0, 30.0)
-		if side != Vector3.ZERO and at.dot(side) < 0.0:
-			value *= 0.25
-		rated.append([value, at])
-	rated.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	return rated.slice(0, count).map(func(row: Array) -> Vector3: return row[1])
+## 가장 멀리 보이는 지점들(저격 자리), 좋은 차례로.
+func overlooks(count: int) -> Array:
+	return (_best_views if not _best_views.is_empty() else points).slice(0, count)
 
 
 func nearest(at: Vector3) -> int:
@@ -147,6 +138,22 @@ func nearest(at: Vector3) -> int:
 			best = index
 			best_distance = distance
 	return best
+
+
+func _count_views() -> void:
+	var rated: Array = []
+	for index in points.size():
+		var at: Vector3 = points[index]
+		var far := 0
+		var value := 0.0
+		for other: int in vistas[index]:
+			var distance := at.distance_to(points[other])
+			far += int(distance > 15.0)
+			value += clampf(distance - 12.0, 0.0, 30.0)
+		_open_counts.append(far)
+		rated.append([value, at])
+	rated.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	_best_views = rated.map(func(row: Array) -> Vector3: return row[1])
 
 
 func _try_spot(center: Vector3, way: Vector3) -> void:
@@ -165,6 +172,8 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 	if floor_hit.is_empty():
 		return
 	at.y = (floor_hit["position"] as Vector3).y
+	if not _has_floor_between(center, at):
+		return
 	var low := 0
 	var tall := 0
 	for index in DIRECTIONS:
@@ -175,6 +184,16 @@ func _try_spot(center: Vector3, way: Vector3) -> void:
 				tall |= 1 << index
 	if low != 0:
 		spots.append([at, low, tall])
+
+
+## 지점에서 자리까지 걸어갈 바닥이 이어지는지(갑판 끝이나 다리 사이의 틈을 건너는 자리는 버린다).
+func _has_floor_between(from: Vector3, to: Vector3) -> bool:
+	var steps := floori(from.distance_to(to) / 1.5)
+	for step in range(1, steps + 1):
+		var at := from.lerp(to, float(step) / (steps + 1))
+		if _ray(at + Vector3.UP * 0.6, at + Vector3.DOWN * 0.8).is_empty():
+			return false
+	return true
 
 
 static func _octant(way: Vector3) -> int:

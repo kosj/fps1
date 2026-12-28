@@ -10,6 +10,9 @@ extends RefCounted
 ## - EVADE: 발밑의 수류탄과 공습에서 달아난다.
 ## 보고 듣고 기억하는 것은 bot_memory.gd, 조준은 bot_aim.gd, 방아쇠는 bot_trigger.gd, 걷기는 bot_legs.gd,
 ## 무기별 거리와 방법은 weapon_sense.gd, 난이도 값은 bot_skill.gd에 있다.
+##
+## 판단(make_cmd)은 초당 열 번이면 사람보다 빠르다. 그 사이에는 손만 움직인다(follow): 보던 적을 계속
+## 따라가고, 방아쇠를 당기고 놓고, 걷던 방향을 지킨다. 그래서 봇이 많아도 한 틱의 계산이 가볍다.
 
 enum Mode { ORDER, FIGHT, HUNT, COVER, EVADE }
 
@@ -25,6 +28,7 @@ const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const THINK_GAP := 0.1
 ## 이 거리(m) 안의 적은 근접 공격으로 친다.
 const MELEE_DISTANCE := 1.9
+const BLADE_DISTANCE := 2.5
 const HEAD_HEIGHT := 1.64
 const LOW_HEAD_HEIGHT := 0.95
 ## 엄폐물까지 가는 가장 먼 거리(m)와 숨어 있는 가장 긴 시간(초).
@@ -33,6 +37,10 @@ const COVER_TIME := 7.0
 ## 터질 곳에서 이만큼(m) 벗어난다.
 const BLAST_ROOM := 8.0
 const LOOK_UP := Vector3(0.0, 1.4, 0.0)
+## 누른 순간에 한 번만 일어나야 하는 버튼.
+const TAPS := InputCmd.RELOAD | InputCmd.MELEE | InputCmd.GRENADE | InputCmd.TACTICAL
+## 숨을 곳을 못 찾았으면 이만큼 뒤에 다시 찾는다(초).
+const HIDE_RETRY := 0.6
 
 var skill := BotSkill.new()
 var difficulty := BotSkill.NORMAL
@@ -52,6 +60,16 @@ var _sense: WeaponSense
 var _think_left := 0.0
 var _slot := 0
 var _last_press := 0
+## 마지막 판단의 입력. 다음 판단까지 고쳐 가며 쓴다.
+var _cmd := InputCmd.new()
+## 싸우는 적에게 눈을 두고 있는지, 겨누는 높이와 몸의 반폭, 몸이 멈춰 있는 정도(1이면 멈춤).
+var _eyes_on := false
+var _aim_height := 1.15
+var _aim_half := WeaponSense.BODY_HALF
+var _calm := 1.0
+## 지난 판단 뒤에 맞아서 이미 움찔했는지.
+var _flinched := false
+var _hide_wait := -1.0
 ## 싸움: 좌우로 피하는 방향과 남은 시간, 앉아 쏠지, 머리를 노릴지, 이번 싸움에서 숨을 마음이 있는지.
 var _dodge := 0.0
 var _dodge_left := 0.0
@@ -115,8 +133,11 @@ func respawned(yaw: float) -> void:
 	_hunt_until = -1.0
 	_cover_until = -1.0
 	_ambush_until = -1.0
+	_hide_wait = -1.0
 	_evade_until = -1.0
 	_hunted = 0
+	_eyes_on = false
+	_flinched = false
 	_gaze = Vector3.INF
 	_flank = Vector3.INF
 	_via_done = false
@@ -134,18 +155,22 @@ func on_fired(kick: Vector2) -> void:
 	aim.kick(kick)
 
 
+## 판단한다: 본 것과 들은 것을 기억하고, 할 일을 고르고, 입력을 새로 만든다.
 func make_cmd(view: BotView) -> InputCmd:
 	var cmd := InputCmd.new()
+	_cmd = cmd
+	_eyes_on = false
 	_sense = WeaponSense.of(view.weapon)
 	memory.update(view)
 	if view.hurt_from != Vector3.INF:
-		aim.flinch()
+		flinch()
+	_flinched = false
 	var before := target
 	target = memory.pick(view, target)
 	if target != 0 and target != before:
 		_meet(view)
 	_think_left -= view.delta
-	if _think_left <= 0.0 or (target != 0) != (before != 0):
+	if _think_left <= 0.001 or (target != 0) != (before != 0):
 		_think_left = THINK_GAP
 		_think(view)
 	if _arm.throwing(view, aim, cmd):
@@ -157,6 +182,37 @@ func make_cmd(view: BotView) -> InputCmd:
 	cmd.pitch = aim.pitch
 	_tap_buttons(cmd)
 	return cmd
+
+
+## 다음 판단까지 손과 눈만 움직인다. feet와 velocity는 싸우는 적의 지금 자리와 속도(죽었으면 INF).
+func follow(view: BotView, feet: Vector3, velocity: Vector3) -> InputCmd:
+	var cmd := _cmd
+	cmd.buttons &= ~TAPS
+	if _arm.throwing(view, aim, cmd):
+		cmd.buttons &= ~InputCmd.FIRE
+	elif _eyes_on:
+		cmd.buttons &= ~InputCmd.FIRE
+		if feet != Vector3.INF:
+			var record: Dictionary = memory.known[target]
+			record["feet"] = feet
+			record["velocity"] = velocity
+			_track(view, record)
+			_strike(cmd, view, record, view.feet.distance_to(feet))
+	else:
+		aim.look_on(view.hand)
+	# 시선이 돌아가도 걷는 방향은 그대로다.
+	cmd.move = cmd.move.rotated(aim.yaw - cmd.yaw)
+	cmd.yaw = aim.yaw
+	cmd.pitch = aim.pitch
+	_last_press = cmd.buttons
+	return cmd
+
+
+## 맞아서 움찔한다. 판단과 판단 사이에 여러 번 맞아도 한 번만.
+func flinch() -> void:
+	if not _flinched:
+		_flinched = true
+		aim.flinch()
 
 
 ## 무엇을 할지 고른다.
@@ -222,31 +278,48 @@ func _fight(cmd: InputCmd, view: BotView) -> void:
 	var record: Dictionary = memory.known.get(target, {})
 	if record.is_empty():
 		return
-	var feet: Vector3 = record["feet"]
-	var distance := view.feet.distance_to(feet)
-	var height := float(record["height"])
-	if _head_shot and height > 0.6:
-		height = HEAD_HEIGHT if height > 0.9 else LOW_HEAD_HEIGHT
-	var pace := Vector2(view.velocity.x, view.velocity.z).length()
-	aim.track(view.eye, feet + Vector3.UP * height, record["velocity"],
-		1.0 - clampf(pace / 7.5, 0.0, 1.0), view.delta)
-	var half := 0.16 if _head_shot else WeaponSense.BODY_HALF
-	var acts: bool = view.now >= float(record["act_at"])
+	var distance := view.feet.distance_to(record["feet"])
+	_face(view, record)
 	if _uses_blade(view):
-		_charge(cmd, view, record, distance)
+		_close_in(cmd, view, record, distance)
+	else:
+		_footwork(cmd, view, record, distance)
+		if distance > _sense.hip and not cmd.has(InputCmd.SPRINT):
+			cmd.buttons |= InputCmd.AIM
+	if _eyes_on:
+		_strike(cmd, view, record, distance)
+
+
+## 적에게 눈을 둔다: 머리를 노릴지 몸을 노릴지에 따라 겨눌 높이를 정하고 따라간다.
+func _face(view: BotView, record: Dictionary) -> void:
+	_aim_height = float(record["height"])
+	_aim_half = 0.16 if _head_shot else WeaponSense.BODY_HALF
+	if _head_shot and _aim_height > 0.6:
+		_aim_height = HEAD_HEIGHT if _aim_height > 0.9 else LOW_HEAD_HEIGHT
+	_calm = 1.0 - clampf(Vector2(view.velocity.x, view.velocity.z).length() / 7.5, 0.0, 1.0)
+	_eyes_on = true
+	_track(view, record)
+
+
+func _track(view: BotView, record: Dictionary) -> void:
+	aim.track(view.eye, (record["feet"] as Vector3) + Vector3(0.0, _aim_height, 0.0),
+		record["velocity"], _calm, view.hand)
+
+
+## 때리거나 쏠 수 있으면 그렇게 한다. 판단 사이에도 부른다.
+func _strike(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
+	if _uses_blade(view):
+		if distance < BLADE_DISTANCE and aim.off_target < 0.5:
+			cmd.buttons |= InputCmd.MELEE
 		return
-	_footwork(cmd, view, record, distance)
-	var scoped := _sense.style == WeaponSense.Style.SCOPE
-	if distance > _sense.hip and not cmd.has(InputCmd.SPRINT):
-		cmd.buttons |= InputCmd.AIM
+	var acts: bool = view.now >= float(record["act_at"])
 	if distance < MELEE_DISTANCE and acts:
 		cmd.buttons |= InputCmd.MELEE
-	var steady := not scoped or view.aimed > 0.92
-	var close_enough := distance <= _sense.reach
-	if cmd.has(InputCmd.SPRINT) or not acts or not steady or not close_enough:
+	var steady := _sense.style != WeaponSense.Style.SCOPE or view.aimed > 0.92
+	if cmd.has(InputCmd.SPRINT) or not acts or not steady or distance > _sense.reach:
 		_trigger.release()
 		return
-	if _trigger.pull(view.delta, _sense, distance, aim.is_on(distance, half), view.ready):
+	if _trigger.pull(view.hand, _sense, distance, aim.is_on(distance, _aim_half), view.ready):
 		cmd.buttons |= InputCmd.FIRE
 		_last_shot_at = view.now
 
@@ -254,13 +327,6 @@ func _fight(cmd: InputCmd, view: BotView) -> void:
 ## 칼이나, 탄이 없는 한 발 규칙에서는 붙어서 친다.
 func _uses_blade(view: BotView) -> bool:
 	return _sense.is_melee() or (view.one_round and view.ammo <= 0)
-
-
-## 칼을 들고 달려든다. 나를 보고 있는 먼 적에게는 벽을 끼고 돌아간다.
-func _charge(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
-	_close_in(cmd, view, record, distance)
-	if distance < 2.3 + 0.2 and aim.off_target < 0.5:
-		cmd.buttons |= InputCmd.MELEE
 
 
 ## 붙어야 이기는 무기로 다가간다. 나를 보고 있는 먼 적에게는 안 보이는 길로 돌아가고,
@@ -272,7 +338,8 @@ func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		goal = _flank_toward(view, feet)
 	legs.go(cmd, view, goal, aim.yaw, true)
 	if goal != feet and legs.heading != Vector3.ZERO:
-		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
+		_eyes_on = false
+		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.hand, true)
 	_sprint_in(cmd, view, distance)
 	if goal == feet and distance > 5.0:
 		_step_dodge(view, 1.0)
@@ -433,7 +500,7 @@ func _hunt(cmd: InputCmd, view: BotView) -> void:
 	var there := _hunt_spot + LOOK_UP
 	var want := BotAim.angles(view.eye, there)
 	var distance := view.feet.distance_to(_hunt_spot)
-	aim.look(want.x, want.y, view.delta, true)
+	aim.look(want.x, want.y, view.hand, true)
 	# 방금 엄폐물 뒤로 숨은 적에게는 잠깐 더 쏜다. 기관총은 더 오래 눌러 둔다.
 	var press := 0.9 if _sense.style == WeaponSense.Style.SUPPORT else 0.25
 	if view.now - _last_shot_at < press and not _sense.is_semi() and view.ready:
@@ -484,7 +551,7 @@ func _should_hide(view: BotView) -> bool:
 	if view.now < _cover_until:
 		return _stay_hidden(view)
 	var threat := _threat(view)
-	if threat == Vector3.INF:
+	if threat == Vector3.INF or view.now < _hide_wait:
 		return false
 	var distance := view.feet.distance_to(threat)
 	var brave := lerpf(0.52, 0.24, skill.courage)
@@ -501,6 +568,7 @@ func _should_hide(view: BotView) -> bool:
 	_would_hide = _would_hide and not hurt and not empty
 	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
 	if spot.is_empty():
+		_hide_wait = view.now + HIDE_RETRY
 		return false
 	_cover_spot = spot[0]
 	_cover_low = spot[1]
@@ -547,17 +615,17 @@ func _hide(cmd: InputCmd, view: BotView) -> void:
 			_cover_until = -1.0
 			legs.gave_up = false
 		return
-	var want := BotAim.angles(view.eye, _cover_from + LOOK_UP)
-	aim.look(want.x, want.y, view.delta, true)
-	if legs.go(cmd, view, _cover_spot, aim.yaw, false) and _cover_low:
-		cmd.buttons |= InputCmd.CROUCH
 	if target != 0:
 		# 들켰으면 물러나면서 쏜다.
-		var record: Dictionary = memory.known[target]
-		var distance := view.feet.distance_to(record["feet"])
-		if view.now >= float(record["act_at"]) and aim.is_on(distance, WeaponSense.BODY_HALF) \
-				and _trigger.pull(view.delta, _sense, distance, true, view.ready):
-			cmd.buttons |= InputCmd.FIRE
+		_face(view, memory.known[target])
+	else:
+		var want := BotAim.angles(view.eye, _cover_from + LOOK_UP)
+		aim.look(want.x, want.y, view.hand, true)
+	if legs.go(cmd, view, _cover_spot, aim.yaw, false) and _cover_low:
+		cmd.buttons |= InputCmd.CROUCH
+	if _eyes_on:
+		_strike(cmd, view, memory.known[target],
+			view.feet.distance_to(memory.known[target]["feet"]))
 
 
 func _should_evade(view: BotView) -> bool:
@@ -590,7 +658,7 @@ func _way_out(view: BotView, danger: Vector3) -> Vector3:
 
 
 func _evade(cmd: InputCmd, view: BotView) -> void:
-	aim.look(atan2(-_evade_way.x, -_evade_way.z), 0.0, view.delta, true)
+	aim.look(atan2(-_evade_way.x, -_evade_way.z), 0.0, view.hand, true)
 	BotLegs.push(cmd, _evade_way, aim.yaw)
 	if cmd.move.y < -0.5:
 		cmd.buttons |= InputCmd.SPRINT
@@ -651,16 +719,16 @@ func _scan(view: BotView, ahead: Vector3) -> void:
 			_gaze = choices[_rng.randi_range(0, choices.size() - 1)]
 	if _gaze != Vector3.INF:
 		var want := BotAim.angles(view.eye, _gaze + LOOK_UP)
-		aim.look(want.x, clampf(want.y, -0.5, 0.5), view.delta)
+		aim.look(want.x, clampf(want.y, -0.5, 0.5), view.hand)
 	elif ahead != Vector3.ZERO:
-		aim.look(atan2(-ahead.x, -ahead.z), 0.0, view.delta)
+		aim.look(atan2(-ahead.x, -ahead.z), 0.0, view.hand)
 	else:
-		aim.look(aim.yaw + 0.6, 0.0, view.delta)
+		aim.look(aim.yaw + 0.6, 0.0, view.hand)
 
 
 func _look_ahead(view: BotView) -> void:
 	if legs.heading != Vector3.ZERO:
-		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.delta, true)
+		aim.look(atan2(-legs.heading.x, -legs.heading.z), 0.0, view.hand, true)
 
 
 # ---------------------------------------------------------------- 손

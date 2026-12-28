@@ -14,6 +14,10 @@ const SHORT := 10.0
 const FAR := 46.0
 ## 이보다 멀리 갈 때만 통로를 고른다(m).
 const LANE_FROM := 24.0
+## 통로의 가운데 지점을 기억해 두는 칸(m).
+const LANE_CELL := 6.0
+## 갈 곳을 고를 때 지점을 이만큼 건너뛰며 본다(시작은 아무 데나). 다 보지 않아도 고르는 데 충분하다.
+const SAMPLE := 3
 const STAY_MIN := 7.0
 const STAY_MAX := 15.0
 
@@ -25,6 +29,8 @@ var _news := {}
 ## 봇 id -> 가는 곳, 봇 id -> 통로 번호, 봇 id -> 그 자리를 떠날 시각.
 var _going := {}
 var _lanes := {}
+## [통로, 맵의 세로 칸] -> 그 통로에서 가장 가까운 지점.
+var _lane_points := {}
 var _until := {}
 
 
@@ -32,6 +38,7 @@ func use_map(map: Node3D, cover: CoverMap) -> void:
 	_points = map.call("nav_points")
 	_cover = cover
 	var size: Variant = map.get("arena_size")
+	_lane_points.clear()
 	if size is Vector2 and (size as Vector2).x > 1.0:
 		_size = size
 	reset()
@@ -85,7 +92,7 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 		return {"spot": spot, "via": Vector3.INF, "hold": true}
 	var best: Vector3 = _points[0]
 	var best_value := -INF
-	for index in _points.size():
+	for index in range(randi() % SAMPLE, _points.size(), SAMPLE):
 		var point: Vector3 = _points[index]
 		var value := _value(id, point, view.feet, news, courage) + randf() * 14.0
 		if sense.wants_close() and _cover != null:
@@ -100,7 +107,7 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 
 ## 저격 자리: 전망 좋은 곳 가운데 toward에서 알맞게 떨어지고 다른 봇이 없는 곳.
 func perch(id: int, toward: Vector3) -> Vector3:
-	var choices: Array = _cover.overlooks(Vector3.ZERO, 10) if _cover != null else _points
+	var choices: Array = _cover.overlooks(10) if _cover != null else _points
 	var best: Vector3 = choices[0] if not choices.is_empty() else toward
 	var best_value := -INF
 	for point: Vector3 in choices:
@@ -124,8 +131,7 @@ func lane_point(id: int, from: Vector3, to: Vector3) -> Vector3:
 	var best := Vector3.INF
 	var best_cost := INF
 	for lane in 3:
-		var middle := Vector3((lane - 1) * _size.x * 0.33, 0.0, (from.z + to.z) * 0.5)
-		var point := _closest(middle)
+		var point := _lane_middle(lane, (from.z + to.z) * 0.5)
 		var detour := (from.distance_to(point) + point.distance_to(to)) / maxf(straight, 1.0)
 		if detour > 1.7:
 			continue
@@ -167,6 +173,14 @@ func _fresh_news(team: int, now: float) -> Array:
 	list.sort_custom(func(a: Array, b: Array) -> bool: return float(a[1]) > float(b[1]))
 	_news[team] = list
 	return list.map(func(row: Array) -> Vector3: return row[0])
+
+
+func _lane_middle(lane: int, z: float) -> Vector3:
+	var cell := Vector2i(lane, roundi(z / LANE_CELL))
+	if not _lane_points.has(cell):
+		_lane_points[cell] = _closest(
+			Vector3((lane - 1) * _size.x * 0.33, 0.0, cell.y * LANE_CELL))
+	return _lane_points[cell]
 
 
 func _closest(at: Vector3) -> Vector3:

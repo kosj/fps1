@@ -187,6 +187,8 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 
 ## 에셋
 
+출처와 라이선스는 `CREDITS.md`에, 버전마다 바뀐 점은 `CHANGELOG.md`에 있습니다.
+
 | 에셋 | 만든 방법 | 다시 만들기 |
 |---|---|---|
 | 총기 5종(주무기 4, 권총)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 2K 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀: 모서리 둥글림과 점각·너링 잔결) 베이크(게임은 1K로 읽는다). 공구는 `gunkit.py`, 총마다의 모양은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `blender -b --python tools/asset_pipeline/build_weapons.py -- game/weapons/models` (모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p`) |
@@ -223,7 +225,7 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
 `--phone`과 `--resolution 1688x780`을 주면 가로 휴대폰(터치 조작, UI 150%)처럼 찍습니다.
 
 맵 그래픽 비교: `xvfb-run godot --rendering-driver opengl3 res://tests/shots/views.tscn -- --map=depot --out=/tmp/views`가 맵마다 같은 자리 일곱 곳(마지막은 하늘 속 해를 향함)을 찍습니다.
-맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율을 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.14, Refinery 0.17).
+맵의 트인 정도: `godot --headless --fixed-fps 60 res://tests/shots/sightlines.tscn -- --map=outpost`가 양 진영 앞 공간에서 서로 보이는 자리 쌍의 비율과, 벽에서 벽까지 또는 40 m 넘게 트인 세로줄의 수를 출력합니다(Depot 0.21, Compound 0.08, Outpost 0.17, Harbor 0.16, Refinery 0.17).
 맵 검사: `godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn -- --map=harbor`가 스폰 시야, 엄폐물, 트인 세로줄,
 오르는 길, 경기장 탈출, 봇이 다니는 모든 길을 실제 플레이어 몸으로 확인합니다. 맵의 지점이나 구조물을 옮기면 먼저
 `res://tests/smoke/nav_bake.tscn -- --map=harbor`로 이동 그래프(`maps/<맵>/<맵>_nav.gd`)를 다시 굽습니다.
