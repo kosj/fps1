@@ -185,9 +185,11 @@ func _report(finished: bool) -> void:
 			human["kills"], human["deaths"], 100 * _human_hits / maxi(_human_shots, 1)])
 	_ttks.sort()
 	_lives.sort()
-	print("  head %d%%, ttk p50 %.2f, life p50 %.1f p90 %.1f, causes %s, grenades %d (blast hits %d), flashed %d" % [
+	print("  head %d%%, ttk p50 %.2f, life p50 %.1f p90 %.1f, causes %s" % [
 		100 * _heads / maxi(kills, 1), _pick(_ttks, 0.5), _pick(_lives, 0.5), _pick(_lives, 0.9),
-		_causes, stats["grenades"], stats["blast_hits"], stats["flashed"]])
+		_causes])
+	print("  grenades thrown %d, blast hits %d, flashed %d" % [
+		stats["grenades"], stats["blast_hits"], stats["flashed"]])
 	var share := PackedStringArray()
 	for index in MODES.size():
 		share.append("%s %d%%" % [MODES[index], 100 * _mode_ticks[index] / maxi(_alive_ticks, 1)])
