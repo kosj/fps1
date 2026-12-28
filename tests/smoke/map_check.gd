@@ -16,6 +16,7 @@ const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
 const MatchScene := preload("res://game/main.tscn")
+const WorldLight := preload("res://game/world/world_light.gd")
 const MIN_SPAWNS := 8
 const SPAWN_SPACING := 2.0
 ## 스폰이 상대 쪽 바닥에서 보여도 되는 비율.
@@ -66,9 +67,24 @@ func _check_layout() -> void:
 	_check_heights()
 	_check_routes(graph)
 	_check_two_ways_up(graph)
+	_check_light()
 	_notes.append("%d nav points, %d links" % [graph["points"].size(), graph["edges"].size()])
 	if LaunchArgs.parse().has("dump"):
 		_dump(str(LaunchArgs.parse()["dump"]), graph)
+
+
+## 구조물이나 해를 옮기고 빛을 다시 굽지 않으면 맵이 조용히 밋밋해진다.
+func _check_light() -> void:
+	var path := WorldLight.volume_path(Catalog.path(_map_name))
+	if not ResourceLoader.exists(path):
+		_fail("%s is missing" % path)
+		return
+	var image := (load(path) as Texture2D).get_image()
+	image.convert(Image.FORMAT_RGBA8)
+	var sun := _map.get_node("Sun") as Node3D
+	var key := WorldLight.layout_hash(_map.get("layout_boxes"), sun.global_basis.z)
+	if not WorldLight.is_current(image, _map.get("arena_size"), key):
+		_fail("%s is out of date, run tools/lighting/bake_light.tscn" % path)
 
 
 ## 같은 맵으로 진짜 경기를 띄운다(혼자, 봇 하나).

@@ -3,7 +3,7 @@ extends Node3D
 ## R 하늘이 보이는 정도, G 아래(바닥)에서 튀는 햇빛, B 옆과 위에서 튀는 햇빛, A 가까운 구석인 정도를 잰다.
 ## 결과는 maps/<맵>/<맵>_light.png. game/world/world_light.gd가 3D 텍스처로 읽는다.
 ## 구조물 배치나 해의 방향을 바꾸면 다시 구워야 한다(낡은 것은 쓰이지 않고, 맵이 조금 밋밋해진다.
-## tests/test_look.gd가 낡은 것을 잡는다).
+## tests/smoke/map_check.gd가 낡은 것을 잡는다).
 ##
 ## 실행(맵마다 1~3분, 화면 필요 없음):
 ##   godot --headless res://tools/lighting/bake_light.tscn -- --map=depot
