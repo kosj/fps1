@@ -8,6 +8,10 @@ const Surfaces := preload("res://game/world/surfaces.gd")
 const AttachmentParts := preload("res://game/weapons/attachment_parts.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
+const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
+const Career := preload("res://game/match/career.gd")
+## 위장 무늬의 차례(camo.gdshaderinc의 번호).
+const PATTERNS := ["", "solid", "splinter", "stripes", "digital", "waves", "hex"]
 ## 총구 자리(muzzle)가 없는 모델일 때 쓰는 총구 위치.
 const MUZZLE_POSITION := Vector3(0.0, 0.0, -0.72)
 ## 쇠 부분에 곱하는 색(sRGB). 구운 텍스처가 밝아, 검게 산화시킨 쇠로 보이게 누른다.
@@ -32,7 +36,15 @@ static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
 	var muzzle := model.find_child("muzzle", true, false) as Node3D
 	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
 	muzzle_at = AttachmentParts.attach(model, data, muzzle_at, own)
-	var polymer: Color = POLYMERS.get(Armory.id_of(data), METAL)
+	dress(model, data, own)
+	return muzzle_at
+
+
+## 총의 재질만 입힌다(위장을 바꿨을 때 다시 부른다).
+static func dress(model: Node3D, data: Resource, own: bool) -> void:
+	var id := Armory.id_of(data)
+	var polymer: Color = POLYMERS.get(id, METAL)
+	var camo := camo_for(id) if own else WeaponMastery.PLAIN
 	for found in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := found as MeshInstance3D
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -44,9 +56,24 @@ static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
 			var source := mesh.mesh.surface_get_material(surface) as BaseMaterial3D
 			if source != null:
 				mesh.set_surface_override_material(
-					surface, _gun_material(source, polymer, own)
+					surface, _gun_material(source, polymer, own, camo)
 				)
-	return muzzle_at
+
+
+## 이 총에 고른 위장(무기 레벨이 모자라면 없다).
+static func camo_for(id: int) -> String:
+	return WeaponMastery.camo_of(id, Career.saved().weapon_level(id))
+
+
+## 재질에 위장의 무늬와 색을 넣는다.
+static func paint(made: ShaderMaterial, camo: String) -> void:
+	var look: Array = WeaponMastery.CAMOS[camo]
+	made.set_shader_parameter("camo", PATTERNS.find(look[2]))
+	made.set_shader_parameter("camo_base", look[3][0])
+	made.set_shader_parameter("camo_second", look[3][1])
+	made.set_shader_parameter("camo_accent", look[3][2])
+	made.set_shader_parameter("camo_metal", look[4])
+	made.set_shader_parameter("camo_rough", look[5])
 
 
 ## 1인칭 팔 모델(models/arms.glb)에 장갑과 소매의 재질을 입힌다.
@@ -68,10 +95,10 @@ static func dress_arms(arms: Node3D) -> void:
 
 ## 구운 텍스처를 총 셰이더로 옮긴 재질. 같은 총이면 하나를 함께 쓴다.
 static func _gun_material(
-	source: BaseMaterial3D, polymer: Color, first_person: bool
+	source: BaseMaterial3D, polymer: Color, first_person: bool, camo: String
 ) -> ShaderMaterial:
 	var low := Settings.low_graphics()
-	var key := [source.get_rid(), polymer, first_person, low]
+	var key := [source.get_rid(), polymer, first_person, low, camo]
 	if _materials.has(key):
 		return _materials[key]
 	var made := ShaderMaterial.new()
@@ -84,5 +111,7 @@ static func _gun_material(
 	made.set_shader_parameter("grunge", load(Surfaces.GRUNGE))
 	made.set_shader_parameter("tint", METAL)
 	made.set_shader_parameter("polymer", polymer)
+	if camo != WeaponMastery.PLAIN:
+		paint(made, camo)
 	_materials[key] = made
 	return made

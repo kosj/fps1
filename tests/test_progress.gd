@@ -10,6 +10,7 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const Progression := preload("res://game/core/progression.gd")
 const RewardPolicy := preload("res://game/match/reward_policy.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
+const GunLook := preload("res://game/weapons/gun_look.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 
 
@@ -226,4 +227,18 @@ func test_the_best_survival_wave_is_kept() -> String:
 	tracker.follow(true, "defeat", 0, "surv", {"wave": [3, 0.0, 3, false, "X"]}, rules)
 	if int(tracker.career.best["best_wave"]) != 2 or int(tracker.career.totals["waves"]) != 2:
 		return "two waves cleared, kept %s" % [tracker.career.best]
+	return ""
+
+
+func test_every_camo_has_a_pattern_and_can_be_worn() -> String:
+	for camo: String in WeaponMastery.CAMOS:
+		var look: Array = WeaponMastery.CAMOS[camo]
+		if GunLook.PATTERNS.find(look[2]) < 1:
+			return "%s uses the unknown pattern %s" % [camo, look[2]]
+	WeaponMastery.choose_camo(0, "gold")
+	var early := WeaponMastery.camo_of(0, 24)
+	var late := WeaponMastery.camo_of(0, 25)
+	WeaponMastery.choose_camo(0, WeaponMastery.PLAIN)
+	if early != WeaponMastery.PLAIN or late != "gold":
+		return "gold needs weapon level 25: %s at 24, %s at 25" % [early, late]
 	return ""

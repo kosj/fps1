@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 로드아웃: 왼쪽(좁으면 위)에 주무기 목록, 오른쪽에 고른 총의 모습, 능력치와 부착물.
-## 총을 누르면 바로 그 총을 들고(저장), 부착물도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
+## 총을 누르면 바로 그 총을 들고(저장), 부착물과 위장도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
 ## 잠긴 부착물은 풀리는 레벨이 적혀 있다.
 ## 시작 화면의 LOADOUT 판과 경기 중의 로드아웃 화면(loadout_panel.gd)이 함께 쓴다.
 
@@ -16,6 +16,8 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const StatBar := preload("res://game/ui/menu/stat_bar.gd")
 const Progression := preload("res://game/core/progression.gd")
+const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
+const CamoRow := preload("res://game/ui/menu/camo_row.gd")
 ## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
 const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
 
@@ -26,6 +28,7 @@ var selected := Armory.DEFAULT_PRIMARY
 var _shown := Armory.DEFAULT_PRIMARY
 var _level := 1
 var _wide := true
+var _roomy := false
 var _short := false
 var _cards := {}
 var _group := ButtonGroup.new()
@@ -35,6 +38,7 @@ var _detail: VBoxContainer
 func _init(canvas: Vector2, room: float, primary: int) -> void:
 	_short = UiScreen.is_short(canvas)
 	_wide = room >= 640.0
+	_roomy = room >= 840.0
 	_level = Progression.saved_level()
 	selected = Armory.valid_primary(primary)
 	_shown = selected
@@ -46,7 +50,7 @@ func _init(canvas: Vector2, room: float, primary: int) -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(body)
 	body.add_child(_weapon_list(room))
-	var parts := MenuKit.scroll_column(8 if _short else 14)
+	var parts := MenuKit.scroll_column(8 if _short else 10)
 	_detail = parts[1]
 	body.add_child(parts[0])
 	_refresh()
@@ -69,6 +73,13 @@ func fit(slot: int, choice: int) -> void:
 	var build := Attachments.with_part(Attachments.saved_build(_shown), slot, choice)
 	Attachments.save_build(_shown, Attachments.allowed(data, build))
 	fitted.emit(_shown)
+	_refresh()
+
+
+## 살펴보는 총의 위장을 고른다. 바로 저장하고, 들고 있던 총이면 그 자리에서 갈아입힌다.
+func wear(camo: String) -> void:
+	WeaponMastery.choose_camo(_shown, camo)
+	get_tree().call_group(&"own_gun", &"repaint")
 	_refresh()
 
 
@@ -153,8 +164,23 @@ func _refresh() -> void:
 	_detail.add_child(_weapon_head(build))
 	if Progression.is_unlocked(_shown, _level):
 		var chosen_parts := Attachments.parts(build)
+		var line: BoxContainer
 		for slot in Attachments.SLOT_NAMES.size():
-			_detail.add_child(_slot_row(slot, int(chosen_parts[slot])))
+			var row := _slot_row(slot, int(chosen_parts[slot]))
+			# 넓은 화면은 총구와 탄창을 한 줄에 놓는다. 그래야 위장까지 한눈에 보인다.
+			if slot == 0 or not _roomy:
+				_detail.add_child(row)
+				continue
+			if line == null:
+				line = UiStyle.row(14)
+				line.mouse_filter = Control.MOUSE_FILTER_PASS
+				_detail.add_child(line)
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.size_flags_stretch_ratio = Attachments.choices(Armory.WEAPONS[_shown], slot)
+			line.add_child(row)
+		var camos := CamoRow.new(_shown)
+		camos.picked.connect(wear)
+		_detail.add_child(camos)
 	else:
 		_detail.add_child(_locked_note())
 
@@ -166,14 +192,18 @@ func _weapon_head(build: int) -> Control:
 	look.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	look.size_flags_stretch_ratio = 0.9
 	box.add_child(look)
-	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 118.0)))
+	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 84.0)))
 	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
 		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
 	# 낮은 화면은 자리가 좁아 종류만 적는다(권총은 어느 총을 골라도 같다).
 	var role := str(Armory.ROLES[_shown])
 	look.add_child(MenuKit.trimmed(UiStyle.caption(role if _short else "%s  +  %s sidearm" % [
 		role, Armory.title(Armory.SIDEARM)], UiStyle.TEXT_DIM)))
-	var stats := UiStyle.column(2 if _short else 8)
+	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
+	look.add_child(MenuKit.trimmed(UiStyle.label("%d rounds  ·  %.1f s reload" % [
+		int(data.get("magazine_size")), float(data.get("reload_time"))],
+		UiStyle.SIZE_XS, UiStyle.TEXT_DIM)))
+	var stats := UiStyle.column(2 if _short else 4)
 	stats.alignment = BoxContainer.ALIGNMENT_CENTER
 	stats.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_child(stats)
@@ -183,9 +213,6 @@ func _weapon_head(build: int) -> Control:
 	for index in mini(STAT_NAMES.size(), now.size()):
 		stats.add_child(StatBar.new(STAT_NAMES[index], float(now[index]), float(plain[index]),
 			texts[index] if index < texts.size() else "%d" % roundi(float(now[index]) * 100.0)))
-	var data: Resource = Attachments.apply(Armory.WEAPONS[_shown], build)
-	stats.add_child(UiStyle.label("%d rounds  ·  %.1f s reload" % [int(data.get("magazine_size")),
-		float(data.get("reload_time"))], UiStyle.SIZE_XS, UiStyle.TEXT_DIM))
 	return box
 
 

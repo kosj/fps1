@@ -4,6 +4,9 @@
 // 켜는 것: LOW_GRAPHICS, THIRD_PERSON(다른 병사가 든 총: 알갱이를 읽지 않는다).
 
 #include "res://game/world/shaders/world_light.gdshaderinc"
+#ifndef THIRD_PERSON
+#include "res://game/world/shaders/camo.gdshaderinc"
+#endif
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D normal_map : filter_linear_mipmap_anisotropic, repeat_enable, hint_default_white;
@@ -37,6 +40,19 @@ void fragment() {
 		vec3 orm = texture(orm_map, UV).rgb;
 		vec3 color = texture(albedo_map, UV).rgb * mix(polymer, tint, orm.b);
 		float rough = orm.g;
+		float plating = 0.28;
+#ifndef THIRD_PERSON
+		vec3 side = abs(model_normal);
+		if (camo > 0) {
+			// 칠은 구운 텍스처의 밝고 어두움(홈, 닳은 자리)을 따라간다. 쇠에는 옅게, 금·크롬은 온몸에 입힌다.
+			vec2 spot = side.x > side.y ? model_position.zy : model_position.zx;
+			float worn = clamp(dot(texture(albedo_map, UV).rgb, vec3(0.9)) + 0.45, 0.55, 1.15);
+			float covered = mix(0.96, mix(0.55, 0.95, camo_metal), orm.b);
+			color = mix(color, camo_color(spot) * worn * 0.62, covered);
+			rough = mix(rough, camo_rough, covered * 0.8);
+			plating = mix(plating, 0.7, camo_metal * covered);
+		}
+#endif
 #if !defined(LOW_GRAPHICS) && !defined(THIRD_PERSON)
 		vec3 share = abs(model_normal);
 		vec2 at = share.y > share.x && share.y > share.z ? model_position.xz
@@ -60,7 +76,7 @@ void fragment() {
 		// 쇠를 온전한 금속으로 두면 하늘색을 그대로 비춰 윗면이 남색이 된다. 조금만 금속으로 다루고,
 		// 위를 보는 면은 따뜻한 쪽으로 물들여 파란 하늘빛을 지운다.
 		color *= mix(vec3(1.0), vec3(1.16, 1.0, 0.78), max(n.y, 0.0));
-		METALLIC = orm.b * 0.28 * light.x;
+		METALLIC = max(orm.b, plating > 0.29 ? 1.0 : 0.0) * plating * light.x;
 		SPECULAR = 0.3 * light.x;
 		ALBEDO = color;
 		AO = orm.r * light.x;

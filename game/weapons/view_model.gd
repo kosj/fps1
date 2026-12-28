@@ -138,9 +138,16 @@ var _throw_rig: ThrowRig
 
 func _ready() -> void:
 	position = HIP_POSITION
+	add_to_group(&"own_gun")
 	_build_muzzle_flash()
 	if _model == null:
 		_build_placeholder_rifle()
+
+
+## 장비 화면에서 위장을 바꿨다: 들고 있던 총을 다시 입힌다.
+func repaint() -> void:
+	if _model != null:
+		GunLook.dress(_model, _data, true)
 
 
 ## 무기 데이터에 맞는 모델로 바꾼다. 모델이 없는 데이터면 임시 상자 모델을 유지한다.
