@@ -105,6 +105,7 @@ var stats := {
 	"grenades": 0,
 	"blast_hits": 0,
 	"flashed": 0,
+	"smokes": 0,
 	"melee_hits": 0,
 	"score_rows": 0,
 	"snapshots": 0,
@@ -916,6 +917,7 @@ func _rpc_stuck(number: int, id: int, offset: Vector3) -> void:
 ## 연기 덩이들: [[터진 자리, 지난 시간(초)], ...]. 새로 터졌을 때와, 늦게 들어왔을 때 받는다.
 @rpc("authority", "call_remote", "reliable")
 func _rpc_smoke(rows: Array) -> void:
+	stats["smokes"] += rows.size()
 	for row: Array in rows:
 		_grenades.add_smoke(row[0], row[1])
 

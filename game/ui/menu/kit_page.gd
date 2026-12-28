@@ -29,7 +29,7 @@ var _streak_note: Label
 func _init(p_kit: int, narrow: bool) -> void:
 	kit = FieldKit.valid(p_kit)
 	_narrow = narrow
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 7)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	for slot in SLOTS.size():
 		add_child(_item_row(slot))
@@ -102,11 +102,11 @@ func _item_row(slot: int) -> Control:
 	for choice: int in SLOTS[slot][1].size():
 		var kind: String = SLOTS[slot][1][choice]
 		var card := MenuKit.card_toggle(group, kind, false)
-		card.custom_minimum_size.y = UiScreen.tap(46.0)
+		card.custom_minimum_size.y = UiScreen.tap(42.0)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.pressed.connect(choose.bind(slot, choice))
 		var row := UiStyle.row(10)
-		MenuKit.fill(card, row, 10, 5)
+		MenuKit.fill(card, row, 10, 3)
 		row.add_child(GearIcon.new(kind, 26.0))
 		row.add_child(MenuKit.trimmed(UiStyle.label(FieldKit.TITLES[kind],
 			UiStyle.SIZE_S if _narrow else UiStyle.SIZE_M, Color.WHITE, UiStyle.display_font())))
@@ -119,11 +119,11 @@ func _item_row(slot: int) -> Control:
 ## 킬스트릭 한 장: 그림, 이름과 하는 일, 필요한 킬 수와 지금 상태.
 func _streak_card(kind: String) -> Control:
 	var card := MenuKit.card_toggle(null, kind, false)
-	card.custom_minimum_size.y = UiScreen.tap(48.0)
+	card.custom_minimum_size.y = UiScreen.tap(44.0)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.pressed.connect(press_streak.bind(kind))
 	var row := UiStyle.row(12)
-	MenuKit.fill(card, row, 10, 4)
+	MenuKit.fill(card, row, 10, 1)
 	var icon := GearIcon.new(kind, 28.0)
 	row.add_child(icon)
 	var text := UiStyle.column(0)
