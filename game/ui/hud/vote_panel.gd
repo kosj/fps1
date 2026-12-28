@@ -2,6 +2,7 @@ extends VBoxContainer
 ## 결과 화면에서 다음 판을 고르는 줄(규칙은 game/match/next_vote.gd): 맵과 방식 후보 셋, 그리고 누가
 ## 규칙을 제안했으면 그것. 온라인에서는 후보마다 표가 보이고, 제안은 몇 명이 준비했는지가 보인다.
 ## 혼자 하면 고른 것이 바로 다음 판이 된다. next는 상태의 NEXT 칸(next_match.gd의 status_for).
+## 위에 무엇을 고르는지 적고, 고른 카드에는 내가 고른 것이라고 적는다(mark_of).
 
 signal voted(choice: int)
 
@@ -25,9 +26,10 @@ var enabled := false:
 var _short := false
 var _room := 600.0
 var _online := false
-## 후보 번호 -> [카드, 오른쪽 숫자].
+## 후보 번호 -> 카드, 오른쪽 숫자, 내가 고른 것이라는 말.
 var _cards := {}
 var _counts := {}
+var _marks := {}
 var _built := 0
 
 
@@ -44,9 +46,18 @@ static func summary(next: Dictionary, online: bool, brief: bool) -> String:
 	if not next.has("map"):
 		return ""
 	var line := "%s  ·  %s" % [Catalog.title_of(next["map"]).to_upper(), ModeLine.title(next["mode"])]
-	if brief or (next.get("options", []) as Array).is_empty():
+	if brief or not online or (next.get("options", []) as Array).is_empty():
 		return line
-	return ("VOTE ABOVE  ·  %s" if online else "PICK ABOVE  ·  %s") % line
+	return "LEADING  ·  %s" % line
+
+
+## 후보 카드에 적을 말. mine은 내가 고른 번호(없으면 음수), lead는 지금 하게 될 것.
+static func mark_of(choice: int, mine: int, lead: int, online: bool) -> String:
+	if choice == mine:
+		if not online:
+			return "YOUR PICK"
+		return "YOU ARE READY" if choice == NextVote.PROPOSAL else "YOUR VOTE"
+	return "UP NEXT" if not online and mine < 0 and choice == lead else ""
 
 
 ## 매 상태마다. 고를 것이 없으면(후보도 제안도 없으면) 자리를 차지하지 않는다.
@@ -65,6 +76,9 @@ func show_next(next: Dictionary) -> void:
 	var shown := int(next.get("lead", 0)) if mine < 0 and not _online else mine
 	for choice: int in _cards:
 		(_cards[choice] as Button).set_pressed_no_signal(choice == shown)
+		var mark: Label = _marks[choice]
+		mark.text = mark_of(choice, mine, int(next.get("lead", 0)), _online)
+		mark.visible = not mark.text.is_empty()
 	var votes: Array = next.get("votes", [])
 	for index in votes.size():
 		_set_count(index, str(int(votes[index])) if int(votes[index]) > 0 else "",
@@ -78,6 +92,9 @@ func _build(options: Array, proposal: Array) -> void:
 	MenuKit.clear(self)
 	_cards.clear()
 	_counts.clear()
+	_marks.clear()
+	add_child(UiStyle.caption("Vote for the next match" if _online else "Pick the next match",
+		UiStyle.ACCENT, UiStyle.SIZE_XS))
 	var grid := GridContainer.new()
 	var total := options.size() + (0 if proposal.is_empty() else 1)
 	grid.columns = total if _room >= 170.0 * total else 2
@@ -121,6 +138,10 @@ func _card(choice: int, title: String, about: String, map_name: String) -> Butto
 	text.add_child(MenuKit.trimmed(UiStyle.label(about, UiStyle.SIZE_XS,
 		UiStyle.ACCENT if choice == NextVote.PROPOSAL else UiStyle.TEXT_DIM.lightened(0.2)),
 		true))
+	var mark := UiStyle.caption("", UiStyle.ACCENT, UiStyle.SIZE_XS)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(mark)
+	_marks[choice] = mark
 	var count := UiStyle.label("", UiStyle.SIZE_M if _short else UiStyle.SIZE_L, Color.WHITE,
 		UiStyle.FONT_BOLD)
 	count.size_flags_vertical = Control.SIZE_SHRINK_CENTER

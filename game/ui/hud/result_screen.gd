@@ -17,6 +17,8 @@ const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
 const PerformanceCard := preload("res://game/ui/hud/performance.gd")
 const VotePanel := preload("res://game/ui/hud/vote_panel.gd")
 const READY_TIME := 1.4
+## 이보다 낮은 화면에서는 머리 부분을 줄인다(1280x720 창).
+const LOW_HEIGHT := 800.0
 ## 단추 글: [넉넉할 때, 좁을 때].
 const TEXTS := {
 	"leave": ["LEAVE MATCH", "LEAVE"], "sure": ["SURE? LEAVE", "SURE?"],
@@ -160,6 +162,7 @@ func _build() -> void:
 		+ margin.get_theme_constant("margin_right"))
 	_banner = ResultBanner.new()
 	_banner.compact = short or room < 620.0
+	_banner.low = canvas.y < LOW_HEIGHT
 	_banner.podium_room = room
 	page.add_child(_banner)
 	var parts := MenuKit.scroll_column(0)

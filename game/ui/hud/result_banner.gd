@@ -1,11 +1,13 @@
 extends VBoxContainer
 ## 판이 끝났을 때의 머리 부분: 큰 VICTORY / DEFEAT / DRAW, 양 팀 점수, 상위 3명(1등은 MVP).
-## 낮은 화면(compact)에서는 결과와 점수를 한 줄에 놓고 상위 3명은 뺀다(점수판에 순서대로 있다).
+## 낮은 화면(compact)에서는 글자를 줄이고 상위 3명은 뺀다(점수판에 순서대로 있다). 720 높이의 창(low)도
+## 상위 3명을 빼서, 이번 판에 얻은 것(performance.gd)이 스크롤 없이 보이게 한다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const TITLES := {"victory": "VICTORY", "defeat": "DEFEAT", "draw": "DRAW"}
 
 var compact := false
+var low := false
 ## 상위 3명 칸이 쓸 수 있는 너비.
 var podium_room := 900.0
 
@@ -52,12 +54,12 @@ func show_result(outcome: String, mine: int, theirs: int, podium: Array = []) ->
 		color = UiStyle.enemy()
 	_title.text = str(TITLES.get(outcome, outcome.to_upper()))
 	_title.add_theme_color_override("font_color", color)
-	_title.add_theme_font_size_override("font_size", 36 if compact else 92)
+	_title.add_theme_font_size_override("font_size", 36 if compact else (56 if low else 92))
 	_mine.text = str(mine)
 	_theirs.text = str(theirs)
 	for label: Label in [_mine, _theirs]:
-		label.add_theme_font_size_override("font_size", 28 if compact else 56)
-	_show_podium([] if compact else podium)
+		label.add_theme_font_size_override("font_size", 28 if compact else (40 if low else 56))
+	_show_podium([] if compact or low else podium)
 
 
 func _show_podium(podium: Array) -> void:
