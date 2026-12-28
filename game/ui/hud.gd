@@ -22,6 +22,7 @@ const MatchBanner := preload("res://game/ui/hud/match_banner.gd")
 const HillBadge := preload("res://game/ui/hud/hill_badge.gd")
 const NoticeStack := preload("res://game/ui/hud/notice_stack.gd")
 const TipCard := preload("res://game/ui/hud/tip_card.gd")
+const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const MatchEvents := preload("res://game/ui/hud/match_events.gd")
 const HintRules := preload("res://game/ui/hud/hint_rules.gd")
@@ -73,6 +74,7 @@ var _health: HealthBar
 var _death: DeathCard
 var _notices: NoticeStack
 var _tip: TipCard
+var _labels: WorldLabels
 var _markers: ObjectiveMarkers
 var _events := MatchEvents.new()
 var _scoreboard: Scoreboard
@@ -101,6 +103,8 @@ func _ready() -> void:
 	add_child(_root)
 	_damage = _damage_vignette()
 	_root.add_child(_damage)
+	_labels = WorldLabels.new()
+	_root.add_child(_labels)
 	_markers = ObjectiveMarkers.new()
 	_root.add_child(_markers)
 	_crosshair = Crosshair.new()
@@ -398,6 +402,7 @@ func _uncover() -> void:
 	_ammo.modulate.a = _health.modulate.a
 	_fps.modulate.a = _health.modulate.a
 	_crosshair.hide_lines = _hardcore or counting
+	_labels.visible = not (board or over)
 	_markers.spots = [] if board or _dead else minimap.zones()
 	if _touch != null:
 		_touch.set("covered", board or over or _dead or counting)
