@@ -61,6 +61,8 @@ var order := Order.ROAM
 var spot := Vector3.ZERO
 var leash := 0.0
 var urgent := false
+## 몸을 사리지 않는다(감염자는 쓰러져도 다시 나오므로 숨어 있을 까닭이 없다).
+var fearless := false
 var watch: Array = []
 ## 그 자리를 지금 적이 잡고 있는지(들어가기 전에 섬광탄을 던진다).
 var hot := false

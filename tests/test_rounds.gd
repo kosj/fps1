@@ -319,3 +319,15 @@ func test_infected_get_tougher_when_the_infection_is_slow() -> String:
 	if healths[0] > healths[1] * 0.6:
 		return "health when fast and slow: %s" % [healths]
 	return "" if waits[0] > waits[1] + 2.0 else "respawn when fast and slow: %s" % [waits]
+
+
+## 열두 명이면 첫 감염자가 둘이고, 넷이면 하나다.
+func test_a_full_match_starts_with_two_infected() -> String:
+	for wanted: Array in [[3, 1], [11, 2]]:
+		var made := _start({"mode": "inf", "enemies": wanted[0]}, wanted[0])
+		var rules: MatchRules = made[0]
+		rules.update(Infection.OUTBREAK, made[1], made[2], {})
+		if int(made[2][1]) != wanted[1]:
+			return "%d players should start with %d infected: %s" % [
+				int(wanted[0]) + 1, wanted[1], made[2]]
+	return ""

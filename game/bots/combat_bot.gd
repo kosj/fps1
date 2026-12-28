@@ -572,7 +572,7 @@ func _search_on(view: BotView) -> void:
 
 
 func _should_hide(view: BotView) -> bool:
-	if _uses_blade(view) or view.cover == null:
+	if _uses_blade(view) or view.fearless or view.cover == null:
 		return false
 	if view.now < _cover_until:
 		return _stay_hidden(view)

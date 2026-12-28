@@ -193,6 +193,22 @@ func test_hurt_bot_runs_to_cover() -> String:
 	return "" if bot.mode != CombatBot.Mode.COVER else "healed, but still hiding"
 
 
+## 감염자는 숨지 않는다. 쓰러져도 다시 나오고, 숨어 있는 동안에는 아무도 감염되지 않는다.
+func test_an_infected_bot_does_not_hide() -> String:
+	var bot := CombatBot.new(6)
+	var view := _view(RIFLE, Vector3(0.0, 0.0, -20.0))
+	view.cover = CoverMap.new()
+	view.cover.spots = [[Vector3(-5.0, 0.0, 0.0), 1, 1]]
+	view.fearless = true
+	bot.skill.cover = 1.0
+	view.health = 0.2
+	for tick in 90:
+		_step(bot, view)
+		if bot.mode == CombatBot.Mode.COVER:
+			return "an infected bot should keep coming"
+	return ""
+
+
 func test_bot_runs_from_a_grenade() -> String:
 	var bot := CombatBot.new(6)
 	bot.skill.dodge = 1.0

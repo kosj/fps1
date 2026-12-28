@@ -264,6 +264,7 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 	view.flashes = player.flashes
 	view.one_round = weapon.ammo_rule == "one"
 	view.headshots = bool(rules.custom.value("headshots"))
+	view.fearless = rules.infection != null and int(entry["team"]) == rules.infection.INFECTED
 	view.may_throw = float(_throw_wait.get(int(entry["team"]), 0.0)) <= 0.0
 
 
