@@ -60,6 +60,8 @@ var show_fps := false:
 var crosshair: Crosshair:
 	get:
 		return _crosshair
+## 일시정지 화면이 위에 떠 있다(pause_menu.gd). HUD가 비쳐 보이지 않게 감춘다.
+var behind_menu := false
 var _root: Control
 var _crosshair: Crosshair
 var _damage: TextureRect
@@ -381,7 +383,7 @@ func _process(delta: float) -> void:
 func _uncover() -> void:
 	var over := is_result_open()
 	var board := _is_board_open()
-	_root.visible = not over
+	_root.visible = not over and not behind_menu
 	var canvas := UiScreen.view(self)
 	var small := HudLayout.is_small(canvas, _touch != null)
 	var counting := small and banner.is_counting()

@@ -20,6 +20,10 @@ const CustomPresets := preload("res://game/match/custom_presets.gd")
 const CustomRandom := preload("res://game/ui/menu/custom_random.gd")
 const TeamPicture := preload("res://game/ui/menu/team_picture.gd")
 const THUMBS := "res://game/ui/maps/%s.jpg"
+## 규칙 줄들이 쓰는 높이(1280x720 기준).
+const EDITOR_HEIGHT := 420.0
+## 낮고 넓은 화면(가로 휴대폰)은 규칙을 두 줄로 나란히 놓아 한 번에 두 배로 보인다.
+const TWO_COLUMNS := 760.0
 const LAST_KEY := "custom/last"
 const SLOT_KEY := "custom/slot_%d"
 const SLOTS := 3
@@ -117,10 +121,16 @@ func refresh() -> void:
 		_refresh_slot(index)
 
 
+## 값의 이름을 문장 속에 쓰는 모양으로(FREE-FOR-ALL → Free-for-all).
+func _sentence(key: String) -> String:
+	var text := rules.label(key)
+	return text.left(1) + text.substr(1).to_lower()
+
+
 ## 기본 규칙과 다른 점. 넓은 화면은 두 칸짜리 표, 좁은 화면은 한 줄.
 func _show_changes(about: String) -> void:
 	var rows: Array = rules.changes()
-	var place := "%s on %s" % [rules.label("mode").capitalize(), rules.label("map").capitalize()]
+	var place := "%s on %s" % [_sentence("mode"), _sentence("map")]
 	if not _wide:
 		var parts: Array = rows.map(func(row: Array) -> String:
 			return "%s %s" % [row[0], str(row[1]).to_lower()])
@@ -281,11 +291,21 @@ func _editor() -> Control:
 	var parts := MenuKit.scroll_column(0)
 	column.add_child(parts[0])
 	for group_name: String in CustomRules.GROUPS:
-		var page := UiStyle.column(4)
+		var page := GridContainer.new()
+		page.columns = 2 if _short and _room >= TWO_COLUMNS else 1
+		page.add_theme_constant_override("h_separation", 6)
+		page.add_theme_constant_override("v_separation", 4)
 		page.mouse_filter = Control.MOUSE_FILTER_PASS
 		page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for field: Array in CustomRules.fields_in(group_name):
-			page.add_child(_rule_row(field))
+		var fields: Array = CustomRules.fields_in(group_name)
+		for field: Array in fields:
+			var row := _rule_row(field)
+			# 규칙이 적은 탭은 줄을 키워 아래가 비지 않게 한다.
+			if _wide and not _short:
+				row.custom_minimum_size.y = clampf(EDITOR_HEIGHT / fields.size() - 4.0,
+					UiScreen.row_height(), 60.0)
+			row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			page.add_child(row)
 		parts[1].add_child(page)
 		_pages.append(page)
 	return column
@@ -401,7 +421,7 @@ func _summary_line() -> Control:
 	_about = MenuKit.trimmed(UiStyle.label("", UiStyle.SIZE_XS, UiStyle.TEXT_DIM), true)
 	text.add_child(_about)
 	_teams = TeamPicture.new()
-	_teams.custom_minimum_size.x = 180.0
+	_teams.custom_minimum_size.x = 216.0
 	row.add_child(_teams)
 	return row
 
@@ -452,7 +472,7 @@ func _random_button() -> Button:
 	button.custom_minimum_size.y = UiScreen.tap(48.0 if _wide else 40.0)
 	button.pressed.connect(func() -> void:
 		load_rules(CustomRandom.roll(_rng))
-		_say("Rolled %s" % rules.label("mode").capitalize()))
+		_say("Rolled %s" % _sentence("mode").to_lower()))
 	return button
 
 

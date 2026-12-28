@@ -138,7 +138,8 @@ static func _tabs(theme: Theme) -> void:
 	under.border_color = UiStyle.ACCENT
 	under.border_width_bottom = 3
 	var tab_states := [["normal", StyleBoxEmpty.new()], ["hover", UiStyle.box(Color(1, 1, 1, 0.05))],
-		["pressed", under], ["hover_pressed", under], ["focus", _ring()]]
+		["pressed", under], ["hover_pressed", under], ["disabled", StyleBoxEmpty.new()],
+		["focus", _ring()]]
 	for item: Array in tab_states:
 		theme.set_stylebox(item[0], "TabButton", UiStyle.margins(item[1], 10.0, 7.0))
 	theme.set_color("font_pressed_color", "TabButton", Color.WHITE)
@@ -146,7 +147,8 @@ static func _tabs(theme: Theme) -> void:
 	var off := UiStyle.box(Color(1, 1, 1, 0.07))
 	var segments := [["normal", off], ["hover", UiStyle.box(Color(1, 1, 1, 0.14))],
 		["pressed", UiStyle.box(UiStyle.ACCENT)],
-		["hover_pressed", UiStyle.box(Color(1.0, 0.8, 0.38))], ["focus", _ring()]]
+		["hover_pressed", UiStyle.box(Color(1.0, 0.8, 0.38))],
+		["disabled", UiStyle.box(Color(1, 1, 1, 0.03))], ["focus", _ring()]]
 	for item: Array in segments:
 		theme.set_stylebox(item[0], "SegmentButton", UiStyle.margins(item[1], 8.0, 6.0))
 	theme.set_color("font_pressed_color", "SegmentButton", UiStyle.ACCENT_DARK)

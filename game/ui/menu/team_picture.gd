@@ -5,6 +5,8 @@ extends Control
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const STEP := 15.0
 const BODY := 20
+## VS 가운데에서 첫 사람까지.
+const GAP := 26.0
 
 var _friends := 0
 var _enemies := 0
@@ -28,21 +30,22 @@ func _draw() -> void:
 	var font := UiStyle.FONT_ICONS
 	var glyph := UiStyle.glyph("user")
 	var own := 1 + (0 if _solo else _friends)
-	var middle := size.x / 2.0
-	var room := middle - 26.0
-	var step := minf(STEP, room / maxf(maxf(own, _enemies), 1.0))
+	# 두 편이 칸 안에 다 들어가게 VS를 많은 쪽의 반대로 민다. 그래도 넘치면 사람 사이를 좁힌다.
+	var step := minf(STEP, (size.x - GAP * 2.0 - 6.0) / maxf(own + _enemies, 1.0))
+	var most := maxf(size.x - GAP - 4.0 - step * _enemies, GAP + step * own)
+	var middle := clampf(size.x / 2.0, GAP + step * own, most)
 	var baseline := 20.0
 	for index in own:
 		var color := UiStyle.own() if index == 0 else UiStyle.ally()
-		draw_string(font, Vector2(middle - 24.0 - step * (index + 1), baseline), glyph,
+		draw_string(font, Vector2(middle - GAP - step * (index + 1), baseline), glyph,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, BODY - 4, color)
 	for index in _enemies:
-		draw_string(font, Vector2(middle + 26.0 + step * index, baseline), glyph,
+		draw_string(font, Vector2(middle + GAP + step * index, baseline), glyph,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, BODY - 4, UiStyle.enemy())
 	_center("VS", Vector2(middle, baseline - 1.0), UiStyle.TEXT_DIM)
-	_center("YOU" if _solo else "%d" % own, Vector2(middle - 24.0 - step * own / 2.0, 42.0),
+	_center("YOU" if _solo else "%d" % own, Vector2(middle - GAP - step * own / 2.0, 42.0),
 		UiStyle.TEXT)
-	_center("%d" % _enemies, Vector2(middle + 26.0 + step * _enemies / 2.0, 42.0), UiStyle.TEXT)
+	_center("%d" % _enemies, Vector2(middle + GAP + step * _enemies / 2.0, 42.0), UiStyle.TEXT)
 
 
 func _center(text: String, at: Vector2, color: Color) -> void:

@@ -142,6 +142,9 @@ func _try_capture(delta: float) -> void:
 
 func _on_visibility_changed() -> void:
 	_capture_left = 0.0
+	var player = _player()
+	if player != null and player.hud != null:
+		player.hud.behind_menu = visible
 	if visible:
 		_tab = "loadout" if _opened else "controls"
 		_build()
