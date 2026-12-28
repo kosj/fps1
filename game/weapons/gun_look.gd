@@ -10,6 +10,7 @@ const Armory := preload("res://game/weapons/armory.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const Career := preload("res://game/match/career.gd")
+const Charm := preload("res://game/weapons/charm.gd")
 ## 위장 무늬의 차례(camo.gdshaderinc의 번호).
 const PATTERNS := ["", "solid", "splinter", "stripes", "digital", "waves", "hex"]
 ## 총구 자리(muzzle)가 없는 모델일 때 쓰는 총구 위치.
@@ -40,7 +41,7 @@ static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
 	return muzzle_at
 
 
-## 총의 재질만 입힌다(위장을 바꿨을 때 다시 부른다).
+## 총의 재질만 입히고, 내 총이면 고른 장식을 단다(위장이나 장식을 바꿨을 때 다시 부른다).
 static func dress(model: Node3D, data: Resource, own: bool) -> void:
 	var id := Armory.id_of(data)
 	var polymer: Color = POLYMERS.get(id, METAL)
@@ -58,6 +59,8 @@ static func dress(model: Node3D, data: Resource, own: bool) -> void:
 				mesh.set_surface_override_material(
 					surface, _gun_material(source, polymer, own, camo)
 				)
+	if own:
+		Charm.hang(model, id)
 
 
 ## 이 총에 고른 위장(무기 레벨이 모자라면 없다).

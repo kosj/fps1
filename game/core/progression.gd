@@ -39,19 +39,19 @@ const REWARDS := [
 	[25, "title", "WARLORD"], [26, "charm", "lightning"], [27, "charm", "crown"],
 	[28, "title", "IMMORTAL"], [29, "charm", "diamond"], [30, "title", "LEGEND"],
 ]
-## 장식: 이름 -> [화면 이름, 모양, 색]. 모양은 그리는 쪽이 정한 뜻으로 쓴다.
+## 장식: 이름 -> [화면 이름, 색]. 모양은 game/weapons/charm.gd가 만든다.
 const CHARMS := {
-	"dog_tag": ["DOG TAG", "plate", Color(0.75, 0.77, 0.8)],
-	"bullet": ["LUCKY BULLET", "capsule", Color(0.85, 0.62, 0.25)],
-	"dice": ["DICE", "box", Color(0.92, 0.92, 0.9)],
-	"anchor": ["ANCHOR", "ring", Color(0.2, 0.35, 0.55)],
-	"compass": ["COMPASS", "disc", Color(0.8, 0.65, 0.3)],
-	"gear": ["GEAR", "ring", Color(0.45, 0.47, 0.5)],
-	"flame": ["FLAME", "drop", Color(0.95, 0.4, 0.1)],
-	"skull": ["SKULL", "sphere", Color(0.9, 0.88, 0.8)],
-	"lightning": ["LIGHTNING", "plate", Color(1.0, 0.85, 0.2)],
-	"crown": ["CROWN", "ring", Color(1.0, 0.78, 0.25)],
-	"diamond": ["DIAMOND", "prism", Color(0.6, 0.9, 1.0)],
+	"dog_tag": ["DOG TAG", Color(0.75, 0.77, 0.8)],
+	"bullet": ["LUCKY BULLET", Color(0.85, 0.62, 0.25)],
+	"dice": ["DICE", Color(0.92, 0.92, 0.9)],
+	"anchor": ["ANCHOR", Color(0.2, 0.35, 0.55)],
+	"compass": ["COMPASS", Color(0.8, 0.65, 0.3)],
+	"gear": ["GEAR", Color(0.45, 0.47, 0.5)],
+	"flame": ["FLAME", Color(0.95, 0.4, 0.1)],
+	"skull": ["SKULL", Color(0.9, 0.88, 0.8)],
+	"lightning": ["LIGHTNING", Color(1.0, 0.85, 0.2)],
+	"crown": ["CROWN", Color(1.0, 0.78, 0.25)],
+	"diamond": ["DIAMOND", Color(0.6, 0.9, 1.0)],
 }
 
 

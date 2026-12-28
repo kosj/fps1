@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 로드아웃: 왼쪽(좁으면 위)에 주무기 목록, 오른쪽에 고른 총의 모습, 능력치와 부착물.
-## 총을 누르면 바로 그 총을 들고(저장), 부착물과 위장도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
+## 총을 누르면 바로 그 총을 들고(저장), 부착물, 위장, 장식도 누르는 대로 저장된다. 잠긴 총은 살펴볼 수만 있고,
 ## 잠긴 부착물은 풀리는 레벨이 적혀 있다.
 ## 시작 화면의 LOADOUT 판과 경기 중의 로드아웃 화면(loadout_panel.gd)이 함께 쓴다.
 
@@ -18,6 +18,8 @@ const StatBar := preload("res://game/ui/menu/stat_bar.gd")
 const Progression := preload("res://game/core/progression.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const CamoRow := preload("res://game/ui/menu/camo_row.gd")
+const Charm := preload("res://game/weapons/charm.gd")
+const CharmRow := preload("res://game/ui/menu/charm_row.gd")
 ## Armory.stats()가 돌려주는 차례. 마지막 것은 반동을 따로 재는 무기 목록에서만 있다.
 const STAT_NAMES := ["DAMAGE", "FIRE RATE", "RANGE", "AIM SPEED", "CONTROL"]
 
@@ -50,7 +52,7 @@ func _init(canvas: Vector2, room: float, primary: int) -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(body)
 	body.add_child(_weapon_list(room))
-	var parts := MenuKit.scroll_column(8 if _short else 10)
+	var parts := MenuKit.scroll_column(8)
 	_detail = parts[1]
 	body.add_child(parts[0])
 	_refresh()
@@ -79,6 +81,13 @@ func fit(slot: int, choice: int) -> void:
 ## 살펴보는 총의 위장을 고른다. 바로 저장하고, 들고 있던 총이면 그 자리에서 갈아입힌다.
 func wear(camo: String) -> void:
 	WeaponMastery.choose_camo(_shown, camo)
+	get_tree().call_group(&"own_gun", &"repaint")
+	_refresh()
+
+
+## 총에 매달 장식을 고른다(모든 총에 함께 쓴다). 위장과 같이 바로 저장하고 바로 단다.
+func hang(charm: String) -> void:
+	Charm.choose(charm)
 	get_tree().call_group(&"own_gun", &"repaint")
 	_refresh()
 
@@ -181,6 +190,9 @@ func _refresh() -> void:
 		var camos := CamoRow.new(_shown)
 		camos.picked.connect(wear)
 		_detail.add_child(camos)
+		var charms := CharmRow.new(_level)
+		charms.picked.connect(hang)
+		_detail.add_child(charms)
 	else:
 		_detail.add_child(_locked_note())
 
@@ -192,7 +204,7 @@ func _weapon_head(build: int) -> Control:
 	look.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	look.size_flags_stretch_ratio = 0.9
 	box.add_child(look)
-	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0 if _short else 84.0)))
+	look.add_child(MenuKit.picture(Armory.ICONS[_shown], Vector2(150.0, 62.0)))
 	look.add_child(MenuKit.trimmed(UiStyle.label(Armory.title(_shown).to_upper(),
 		UiStyle.SIZE_L if _short else UiStyle.SIZE_XL, Color.WHITE, UiStyle.display_font())))
 	# 낮은 화면은 자리가 좁아 종류만 적는다(권총은 어느 총을 골라도 같다).

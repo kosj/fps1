@@ -102,7 +102,7 @@ static func _reward_tile(reward: Array, size: Vector2, earned: bool, next: bool)
 		var ink := UiStyle.TEXT
 		var glyph: String = KINDS[kind][1]
 		if kind == "charm":
-			ink = (Progression.CHARMS[reward[2]][2] as Color).lightened(0.15)
+			ink = (Progression.CHARMS[reward[2]][1] as Color).lightened(0.15)
 			glyph = CHARM_ICONS.get(reward[2], glyph)
 		elif kind == "part":
 			glyph = PART_ICONS[reward[2][0]]

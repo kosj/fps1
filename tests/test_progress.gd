@@ -5,10 +5,12 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
+const Charm := preload("res://game/weapons/charm.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const Progression := preload("res://game/core/progression.gd")
 const RewardPolicy := preload("res://game/match/reward_policy.gd")
+const Settings := preload("res://game/core/settings.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
@@ -241,4 +243,30 @@ func test_every_camo_has_a_pattern_and_can_be_worn() -> String:
 	WeaponMastery.choose_camo(0, WeaponMastery.PLAIN)
 	if early != WeaponMastery.PLAIN or late != "gold":
 		return "gold needs weapon level 25: %s at 24, %s at 25" % [early, late]
+	return ""
+
+
+## 장식은 레벨이 되어야 달 수 있고, 저마다 다른 모양이며, 총마다 매달 자리가 있다.
+func test_charms_can_be_worn_once_unlocked() -> String:
+	var saved: Variant = Settings.read(Charm.KEY, Charm.NONE)
+	Charm.choose("skull")
+	var early := Charm.chosen(23)
+	var worn := Charm.chosen(24)
+	Charm.choose("no such charm")
+	var wrong := Charm.chosen(Progression.MAX_LEVEL)
+	Settings.write(Charm.KEY, saved)
+	if early != Charm.NONE or worn != "skull" or wrong != Charm.NONE:
+		return "chosen charm: early '%s', unlocked '%s', unknown '%s'" % [early, worn, wrong]
+	var shapes := {}
+	for id: String in Progression.CHARMS:
+		var mesh := Charm.mesh_of(id)
+		var box := mesh.get_aabb()
+		if mesh.get_surface_count() != 1 or box.size.y < 0.03 or box.size.y > 0.08:
+			return "%s: %d surfaces, %.3f m tall" % [id, mesh.get_surface_count(), box.size.y]
+		shapes[box.size.snappedf(0.0001)] = id
+	if shapes.size() != Progression.CHARMS.size():
+		return "some charms look the same: %s" % [shapes.values()]
+	for gun: int in Armory.PRIMARIES + [Armory.SIDEARM]:
+		if not Charm.ANCHORS.has(gun):
+			return "weapon %d has nowhere to hang a charm" % gun
 	return ""
