@@ -14,6 +14,8 @@ const MAX_WAITING := 4
 var muted := false
 ## 쓸 수 있는 너비(hud_layout.gd가 정한다). 더 길면 줄을 바꾼다.
 var room := 600.0
+## 낮은 화면이면 제목 줄 없이 한 줄만 보인다(조준선을 덮지 않게).
+var low := false
 
 var _panel: PanelContainer
 var _heading: Label
@@ -82,9 +84,9 @@ func _next() -> void:
 	var big := not str(item[1]).is_empty()
 	_text.text = _shown
 	_heading.text = str(item[1]).to_upper()
-	_heading.visible = big
+	_heading.visible = big and not low
 	_text.add_theme_font_override("font", UiStyle.display_font() if big else UiStyle.caps_font())
-	_text.add_theme_font_size_override("font_size", UiStyle.SIZE_L if big else UiStyle.SIZE_S)
+	_text.add_theme_font_size_override("font_size", UiStyle.SIZE_S if low or not big else UiStyle.SIZE_L)
 	MenuKit.wrap(_text, room - 34.0)
 	var style := UiStyle.box(UiStyle.HUD_PANEL)
 	if big:

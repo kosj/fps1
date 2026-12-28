@@ -44,6 +44,7 @@ static func arrange(
 	var small := is_small(canvas, touch)
 	parts["minimap"].set_side(side)
 	parts["feed"].max_lines = 5 if not small else (3 if canvas.y >= LOW_HEIGHT else 2)
+	parts["notices"].low = canvas.y < LOW_HEIGHT
 	parts["health"].compact = small
 	parts["ammo"].set_compact(small)
 	parts["streaks"].compact = small
