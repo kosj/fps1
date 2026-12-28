@@ -1,24 +1,25 @@
 extends RefCounted
 ## 킬 컨펌드(Call of Duty: Modern Warfare 3 이후의 모드). 적을 쓰러뜨리면 그 자리에 군번줄이 떨어진다.
 ## 적의 군번줄을 주우면 우리 팀 1점(킬 확인), 아군의 군번줄을 주우면 상대 점수를 막는다(킬 거부).
-## 줍지 않은 군번줄은 LIFETIME 뒤 사라진다. 원작은 10분에 65점이지만 이 게임의 판은 5분이라 25점.
-## 판정 권한이 있는 쪽에서만 돌고, 클라이언트는 status_for 결과로 군번줄을 그린다.
+## 줍지 않은 군번줄은 LIFETIME 뒤 사라진다. 원작은 10분에 65점이지만 이 게임의 판은 5분 안팎이라
+## 한 사람에 3.5점이다(열이면 35점). 판정 권한이 있는 쪽에서만 돌고, 클라이언트는 status_for 결과로 군번줄을 그린다.
 
 const PICKUP_RADIUS := 1.5
 const PICKUP_HEIGHT := 2.2
 const LIFETIME := 30.0
 
-## 바닥의 군번줄. 각 항목은 [번호, 위치, 쓰러진 사람의 팀, 남은 시간].
+## 바닥의 군번줄. 각 항목은 [번호, 위치, 쓰러진 사람의 팀, 남은 시간, 쓰러뜨린 사람의 기록].
 var tags: Array = []
-## 지금까지 확인(적 군번줄)·거부(아군 군번줄)한 수(자동 테스트 통계).
+## 지금까지 확인(적 군번줄)·거부(아군 군번줄)한 수와, 아무도 줍지 않아 사라진 수(자동 테스트 통계).
 var confirmed := 0
 var denied := 0
+var expired := 0
 var _next := 1
 
 
-## 쓰러진 자리에 군번줄을 떨어뜨린다.
-func drop(at: Vector3, victim_team: int) -> void:
-	tags.append([_next, at, victim_team, LIFETIME])
+## 쓰러진 자리에 군번줄을 떨어뜨린다. killer(참가자 기록)는 봇이 자기가 쓰러뜨린 적부터 줍는 데 쓴다.
+func drop(at: Vector3, victim_team: int, killer := {}) -> void:
+	tags.append([_next, at, victim_team, LIFETIME, killer])
 	_next += 1
 
 
@@ -29,6 +30,7 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 	for tag: Array in tags:
 		tag[3] = float(tag[3]) - delta
 		if float(tag[3]) <= 0.0:
+			expired += 1
 			continue
 		var taker := _taker(peers, tag[1])
 		if taker.is_empty():

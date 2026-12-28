@@ -2,11 +2,12 @@ extends RefCounted
 ## 팀의 할 일을 봇마다 나눈다. 모두가 한 점으로 몰려가지 않고 공격, 수비, 돌아다니기를 맡는다.
 ## - 점령전: 우리 거점마다 한 명이 지키고, 나머지는 둘셋씩 남의 거점을 친다. 거점 안에서도 흩어져 선다.
 ## - 하드포인트: 두셋이 안에, 나머지는 둘레의 엄폐물에. 옮기기 전에 바깥 사람이 먼저 다음 자리로 간다.
-## - 킬 컨펌드: 군번줄 하나에 가까운 봇 하나. 사람이 바로 옆에 있으면 사람에게 남겨 둔다.
+## - 킬 컨펌드: 군번줄 하나에 봇 하나, 쓰러뜨린 봇이 먼저. 사람이 바로 옆에 있으면 사람에게 남겨 둔다.
 ## - 팀 데스매치, 개인전: 통로를 나눠 돌아다닌다(bot_roam.gd). 봇이 둘 이상이면 사람마다
 ##   한 명은 곁을 따른다.
 ## - 생존: 우리 편은 사람 둘레를 지키고, 적은 맡은 몫대로 몰려온다.
 ## - 감염: 생존자는 함께 버티고, 감염자는 가장 가까운 생존자를 쫓는다.
+## - 폭탄전: 이 스크립트를 잇는 bomb_orders.gd가 나눈다.
 ## 자리만 정한다. 싸우고 숨는 것은 봇이 스스로 판단한다(combat_bot.gd).
 
 const BotRoam := preload("res://game/bots/bot_roam.gd")
@@ -20,7 +21,10 @@ const RING := 2.2
 const POST_NEAR := 4.5
 const POST_FAR := 12.0
 const POST_TRIES := 7
-const TAG_REACH := 34.0
+## 적의 군번줄과 우리 군번줄을 주우러 가는 가장 먼 거리. 우리 것은 바로 곁의 것만 줍는다: 멀리까지 막으러
+## 다니면 군번줄의 절반이 점수가 되지 못해 판이 10분을 넘긴다.
+const TAG_REACH := 50.0
+const DENY_REACH := 10.0
 ## 하드포인트가 옮기기 이만큼(초) 전에 바깥 사람이 다음 자리로 간다.
 const ROTATE_EARLY := 13.0
 ## 몰려가는 쪽의 저격수: 이만큼(초)마다 한 번, 앞의 PERCH_TIME초만 자리를 잡고 나머지는 함께 밀고 간다.
@@ -196,28 +200,36 @@ func _hardpoint(
 			_keep_roaming(peers, views, id, now)
 
 
+## 가까운 군번줄부터 봇 하나씩. 쓰러뜨린 봇이 먼저 줍고(가장 가깝고, 그 자리를 보고 있다), 적의
+## 군번줄(점수)을 우리 것(막기)보다 멀리까지 주우러 간다. 하나를 맡으면 되도록 끝까지 간다.
 func _tags(peers: Dictionary, views: Dictionary, tags, team: int, ids: Array, now: float) -> void:
-	var free := ids.duplicate()
+	var bids: Array = []
 	for tag: Array in tags.tags:
 		var at: Vector3 = tag[1]
-		if free.is_empty():
-			return
 		if _person_near(peers, team, at, 7.0):
 			continue
-		var best := 0
-		var best_gap := TAG_REACH if int(tag[2]) != team else TAG_REACH * 0.7
-		for id: int in free:
+		var enemy := int(tag[2]) != team
+		for id: int in ids:
 			var gap := _gap(peers, id, at)
+			if gap > (TAG_REACH if enemy else DENY_REACH):
+				continue
 			if _jobs.get(id, ["", 0]) == ["tag", tag[0]]:
 				gap *= 0.6
-			if gap < best_gap:
-				best = id
-				best_gap = gap
-		if best == 0:
+			if enemy and is_same(peers[id], tag[4]):
+				gap *= 0.5
+			bids.append([gap, id, tag])
+	bids.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var free := ids.duplicate()
+	var taken := {}
+	for bid: Array in bids:
+		var id: int = bid[1]
+		var tag: Array = bid[2]
+		if taken.has(tag[0]) or not free.has(id):
 			continue
-		free.erase(best)
-		_job(best, "tag", tag[0])
-		_give(peers, views, best, BotView.Order.GO, at, 0.0, true)
+		taken[tag[0]] = true
+		free.erase(id)
+		_job(id, "tag", tag[0])
+		_give(peers, views, id, BotView.Order.GO, tag[1], 0.0, true)
 	_team_fight(peers, views, team, free, now)
 
 
