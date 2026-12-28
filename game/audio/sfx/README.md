@@ -12,9 +12,29 @@
 | 파일 | 내용 |
 |---|---|
 | shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper, _quiet | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다). quiet는 소음기 |
-| far_rifle, far_smg, far_heavy, far_shotgun, far_pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
-| tail_auto, tail_smg, tail_heavy | 내 연발이 끝난 뒤에 남는 울림(스테레오) |
-| explosion, flashbang | 수류탄과 공습, 섬광탄 |
+| back_shot_* 1~2 | 등 뒤에서 나는 총소리. 귓바퀴가 가리는 높은 대역을 덜었다. 웹에는 소리마다 거는 필터가 없어서 파일로 둔다 |
+| far_rifle, _smg, _lmg, _dmr, _sniper, _shotgun, _pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
+| tail_auto(돌격소총), _smg, _heavy(경기관총), _dmr, _pistol, _shotgun, _sniper | 바깥에서 쏜 뒤의 울림(스테레오). 연발총은 연사가 끝난 뒤, 나머지는 쏠 때마다 |
+| room_light, _rifle, _heavy | 지붕 아래에서 쏠 때의 짧은 울림(스테레오) |
+| explosion_1~3, flashbang | 수류탄과 공습, 섬광탄 |
+
+## 총을 다루는 소리: 실제 총 녹음 (CC0)
+
+`tools/audio/make_gear.py`가 같은 자료의 탄창, 노리쇠, 덮개 소리로 만든다. 가까이서 녹음한 쇳소리에 없는
+150~400 Hz의 무게를 채웠다. 언제 트는지는 재장전 동작에서 찾는다(`game/audio/reload_cues.gd`).
+
+| 파일 | 내용 |
+|---|---|
+| rl_<총>_out / _in | 탄창 빼기 / 꽂기. 총마다 다르다 |
+| rl_<총>_rack / _slam | 다 비웠을 때 장전 손잡이를 당기고 놓는 소리 |
+| rl_sniper_open / _close | 노리쇠를 열고 닫기 |
+| rl_lmg_open / _belt / _close | 덮개 열기 / 탄띠 얹기(VARCO) / 덮개 닫기 |
+| shell_in_1~3 / pump / bolt | 산탄 한 발 넣기 / 쏜 뒤의 펌프 / 쏜 뒤의 노리쇠 |
+| pouch_1~2 / grip | 조끼에서 새 탄창을 꺼내는 소리(VARCO) / 손이 덮개로 돌아가는 소리 |
+| equip_light, _heavy, _knife | 권총·기관단총 / 저격총·경기관총·산탄총 / 칼을 꺼내 드는 소리. 나머지는 equip |
+| aim_in / aim_out | 정조준할 때와 풀 때 |
+| dry / low_ammo | 빈 총의 방아쇠 / 마지막 다섯 발에 겹치는 쇳소리 |
+| hurt_2~3, bounce_2~3, slide_2 | 아래 표에 있는 소리의 다른 변형 |
 
 ## VARCO Sound (NCSOFT)
 
@@ -34,15 +54,14 @@
 
 | 파일 | 내용 | 쓰는 곳 |
 |---|---|---|
-| mag_out / mag_in / pistol_in | 탄창 빼기 / 끼우고 장전 손잡이 당기기 / 권총 탄창과 슬라이드 | 장전(나, 가까운 다른 사람) |
-| shell_in / pump / bolt | 산탄 한 발 넣기 / 펌프 / 노리쇠 | 장전, 쏜 뒤 손으로 넘기기 |
+| mag_out / mag_in / pistol_in | 예전 장전 소리. 무기 데이터(`reload_*_sound`)가 가리키지만, 소리 표의 GEAR에 없는 총에만 쓴다 | 새 총을 더할 때 |
 | equip | 총을 들어 올리는 옷·장비 소리 | 무기 바꾸기 |
 | hitmarker / headshot / kill | 맞힘 / 헬멧 맞힘 / 처치 확인(머리를 맞혀 잡으면 둘이 겹친다) | 맞힘 표시 |
 | hurt | 몸에 맞는 둔탁한 소리 | 내가 맞았을 때 |
 | step_1~6 / impact_1~3 | 콘크리트 발소리 / 콘크리트 탄착 | 콘크리트 바닥과 벽 |
-| land / slide / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동(나, 다른 사람) |
+| land / slide_1 / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동(나, 다른 사람) |
 | pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비, 다른 사람의 근접 공격 |
-| bounce | 수류탄 튀는 쇳소리 | 수류탄 3D |
+| bounce_1 | 수류탄 튀는 쇳소리 | 수류탄 3D |
 | streak_ready / uav / jam / alarm / tag | 킬스트릭 준비 비프 / UAV 소나 핑 / 재밍 잡음 / 경보 두 번(적의 것) / 인식표 줍기 | 킬스트릭·인식표 알림 |
 | jet_flyby | 전투기 저공 통과(도플러) | 공습 |
 | medal / level_up | 메달 금속 차임 / 레벨 업 신스 상승음 | 경험치 알림 |
@@ -54,6 +73,5 @@
 |---|---|
 | step_dull_1~4 | 벽 뒤의 발소리. step_1~4를 520 Hz 아래로 깎았다. 웹에는 거리에 따른 저역 통과가 없어서 파일로 둔다 |
 | count_tick / count_go / heart / ui_hover / ui_back / ui_denied | 코드로 합성한 신호음(`make_world.py`의 SYNTH) |
-| dry | 빈 총 격발음(ElevenLabs 효과음 생성) |
 
 귀울림(섬광탄)은 `game/audio/sfx_synth.gd`가 게임 안에서 합성한다.

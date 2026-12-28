@@ -14,20 +14,20 @@ const SFX := "res://game/audio/sfx/"
 ## 어느 총이든 멀수록 작아져야 거리를 귀로 안다. 바꾸면 tools/audio/check_levels.py로 확인한다.
 const SHOTS := {
 	"rifle": {"near": 4, "back": 2, "far": "far_rifle", "tail": "tail_auto", "room": "room_rifle",
-		"own": -8.6, "db": -13.4, "far_db": -22.2, "tail_db": -20.0, "room_db": -3.0},
+		"own": -8.6, "db": -13.4, "far_db": -22.2, "tail_db": -20.0, "room_db": 2.0},
 	"smg": {"near": 4, "back": 2, "far": "far_smg", "tail": "tail_smg", "room": "room_light",
-		"own": -8.9, "db": -13.2, "far_db": -21.7, "tail_db": -22.0, "room_db": -3.5},
+		"own": -8.9, "db": -13.2, "far_db": -21.7, "tail_db": -22.0, "room_db": 3.0},
 	"lmg": {"near": 4, "back": 2, "far": "far_lmg", "tail": "tail_heavy", "room": "room_heavy",
-		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -20.0, "room_db": -8.0},
+		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -20.0, "room_db": -5.0},
 	"dmr": {"near": 3, "back": 2, "far": "far_dmr", "tail": "tail_dmr", "room": "room_rifle",
-		"own": -5.0, "db": -12.0, "far_db": -20.0, "tail_db": -15.0, "room_db": -3.0},
+		"own": -5.0, "db": -12.0, "far_db": -20.0, "tail_db": -15.0, "room_db": 0.0},
 	"pistol": {"near": 3, "back": 2, "far": "far_pistol", "tail": "tail_pistol", "room": "room_light",
-		"own": -5.0, "db": -11.0, "far_db": -20.2, "tail_db": -14.0, "room_db": -4.0},
+		"own": -5.0, "db": -11.0, "far_db": -20.2, "tail_db": -14.0, "room_db": 2.0},
 	"shotgun": {"near": 3, "back": 2, "far": "far_shotgun", "tail": "tail_shotgun",
 		"room": "room_heavy", "own": -4.0, "db": -11.0, "far_db": -20.2, "tail_db": -13.0,
-		"room_db": -8.0},
+		"room_db": -4.0},
 	"sniper": {"near": 3, "back": 2, "far": "far_sniper", "tail": "tail_sniper", "room": "room_heavy",
-		"own": -4.5, "db": -11.0, "far_db": -19.2, "tail_db": -12.0, "room_db": -7.0},
+		"own": -4.5, "db": -11.0, "far_db": -19.2, "tail_db": -12.0, "room_db": -3.0},
 	"quiet": {"near": 3, "back": 0, "far": "", "tail": "", "room": "", "own": -13.0, "db": -4.0},
 }
 ## 먼 소리 묶음의 변형 수.
@@ -54,7 +54,7 @@ const GEAR := {
 	"dmr": {"equip": "equip", "out": ["rl_dmr_out", 0.0], "in": ["rl_dmr_in", 0.18],
 		"rack": ["rl_dmr_rack", 0.0], "slam": ["rl_dmr_slam", 0.02]},
 	"pistol": {"equip": "equip_light", "out": ["rl_pistol_out", 0.0], "in": ["rl_pistol_in", 0.03],
-		"slam": ["rl_pistol_slam", 0.06]},
+		"slam": ["rl_pistol_slam", 0.02]},
 	"sniper": {"equip": "equip_heavy", "open": ["rl_sniper_open", 0.21],
 		"out": ["rl_sniper_out", 0.0], "in": ["rl_sniper_in", 0.13], "close": ["rl_sniper_close", 0.0]},
 	"lmg": {"equip": "equip_heavy", "open": ["rl_lmg_open", 0.02], "out": ["rl_lmg_out", 0.0],
@@ -76,12 +76,12 @@ const RANK_SMALL := 0
 ## 맵에서 나는 소리: file과 count(뒤에 _1.._n이 붙는 변형 수, 1이면 그대로), db, unit, max, cap,
 ## wobble(높낮이 흔들림), pitch, bus, rank(적지 않으면 RANK_BODY: 적의 몸에서 나는 소리).
 const WORLD := {
-	"explosion": {"file": "explosion", "count": 3, "db": 2.0, "unit": 20.0, "max": 160.0,
-		"cap": 1.0, "wobble": 0.04, "rank": RANK_BLAST},
+	"explosion": {"file": "explosion", "count": 3, "db": 4.0, "unit": 20.0, "max": 160.0,
+		"cap": 4.0, "wobble": 0.04, "bus": "Blast", "rank": RANK_BLAST},
 	"flashbang": {"file": "flashbang", "count": 1, "db": 1.0, "unit": 18.0, "max": 130.0,
-		"cap": 1.0, "wobble": 0.03, "rank": RANK_BLAST},
+		"cap": 1.0, "wobble": 0.03, "bus": "Blast", "rank": RANK_BLAST},
 	"airstrike": {"file": "explosion", "count": 3, "db": -1.0, "unit": 28.0, "max": 200.0,
-		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "rank": RANK_BLAST},
+		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "bus": "Blast", "rank": RANK_BLAST},
 	"bounce": {"file": "bounce", "count": 3, "db": -8.0, "unit": 5.0, "max": 40.0, "cap": -6.0,
 		"wobble": 0.08},
 	"near_miss": {"file": "near_miss", "count": 4, "db": -7.0, "unit": 4.0, "max": 40.0,
@@ -98,7 +98,7 @@ const WORLD := {
 		"wobble": 0.06},
 }
 ## 지붕 아래에서 터진 폭발에 얹는 울림: [파일, 폭발에 견준 dB, 높낮이].
-const BLAST_ROOM := ["room_heavy", -8.0, 0.78]
+const BLAST_ROOM := ["room_heavy", -12.0, 0.78]
 ## 발소리와 탄착음의 거리.
 const STEP_RANGE := {"unit": 6.0, "max": 30.0, "cap": -9.0}
 const IMPACT_RANGE := {"unit": 6.0, "max": 60.0, "cap": -9.0}

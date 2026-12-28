@@ -90,8 +90,8 @@ var _heart_left := 0.0
 
 
 func _ready() -> void:
-	_tail = _make(null, 0.0, 2, &"Weapons")
-	_room = _make(null, 0.0, 6, &"Weapons")
+	_tail = _make(null, 0.0, 2, &"Own")
+	_room = _make(null, 0.0, 6, &"Own")
 	_step = _make(null, STEP_DB, 2, &"World")
 	for key: String in SOUNDS:
 		var spec: Array = SOUNDS[key]
@@ -162,7 +162,7 @@ func set_weapon(data: Resource) -> void:
 	_shots.clear()
 	for index in int(row["near"]):
 		_shots.append(
-			_make(WorldSound.stream(Table.shot_path(name, index)), _shot_db, 2, &"Weapons"))
+			_make(WorldSound.stream(Table.shot_path(name, index)), _shot_db, 2, &"Own"))
 	_tail.stream = _echo(row["tail"])
 	_tail.volume_db = float(row.get("tail_db", 0.0))
 	_room.stream = _echo(row["room"])

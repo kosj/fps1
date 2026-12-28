@@ -66,6 +66,7 @@ static func at(from: Node, key: String, point: Vector3, extra_db := 0.0) -> Audi
 	var note := {"rank": int(row.get("rank", Table.RANK_BODY)), "kind": key}
 	if key in BLASTS:
 		if distance(from, point) < BLAST_REACH:
+			Mixer.duck("Own", BLAST_DUCK, BLAST_TIME)
 			Mixer.duck("Weapons", BLAST_DUCK, BLAST_TIME)
 		if roofed(from, point + Vector3.UP * 0.5, false):
 			var room: Array = Table.BLAST_ROOM

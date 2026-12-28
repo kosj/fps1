@@ -3,10 +3,11 @@ extends RefCounted
 ## 모든 소리는 play()로 튼다. 화면 없이 도는 서버와 봇 경기(headless)에서는 아무것도 틀지 않는다.
 ##
 ## 버스는 위에서 아래로만 이어진다:
-##   Master ← Effects ← Field ← Weapons, World, Ambience
+##   Master ← Effects ← Field ← Own, Blast, Weapons, World, Ambience
 ##                    ← Feel, UI
 ##          ← Voice, Music
-## Field는 게임 세계의 소리다. 섬광탄에 맞으면 이 버스만 먹먹해진다. Feel은 내 몸의 소리다: 맞힘, 킬,
+## Field는 게임 세계의 소리다: Own은 내 총, Blast는 폭발, Weapons는 남의 총, World는 발소리와 탄착음 들.
+## 섬광탄에 맞으면 이 버스만 먹먹해진다. Feel은 내 몸의 소리다: 맞힘, 킬,
 ## 다침, 심장, 장비(player_audio.gd).
 ##
 ## 웹에서는 소리를 브라우저가 직접 틀어(샘플 방식) 버스 효과가 듣지 않는다. 그래서 먹먹함과
@@ -18,7 +19,8 @@ const Settings := preload("res://game/core/settings.gd")
 ## Field의 -3은 여유분이다: 총 셋과 폭발 둘이 겹쳐도 넘침 막기에 기대지 않는다(tools/audio/capture.gd의 fight).
 const BUSES := [
 	["Master", "", 0.0], ["Effects", "Master", 0.0], ["Field", "Effects", -3.0],
-	["Weapons", "Field", 0.0], ["World", "Field", 0.0], ["Ambience", "Field", 0.0],
+	["Own", "Field", 0.0], ["Blast", "Field", 0.0], ["Weapons", "Field", 0.0],
+	["World", "Field", 0.0], ["Ambience", "Field", 0.0],
 	["Feel", "Effects", 0.0], ["UI", "Effects", 0.0],
 	["Voice", "Master", 0.0], ["Music", "Master", 0.0],
 ]

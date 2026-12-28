@@ -79,7 +79,9 @@ func reloading(on: bool) -> void:
 	_reloading = on
 	_cues.stop()
 	if on:
-		var left := maxi(int(_data.get("magazine_size")) - int(_fired.get(Table.gun(_data), 0)), 0)
+		# 쏘는 것을 못 봤어도 장전한다면 적어도 한 발은 쏜 것이다.
+		var shots := maxi(int(_fired.get(Table.gun(_data), 0)), 1)
+		var left := maxi(int(_data.get("magazine_size")) - shots, 0)
 		_cues.begin(_data, WeaponState.reload_duration(_data, left), left <= 0)
 	else:
 		_fired[Table.gun(_data)] = 0

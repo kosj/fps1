@@ -22,13 +22,14 @@ const STINGERS := {
 }
 ## 판이 끝나는 음악. 이때 긴장 음악을 멈춘다.
 const RESULTS := ["victory", "defeat", "draw"]
-## 음성 파일은 모두 -17 LUFS(모노)다. 두 귀에 나면 3 dB 커지므로 듣는 자리에서 -19 LUFS가 된다.
-const VOICE_DB := -5.0
+## 음성 파일은 모두 -17 LUFS(모노)다. 두 귀에 나면 3 dB 커지므로 듣는 자리에서 -16 LUFS가 된다.
+const VOICE_DB := -2.0
 const STINGER_DB := -4.0
 const HORN_DB := -9.0
 ## 말하는 동안 버스마다 줄이는 양(dB). 말소리가 싸움 소리보다 300~4000 Hz에서 6 dB 넘게 크도록 잰 값이다
-## (tools/audio/check_levels.py). 총소리를 가장 많이 줄이고, 발소리와 맞힘 소리는 덜 줄인다.
-const DUCKS := {"Weapons": 8.0, "World": 4.0, "Ambience": 4.0, "Feel": 4.0, "Music": 6.0}
+## (tools/audio/check_levels.py). 말을 가리는 내 총과 폭발을 가장 많이 줄이고, 적의 발소리는 가장 덜 줄인다.
+const DUCKS := {"Own": 10.0, "Blast": 10.0, "Weapons": 8.0, "World": 4.0, "Ambience": 4.0,
+	"Feel": 8.0, "Music": 6.0}
 ## 밀려 있는 말이 이만큼이면 급하지 않은 말은 버린다.
 const MAX_QUEUE := 2
 ## 급하지 않은 말은 이만큼(초) 기다리다 버린다. 이미 지난 일을 뒤늦게 말하지 않게.

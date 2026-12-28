@@ -10,6 +10,9 @@ extends SceneTree
 
 const Mixer := preload("res://game/audio/mixer.gd")
 
+## 화면 없이 돌 때의 소리 드라이버가 한 번에 섞는 표본 수. 진짜 드라이버는 훨씬 짧다.
+const CHUNK := 4096
+
 var _capture: AudioEffectCapture
 var _folder := ""
 
@@ -31,6 +34,10 @@ func _run() -> void:
 	var scenes: Node = load("res://tools/audio/capture_scenes.gd").new()
 	scenes.begin = func(_title: String) -> void: _capture.clear_buffer()
 	scenes.finish = _save
+	scenes.chunk = CHUNK / AudioServer.get_mix_rate()
+	scenes.clock = func() -> float:
+		return _capture.get_frames_available() / AudioServer.get_mix_rate() \
+			+ AudioServer.get_time_since_last_mix()
 	root.add_child(scenes)
 	await scenes.run(Array(args.slice(1)))
 	for title: String in scenes.facts:

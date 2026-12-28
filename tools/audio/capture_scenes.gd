@@ -39,6 +39,10 @@ class Gun:
 
 var begin: Callable
 var finish: Callable
+## 지금 녹음에서 몇 초째인지 돌려준다. 바쁜 기계에서는 화면과 소리의 시계가 어긋나므로 녹음의 시계로 적는다.
+var clock: Callable
+## 소리 엔진이 한 번에 섞는 길이(초). 소리는 이 간격의 처음에서만 시작할 수 있다.
+var chunk := 0.0
 var facts := {}
 
 var _scene: Node3D
@@ -229,26 +233,36 @@ func _reloads() -> void:
 			var state := WeaponState.new(data)
 			state.ammo = 0 if empty else int(data.get("magazine_size")) - 3
 			state.start_reload()
-			facts[title] = _moments(data, state.reload_total, empty)
-			await _grab(title, _reload.bind(state), state.reload_total + 0.6)
+			facts[title] = {}
+			await _grab(title, _reload.bind(state, _moments(data, state.reload_total, empty), facts[title]),
+				state.reload_total + 0.6)
 	_avatar.position = Vector3(0.0, 0.0, -4.0)
 	for gun: String in _guns:
 		_avatar.set_weapon(Armory.WEAPONS.find(_guns[gun]))
+		# 세 발 쏜 뒤에 장전한다(산탄총은 넣을 것이 세 발이다).
+		_avatar.get("_audio").set("_fired", {gun: 3})
 		await _grab("enemy_reload_%s_4" % gun, func() -> void: _avatar.set_reloading(true), 3.4)
 		_avatar.set_reloading(false)
 	_avatar.position = Vector3(0.0, 0.0, 200.0)
 
 
-## player.gd가 하는 대로 소리를 부르며 재장전을 끝까지 진행한다.
-func _reload(state: WeaponState) -> void:
+## player.gd가 하는 대로 소리를 부르며 재장전을 끝까지 진행한다. 화면이 moments의 순간을 지날 때마다 녹음의
+## 몇 초째인지 seen에 적는다. frame은 가장 오래 걸린 프레임(초)이다. 소리는 프레임 단위로만 틀 수 있다.
+func _reload(state: WeaponState, moments: Dictionary, seen: Dictionary) -> void:
 	_player.reload_started(state.data, state.reload_total, state.reload_empty)
 	var done := false
+	seen["chunk"] = chunk
 	while not done:
 		await get_tree().process_frame
+		seen["frame"] = maxf(seen.get("frame", 0.0), get_process_delta_time())
 		var before := state.ammo
 		done = state.update(get_process_delta_time())
 		if state.data.loads_shells() and state.ammo > before:
 			_player.play("shell")
+		var at := state.reload_total if done else state.reload_total - state.reload_left
+		for key: String in moments:
+			if at >= float(moments[key]) and not seen.has(key):
+				seen[key] = float(clock.call()) - (at - float(moments[key]))
 	_player.reload_finished(state.data)
 
 
@@ -256,12 +270,12 @@ func _reload(state: WeaponState) -> void:
 ## 산탄이 들어가는 때.
 static func _moments(data: Resource, total: float, empty: bool) -> Dictionary:
 	if data.call("loads_shells"):
-		var shells: Array = []
+		var shells := {}
 		var at := float(data.get("reload_time")) * 0.5 + float(data.get("shell_time"))
 		while at < total - float(data.get("reload_time")) * 0.5 + 0.01:
-			shells.append(at)
+			shells["shell %d" % (shells.size() + 1)] = at
 			at += float(data.get("shell_time"))
-		return {"shells": shells}
+		return shells
 	var track := ReloadTrack.new()
 	var found := {}
 	var strongest := 0.0

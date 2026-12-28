@@ -66,3 +66,8 @@ VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutra
 | last_survivor | One survivor left. | 생존자가 한 명 남음 |
 | round_won / round_lost | Round won. / Round lost. | 섬멸전의 라운드가 끝남 |
 | round_next | Next round. | 섬멸전의 다음 라운드 |
+| round_draw | Round draw. | 섬멸전의 라운드가 점수 없이 끝남 |
+| grenade / grenade_2 | Grenade! / Grenade, move! | 위험한 수류탄이 발밑에 머묾 |
+
+자주 나오는 말은 뜻이 같은 다른 표현이 `_2`로 하나 더 있고 번갈아 쓴다(`announcer.gd`의 TAKES, 대사는
+`make_voice.py`의 BATCHES).
