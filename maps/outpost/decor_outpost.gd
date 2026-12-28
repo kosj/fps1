@@ -34,23 +34,23 @@ const LOGS := [
 ]
 ## 벽 밑의 눈더미: [가운데, 반지름(가로, 높이, 세로)].
 const DRIFTS := [
-	[Vector3(-27.6, 0.0, 33.0), Vector3(1.0, 0.34, 3.2)],
-	[Vector3(-8.0, 0.0, 35.7), Vector3(3.4, 0.36, 1.0)],
-	[Vector3(17.0, 0.0, 35.7), Vector3(4.0, 0.32, 0.9)],
-	[Vector3(27.6, 0.0, 30.4), Vector3(0.9, 0.36, 2.6)],
-	[Vector3(-14.6, 0.0, 25.5), Vector3(2.0, 0.26, 0.7)],
-	[Vector3(12.8, 0.0, 24.5), Vector3(2.4, 0.26, 0.7)],
-	[Vector3(-3.6, 0.0, 28.7), Vector3(2.0, 0.26, 0.6)],
-	[Vector3(19.6, 0.0, 28.7), Vector3(2.6, 0.28, 0.6)],
-	[Vector3(-27.6, 0.0, 24.4), Vector3(0.9, 0.3, 1.8)],
+	[Vector3(-27.6, 0.0, 26.0), Vector3(0.9, 0.34, 2.2)],
+	[Vector3(-14.0, 0.0, 35.7), Vector3(3.4, 0.36, 1.0)],
+	[Vector3(-1.6, 0.0, 35.8), Vector3(2.6, 0.32, 0.8)],
+	[Vector3(-19.0, 0.0, 28.4), Vector3(2.4, 0.28, 0.6)],
+	[Vector3(-8.0, 0.0, 27.8), Vector3(2.6, 0.3, 0.7)],
+	[Vector3(5.2, 0.0, 22.6), Vector3(1.8, 0.28, 0.6)],
+	[Vector3(-6.4, 0.0, 23.0), Vector3(2.8, 0.3, 0.7)],
+	[Vector3(-20.0, 0.0, 23.6), Vector3(2.4, 0.26, 0.6)],
 	[Vector3(-24.4, 0.0, 16.6), Vector3(0.6, 0.26, 1.5)],
-	[Vector3(-12.6, 0.0, 10.4), Vector3(0.6, 0.26, 1.6)],
+	[Vector3(-12.6, 0.0, 16.4), Vector3(0.6, 0.26, 1.3)],
 	[Vector3(-15.0, 0.0, 18.5), Vector3(1.5, 0.26, 0.6)],
 	[Vector3(-27.6, 0.0, 5.4), Vector3(0.8, 0.3, 1.8)],
 	[Vector3(11.7, 0.0, 15.6), Vector3(0.6, 0.3, 1.8)],
 	[Vector3(-9.2, 0.0, 15.4), Vector3(0.7, 0.22, 1.6)],
-	[Vector3(13.6, 0.0, 4.6), Vector3(1.4, 0.3, 0.6)],
+	[Vector3(14.6, 0.0, 4.6), Vector3(2.0, 0.3, 0.6)],
 	[Vector3(26.4, 0.0, 4.6), Vector3(1.5, 0.32, 0.7)],
+	[Vector3(15.2, 0.0, 20.6), Vector3(0.7, 0.3, 2.4)],
 ]
 
 const ARMY := Color(0.66, 0.72, 0.58)
@@ -60,7 +60,7 @@ const HALF := [
 	["wall_lamp", Vector3(-21.3, 2.9, 5.78), 180.0],
 	["wall_lamp", Vector3(-4.0, 3.0, 35.98), 180.0],
 	["wall_lamp", Vector3(10.0, 3.0, 35.98), 180.0],
-	["power_box", Vector3(-12.76, 0.0, 10.6), 90.0, ARMY],
+	["power_box", Vector3(-17.0, 0.0, 5.58), 180.0, ARMY],
 	["gas_bottles", Vector3(-15.2, 0.0, 18.36), 0.0],
 	["boards_lean", Vector3(-21.8, 0.0, 18.24), 0.0],
 	["pallet_lean", Vector3(-13.6, 0.0, 5.76), 180.0],
@@ -78,23 +78,23 @@ const HALF := [
 	# 진영
 	["pallet_lean", Vector3(-15.0, 0.0, 35.98), 180.0],
 	["crates_small", Vector3(-12.6, 0.0, 35.98), 180.0],
-	["power_box", Vector3(3.6, 0.0, 35.76), 180.0, ARMY],
-	["boards_lean", Vector3(24.0, 0.0, 35.98), 180.0],
+	["power_box", Vector3(-6.0, 0.0, 35.76), 180.0, ARMY],
+	["boards_lean", Vector3(23.4, 2.6, 35.98), 180.0],
+	["crates_small", Vector3(17.4, 2.6, 35.98), 180.0],
+	["gas_bottles", Vector3(27.72, 2.6, 28.4), -90.0],
 	["gas_bottles", Vector3(-27.72, 0.0, 28.9), 90.0],
-	["tyre_lean", Vector3(27.98, 0.0, 34.4), -90.0],
-	["tyre_lean", Vector3(27.98, 0.0, 33.6), -90.0],
+	["tyre_lean", Vector3(27.98, 2.6, 31.4), -90.0],
+	["tyre_lean", Vector3(27.98, 2.6, 30.6), -90.0],
 	# 언덕 위와 옆
 	["sandbags", Vector3(12.78, 2.6, 15.6), 90.0],
 	["sandbags", Vector3(12.78, 2.6, 7.4), 90.0],
 	["sandbags", Vector3(26.0, 2.6, 5.78), 0.0],
 	["boards_lean", Vector3(16.78, 2.6, 11.0), -90.0],
-	["tyre_lean", Vector3(11.98, 0.0, 16.6), -90.0],
-	["pallet_lean", Vector3(15.6, 0.0, 4.96), 180.0],
 	# 상자 위(손이 닿지 않는다)
 	["tarp_pile", Vector3(-25.2, 2.5, 9.4), 90.0, ARMY],
-	["cartons", Vector3(4.4, 2.5, 19.0), 6.0],
-	["jerrycan", Vector3(3.2, 2.5, 19.2), 40.0, ARMY],
-	["jerrycan", Vector3(2.85, 2.5, 18.9), 80.0, ARMY],
+	["cartons", Vector3(4.4, 2.5, 18.0), 6.0],
+	["jerrycan", Vector3(3.2, 2.5, 18.2), 40.0, ARMY],
+	["jerrycan", Vector3(2.85, 2.5, 17.9), 80.0, ARMY],
 ]
 
 const SLUSH := Color(0.52, 0.50, 0.50, 0.75)
@@ -102,14 +102,14 @@ const MUD := Color(0.62, 0.52, 0.44, 0.85)
 const HALF_MARKS := [
 	["track", Vector3(-6.6, 0.0, 21.4), 14.0, Vector2(2.2, 6.0), MUD],
 	["track", Vector3(-9.6, 0.0, 11.0), -12.0, Vector2(2.2, 6.0), MUD],
-	["track", Vector3(5.4, 0.0, 16.0), 40.0, Vector2(2.0, 5.4), MUD],
-	["track", Vector3(2.4, 0.0, 26.6), 84.0, Vector2(2.0, 5.6), MUD],
+	["track", Vector3(1.0, 0.0, 21.6), 8.0, Vector2(2.0, 5.4), MUD],
+	["track", Vector3(-8.4, 0.0, 29.4), 84.0, Vector2(2.0, 5.6), MUD],
 	["track", Vector3(-10.6, 0.0, 1.4), 70.0, Vector2(2.0, 5.6), MUD],
 	["dirt", Vector3(-18.5, 0.0, 20.2), 10.0, Vector2(4.6, 4.0), MUD],
 	["dirt", Vector3(-11.2, 0.0, 13.6), 80.0, Vector2(3.6, 3.6), MUD],
 	["dirt", Vector3(-21.0, 0.0, 4.6), 200.0, Vector2(3.6, 3.0), MUD],
 	["dirt", Vector3(1.6, 0.0, 4.6), 130.0, Vector2(4.4, 4.4), MUD],
-	["dirt", Vector3(7.6, 0.0, 26.6), 40.0, Vector2(4.0, 2.8), MUD],
+	["dirt", Vector3(-12.6, 0.0, 26.0), 90.0, Vector2(4.0, 2.8), MUD],
 	["spill", Vector3(3.2, 0.0, 5.2), 40.0, Vector2(2.6, 2.6), SLUSH],
 	["spill", Vector3(-5.6, 0.0, 18.4), 100.0, Vector2(2.6, 2.6), SLUSH],
 	["oil", Vector3(4.6, 0.0, 1.8), 220.0, Vector2(1.5, 1.5)],
@@ -117,10 +117,8 @@ const HALF_MARKS := [
 	["gravel", Vector3(10.6, 0.0, 14.8), 30.0, Vector2(2.4, 2.4)],
 	["gravel", Vector3(-24.6, 0.0, 22.4), 90.0, Vector2(2.4, 2.4)],
 	["gravel", Vector3(15.0, 0.0, 22.8), 190.0, Vector2(2.4, 2.4)],
-	["posters", Vector3(-9.0, 1.6, 24.69), 180.0, Vector2(1.2, 1.2), Color.WHITE, true],
-	["posters", Vector3(-12.79, 1.6, 15.0), 90.0, Vector2(1.1, 1.1), Color.WHITE, true],
-	["leak", Vector3(11.99, 1.5, 9.0), -90.0, Vector2(2.6, 2.4), Color(1, 1, 1, 0.8), true],
-	["leak", Vector3(-8.0, 1.8, 25.31), 0.0, Vector2(2.4, 2.4), Color(1, 1, 1, 0.7), true],
+	["posters", Vector3(-24.21, 1.6, 16.9), -90.0, Vector2(1.2, 1.2), Color.WHITE, true],
+	["posters", Vector3(-12.79, 1.7, 17.55), 90.0, Vector2(1.1, 1.1), Color.WHITE, true],
 	["leak", Vector3(-27.94, 2.4, 13.0), 90.0, Vector2(2.6, 3.2), Color(1, 1, 1, 0.8), true],
 ]
 
@@ -147,7 +145,7 @@ static func build(map: Node3D) -> void:
 	snow.finish(map, "Drifts", 0.9, false, Surfaces.material("roof_snow"))
 	for turn: float in [0.0, 180.0]:
 		var out := Basis(Vector3.UP, deg_to_rad(turn)) * Vector3(0.0, 7.3, 2.0)
-		Kit.add_sign(map, out, turn, "RADIO 07", 0.62, Color(0.13, 0.16, 0.18))
+		Kit.add_sign(map, out, turn, "SUMMIT RELAY", 0.62, Color(0.13, 0.16, 0.18))
 
 
 ## 무전탑: 다리의 가새, 단의 난간, 기둥을 감싼 붉고 흰 격자, 접시와 안테나, 당김줄.

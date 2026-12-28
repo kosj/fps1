@@ -76,7 +76,7 @@ def main():
     small = 1 - (1 - np.clip(small_edge / 6.0, 0, 1) ** 0.7) * (1 - open_part) * 0.8
     grain = fractal(64, 4, 0.7)
     ridged = 1 - np.abs(fractal(7, 5, 0.6) * 2 - 1) * 1.6
-    height = (broad * 0.8 + slab * 0.36 + chip * 0.24 + layers * 0.34 + fine_layers * 0.14
+    height = (broad * 0.8 + slab * 0.36 + chip * 0.26 + layers * 0.13 + fine_layers * 0.05
               + ridged * 0.4 + grain * 0.22) * (0.66 + 0.34 * crack) * (0.88 + 0.12 * small)
     height = (height - height.min()) / (height.max() - height.min())
 
@@ -86,8 +86,8 @@ def main():
     normal = np.dstack([-dx, dy, np.ones_like(dx)])
     normal /= np.linalg.norm(normal, axis=2, keepdims=True)
 
-    tone = 0.16 + 0.52 * height + 0.05 * (slab - 0.5) + 0.30 * (grain - 0.5)
-    tone += 0.10 * (fine_layers - 0.5) + 0.06 * (layers - 0.5)
+    tone = 0.24 + 0.36 * height + 0.08 * (slab - 0.5) + 0.26 * (grain - 0.5)
+    tone += 0.03 * (fine_layers - 0.5) + 0.03 * (layers - 0.5)
     tone *= 0.74 + 0.26 * crack
     warm = fractal(5, 4)[..., None]
     color = tone[..., None] * ((1 - warm) * np.array([0.96, 1.0, 1.05])

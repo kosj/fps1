@@ -64,7 +64,7 @@ const KINDS := {
 		"mute": 0.5, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.7, "bevel": 0.03,
 		"wear": Color(0.6, 0.6, 0.6), "wear_amount": 0.25},
 	# 깎지 않은 바위. 전용 모양은 maps/outpost/outpost_rocks.gd가 만든다.
-	"rock": {"map": "rock_face", "tile": 0.32, "tint": Color(0.92, 0.94, 1.0),
+	"rock": {"map": "rock_face", "tile": 0.24, "tint": Color(0.78, 0.80, 0.86),
 		"mute": 0.2, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.6, "bevel": 0.12,
 		"wear": Color(0.62, 0.62, 0.62), "wear_amount": 0.2},
 	"planks": {"map": "dark_planks", "tile": 0.5, "tint": Color(0.86, 0.8, 0.74), "mute": 0.3,

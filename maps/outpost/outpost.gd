@@ -15,6 +15,8 @@ extends "res://maps/arena_base.gd"
 
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/outpost/outpost_nav.gd")
+const Rocks := preload("res://maps/outpost/outpost_rocks.gd")
+const Towers := preload("res://maps/outpost/outpost_towers.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
 const SKY := "res://maps/sky/outpost_sky.jpg"
 const SKY_SUN := Vector2(0.4700, 0.3413)
@@ -24,7 +26,8 @@ const AMBIENCE_VOLUME_DB := -20.0
 const ARENA := Vector2(56.0, 72.0)
 const BOUNDARY_HEIGHT := 4.4
 const STONE := "stone"
-const ROCK := "rock"
+## 바위는 상자로는 충돌만 있고, 겉은 outpost_rocks.gd가 짓는다.
+const ROCK := "rock_unseen"
 const PLANKS := "planks"
 const SNOW := "snow"
 const STEEL := "shed"
@@ -100,7 +103,7 @@ const HALF_OBJECTS := [
 	[Vector3(-3.4, 0.55, 2.0), Vector3(0.6, 1.1, 3.0), STONE],
 	[Vector3(8.6, 0.55, 1.0), Vector3(0.6, 1.1, 3.0), STONE],
 	# 언덕(남동쪽): 바위 몸통과 그 위의 돌담, 바위, 장작
-	[Vector3(20.0, FLOOR * 0.5, 11.5), Vector3(16.0, FLOOR, 13.0), STONE],
+	[Vector3(20.0, FLOOR * 0.5, 11.5), Vector3(16.0, FLOOR, 13.0), ROCK],
 	[Vector3(12.3, FLOOR + 0.5, 15.5), Vector3(0.6, 1.0, 5.0), STONE],
 	[Vector3(12.3, FLOOR + 0.5, 7.2), Vector3(0.6, 1.0, 4.4), STONE],
 	[Vector3(26.0, FLOOR + 0.5, 5.3), Vector3(4.0, 1.0, 0.6), STONE],
@@ -245,6 +248,13 @@ func _ready() -> void:
 	for center: Vector3 in [CABIN_CENTER, mirror(CABIN_CENTER)]:
 		_add_cabin_top(center)
 	_add_snow_caps()
+	var rocks := layout_boxes.filter(func(box: Array) -> bool: return box[2] == ROCK)
+	var banks: Array = []
+	for ramp: Array in HALF_RAMPS:
+		if ramp[3] == SNOW:
+			banks.append(ramp)
+			banks.append([mirror(ramp[0]), mirror(ramp[1]), ramp[2]])
+	Rocks.build(self, rocks, banks, ARENA * 0.5)
 	_add_backdrop()
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)
 
@@ -290,14 +300,12 @@ func _add_cabin_top(center: Vector3) -> void:
 
 ## 봉화대와 레이더: 몸통은 충돌과 같은 원기둥이고 꼭대기가 다르다.
 func _show_round(base: Vector3, radius: float, height: float, kind: String) -> void:
-	var top := base + Vector3.UP * height
 	if kind == "beacon":
 		Kit.add_cylinder(self, base, radius, height, Surfaces.material(STONE))
-		Kit.add_cylinder(self, top, radius * 1.4, 0.5, Surfaces.material(PLANKS))
-		Kit.add_dome(self, top + Vector3.UP * 0.5, radius, Kit.side_material(side_colors[0]))
+		Towers.fire_beacon(self, base + Vector3.UP * height, radius, side_colors[0])
 	elif kind == "radar":
-		Kit.add_cylinder(self, base, radius, height, Surfaces.material("shed"))
-		Kit.add_dome(self, top, radius * 2.2, Kit.side_material(side_colors[1]))
+		Kit.add_cylinder(self, base, radius, height, Surfaces.material(STEEL))
+		Towers.radar(self, base + Vector3.UP * height, radius, side_colors[1])
 	else:
 		super(base, radius, height, kind)
 

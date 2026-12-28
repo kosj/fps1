@@ -2,7 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-path="res://.godot/imported/rock_face_nor.jpg.ctex"
+uid="uid://d1xqf3qoietjm"
+path="res://.godot/imported/rock_face_nor.jpg-a33492ee210b7ed8df5c3b441685265d.ctex"
 metadata={
 "vram_texture": false
 }
@@ -10,7 +11,7 @@ metadata={
 [deps]
 
 source_file="res://maps/textures/rock_face_nor.jpg"
-dest_files=["res://.godot/imported/rock_face_nor.jpg.ctex"]
+dest_files=["res://.godot/imported/rock_face_nor.jpg-a33492ee210b7ed8df5c3b441685265d.ctex"]
 
 [params]
 
