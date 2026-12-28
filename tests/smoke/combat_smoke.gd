@@ -12,6 +12,8 @@ const SHOTS := 10
 const BOT := 1000
 ## 상대를 세워 둘 거리(m).
 const RANGE := 4.0
+## 사람과 산탄이 지나가는 길의 너비 절반(m).
+const BODY := 0.6
 ## 가슴의 높이(눈높이의 몇 배). 봇은 싸우다 앉기도 하므로 쏘는 순간의 눈높이로 겨눈다.
 const CHEST := 0.75
 
@@ -123,7 +125,8 @@ func _check_sprint_shot() -> void:
 		"out of a sprint the first shot took %.0f ticks, wanted %.0f" % [waited, wanted])
 
 
-## 상대를 세울 자리가 벽에 가리지 않게 가장 트인 쪽을 본다.
+## 상대를 세울 자리가 벽에 가리지 않게 가장 트인 쪽을 본다. 한 줄로만 재면 벽 모서리를 스치는 쪽을
+## 트였다고 보아 산탄의 절반이 벽에 박힌다. 몸의 너비와 가슴 높이까지 잰다.
 func _face_open_space() -> void:
 	_aim(0.0)
 	var widest := 0.0
@@ -131,11 +134,13 @@ func _face_open_space() -> void:
 	for step in 16:
 		var yaw := TAU * step / 16.0
 		var toward := Vector3.FORWARD.rotated(Vector3.UP, yaw)
-		var wall: Dictionary = _player.get("weapon").call(
-			"world_ray", _player.call("eye_position"), toward, 1)
+		var aside := toward.cross(Vector3.UP)
+		var eye: Vector3 = _player.call("eye_position")
 		var room := 60.0
-		if not wall.is_empty():
-			room = _player.global_position.distance_to(wall["position"])
+		for offset: Vector3 in [Vector3.ZERO, aside * BODY, -aside * BODY, Vector3.DOWN * BODY]:
+			var wall: Dictionary = _player.get("weapon").call("world_ray", eye + offset, toward, 1)
+			if not wall.is_empty():
+				room = minf(room, (eye + offset).distance_to(wall["position"]))
 		if room > widest:
 			widest = room
 			best = yaw
