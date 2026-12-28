@@ -34,9 +34,9 @@ static func add_quay_details(parent: Node3D, arena: Vector2) -> void:
 	# 반쪽에 깔고 180도 돌린 자리에도 깐다(맵이 대칭이라).
 	var spots := [
 		[Vector3(-3.0, 0.0, 21.5), Vector2(2.6, 1.4)],
-		[Vector3(9.0, 0.0, 15.0), Vector2(1.6, 2.4)],
-		[Vector3(-21.0, 0.0, 15.0), Vector2(2.2, 1.2)],
-		[Vector3(19.5, 0.0, 23.0), Vector2(1.4, 1.0)],
+		[Vector3(3.4, 0.0, 15.2), Vector2(1.2, 2.0)],
+		[Vector3(-22.6, 0.0, 16.6), Vector2(2.2, 1.2)],
+		[Vector3(23.2, 0.0, 24.4), Vector2(1.8, 1.0)],
 		[Vector3(-8.5, 0.0, 30.5), Vector2(1.8, 1.0)],
 	]
 	for spot: Array in spots:
