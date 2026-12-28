@@ -28,7 +28,7 @@ const STINGER_DB := -4.0
 const HORN_DB := -9.0
 ## 말하는 동안 버스마다 줄이는 양(dB). 말소리가 싸움 소리보다 300~4000 Hz에서 6 dB 넘게 크도록 잰 값이다
 ## (tools/audio/check_levels.py). 말을 가리는 내 총과 폭발을 가장 많이 줄이고, 적의 발소리는 가장 덜 줄인다.
-const DUCKS := {"Own": 10.0, "Blast": 10.0, "Weapons": 8.0, "World": 4.0, "Ambience": 4.0,
+const DUCKS := {"Own": 12.0, "Blast": 12.0, "Weapons": 9.0, "World": 4.0, "Ambience": 4.0,
 	"Feel": 8.0, "Music": 6.0}
 ## 밀려 있는 말이 이만큼이면 급하지 않은 말은 버린다.
 const MAX_QUEUE := 2

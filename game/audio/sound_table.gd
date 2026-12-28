@@ -3,7 +3,10 @@ extends RefCounted
 ## player_audio.gd, remote_audio.gd, ui_sound.gd). tools/audio/check_levels.py가 이 파일을 읽어 음량을 잰다.
 ##
 ## 크기는 듣는 자리에서 잰 값으로 맞췄다(K 가중, 400 ms 가운데 가장 큰 값, tools/audio/capture.gd):
-##   (아래 값은 재고 나서 적는다)
+##   아나운서 -16, 8 m의 폭발 -18, 내 돌격소총 연사 -21(한 발 -29), 킬 -23, 맞힘 -25,
+##   10 m의 적 연사 -28(한 발 -35), 60 m의 한 발 -48, 5 m의 발소리 -35, 15 m의 발소리 -48,
+##   배경음 -45~-49. 총 셋과 폭발 둘이 겹친 싸움은 -15이고 봉우리는 -2.8 dBFS다.
+## 모든 값은 tools/audio/check_levels.py의 HEARD에 있고, 1~2 dB만 벗어나도 검사가 실패한다.
 ## 여러 소리가 겹쳐도 넘치지 않게 파일의 봉우리는 -1 dBTP 아래다.
 
 const SFX := "res://game/audio/sfx/"

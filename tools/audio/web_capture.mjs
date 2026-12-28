@@ -45,13 +45,13 @@ await send('Page.enable');
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
   const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'destination');
   const join = AudioNode.prototype.connect, taps = new WeakMap();
-  const tap = window.captureTap = { parts: [], first: -1, marks: [], done: false, error: '' };
+  const tap = window.captureTap = { parts: [], marks: [], done: false, error: '' };
   const worklet = 'registerProcessor("tap", class extends AudioWorkletProcessor {' +
-    'constructor() { super(); this.b = new Float32Array(8192); this.n = 0; this.at = -1; }' +
-    'process(i) { if (this.at < 0) { this.at = currentFrame; this.port.postMessage(this.at); }' +
+    'constructor() { super(); this.b = new Float32Array(8192); this.n = 0; this.at = 0; }' +
+    'process(i) { if (this.n === 0) { this.at = currentFrame; }' +
     'const a = i[0][0], b = i[0][1] || a; for (let k = 0; k < 128; k++) {' +
     'this.b[this.n++] = a ? a[k] : 0; this.b[this.n++] = b ? b[k] : 0; }' +
-    'if (this.n >= 8192) { this.port.postMessage(this.b.slice()); this.n = 0; } return true; } })';
+    'if (this.n >= 8192) { this.port.postMessage([this.at, this.b.slice()]); this.n = 0; } return true; } })';
   Object.defineProperty(BaseAudioContext.prototype, 'destination', { configurable: true, get() {
     const end = real.get.call(this);
     if (!(this instanceof AudioContext)) return end;
@@ -60,21 +60,22 @@ await send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
     taps.set(this, gain); join.call(gain, end); tap.context = this;
     this.audioWorklet.addModule(URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' }))).then(() => {
       const node = new AudioWorkletNode(this, 'tap', { numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
-      node.port.onmessage = (m) => { if (typeof m.data === 'number') tap.first = m.data; else tap.parts.push(m.data); };
+      node.port.onmessage = (m) => { tap.parts.push(m.data); };
       join.call(gain, node);
     }).catch((e) => { tap.error = String(e); });
     return gain;
   } });
   // 지금 상황이 시작한 뒤로 흐른 녹음의 시간(초).
-  window.captureClock = () => tap.context.currentTime - (tap.marks.at(-1)[2] + tap.first) / tap.context.sampleRate;
+  window.captureClock = () => tap.context.currentTime - tap.marks.at(-1)[2] / tap.context.sampleRate;
   window.captureMark = (kind, title) => {
     if (kind === 'done') tap.done = true;
-    else tap.marks.push([kind, title, Math.round(tap.context.currentTime * tap.context.sampleRate) - tap.first]);
+    else tap.marks.push([kind, title, Math.round(tap.context.currentTime * tap.context.sampleRate)]);
   };
 })()` });
 await send('Page.navigate', { url });
 
-// 오래 걸리는 녹음이라 받은 만큼씩 꺼내 온다. 4096표본이 한 조각이다.
+// 오래 걸리는 녹음이라 받은 만큼씩 꺼내 온다. 4096표본이 한 조각이고, 조각마다 붙은 번호로 제자리에 놓는다.
+const PIECE = 4096;
 const chunks = [];
 const started = Date.now();
 let done = false;
@@ -82,25 +83,27 @@ while (!done && Date.now() - started < LIMIT) {
   await sleep(4000);
   done = await run('captureTap.done');
   const part = await run(`(() => { const p = captureTap.parts.splice(0); const f = new Float32Array(p.length * 8192);
-    p.forEach((x, i) => f.set(x, i * 8192)); const u = new Uint8Array(f.buffer); let s = '';
+    p.forEach((x, i) => f.set(x[1], i * 8192)); const u = new Uint8Array(f.buffer); let s = '';
     for (let k = 0; k < u.length; k += 32768) s += String.fromCharCode.apply(null, u.subarray(k, k + 32768));
-    return btoa(s); })()`);
-  if (part) chunks.push(Buffer.from(part, 'base64'));
+    return { at: p.map((x) => x[0]), sound: btoa(s) }; })()`);
+  const bytes = Buffer.from(part?.sound ?? '', 'base64');
+  part?.at.forEach((at, i) => chunks.push([at, bytes.subarray(i * PIECE * 8, (i + 1) * PIECE * 8)]));
 }
-const sound = Buffer.concat(chunks);
+// 표본 하나는 두 귀 × 4바이트.
+const sound = Buffer.alloc(((chunks.at(-1)?.[0] ?? 0) + PIECE) * 8);
+for (const [at, piece] of chunks) piece.copy(sound, at * 8);
 const info = JSON.parse(await run(`JSON.stringify({ rate: captureTap.context?.sampleRate ?? 0, error: captureTap.error,
   marks: captureTap.marks, facts: window.captureFacts ?? {}, filters: !!window.fps1Audio })`));
 const from = {};
 let saved = 0;
 for (const [kind, title, frame] of info.marks) {
   if (kind === 'begin') { from[title] = frame; continue; }
-  // 표본 하나는 두 귀 × 4바이트.
   writeFileSync(join(out, `${title}.f32`), sound.subarray(from[title] * 8, frame * 8));
   saved++;
 }
 for (const [title, facts] of Object.entries(info.facts)) writeFileSync(join(out, `${title}.json`), JSON.stringify(facts));
 writeFileSync(join(out, 'rate.txt'), String(info.rate));
 console.log(`captured ${saved} scenes at ${info.rate} Hz, game filters ${info.filters ? 'on' : 'MISSING'}${info.error ? ', ' + info.error : ''}`);
-for (const line of logs.filter((l) => /ERROR|EXCEPTION/.test(l)).slice(0, 20)) console.log(line.slice(0, 300));
+for (const line of [...new Set(logs.filter((l) => /ERROR|EXCEPTION/.test(l)))].slice(0, 20)) console.log(line.slice(0, 300));
 socket.close();
 quit(done && saved > 0 ? 0 : 1);

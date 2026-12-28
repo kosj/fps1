@@ -9,6 +9,8 @@ const Scenes := preload("res://tools/audio/capture_scenes.gd")
 
 func _ready() -> void:
 	Mixer.apply()
+	# 그림은 그리지 않는다. 화면 카드가 없는 기계에서는 그리는 데 프레임마다 0.1초가 넘게 걸려 소리가 밀린다.
+	RenderingServer.render_loop_enabled = false
 	# 브라우저가 녹음기를 다 붙일 때까지.
 	await get_tree().create_timer(3.0).timeout
 	var scenes := Scenes.new()

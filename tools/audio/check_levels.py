@@ -45,28 +45,67 @@ LOOPS = ["sfx/ambience_harbor", "sfx/ambience_refinery", "sfx/ambience_wind", "s
 # 연발총 → 발사 간격(초). 겹쳐 틀었을 때 발마다 이만큼(dB)은 꺼졌다 살아나야 또렷하다.
 AUTOMATIC = {"shot_rifle": 0.085, "shot_smg": 0.065, "shot_lmg": 0.100}
 PULSE_DEPTH = 10.0
-# 녹음 이름 → 듣는 자리에서의 (가장 작은, 가장 큰 음량 LUFS). 봉우리는 모두 PEAK_LIMIT 아래.
-# 게임 세계의 소리는 Field 버스의 여유분(-3 dB)을 지난 뒤의 값이다.
+# 녹음 이름 → 듣는 자리에서의 음량(LUFS). 봉우리는 모두 PEAK_LIMIT 아래. 데스크톱에서 네 번 녹음한 값의 가운데다.
+# 게임 세계의 소리는 Field 버스의 여유분(-3 dB)을 지난 뒤의 값이다. 일부러 바꿨으면 여기도 바꾼다.
 HEARD = {
-    "own_rifle": (-29, -24), "own_auto_rifle": (-23, -19), "own_auto_smg": (-23, -19),
-    "own_auto_lmg": (-23, -18), "own_dmr": (-27, -21), "own_pistol": (-30, -24),
-    "own_shotgun": (-26, -20), "own_sniper": (-24, -18), "own_quiet": (-39, -33),
-    "enemy_auto_rifle_10": (-32, -26), "enemy_rifle_5": (-37, -29), "enemy_rifle_10": (-39, -31),
-    "enemy_rifle_20": (-43, -34), "enemy_rifle_39": (-45, -36), "enemy_rifle_41": (-45, -36),
-    "enemy_rifle_60": (-48, -39), "enemy_quiet_10": (-49, -39),
-    "step_5": (-39, -32), "step_10": (-45, -38), "step_15": (-52, -43), "step_ally_5": (-47, -39),
-    "own_step": (-49, -41), "impact_concrete_3": (-33, -26), "impact_metal_3": (-33, -26),
-    "impact_shotgun_3": (-32, -24), "explosion_8": (-26, -18), "flashbang_8": (-30, -21),
-    "near_miss_1": (-34, -26), "enemy_reload_4": (-43, -33), "enemy_death_5": (-35, -27),
-    "player_hit": (-29, -22), "player_headshot": (-29, -21), "player_kill": (-28, -20),
-    "player_hurt": (-27, -20), "ui_click": (-35, -28), "voice_uav_enemy": (-24, -18),
-    "voice_ten_seconds": (-24, -18), "medal": (-32, -24), "level_up": (-26, -18),
-    "music_victory": (-24, -15), "ambience_harbor": (-52, -41), "ambience_refinery": (-52, -43),
-    "ambience_wind": (-52, -42), "ambience_yard": (-52, -43), "ambience_desert": (-52, -41),
-    **{"fight_%d" % turn: (-18, -8) for turn in range(1, 7)},
-    # 마지막 둘은 아나운서가 말하는 동안이다. 그동안 게임 소리를 5 dB 낮춘다(announcer.gd의 DUCK_DB).
-    "fight_7": (-23, -8), "fight_8": (-23, -8),
+    # 내 총
+    "indoor_dmr": -23.4, "indoor_lmg": -25.0, "indoor_pistol": -24.9, "indoor_rifle": -27.5,
+    "indoor_shotgun": -22.1, "indoor_smg": -28.1, "indoor_sniper": -21.4, "outdoor_dmr": -23.5,
+    "outdoor_lmg": -25.9, "outdoor_pistol": -25.3, "outdoor_rifle": -28.1, "outdoor_shotgun": -22.6,
+    "outdoor_smg": -29.6, "outdoor_sniper": -21.1, "own_auto_lmg": -20.0, "own_auto_rifle": -21.1,
+    "own_auto_smg": -21.1, "own_dmr": -25.2, "own_last_rounds": -24.8, "own_lmg": -26.8, "own_pistol": -26.0,
+    "own_quiet": -36.4, "own_rifle": -28.9, "own_shotgun": -22.6, "own_smg": -29.9, "own_sniper": -21.2,
+    # 남의 총
+    "ally_rifle_10": -39.3, "dmr_back_10": -35.6, "dmr_front_10": -33.2, "enemy_auto_rifle_10": -27.9,
+    "enemy_dmr_10": -33.5, "enemy_dmr_60": -46.8, "enemy_lmg_10": -33.9, "enemy_lmg_60": -46.2,
+    "enemy_pistol_10": -35.5, "enemy_pistol_60": -48.8, "enemy_quiet_10": -43.9, "enemy_quiet_20": -55.3,
+    "enemy_quiet_5": -35.9, "enemy_rifle_10": -35.4, "enemy_rifle_20": -40.4, "enemy_rifle_30": -42.3,
+    "enemy_rifle_39": -44.1, "enemy_rifle_41": -44.6, "enemy_rifle_5": -30.9, "enemy_rifle_60": -47.8,
+    "enemy_rifle_90": -51.7, "enemy_rifle_corner_10": -38.5, "enemy_rifle_right_10": -36.0,
+    "enemy_rifle_wall_10": -42.5, "enemy_shotgun_10": -33.6, "enemy_shotgun_60": -46.2, "enemy_smg_10": -36.6,
+    "enemy_smg_60": -49.0, "enemy_sniper_10": -31.6, "enemy_sniper_60": -44.3, "rifle_back_10": -39.0,
+    "rifle_front_10": -35.1, "rifle_roofed_10": -34.2, "smg_back_10": -40.3, "smg_front_10": -36.2,
+    # 몸과 손
+    "enemy_death_5": -30.6, "enemy_land_5": -34.1, "enemy_reload_dmr_4": -35.8, "enemy_reload_lmg_4": -34.3,
+    "enemy_reload_pistol_4": -37.1, "enemy_reload_rifle_4": -35.8, "enemy_reload_shotgun_4": -35.1,
+    "enemy_reload_smg_4": -37.3, "enemy_reload_sniper_4": -36.9, "enemy_slide_5": -32.4,
+    "enemy_swing_3": -33.6, "equip_dmr": -36.3, "equip_knife": -37.4, "equip_lmg": -34.2,
+    "equip_pistol": -37.5, "equip_rifle": -36.2, "equip_shotgun": -34.1, "equip_smg": -37.4,
+    "equip_sniper": -34.2, "own_step": -42.2, "reload_dmr_empty": -30.6, "reload_dmr_partial": -33.2,
+    "reload_lmg_empty": -29.4, "reload_lmg_partial": -30.2, "reload_pistol_empty": -31.6,
+    "reload_pistol_partial": -34.5, "reload_rifle_empty": -30.2, "reload_rifle_partial": -33.2,
+    "reload_shotgun_empty": -29.1, "reload_shotgun_partial": -29.5, "reload_smg_empty": -30.4,
+    "reload_smg_partial": -34.1, "reload_sniper_empty": -32.2, "reload_sniper_partial": -34.3,
+    "step_10": -42.7, "step_15": -48.3, "step_5": -35.0, "step_ally_5": -41.8, "step_back_5": -37.8,
+    "step_front_5": -35.0, "step_walk_5": -41.9, "step_wall_10": -47.3,
+    # 맵
+    "airstrike_20": -23.6, "bounce_5": -35.9, "crowd_20": -17.2, "crowd_32": -15.7, "crowd_blast": -18.6,
+    "explosion_8": -18.2, "explosion_roofed_8": -16.9, "flashbang_8": -26.0, "impact_10": -39.1,
+    "impact_concrete_3": -31.2, "impact_dirt_3": -32.4, "impact_metal_3": -31.8, "impact_shotgun_3": -28.3,
+    "impact_snow_3": -34.2, "impact_wood_3": -32.7, "near_miss_1": -29.5,
+    # 화면과 음성
+    "level_up": -22.1, "medal": -28.1, "music_round_draw": -15.6, "music_round_lost": -15.7,
+    "music_round_won": -15.6, "music_victory": -16.0, "player_aim_in": -40.1, "player_death": -22.1,
+    "player_dry": -35.3, "player_headshot": -24.2, "player_heart": -30.0, "player_hit": -25.3,
+    "player_hurt": -23.2, "player_kill": -22.8, "player_land": -33.2, "player_low_ammo": -34.9,
+    "ui_back": -31.9, "ui_click": -32.4, "ui_denied": -31.1, "ui_hover": -40.3, "under_voice_1": -24.0,
+    "under_voice_2": -24.0, "voice_airstrike_enemy": -16.2, "voice_grenade": -16.2,
+    "voice_ten_seconds": -16.2, "voice_uav_enemy": -16.1, "voice_zone_all": -16.1,
+    # 배경음
+    "ambience_desert": -47.8, "ambience_harbor": -45.3, "ambience_refinery": -48.8, "ambience_wind": -47.5,
+    "ambience_yard": -45.7,
+    # 싸움
+    "fight_1": -15.2, "fight_2": -15.0, "fight_3": -15.2, "fight_4": -15.2, "fight_5": -15.2,
+    "fight_6": -15.2, "fight_7": -15.8, "fight_8": -15.8,
 }
+# HEARD에서 벗어나도 되는 크기(dB). 되풀이해 녹음하면 1 dB 안에서 같다. 한 발만 쏘는 총소리는 변형과 세기를
+# 흔들어서, 싸움은 겹치는 때가 달라서 조금 더 흔들린다. 브라우저는 넘침을 누르는 압축기를 지나고, 바쁜 기계에서는
+# 연사의 박자가 밀린다.
+DRIFT = 1.0
+DRIFT_SHOT = 1.8
+DRIFT_WEB = 1.5
+SHAKY = ("own_", "indoor_", "outdoor_", "enemy_", "ally_", "rifle_", "smg_", "dmr_", "fight_", "crowd_", "under_",
+         "impact_shotgun", "reload_pistol", "reload_shotgun")
 # 총소리가 이 거리(m)를 지날 때마다 적어도 이만큼(dB)은 작아져야 한다.
 STEPS = (5, 10, 14, 18, 24, 30, 38, 50, 60, 90)
 STEP_DOWN = 0.4
@@ -74,11 +113,14 @@ STEP_DOWN = 0.4
 ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["own_auto_rifle", "enemy_auto_rifle_10"],
          ["step_5", "step_10", "step_15"], ["enemy_quiet_5", "enemy_quiet_10", "enemy_quiet_20"],
-         ["step_5", "step_walk_5"], ["step_5", "step_ally_5"]]
+         ["step_5", "step_walk_5"], ["step_5", "step_ally_5"], ["step_10", "step_wall_10"],
+         ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
+         ["explosion_8", "airstrike_20"], ["fight_1", "fight_7"]]
 
 
 # 재장전 소리와 손의 어긋남(ms), 총과 총, 앞과 뒤, 실내와 실외가 적어도 이만큼(dB) 달라야 구별된다.
 RELOAD_LATE = 50
+SMOOTH_FRAME = 40
 GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "shotgun", "sniper")
 GUNS_APART = 3.5
 SIDES_APART = 3.0
@@ -238,6 +280,13 @@ def envelope(x, ms):
     return 10 * np.log10(power[:len(power) // step * step].reshape(-1, step).mean(axis=1) + 1e-12)
 
 
+def ring_left(x):
+    """가장 큰 순간의 1.0~1.8초 뒤에 남은 울림(dB)."""
+    level = envelope(x, 100)
+    top = int(np.argmax(level))
+    return float(10 * np.log10((10 ** (level[top + 10:top + 18] / 10)).mean()))
+
+
 def on_phone(x):
     """휴대폰 스피커로 듣는 소리의 어림: 300 Hz 아래가 없다."""
     return signal.sosfilt(signal.butter(4, 300, "highpass", fs=RATE, output="sos"), x, axis=0)
@@ -281,10 +330,10 @@ def check_reloads(sounds, facts, problems):
         late = [(key, (strike(sounds[name], at)[0] - at) * 1000 + chunk / 2) for key, at in sorted(times.items())]
         print("%-24s %s  (longest frame %.0f ms)" % (
             name, "  ".join("%s %+.0f ms" % row for row in late), frame))
-        # 바쁜 기계에서 화면이 멈칫하면 그 프레임의 절반까지는 어쩔 수 없이 어긋난다.
-        most = RELOAD_LATE + max(frame - 34, 0) / 2
+        # 섞는 간격의 절반까지는 어쩔 수 없이 어긋난다. 바쁜 기계에서 화면이 멈칫한 녹음은 적기만 하고 판정하지
+        # 않는다(소리는 프레임 단위로만 틀 수 있다). 60프레임에서 맞는지는 tests/test_reload_sounds.gd가 본다.
         problems += ["%s: the %s sound is %+.0f ms off" % (name, key, off)
-                     for key, off in late if abs(off) > most]
+                     for key, off in late if frame < SMOOTH_FRAME and abs(off) > RELOAD_LATE + chunk / 2]
 
 
 def check_contrast(sounds, problems):
@@ -338,12 +387,20 @@ def check_mix(sounds, facts, problems):
                 name, row["blast"], row["length"], row["stolen"]))
             if row["blast"] < row["length"] * 0.95:
                 problems.append("%s: the explosion was cut after %.2f s" % (name, row["blast"]))
+            if name in sounds and "crowd_blast" in sounds:
+                # 터진 뒤 1.0~1.8초에 남은 울림이 폭발만 있을 때와 같은지.
+                left = [ring_left(sounds[key]) for key in (name, "crowd_blast")]
+                print("%s: the ringing after the shots is %+.1f dB against the explosion alone" % (
+                    name, left[0] - left[1]))
+                if left[0] < left[1] - 4:
+                    problems.append("%s: the ringing of the explosion is missing" % name)
             if any(int(rank) >= 4 for rank in row["stolen"]):
                 problems.append("%s: footsteps or explosions were cut" % name)
 
 
 def check_captures(folder):
     problems, levels, sounds = [], {}, {}
+    web = (folder / "rate.txt").exists()
     facts = {path.stem: json.loads(path.read_text()) for path in folder.glob("*.json")}
     for path in sorted(folder.glob("*.f32")):
         x = heard(path)
@@ -354,7 +411,9 @@ def check_captures(folder):
         levels[path.stem] = level = loudness(x)
         peak = float(decibels(np.abs(x).max()))
         sides = decibels(np.sqrt((x ** 2).mean(axis=0)))
-        low, high = HEARD.get(path.stem, (-90, 0))
+        drift = (DRIFT_SHOT if path.stem.startswith(SHAKY) else DRIFT) + (DRIFT_WEB if web else 0)
+        middle = HEARD.get(path.stem, level)
+        low, high = middle - drift, middle + drift
         mark = "" if low <= level <= high and peak <= PEAK_LIMIT else "  <--"
         print("%-24s %6.1f LUFS  peak %6.1f dBFS  R-L %5.1f dB%s" % (
             path.stem, level, peak, sides[1] - sides[0], mark))

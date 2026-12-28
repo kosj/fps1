@@ -15,6 +15,8 @@ const VOICES := 32
 const WEB_VOICES := 20
 ## 완전히 가린 소리가 줄어드는 양과, 총소리를 더 먼 곳의 것처럼 들리게 할 거리(m). 일부만 가리면 그만큼만.
 const BEHIND_WALL_DB := -6.0
+## 웹에는 소리마다 거는 필터가 없어, 필터가 덜어 냈을 만큼 더 줄인다.
+const WEB_WALL_DB := -9.0
 const WALL_DISTANCE := 20.0
 const OPEN_HZ := 20500.0
 const WALL_HZ := 1500.0
@@ -159,13 +161,14 @@ static func play(
 		return null
 	var hidden: float = note["hidden"] if note.has("hidden") else hidden_share(from, point)
 	var unit := float(shape["unit"])
-	var change := BEHIND_WALL_DB * hidden + rear_db(from, point)
+	var web := OS.has_feature("web")
+	var change := (WEB_WALL_DB if web else BEHIND_WALL_DB) * hidden + rear_db(from, point)
 	if shape.has("ease"):
 		change += float(shape["ease"]) * maxf(log(away / unit) / log(2.0), 0.0)
 	var cap := float(shape["cap"])
 	var heard := minf(db - linear_to_db(maxf(away, 0.1) / unit), cap) + change
 	if pool == null:
-		pool = VoicePool.new(WEB_VOICES if OS.has_feature("web") else VOICES)
+		pool = VoicePool.new(WEB_VOICES if web else VOICES)
 	var voice := pool.take(from.get_tree(), [int(note.get("rank", Table.RANK_BODY)),
 		from.get_instance_id(), str(note.get("kind", "")), heard], stream.get_length() / pitch)
 	if voice == null:
