@@ -295,8 +295,8 @@ func _tab_menu() -> Control:
 
 
 func _nav_plate() -> PanelContainer:
-	var plate := UiStyle.panel(UiStyle.margins(
-		UiStyle.cut_box(UiStyle.NAV_PLATE, 10, UiStyle.LINE, 1), 0, 0))
+	# 모서리를 깎지 않는다. 고른 탭의 밑줄이 깎인 자리로 삐져나온다.
+	var plate := UiStyle.panel(UiStyle.margins(UiStyle.box(UiStyle.NAV_PLATE, UiStyle.LINE, 1), 0, 0))
 	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	plate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return plate

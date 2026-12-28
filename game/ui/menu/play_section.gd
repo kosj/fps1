@@ -63,7 +63,7 @@ func _init(canvas: Vector2, room: float) -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_theme_constant_override("separation", 8 if _short else 14)
 	if wants_offer():
-		offer = _offer()
+		offer = _inset(_offer())
 		add_child(offer)
 	var parts := MenuKit.scroll_column(6 if _short else 8)
 	add_child(parts[0])
@@ -76,7 +76,7 @@ func _init(canvas: Vector2, room: float) -> void:
 		cards.add_child(UiStyle.spacer(0.0, 4.0))
 		cards.add_child(UiStyle.caption("Map"))
 	cards.add_child(_map_grid())
-	add_child(_footer())
+	add_child(_inset(_footer()))
 	_show_teams()
 	# 고른 맵을 미리 받아 두어 START를 누르면 곧바로 시작하게 한다(웹).
 	_maps.pressed.connect(func(_card: BaseButton) -> void: AssetPack.prefetch(selected_map()))
@@ -280,17 +280,7 @@ func _mode_line() -> Control:
 
 
 ## 아래 줄: 봇 수와 몇 대 몇인지(낮은 화면에서는 뺀다), 난이도, 사격장, START MATCH. 좁으면 두 줄로 접힌다.
-## 위의 카드와 양 끝이 맞게 스크롤 칸과 같은 여백을 둔다(menu_kit.gd의 scroll_column).
 func _footer() -> Control:
-	var edge := MarginContainer.new()
-	edge.mouse_filter = Control.MOUSE_FILTER_PASS
-	edge.add_theme_constant_override("margin_left", 4)
-	edge.add_theme_constant_override("margin_right", 12)
-	edge.add_child(_footer_line())
-	return edge
-
-
-func _footer_line() -> Control:
 	var stacked := _room < 700.0
 	var footer: BoxContainer = UiStyle.column(8) if stacked else UiStyle.row(22)
 	var options := UiStyle.row(14 if stacked else 22)
@@ -301,6 +291,8 @@ func _footer_line() -> Control:
 	bot_count = Stepper.new(1.0, 11.0, float(Settings.read(Settings.BOT_COUNT, fallback)))
 	bot_count.value_changed.connect(func(_value: float) -> void: _show_teams())
 	options.add_child(_titled("Bots", bot_count))
+	if _short:
+		bot_count.name_it("Bots")
 	_teams = TeamPicture.new()
 	_teams.custom_minimum_size.x = 132.0 if stacked and not narrow else 190.0
 	_teams.size_flags_horizontal = Control.SIZE_EXPAND_FILL if narrow else Control.SIZE_FILL
@@ -337,6 +329,16 @@ func _footer_line() -> Control:
 	last.add_child(play_button)
 	footer.add_child(last)
 	return footer
+
+
+## 스크롤되는 카드와 양 끝이 맞게 같은 여백을 둔다(menu_kit.gd의 scroll_column).
+static func _inset(content: Control) -> Control:
+	var edge := MarginContainer.new()
+	edge.mouse_filter = Control.MOUSE_FILTER_PASS
+	edge.add_theme_constant_override("margin_left", 4)
+	edge.add_theme_constant_override("margin_right", 12)
+	edge.add_child(content)
+	return edge
 
 
 func _titled(title: String, content: Control) -> VBoxContainer:
