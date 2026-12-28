@@ -7,6 +7,7 @@ signal connected
 signal failed(reason: String)
 
 const ConnectScreen := preload("res://game/ui/connect_screen.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const RETRY_DELAY := 3.0
 const MAX_WAIT := 150.0
 ## 접속은 됐는데 이 시간 동안 스냅샷이 하나도 오지 않으면 서버와 게임의 버전이 다른 것으로 본다.
@@ -71,6 +72,7 @@ func _attempt() -> void:
 	# 킬 알림 같은 신뢰 전송까지 버려지므로 넉넉히 잡는다.
 	peer.inbound_buffer_size = 1 << 20
 	peer.max_queued_packets = 8192
+	peer.handshake_timeout = Protocol.HANDSHAKE_TIME
 	var error := peer.create_client(_url)
 	if error != OK:
 		failed.emit("Could not connect: bad address")

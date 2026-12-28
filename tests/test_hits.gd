@@ -148,9 +148,21 @@ func test_melee_reaches_only_what_is_in_front() -> String:
 	if not Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty():
 		return "a knife went through a wall"
 	(peers[2]["player"] as FakeBody).weapon.wall_z = INF
-	(peers[2]["player"] as FakeBody).global_position = Vector3(0.0, 0.0, -4.0)
+	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -4.0), false]]
 	return "" if Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty() \
 		else "a knife reached 4 m"
+
+
+func test_melee_hits_where_the_target_was_seen() -> String:
+	# 100틱에는 눈앞을 지나고 있었고 106틱에는 옆으로 빠져나갔다. 총처럼 본 자리로 되감는다.
+	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(2.6, 0.0, -1.5))}
+	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -1.5), false],
+		[106, Vector3(2.6, 0.0, -1.5), false]]
+	var eye := Vector3(0.0, 1.6, 0.0)
+	if Authority.melee_target(peers, 1, eye, Vector3.FORWARD, false, 100.0).is_empty():
+		return "the knife missed someone seen right in front"
+	return "" if Authority.melee_target(peers, 1, eye, Vector3.FORWARD, false, 106.0).is_empty() \
+		else "the knife hit a place the target had left"
 
 
 func _ids(hits: Array) -> Array:

@@ -17,6 +17,8 @@ const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
 ## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
 const KILL_HEIGHT := -3.0
+## 틱마다 0까지 줄어드는 시간(초).
+const TIMERS := ["protected", "swap_left", "blind"]
 
 
 ## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
@@ -209,9 +211,10 @@ static func flash_hits(peers: Dictionary, owner_id: int, at: Vector3) -> Array:
 
 
 ## 근접 공격에 맞는 적: 눈앞 MELEE_RANGE 안, 시선에서 MELEE_CONE 안, 벽에 막히지 않은 가장 가까운 적.
-## 없으면 빈 배열, 있으면 [id, 맞은 자리].
+## 상대 위치는 총처럼 rewind_tick 시점으로 되감는다. 없으면 빈 배열, 있으면 [id, 맞은 자리].
 static func melee_target(
-	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false
+	peers: Dictionary, id: int, origin: Vector3, direction: Vector3, friendly_fire := false,
+	rewind_tick := INF
 ) -> Array:
 	var team := int(peers[id]["team"])
 	var best: Array = []
@@ -224,7 +227,10 @@ static func melee_target(
 			continue
 		if float(entry["protected"]) > 0.0:
 			continue
-		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
+		var past: Array = HitMath.history_at(entry["history"], rewind_tick)
+		if past.is_empty():
+			past = [player.global_position, player.is_low()]
+		var chest: Vector3 = past[0] + Vector3.UP * (0.7 if past[1] else 1.1)
 		var offset := chest - origin
 		var distance := offset.length()
 		if distance > best_distance or direction.dot(offset.normalized()) < cos(MELEE_CONE):
@@ -252,9 +258,8 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"bot": null,
 		"hurt_by": 0,
 		"avatar": null,
-		"queue": [],
-		"last_seq": 0,
-		"queued_seq": 0,
+		# 접속한 사람의 통신 상태(game/net/peer_link.gd). 접속한 사람에게만 있다.
+		"link": null,
 		"history": [],
 		"respawn": 0.0,
 		"kills": 0,
@@ -311,7 +316,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 static func tick_entry(entry: Dictionary, tick: int, delta: float, history_size: int) -> void:
 	var player = entry["player"]
 	entry["since_damage"] = float(entry["since_damage"]) + delta
-	for timer: String in ["protected", "swap_left", "blind"]:
+	for timer: String in TIMERS:
 		var left: float = entry[timer]
 		if left > 0.0:
 			entry[timer] = maxf(left - delta, 0.0)
