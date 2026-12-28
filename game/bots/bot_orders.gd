@@ -256,18 +256,21 @@ func _team_fight(
 
 
 ## 생존의 우리 편과 감염의 생존자: squad명씩 나뉘어 버틴다. 앞의 조부터 사람 한 명씩의 둘레를 지키고,
-## 남은 조는 저마다 맵의 구석진 자리를 하나씩 골라 지킨다.
+## 남은 조는 저마다 맵의 구석진 자리를 하나씩 골라 지킨다. "leads"는 사람 흉내를 내는 봇의 기록에
+## 붙는다(tests/telemetry/bot_lab.gd): 다른 봇이 사람처럼 따른다.
 func _guard_people(
 	peers: Dictionary, views: Dictionary, team: int, ids: Array, squad: int
 ) -> void:
 	var people: Array = []
 	for id: int in peers:
-		if not views.has(id) and int(peers[id]["team"]) == team and peers[id]["player"].alive:
+		var leads: bool = not views.has(id) or peers[id].has("leads")
+		if leads and int(peers[id]["team"]) == team and peers[id]["player"].alive:
 			people.append(peers[id]["player"].global_position)
 	for id: int in ids:
 		var group := (id % 1000) / squad
-		var center: Vector3 = people[group] if group < people.size() \
-			else _stronghold(group - people.size(), peers[id]["player"].global_position)
+		var follows: bool = group < people.size() and not peers[id].has("leads")
+		var center: Vector3 = people[group] if follows \
+			else _stronghold(maxi(group - people.size(), 0), peers[id]["player"].global_position)
 		var view: BotView = views[id]
 		var job: Array = _jobs.get(id, ["", 0])
 		# 사람이 자리를 옮겼을 때만 따라 옮긴다.

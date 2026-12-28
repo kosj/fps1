@@ -70,12 +70,14 @@ list() {
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
       # 이 둘은 판이 끝나기까지 본다: 남은 봇끼리 마주 보고만 있으면 킬은 충분해도 판이 끝나지 않는다.
       echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N113M --exit-after=400 --expect-kills=8 --expect-matches=1"
+      # 생존의 마지막 세 물결(중화기, 양쪽 공격, 저거넛 둘): 봇 셋이 쉬움에 목숨 열로 여덟째부터 끝까지 싸운다.
+      echo "custom-survival-late|600|$sim res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --rules=A6B2D5F7G0J5L4M3N113J --seed=1 --time=600 --one-match --wave=8 --expect-wave=10"
       echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=330 --expect-matches=1"
       echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction rough rejoin door custom map vote; do
+      for variant in lagcomp nolagcomp prediction rough rejoin door custom map vote room; do
         port=$((port + 1))
         echo "net-$variant|240|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;

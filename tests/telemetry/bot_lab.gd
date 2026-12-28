@@ -76,6 +76,7 @@ func _physics_process(_delta: float) -> void:
 	for id: int in peers:
 		_watch(peers, id)
 	_note_round(_game.get("_rules").bomb)
+	_note_wave(_game.get("_rules").survival, peers)
 	var lead := int((_game.get("_team_scores") as Array).max())
 	while lead >= MARK * (_marks.size() + 1):
 		_marks.append(snappedf(_tick / 3600.0, 0.1))
@@ -95,6 +96,15 @@ func _note_round(bomb: RefCounted) -> void:
 		"attack" if bomb.last_winner == bomb.attackers else "defence"])
 
 
+## 생존의 물결을 막을 때마다 한 줄: 걸린 때와 그때까지 사람 흉내가 쓰러진 횟수.
+func _note_wave(survival: RefCounted, peers: Dictionary) -> void:
+	if survival == null or survival.cleared <= _round_noted:
+		return
+	_round_noted = survival.cleared
+	print("WAVE %d cleared at %.1f min, stand-in fell %d times" % [survival.cleared, _tick / 3600.0,
+		int(peers[HUMAN_ID]["deaths"]) if peers.has(HUMAN_ID) else 0])
+
+
 ## 생존에서 사람 흉내가 목숨을 다 썼는지. 진짜 경기는 여기서 끝난다(roster.gd의 _humans_out). 사람 흉내는
 ## 봇 자리에 앉아 있어 그 규칙에 걸리지 않으므로 여기서 본다.
 func _human_out(peers: Dictionary) -> bool:
@@ -108,6 +118,11 @@ func _swap_in_human() -> void:
 	entry["player"].weapon.fired.disconnect(entry["bot"].on_fired)
 	var human := HumanModel.new(int(_args.get("seed", "1")) * 31 + 7)
 	entry["bot"] = human
+	# 생존의 우리 편 봇은 사람 곁을 지킨다(bot_orders.gd의 _guard_people).
+	entry["leads"] = true
+	# 사람이 처음 드는 총으로. 봇의 주머니에서 저격총이 나온 판은 사람의 실력을 재지 못한다.
+	entry["kit"] = [Armory.PRIMARIES[0], Armory.PRIMARIES[0]]
+	Authority.choose_primary(entry, entry["kit"][0])
 	entry["player"].weapon.fired.connect(human.on_fired)
 
 

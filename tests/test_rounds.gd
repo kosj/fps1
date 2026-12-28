@@ -158,6 +158,9 @@ func test_every_wave_brings_something_else() -> String:
 		titles[Survival.plan(number)[0]] = true
 		if number > 1 and Survival.wave_size(number, 6) < Survival.wave_size(number, 1):
 			return "more defenders should face more enemies"
+		if Survival.together(number, 1) > Survival.together(number, 6) \
+				or Survival.together(number) > Survival.wave_size(number):
+			return "the crowd of wave %d does not fit its defenders" % number
 	if titles.size() != 10:
 		return "ten waves use only %d kinds" % titles.size()
 	if int(Survival.plan(10)[2]) != 2 or Survival.wave_size(13) <= Survival.wave_size(3):

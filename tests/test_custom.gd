@@ -238,10 +238,10 @@ func test_survival_waves_grow_and_end() -> String:
 			break
 	if scores[0] != 5 or Roster.winner(rules, peers, scores) != 0 or bosses != 1 or most > 4:
 		return "five waves: %s cleared, %d bosses, %d at once" % [scores, bosses, most]
-	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(9) != "hard":
+	if Survival.wave_size(5) <= Survival.wave_size(1) or Survival.difficulty_for(10) != "hard":
 		return "waves should get harder"
 	# 고른 봇 난이도는 적에게도 듣는다: 같은 물결이 한 단계씩 다르다.
-	if Survival.difficulty_for(5, "easy") != "easy" or Survival.difficulty_for(5, "hard") != "hard" \
+	if Survival.difficulty_for(5, "easy") != "easy" or Survival.difficulty_for(6, "hard") != "hard" \
 			or Survival.difficulty_for(1, "veteran") != "hard" \
 			or Survival.difficulty_for(12, "veteran") != "veteran":
 		return "the chosen difficulty should shift the waves"
