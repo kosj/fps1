@@ -11,6 +11,7 @@ const CustomCode := preload("res://game/match/custom_code.gd")
 const Progression := preload("res://game/core/progression.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 const Hud := preload("res://game/ui/hud.gd")
+const AreaLabel := preload("res://game/ui/hud/area_label.gd")
 const XpFeed := preload("res://game/ui/xp_feed.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
@@ -25,8 +26,11 @@ const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const ConnectScreen := preload("res://game/ui/connect_screen.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const DrillCard := preload("res://game/ui/hud/drill_card.gd")
+const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
+const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
-	"menu_play", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
+	"menu_play", "menu_play_new", "menu_online", "menu_custom", "menu_custom_players", "menu_loadout",
 	"menu_loadout_locked", "menu_career", "menu_career_goals", "menu_career_record",
 	"menu_career_weapons", "menu_notice",
 ]
@@ -36,7 +40,8 @@ const PAUSE := [
 ]
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
-	"hud_solo_board", "hud_result", "hud_result_online",
+	"hud_solo_board", "hud_online_board", "hud_result", "hud_result_online", "hud_range",
+	"hud_range_done",
 ]
 const WAIT := ["loading", "connecting"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
@@ -76,7 +81,8 @@ func show(screen: String) -> void:
 		xp = 23600
 		CareerData.sample = career_sample()
 		Settings.write(CareerData.TITLE_KEY, "SHARPSHOOTER")
-	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") else xp)
+	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") or screen.ends_with("_new")
+		else xp)
 	if screen.begins_with("menu_") or screen.begins_with("settings_"):
 		_show_menu(screen)
 	elif screen == "loadout_panel":
@@ -109,8 +115,14 @@ func settle(_screen: String) -> void:
 ## 컨트롤 트리에 없는 것(직접 그리는 HUD 칸과 터치 단추)의 겹침과 넘침.
 func extra_problems(canvas: Vector2) -> PackedStringArray:
 	var found := PackedStringArray()
-	if _hud == null or _hud.is_result_open():
+	if _node is MainMenu:
+		ScreenRules.check_maps(found, _node, canvas)
+	if _hud == null:
 		return found
+	if _hud.is_result_open():
+		ScreenRules.check_rewards(found, _hud.result)
+		return found
+	ScreenRules.check_center(found, _hud, canvas)
 	var rects := hud_rects(_hud)
 	var inset := UiScreen.insets(_port.get_child(0))
 	var safe := Rect2(Vector2(inset.x, inset.y),
@@ -149,6 +161,8 @@ static func hud_rects(hud: Hud) -> Dictionary:
 	var rects := {}
 	var parts: Dictionary = hud._parts.duplicate()
 	parts.erase("top")
+	parts["area"] = hud._root.find_children("*", "Control", false, false).filter(
+		func(node: Node) -> bool: return node is AreaLabel)[0]
 	parts.merge({"score": hud._score, "notices": hud._notices._panel, "banner": hud.banner,
 		"scoreboard": hud._scoreboard})
 	for feed in hud.get_tree().get_nodes_in_group(&"hud_popups"):
@@ -221,9 +235,29 @@ func _show_pause(screen: String) -> void:
 	_node = pause
 
 
+## 사격장: 점수판 자리에 단계 카드가 온다. 절반쯤 한 모습과 다 한 모습.
+func _show_range(done: bool) -> void:
+	DrillRules.forget()
+	_hud.set_weapon(3, 0)
+	_hud.set_ammo(30, 30)
+	_hud.set_health(100.0, 100.0)
+	_hud.set_grenades(2, 1)
+	_hud.drill = DrillCard.new()
+	var seen := {"walked": 9.0, "turned": 4.0, "aim": true, "fire": true, "reload": true}
+	if done:
+		seen.merge({"slide": true, "throw": true})
+	_hud.drill.follow(seen, 0.0)
+	_hud.drill.follow(seen, DrillCard.PRAISE + 0.1)
+	_hud.set_damage_marks([[0.0, 1.0, 1.0]])
+
+
 func _show_hud(state: String) -> void:
 	_add_player()
+	if state.begins_with("range"):
+		_show_range(state == "range_done")
+		return
 	_hud.show_fps = true
+	_hud.set_damage_marks([[0.0, 1.0, 1.0], [1.9, 0.8, 0.4]])
 	_hud.set_weapon(3, 0)
 	_hud.set_ammo(4, 30)
 	_hud.set_health(64.0, 100.0)
@@ -254,7 +288,10 @@ func _show_hud(state: String) -> void:
 			_tip("objective", mode)
 		"start":
 			_hud.banner.show_state(mode, 25, {"start": 3.0})
-	var board := state in ["dead_board", "board", "solo_board"]
+	var online := state == "online_board"
+	var board := state in ["dead_board", "board", "solo_board", "online_board"]
+	if online:
+		_hud.link.follow(0.4, 86, 0.0)
 	if state.begins_with("dead"):
 		_hud.set_scoreboard(board, lines(6), 0, "CAPS" if board else "")
 		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy())
@@ -265,7 +302,8 @@ func _show_hud(state: String) -> void:
 		data["custom"] = state == "result"
 		data["extra"]["next"] = 9.0
 		data["over"] = true
-		data["next"] = {"map": "refinery", "mode": "dom", "mine": -1, "lead": 0, "votes": [2, 0, 1],
+		data["next"] = {"map": "refinery", "mode": "dom", "lead": 0,
+			"mine": 2 if state == "result_online" else -1, "votes": [2, 0, 1],
 			"options": [["refinery", "dom"], ["compound", "tdm"], ["harbor", "gun"]]}
 		if state == "result_online":
 			data["next"]["proposal"] = [
@@ -275,7 +313,7 @@ func _show_hud(state: String) -> void:
 			["Moss", true, 1500, 12, 11, false]])
 	if board or state.begins_with("result"):
 		_hud.set_rule("solo", state == "solo_board")
-		_hud.set_scoreboard(true, lines(6), 0, {"dom": "CAPS", "hp": "TIME"}.get(mode, ""))
+		_hud.set_scoreboard(true, lines(6, online), 0, {"dom": "CAPS", "hp": "TIME"}.get(mode, ""))
 	_hud.follow(data)
 	if state.begins_with("result"):
 		_hud.result._process(ResultScreen.READY_TIME + 0.1)
@@ -296,12 +334,13 @@ func _tip(hint: String, mode: String) -> void:
 	_hud._tip_left = 1000.0
 
 
-## 점수판 줄: 팀마다 count명.
-static func lines(count: int) -> Array:
+## 점수판 줄: 팀마다 count명. online이면 봇이 아닌 사람 넷에게 핑이 있다.
+static func lines(count: int, online := false) -> Array:
 	var found: Array = []
 	for index in count * 2:
-		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2, index != 2,
-			2450 - index * 170, 65 + index * 7, 12 - index])
+		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2,
+			index > 3 if online else index != 2, 2450 - index * 170, 65 + index * 7, 12 - index,
+			18 + index * 91 if online and index < 4 else -1])
 	return found
 
 
