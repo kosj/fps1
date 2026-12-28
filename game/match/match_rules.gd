@@ -312,7 +312,8 @@ func begin(peers: Dictionary) -> void:
 
 ## 쓰러진 사람이 다시 나올 때까지의 시간(초).
 func respawn_delay() -> float:
-	return float(custom.value("respawn")) + (infection.rest() if infection != null else 0.0)
+	var delay := float(custom.value("respawn"))
+	return delay if infection == null else maxf(delay + infection.rest(), minf(delay, 1.0))
 
 
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).
