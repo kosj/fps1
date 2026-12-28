@@ -14,8 +14,8 @@ const SCORCH_TIME := 25.0
 const SMOKE_COLOR := Color(0.62, 0.56, 0.50)
 ## 튀어 나가는 잔해가 끌고 가는 연기: 줄기 수, 줄기마다의 덩이 수, 덩이 사이의 시간(초).
 const TRAILS := 6
-const TRAIL_PUFFS := 7
-const TRAIL_STEP := 0.055
+const TRAIL_PUFFS := 13
+const TRAIL_STEP := 0.030
 const GROUND_LAYER := 1
 
 static var _flash_meshes: Array[ArrayMesh] = []
@@ -140,32 +140,46 @@ static func hit_puff(parent: Node, point: Vector3) -> void:
 		)
 
 
-## 섬광탄: 아주 밝은 흰 별과 흰 불티, 옅은 연기.
+## 섬광탄: 작고 흰 속에서 길고 가는 살이 뻗고, 푸르스름한 빛이 번졌다가 연기 고리와 불티를 남긴다.
 static func flash_burst(parent: Node, point: Vector3) -> void:
 	var hub: FxHub = FxHub.of(parent)
 	if hub == null:
 		return
+	var share := 0.5 if hub.is_low() else 1.0
 	var at := point + Vector3.UP * 0.4
-	var white := Color(1.0, 1.0, 1.0, 1.0)
+	var puffs := ceili(14 * share)
+	for index in puffs:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (index + randf() * 0.6) / puffs)
+		hub.emit(
+			at + way * 0.3, way * randf_range(6.0, 7.5) + Vector3.UP * randf_range(-0.2, 0.5),
+			Vector2(0.02, randf_range(0.7, 1.2)), Vector2(0.35, randf_range(1.0, 1.5)),
+			Vector2i(FxHub.SMOKE, 8), Color(0.93, 0.95, 1.0, 0.42),
+			Vector3(-0.2, 4.2, randf_range(-0.6, 0.6))
+		)
 	hub.emit(
-		at, Vector3.ZERO, Vector2(0.0, 0.16), Vector2(2.0, 5.5), Vector2i(FxHub.STAR, FxHub.BIG),
-		white, Vector3.ZERO, -1.6
+		at, Vector3.ZERO, Vector2(0.0, 0.3), Vector2(0.8, 7.0), Vector2i(FxHub.RING, 1),
+		Color(0.95, 0.97, 1.0, 0.30)
+	)
+	for index in ceili(26 * share):
+		hub.emit(
+			at, _scatter(13.0) + Vector3.UP * 1.5, Vector2(0.0, randf_range(0.25, 0.7)),
+			Vector2(0.055, 0.015), Vector2i(FxHub.SPARK, 1), Color.WHITE,
+			Vector3(9.0, 1.8, FxHub.STRETCH + 7.0), -1.6
+		)
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.26), Vector2(6.5, 10.0), Vector2i(FxHub.GLOW, 1),
+		Color(1.0, 1.0, 1.0, 0.9), Vector3.ZERO, -0.75
+	)
+	# 살이 겹치지 않게 조금 뒤에 하나 더 핀다(태어난 시각이 그림의 각도를 정한다).
+	hub.emit(
+		at, Vector3.ZERO, Vector2(0.0, 0.17), Vector2(5.0, 10.0), Vector2i(FxHub.FLARE, FxHub.BIG),
+		Color.WHITE, Vector3.ZERO, -1.0
 	)
 	hub.emit(
-		at, Vector3.ZERO, Vector2(0.0, 0.3), Vector2(4.0, 7.0), Vector2i(FxHub.GLOW, 1),
-		Color(white, 0.8), Vector3.ZERO, -1.0
+		at, Vector3.ZERO, Vector2(0.025, 0.22), Vector2(3.0, 6.0), Vector2i(FxHub.FLARE, FxHub.BIG),
+		Color(1.0, 1.0, 1.0, 0.8), Vector3.ZERO, -0.8
 	)
-	for index in 18:
-		hub.emit(
-			at, _scatter(11.0), Vector2(0.0, randf_range(0.2, 0.5)), Vector2(0.06, 0.02),
-			Vector2i(FxHub.SPARK, 1), white, Vector3(6.0, 2.0, FxHub.STRETCH + 6.0), -1.6
-		)
-	for index in 4:
-		hub.emit(
-			at, _scatter(1.4), Vector2(0.08, randf_range(0.9, 1.4)), Vector2(0.7, 2.0),
-			Vector2i(FxHub.SMOKE, 8), Color(0.95, 0.95, 0.95, 0.4), Vector3(-0.4, 2.5, 0.4)
-		)
-	hub.light(at, 20.0, 0.35)
+	hub.light(at, 17.0, 0.16, true)
 
 
 ## 수류탄 폭발: 섬광, 불덩이, 불티, 파편, 피어오르는 연기, 바닥에 퍼지는 먼지와 그을음.
@@ -183,11 +197,22 @@ static func bomb(parent: Node, point: Vector3) -> void:
 	var ground := _ground_below(parent, point)
 	var color := ImpactKinds.dust_color(surface_at(parent, ground[0], Vector3.UP)).lerp(
 		Color(0.62, 0.56, 0.48), 0.5)
+	# 기둥은 땅에 박혀 위로만 자란다. 밑동이 떠오르면 공중에 잘린 자리가 보인다.
 	for index in 2:
 		hub.emit(
-			ground[0], Vector3(randf_range(-0.6, 0.6), 0.8, randf_range(-0.6, 0.6)),
-			Vector2(0.03 + index * 0.08, randf_range(2.6, 3.4)), Vector2(5.0, 12.5 - index * 2.5),
-			Vector2i(FxHub.COLUMN, FxHub.BIG), Color(color, 0.95), Vector3(0.0, 1.0, FxHub.UPRIGHT)
+			ground[0], Vector3.ZERO, Vector2(0.03 + index * 0.08, randf_range(2.6, 3.4)),
+			Vector2(5.0, 12.5 - index * 2.5), Vector2i(FxHub.COLUMN, FxHub.BIG),
+			Color(color, 0.95), Vector3(0.0, 1.0, FxHub.UPRIGHT)
+		)
+	# 기둥이 서 있는 동안 밑동을 감싸고 도는 낮은 먼지.
+	var skirt := 5 if hub.is_low() else 9
+	for index in skirt:
+		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (index + randf() * 0.5) / skirt)
+		hub.emit(
+			(ground[0] as Vector3) + way * randf_range(0.4, 1.4) + Vector3.UP * 0.7,
+			way * randf_range(1.2, 2.4), Vector2(0.12, randf_range(3.2, 4.2)),
+			Vector2(1.8, randf_range(3.4, 4.8)), Vector2i(FxHub.SMOKE, 8), Color(color, 0.8),
+			Vector3(0.0, 1.6, randf_range(-0.25, 0.25))
 		)
 	_blast(parent, hub, point, 2.2)
 
@@ -239,19 +264,23 @@ static func _blast(parent: Node, hub: FxHub, point: Vector3, size: float) -> voi
 	hub.light(at, 14.0 * sqrt(size), 0.45)
 
 
-## 잔해가 날아가며 끄는 연기 줄기. 줄기의 덩이는 저마다 그 시각의 자리에서 피어난다.
+## 잔해가 날아가며 끄는 연기 줄기. 줄기의 덩이는 저마다 그 시각의 자리에서 피어나고, 길을 따라 길게
+## 늘어져 서로 겹친다(점점이 떨어져 보이지 않는다). 끝으로 갈수록 가늘고 먼저 사라진다.
 static func _trails(hub: FxHub, at: Vector3, size: float, share: float) -> void:
 	var count := ceili(TRAILS * share)
 	for index in count:
 		var way := Vector3.RIGHT.rotated(Vector3.UP, TAU * (index + randf()) / count)
 		var speed := (way * randf_range(3.5, 6.5) + Vector3.UP * randf_range(5.0, 8.5)) * sqrt(size)
 		for puff in TRAIL_PUFFS:
-			var time := 0.05 + puff * TRAIL_STEP
-			var wide := 0.42 * size * (1.0 - 0.09 * puff)
+			var time := 0.04 + puff * TRAIL_STEP
+			var share_left := 1.0 - float(puff) / TRAIL_PUFFS
+			var wide := (0.16 + 0.34 * share_left) * size
+			var flying := speed + Vector3.DOWN * 9.8 * time
 			hub.emit(
-				at + speed * time + Vector3.DOWN * 4.9 * time * time, speed * 0.08,
-				Vector2(time, randf_range(0.7, 1.1)), Vector2(wide * 0.45, wide),
-				Vector2i(FxHub.SMOKE, 8), Color(SMOKE_COLOR, 0.7), Vector3(0.2, 2.0, randf_range(-1.0, 1.0))
+				at + speed * time + Vector3.DOWN * 4.9 * time * time, flying * 0.05,
+				Vector2(time, 0.38 + 0.5 * share_left + randf_range(0.0, 0.12)),
+				Vector2(wide * 0.55, wide), Vector2i(FxHub.SMOKE, 8),
+				Color(SMOKE_COLOR, 0.35 + 0.35 * share_left), Vector3(0.0, 2.0, FxHub.STRETCH + 2.1)
 			)
 		hub.emit(
 			at, speed, Vector2(0.0, 0.05 + TRAIL_PUFFS * TRAIL_STEP), Vector2(0.16, 0.05) * size,

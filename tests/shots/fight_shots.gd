@@ -11,6 +11,8 @@ const BOTS := 3
 const FIRST_BOT := 1000
 ## 찍기 전 이만큼의 프레임만 그린다(소프트웨어 렌더러에서 한 장이 몇 초 걸린다).
 const DRAW_LEAD := 2
+## depot에서 서는 자리. 스폰은 무작위라, 고치기 전후를 같은 자리에서 견주려면 옮겨 세워야 한다.
+const STAGE := Vector3(14.6, 0.1, 36.4)
 
 var _out := "/tmp/fight"
 var _game: Node
@@ -80,6 +82,8 @@ func _begin() -> void:
 	_player = _game.call("local_player")
 	_player.set("require_mouse_capture", false)
 	(_game.get("_clock") as Object).call("start", 600.0, 0.0)
+	if str(LaunchArgs.parse().get("map", "depot")) == "depot":
+		_player.global_position = STAGE
 
 
 ## 나를 가장 트인 쪽을 보게 세우고, 총을 쥐여 주고, 적들을 앞에 늘어놓는다.

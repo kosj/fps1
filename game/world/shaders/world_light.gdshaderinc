@@ -19,7 +19,8 @@ global uniform vec3 volume_origin;
 global uniform vec3 volume_scale;
 // 튕긴 햇빛의 색과 세기.
 global uniform vec3 bounce_light;
-// 폭발과 총구 화염의 빛 하나: 자리(xyz)와 닿는 거리(m, 0이면 꺼짐). game/fx/fx_hub.gd가 채운다.
+// 폭발과 총구 화염의 빛 하나: 자리(xyz)와 닿는 거리(m, 0이면 꺼짐, 음수면 섬광탄의 푸른 흰빛).
+// game/fx/fx_hub.gd가 채운다.
 global uniform vec4 blast_light;
 // 그림자 지도 카메라의 축과, 두 지도의 가운데(xyz)와 한 변의 길이(w).
 global uniform vec3 sun_right;
@@ -167,14 +168,15 @@ vec3 held_light(vec3 at, vec3 normal) {
 
 // 폭발 빛이 그 면을 비추는 양(선형).
 vec3 blast_on(vec3 at, vec3 normal) {
-	if (blast_light.w <= 0.0) {
+	if (blast_light.w == 0.0) {
 		return vec3(0.0);
 	}
 	vec3 offset = blast_light.xyz - at;
-	float away = length(offset) / blast_light.w;
+	float away = length(offset) / abs(blast_light.w);
 	float fall = max(1.0 - away, 0.0);
 	float facing = dot(normal, offset / max(length(offset), 0.01)) * 0.7 + 0.3;
-	return vec3(2.6, 1.35, 0.5) * (fall * fall * max(facing, 0.0));
+	vec3 glow = blast_light.w > 0.0 ? vec3(2.6, 1.35, 0.5) : vec3(2.5, 2.8, 3.3);
+	return glow * (fall * fall * max(facing, 0.0));
 }
 
 // 튕긴 햇빛의 몫과 폭발 빛. 색에 곱해 EMISSION에 더한다.
