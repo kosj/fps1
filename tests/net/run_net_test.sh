@@ -214,7 +214,7 @@ soak)
     --expect-players=12 --expect-kills=10 --expect-server-hits=60 --max-late=10 \
     --max-tick-ms="${MAX_TICK_MS:-8}"
   # 실제로는 저마다 다른 기계에 있을 열두 명이 서버의 CPU를 빼앗지 않게 양보시킨다.
-  YIELD=10
+  YIELD="${YIELD:-10}"
   # 절반은 맵을 뛰어다니며 보이는 적을 쏜다. 나머지는 막 달리고, 좌우로 흔들고, 수류탄을 던진다.
   KINDS=(hunter runner hunter strafer hunter thrower)
   for index in $(seq 0 11); do

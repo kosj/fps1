@@ -70,6 +70,7 @@ class Deploys(unittest.TestCase):
         html = (site / "index.html").read_text()
         self.assertNotIn("location.replace", html)
         self.assertNotIn("../", html)
+        self.assertIn('lightest: "harbor"', html)
 
     def test_each_page_tells_the_server_its_own_content(self):
         """열려 있던 탭은 옛 지문을, 새 페이지는 새 지문을 말한다. 서버가 이것으로 옛 탭을 알아본다."""
