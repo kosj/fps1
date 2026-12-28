@@ -50,6 +50,16 @@ func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -
 		_quad(first, first + 1, first + 2, first + 3)
 
 
+## 앞에서만 보이는 네모 한 장(삼각형 둘). 살창의 살처럼 많고 뒤가 안 보이는 것에 쓴다.
+## turn의 z가 바깥 방향이다.
+func face(center: Vector3, size: Vector2, color: Color, turn := Basis.IDENTITY) -> void:
+	var first := _vertices.size()
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var spot := Vector3(corner.x * size.x * 0.5, corner.y * size.y * 0.5, 0.0)
+		_add(center + turn * spot, turn.z, color)
+	_quad(first, first + 1, first + 2, first + 3)
+
+
 ## 두 점을 잇는 네모 각재.
 func beam(from: Vector3, to: Vector3, thick: float, color: Color, deep := 0.0) -> void:
 	var size := Vector3(thick, deep if deep > 0.0 else thick, from.distance_to(to))

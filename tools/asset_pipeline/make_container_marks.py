@@ -24,6 +24,7 @@ CELLS = {
     "big_2": (512, 576, 256, 192), "big_3": (768, 576, 256, 192),
     "plate": (0, 512, 192, 256), "caution": (192, 512, 192, 192),
     "hole": (384, 512, 128, 96), "stripes": (384, 608, 128, 64), "vent": (384, 672, 128, 96),
+    "paint": (964, 4, 56, 120), "volt": (192, 704, 64, 64), "gauge": (256, 704, 64, 64), "label": (320, 704, 64, 64),
 }
 LOGOS = ["EASTLINE", "KORVANT", "TAVRO LINE", "SUNDRA"]
 CODES = ["EASU 204817 3", "KVTU 771304 0", "TVLU 316059 8", "SDRU 482290 5", "EASU 118263 7", "KVTU 903551 2"]
@@ -136,6 +137,38 @@ for row in range(5):
     block(draw, 18, 20 + row * 13, 92, 6, (28, 27, 26, 255))
 put("vent", image)
 
+# 바닥의 통로 선에 쓰는 민무늬 칠
+image, draw = sheet(56, 120)
+block(draw, 0, 0, 56, 120, WHITE)
+put("paint", image)
+
+# 배전반의 표지: 고압 경고, 계기, 명판
+image, draw = sheet(64, 64)
+draw.polygon([(32 * OVER, 3 * OVER), (62 * OVER, 58 * OVER), (2 * OVER, 58 * OVER)], fill=BLACK)
+draw.polygon([(32 * OVER, 11 * OVER), (55 * OVER, 54 * OVER), (9 * OVER, 54 * OVER)], fill=YELLOW)
+draw.polygon([(35 * OVER, 20 * OVER), (24 * OVER, 38 * OVER), (31 * OVER, 38 * OVER), (27 * OVER, 51 * OVER),
+              (41 * OVER, 33 * OVER), (33 * OVER, 33 * OVER), (39 * OVER, 20 * OVER)], fill=BLACK)
+put("volt", image)
+
+image, draw = sheet(64, 64)
+draw.ellipse([2 * OVER, 2 * OVER, 62 * OVER, 62 * OVER], fill=(58, 60, 60, 255))
+draw.ellipse([6 * OVER, 6 * OVER, 58 * OVER, 58 * OVER], fill=(196, 194, 182, 255))
+for index in range(11):
+    angle = np.radians(220 - index * 26)
+    long = 9 if index % 5 == 0 else 5
+    ends = [(32 + r * np.cos(angle), 32 - r * np.sin(angle)) for r in (23, 23 - long)]
+    draw.line([(x * OVER, y * OVER) for x, y in ends], fill=(180, 40, 30, 255) if index > 8 else BLACK, width=2 * OVER)
+draw.line([(28 * OVER, 38 * OVER), (45 * OVER, 17 * OVER)], fill=BLACK, width=2 * OVER)
+draw.ellipse([28 * OVER, 28 * OVER, 36 * OVER, 36 * OVER], fill=BLACK)
+put("gauge", image)
+
+image, draw = sheet(64, 64)
+block(draw, 2, 10, 60, 44, (150, 152, 150, 255))
+block(draw, 5, 13, 54, 9, (40, 44, 48, 255))
+for row in range(4):
+    block(draw, 7, 27 + row * 6, [44, 50, 32, 46][row], 2, (52, 54, 56, 255))
+put("label", image)
+
 atlas = np.asarray(page).astype(np.float32) / 255
 # 닳은 칠: 넓게 바랜 자리와, 띄엄띄엄 떨어져 나간 조각. 구멍과 통풍구는 물건이라 닳지 않는다.
 def wide(field):
@@ -153,7 +186,7 @@ def step(low, high, value):
 
 
 wear = step(0.06, 0.14, field + 0.18 * (broad - 0.35)) * (0.80 + 0.20 * broad)
-for name in ("hole", "vent"):
+for name in ("hole", "vent", "volt", "gauge", "label"):
     x, y, w, h = CELLS[name]
     wear[y:y + h, x:x + w] = 1.0
 out = atlas.copy()

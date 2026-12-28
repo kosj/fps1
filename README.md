@@ -242,6 +242,7 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 맵 사진(메뉴) | `views.tscn --menu` 렌더(맵마다 랜드마크가 보이는 자리)를 480x270으로 줄임, 배경은 1280x720 | `python3 tests/shots/menu_pictures.py <렌더 폴더> game/ui/maps` |
 | 맵 소품 37종 | Blender 스크립트 모델링, 메시마다 재질 하나를 함께 쓰고 색과 가림은 정점 색 | `blender -b --python tools/asset_pipeline/build_prop_kit.py -- maps/props/kit.glb` (텍스처는 `make_prop_trim.py`) |
 | 바닥과 벽의 자국(기름, 바퀴 자국, 번호) | 코드로 그린 1024 한 장(16칸) | `python3 tools/asset_pipeline/make_decals.py maps/props/decals.png game/ui/fonts/Anton-Regular.ttf` |
+| 컨테이너의 스텐실(지어낸 회사 이름, 번호, 경고 표지) | 코드로 그린 1024x768 한 장 | `python3 tools/asset_pipeline/make_container_marks.py maps/props/container_marks.png game/ui/fonts` |
 | 화면 효과(화염, 연기, 파편, 탄흔) | 코드로 그린 1024 한 장(64칸) | `python3 tools/asset_pipeline/make_fx_atlas.py game/fx/fx_atlas.png` |
 | 얼룩, 팔의 잔무늬, 콘크리트 바닥 | 코드로 그린 텍스처 | `tools/asset_pipeline/make_grunge.py`, `make_arm_detail.py`, `make_concrete.py` |
 | 맵의 간접광 `maps/<맵>/<맵>_light.png` | 0.5 m 칸마다 하늘이 보이는 정도와 튀는 햇빛을 구운 3D 텍스처 | `godot --headless res://tools/lighting/bake_light.tscn -- --map=depot` (구조물이나 해를 바꾸면 다시 굽는다) |

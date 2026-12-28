@@ -1,7 +1,8 @@
 extends RefCounted
 ## 컨테이너의 스텐실: 회사 이름, 번호, 무게 표, 경고 표지, 모서리의 구멍. 맵의 배치 표에서 컨테이너 모델로
 ## 보이는 상자(game/world/surfaces.gd의 prop)를 찾아 찍는다. 무엇을 찍을지는 자리로 고르므로 상자마다
-## 다르고, 모든 화면에서 같다. 맵 하나에 메시 하나, 그리기 호출 한 번이다. 보이기만 한다.
+## 다르고, 모든 화면에서 같다. 기계 상자의 표지와 계기(game/world/fittings.gd)도 여기에 같이 담는다.
+## 맵 하나에 메시 하나, 그리기 호출 한 번이다. 보이기만 한다.
 
 const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
@@ -19,7 +20,9 @@ const CELLS := {
 	"big_2": Rect2(512, 576, 256, 192), "big_3": Rect2(768, 576, 256, 192),
 	"plate": Rect2(0, 512, 192, 256), "caution": Rect2(192, 512, 192, 192),
 	"hole": Rect2(384, 512, 128, 96), "stripes": Rect2(384, 608, 128, 64),
-	"vent": Rect2(384, 672, 128, 96),
+	"vent": Rect2(384, 672, 128, 96), "volt": Rect2(192, 704, 64, 64),
+	"gauge": Rect2(256, 704, 64, 64), "label": Rect2(320, 704, 64, 64),
+	"paint": Rect2(964, 4, 56, 120),
 }
 const LOGOS := 4
 const CODES := 6
@@ -39,21 +42,20 @@ var _tool := SurfaceTool.new()
 var _count := 0
 
 
-static func add(map: Node3D) -> void:
-	var work := new()
-	for box: Array in map.get("layout_boxes"):
-		if str(box[2]).begins_with("container") and Surfaces.has_prop(box[2], box[1]):
-			work._container(box[0], box[1], str(box[2]))
-	work._finish(map)
-
-
 func _init() -> void:
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 
+## 배치 표의 상자 하나. 컨테이너 모델로 보이는 것에만 찍는다.
+func add(center: Vector3, size: Vector3, kind: String) -> void:
+	if kind.begins_with("container") and Surfaces.has_prop(kind, size):
+		_container(center, size, kind)
+
+
 ## 컨테이너 하나. 긴 옆면 둘에는 이름과 큰 번호, 문이 달린 끝에는 무게 표와 경고를 찍는다.
 func _container(center: Vector3, size: Vector3, kind: String) -> void:
-	var mark: float = Surfaces.mark_at(center)
+	_tool.set_uv2(Vector2.ONE)
+	var mark := Surfaces.mark_at(center)
 	var paint := DARK if kind in LIGHT_KINDS else PALE
 	paint.a = 0.62 + 0.36 * fposmod(mark * 5.3, 1.0)
 	var brand := int(mark * 97.0) % LOGOS
@@ -128,10 +130,27 @@ static func _face(center: Vector3, out: Vector3, deep: float) -> Transform3D:
 	return Transform3D(turn, center + out * (deep * 0.5 - INSET))
 
 
+## 평평한 면에 붙이는 표지. face의 z가 바깥이고 at은 그 면 위의 자리(m)다.
+func stick(face: Transform3D, at: Vector2, wide: float, cell: String) -> void:
+	_tool.set_uv2(Vector2.ZERO)
+	_quad(face, at, wide, cell, Color.WHITE)
+
+
+## 닳은 칠 한 조각(바닥의 통로 선). face의 가운데에 size(m) 크기로 칠한다.
+func patch(face: Transform3D, size: Vector2, color: Color) -> void:
+	_tool.set_uv2(Vector2.ZERO)
+	_stamp(face, Rect2(-size * 0.5, size), CELLS["paint"], color)
+
+
 ## 칸 하나를 폭 wide(m)로 찍는다. 높이는 칸의 비율을 따른다.
 func _quad(face: Transform3D, at: Vector2, wide: float, cell: String, color: Color) -> void:
 	var spot: Rect2 = CELLS[cell]
-	var half := Vector2(wide, wide * spot.size.y / spot.size.x) * 0.5
+	var size := Vector2(wide, wide * spot.size.y / spot.size.x)
+	_stamp(face, Rect2(at - size * 0.5, size), spot, color)
+
+
+## 그림의 자리 spot(픽셀)을 면 위의 네모 area(m, y가 위)에 찍는다.
+func _stamp(face: Transform3D, area: Rect2, spot: Rect2, color: Color) -> void:
 	_tool.set_normal(face.basis.z)
 	_tool.set_color(color)
 	for corner: Vector2 in [
@@ -140,11 +159,12 @@ func _quad(face: Transform3D, at: Vector2, wide: float, cell: String, color: Col
 	]:
 		var share := Vector2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5)
 		_tool.set_uv((spot.position + share * spot.size) / ATLAS_SIZE)
-		_tool.add_vertex(face * Vector3(at.x + corner.x * half.x, at.y + corner.y * half.y, 0.0))
+		var at := area.position + Vector2(share.x, 1.0 - share.y) * area.size
+		_tool.add_vertex(face * Vector3(at.x, at.y, 0.0))
 	_count += 1
 
 
-func _finish(map: Node3D) -> void:
+func finish(map: Node3D) -> void:
 	if _count == 0:
 		return
 	var low := Settings.low_graphics()
