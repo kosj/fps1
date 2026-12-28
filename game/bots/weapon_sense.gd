@@ -3,8 +3,8 @@ extends RefCounted
 ## 새 총을 넣어도 봇이 알아서 맞는 거리와 방법으로 쓴다.
 ## - 알맞은 거리(near ~ far): 피해가 줄기 시작하는 거리에서 구한다. 멀면 다가가고 가까우면 물러난다.
 ## - 배율(zoom): 조준경으로 크게 보는 총은 겨눠졌을 때만 쏜다.
-## - 손떨림(hold): 지정사수 소총의 배율은 떨림을 조금 줄여 준다(저격총은 크게 보이는 만큼 숨에도 흔들려
-##   그대로다). 산탄총은 이어 쏘지 않고 한 발씩 노리므로 덜 흔들린다.
+## - 손떨림(hold): 지정사수 소총의 배율은 떨림을 조금 줄여 준다. 저격총은 크게 보이는 만큼 숨에도 흔들려
+##   더 떨린다. 산탄총은 이어 쏘지 않고 한 발씩 노리므로 덜 흔들린다.
 ## - 다루는 법(style): 칼, 산탄, 조준경 한 발, 점사(반자동), 연사, 지원 화기.
 
 enum Style { BLADE, SCATTER, SCOPE, TAP, SPRAY, SUPPORT }
@@ -23,7 +23,8 @@ const SNEAK_RANGE := 20.0
 const PLAIN_FOV := 60.0
 ## 배율이 손떨림을 줄여 주는 몫(1이면 배율 그대로). 크게 볼수록 표적을 다시 찾기 어려운 만큼 덜어 낸다.
 const ZOOM_HELP := 0.3
-const SCATTER_HOLD := 0.5
+const SCATTER_HOLD := 0.4
+const SCOPE_HOLD := 1.3
 ## 사람이 반자동 총의 방아쇠를 당기는 가장 빠른 간격(초).
 const CLICK_TIME := 0.15
 
@@ -36,6 +37,8 @@ var far := 25.0
 var reach := 70.0
 ## 산탄총: 이 거리까지 다가가서 쏜다. 다른 총은 0(쓰지 않는다).
 var swap := 0.0
+## 산탄총: 이 거리까지는 뛰어서 다가간다. 한 발로 쓰러뜨릴 만큼 가깝다.
+var pounce := 0.0
 ## 산탄총: 이 거리 안의 적에게는 곧장 달려든다. 더 멀면 돌아가거나 숨고, 그럴 수 없으면 권총이 낫다.
 var charge := 0.0
 ## 이 거리(m)까지는 조준하지 않고 쏘아도 몸에 맞는다.
@@ -109,6 +112,8 @@ func _read(data: Resource) -> void:
 		zoom = clampf(float(data.get("ads_fov")) / PLAIN_FOV, 0.35, 1.0)
 	if style == Style.TAP:
 		hold = lerpf(1.0, zoom, ZOOM_HELP)
+	elif style == Style.SCOPE:
+		hold = SCOPE_HOLD
 	match style:
 		Style.BLADE:
 			near = 0.0
@@ -119,6 +124,7 @@ func _read(data: Resource) -> void:
 			far = lerpf(start, end, 0.25)
 			reach = lerpf(start, end, 0.75)
 			swap = lerpf(start, end, 0.12)
+			pounce = start * 0.9
 			charge = swap * 1.4
 			hold = SCATTER_HOLD
 	var spread := float(data.get("hip_spread_deg"))

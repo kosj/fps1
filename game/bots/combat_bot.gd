@@ -388,7 +388,7 @@ func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		legs.go(cmd, view, view.spot, aim.yaw, false)
 		return
 	var planted := _crouches or _sense.holds_angles()
-	if not held and _sense.wants_close() and distance > _sense.swap:
+	if not held and _sense.wants_close() and distance > _sense.pounce:
 		_close_in(cmd, view, record, distance)
 		return
 	if not held and distance > _closing_range(view) and not planted:
