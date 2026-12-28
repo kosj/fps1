@@ -4,7 +4,9 @@ extends RefCounted
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
-const KINDS := {"rifle": 0, "smg": 1, "shotgun": 2, "sniper": 3, "pistol": 4, "knife": 5}
+const KINDS := {
+	"rifle": 0, "smg": 1, "shotgun": 2, "sniper": 3, "pistol": 4, "knife": 5, "dmr": 6, "lmg": 7,
+}
 
 
 ## entry는 참가자 기록(건 게임의 단계를 읽는다), wanted는 고른 로드아웃 코드.
@@ -14,7 +16,7 @@ static func code_for(rules, entry: Dictionary, wanted: int) -> int:
 		return GunGame.code(int(entry.get("tier", 0)))
 	var pool := str(rules.custom.value("weapons"))
 	if pool == "random":
-		return Attachments.pack(randi() % Armory.SIDEARM, randi() % Attachments.BUILD_COUNT)
+		return Attachments.pack(Armory.PRIMARIES.pick_random(), randi() % Attachments.BUILD_COUNT)
 	if not KINDS.has(pool):
 		return wanted
 	var id := int(KINDS[pool])

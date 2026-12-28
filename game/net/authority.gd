@@ -226,7 +226,8 @@ static func choose_primary(entry: Dictionary, code: int, rules = null) -> bool:
 
 ## 봇의 로드아웃 코드: 번호에 따라 소총, 기관단총, 산탄총과 서로 다른 부착물.
 static func bot_loadout(index: int) -> int:
-	return Armory.Attachments.pack((index >> 1) % 3, Armory.Attachments.bot_build(index))
+	var id: int = Armory.PRIMARIES[(index >> 1) % Armory.PRIMARIES.size()]
+	return Armory.Attachments.pack(id, Armory.Attachments.bot_build(index))
 
 
 ## 섬광탄에 눈이 머는 참가자와 정도(0~1). 각 항목은 [id, 정도].

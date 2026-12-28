@@ -21,7 +21,7 @@ const MAX_LEVEL := 30
 const FIRST_SPAN := 800
 const SPAN_STEP := 200
 ## 주무기가 풀리는 레벨(game/weapons/armory.gd 번호 -> 레벨). 목록에 없으면 처음부터 쓸 수 있다.
-const UNLOCKS := {1: 2, 2: 3, 3: 4}
+const UNLOCKS := {1: 2, 2: 3, 3: 4, 6: 5, 7: 7}
 
 
 ## level에 처음 도달하는 누적 경험치.

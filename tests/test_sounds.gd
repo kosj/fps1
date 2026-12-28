@@ -10,7 +10,9 @@ func test_every_weapon_has_reload_sounds() -> String:
 		var data: Resource = Armory.WEAPONS[id]
 		if bool(data.get("blade")):
 			continue
-		if data.get("reload_start_sound") == null or data.get("reload_end_sound") == null:
+		# 한 발씩 넣는 총은 시작음 대신 넣을 때마다 소리가 난다(player.gd의 shell_loaded).
+		var starts: bool = data.get("reload_start_sound") != null or data.call("loads_shells")
+		if not starts or data.get("reload_end_sound") == null:
 			return "%s has no reload sounds" % data.get("display_name")
 	return ""
 
