@@ -1,11 +1,10 @@
-[gd_resource type="Resource" load_steps=3 format=3]
+[gd_resource type="Resource" load_steps=2 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
-[ext_resource type="PackedScene" path="res://game/weapons/models/knife_k7.glb" id="2_model"]
 
 [resource]
 script = ExtResource("1_data")
-model = ExtResource("2_model")
+model_path = "res://game/weapons/models/knife_k7.glb"
 grip_elbow = Vector3(0.1, -0.2, 0.5)
 grip_point = Vector3(0.03, -0.105, 0.125)
 support_point = Vector3(-0.2, -0.32, 0.12)

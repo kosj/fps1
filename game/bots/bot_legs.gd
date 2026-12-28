@@ -22,6 +22,8 @@ var heading := Vector3.ZERO
 ## 막혀서 포기했다. 읽는 쪽이 다른 곳을 고른 뒤 끈다.
 var gave_up := false
 
+## 길을 고르는 취향. 봇마다 다르고, 같은 --seed면 같다(객체 번호를 쓰면 실행할 때마다 달라진다).
+var _taste := randi()
 var _path: Array = []
 var _goal := Vector3.INF
 var _age := 0.0
@@ -95,7 +97,7 @@ func _next_point(view: BotView, goal: Vector3) -> Vector3:
 	_age += view.delta
 	var drift := maxf(view.feet.distance_to(goal) * GOAL_DRIFT, GOAL_DRIFT_MIN)
 	if _path.is_empty() or _goal.distance_to(goal) > drift or _age > REPATH_TIME:
-		_path = view.navigator.call("path", view.feet, goal, get_instance_id())
+		_path = view.navigator.call("path", view.feet, goal, _taste)
 		_goal = goal
 		_age = 0.0
 	while _path.size() > 1 and flat(view.feet, _path[0]) < NODE_RADIUS \

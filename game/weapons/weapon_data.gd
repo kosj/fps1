@@ -1,6 +1,8 @@
 extends Resource
 ## 무기 한 종의 밸런스 데이터. 코드 수정 없이 .tres 파일로 조정한다.
 
+const GunModels := preload("res://game/weapons/gun_models.gd")
+
 @export var display_name := "Rifle"
 @export var automatic := true
 ## 칼: 쏘지 않고, 발사 버튼이 근접 공격이 된다.
@@ -30,8 +32,10 @@ extends Resource
 @export_group("Model")
 ## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "revolver", "shells", "bolt", "belt".
 @export var reload_style := "mag"
-## 1인칭 모델(GLB). body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
-@export var model: PackedScene
+## 1인칭 모델(GLB)의 경로. body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
+## 웹은 총 모델을 늦게 받으므로 데이터와 함께 읽지 않는다. 꺼내 쓸 때는 model을 부른다: 아직 없으면
+## 대신할 모델이 나온다(gun_models.gd).
+@export_file("*.glb") var model_path := ""
 ## 정조준할 때 화면 중앙에 올 조준선 높이(총열 축 기준, m).
 @export var sight_height := 0.085
 ## 조준경을 올리는 기준 높이(총열 축 기준, m). 가늠자의 조준선보다 조금 낮다(attachments.gd).
@@ -131,6 +135,10 @@ var muzzle := 0
 var extended_mag := false
 ## 소음기: 쏴도 적 미니맵에 뜨지 않고 총소리가 작다.
 var suppressed := false
+## 총 모델의 장면(아직 받지 못한 웹에서는 대신할 모델).
+var model: PackedScene:
+	get:
+		return GunModels.scene(model_path)
 
 
 ## 쏜 뒤 손으로 넘기는 총인지(산탄총 펌프, 저격총 노리쇠).

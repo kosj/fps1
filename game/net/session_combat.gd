@@ -47,10 +47,8 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	if not wall.is_empty():
 		reach = origin.distance_to(wall["position"])
 
-	var now := float(_session.tick_number())
-	var rewind_tick := clampf(view_tick, now - Protocol.MAX_REWIND_TICKS, now) if lag_comp else now
 	var custom = _session.rules().custom
-	var found := Authority.find_target(peers, shooter_id, origin, direction, reach, rewind_tick,
+	var found := Authority.find_target(peers, shooter_id, origin, direction, reach, _rewind_tick(),
 		custom.friendly_fire())
 	var best_id: int = found[0]
 	var distance: float = found[1]
@@ -65,6 +63,12 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	hit[1] = bool(hit[1]) or headshot
 	hit[2] = origin + direction * distance
 	_shot_hits[best_id] = hit
+
+
+## 상대 위치를 되감을 틱. 총과 근접 공격이 함께 쓴다.
+func _rewind_tick() -> float:
+	var now := float(_session.tick_number())
+	return clampf(view_tick, now - Protocol.MAX_REWIND_TICKS, now) if lag_comp else now
 
 
 ## 한 번 쏜 탄이 모두 지나갔다. 맞은 사람마다 피해와 맞힘 알림을 한 번씩만 준다.
@@ -215,7 +219,7 @@ func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
 	if not peers.has(id):
 		return
 	var hit := Authority.melee_target(peers, id, origin, direction,
-		_session.rules().custom.friendly_fire())
+		_session.rules().custom.friendly_fire(), _rewind_tick())
 	if not hit.is_empty():
 		_session.stats["melee_hits"] += 1
 		# 체력이 늘어난 규칙에서도 한 번에 쓰러뜨린다(저거넛은 제외).

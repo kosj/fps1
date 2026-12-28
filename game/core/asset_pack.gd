@@ -1,13 +1,18 @@
 extends Node
 ## 웹 빌드는 에셋(텍스처, 모델, 소리, 글꼴)을 본 팩과 따로 받는다(tools/web/make_asset_pack.gd).
-## - 시작할 때: 무거운 팩(모델, 음악)과 가벼운 팩(효과음, 음성, UI). 페이지가 미리 받아 두면 다른 무엇이
+## - 시작할 때: 무거운 팩(병사, 처음 드는 총)과 가벼운 팩(효과음, UI). 페이지가 미리 받아 두면 다른 무엇이
 ##   에셋을 읽기 전에 여기서 끼워 넣는다. 그래서 자동 로드 목록의 맨 앞에 둔다.
 ## - 맵을 고를 때: 그 맵의 팩(fetch_map). 페이지의 window.fps1이 받아서 엔진의 파일 시스템에 놓는다
 ##   (tools/web/stage_site.py).
+## - 메뉴와 경기 뒤에서: 음악, 음성, 나머지 총을 하나씩(LATER). 오면 "late_assets" 그룹의 late_asset(팩 이름)을
+##   부른다. 그때까지는 없는 채로 돌아야 한다: 음악은 조용하고, 총은 소총이 대신 들린다(gun_models.gd).
 ## 데스크톱과 서버 빌드는 에셋이 본 팩에 들어 있어서 할 일이 없다.
 
 const OldSave := preload("res://game/core/old_save.gd")
+const GunModels := preload("res://game/weapons/gun_models.gd")
 const BOOT := ["heavy", "light"]
+## 늦게 받는 팩을 살피는 간격(초).
+const POLL := 0.25
 ## 받기에 실패하면 이만큼 쉬고 다시 받는다(초).
 const RETRY := 3.0
 const TRIES := 5
@@ -17,6 +22,8 @@ static var mounted := false
 static var _mounted_packs := {}
 ## 맵 이름 -> 필요한 팩 이름들. 웹이 아니면 비어 있다.
 static var _maps := {}
+
+var _until_poll := 0.0
 
 
 func _init() -> void:
@@ -31,6 +38,28 @@ func _init() -> void:
 		str(JavaScriptBridge.eval("JSON.stringify(window.fps1 ? fps1.maps : {})", true)))
 	if listed is Dictionary:
 		_maps = listed
+
+
+## 늦게 받을 것이 남아 있는 동안만 돈다(웹에서만).
+func _process(delta: float) -> void:
+	_until_poll -= delta
+	if _until_poll > 0.0:
+		return
+	_until_poll = POLL
+	var news: Variant = null
+	if OS.has_feature("web"):
+		news = JSON.parse_string(
+			str(JavaScriptBridge.eval("window.fps1 ? fps1.background() : 'null'", true)))
+	if not news is Dictionary:
+		set_process(false)
+		return
+	for pack: String in news["ready"]:
+		if _mounted_packs.has(pack) or not _mount(pack):
+			continue
+		if pack.begins_with("gun_"):
+			GunModels.warm_up([GunModels.path_of(pack)])
+		get_tree().call_group(&"late_assets", &"late_asset", pack)
+	set_process(int(news["left"]) > 0)
 
 
 ## 팩에 담긴 에셋의 "uid://... res://경로" 목록 경로.
