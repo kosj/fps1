@@ -24,13 +24,18 @@ vec3 fire_color(float heat, float soot) {
 	return mix(color, vec3(1.8, 1.7, 1.45), smoothstep(0.7, 1.0, heat));
 }
 
+// 섬광탄의 빛: 하얀 속에서 푸르스름한 둘레로 천천히 식는다. 넓은 흰 원판으로 뭉개지지 않는다.
+vec3 flash_color(float heat) {
+	return mix(vec3(0.36, 0.55, 1.0), vec3(1.7, 1.75, 1.8), smoothstep(0.12, 0.7, heat));
+}
+
 // 그림 한 점을 색과 가림으로. tint 물체 색, glow 열의 세기(음수면 흰 섬광).
 vec4 fx_color(vec4 texel, vec3 tint, float opacity, float glow) {
 	float hot = clamp(texel.g * abs(glow), 0.0, 1.0);
-	float flame = smoothstep(0.03, 0.4, hot);
+	float flame = glow < 0.0 ? smoothstep(0.0, 0.8, hot) : smoothstep(0.03, 0.4, hot);
 	float cover = clamp(max(texel.a, flame), 0.0, 1.0);
 	vec3 body = tint * air_light * (texel.r / max(texel.a, 0.02));
-	vec3 bright = glow < 0.0 ? vec3(1.5) * smoothstep(0.0, 0.5, hot) + 0.6 : fire_color(hot, smoothstep(0.1, 0.6, texel.a - texel.g));
+	vec3 bright = glow < 0.0 ? flash_color(hot) : fire_color(hot, smoothstep(0.1, 0.6, texel.a - texel.g));
 	vec3 color = mix(body, bright, flame);
 	if (!OUTPUT_IS_SRGB) {
 		color = pow(color, vec3(2.2));

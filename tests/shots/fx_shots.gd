@@ -12,7 +12,9 @@ const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 ## 터지고 나서 찍는 때(틱).
 const BLAST_AT := [2, 5, 11, 24, 50, 100]
-const FLASH_VIEW := 3
+const FLASH_AT := [3, 8, 24]
+## LR-12의 무기 번호(game/weapons/armory.gd의 WEAPONS).
+const SNIPER := 3
 const KINDS := ["wall", "container", "crate", "ground", "brick", "snow", "shed_glass"]
 
 var _zone: Node3D
@@ -34,9 +36,10 @@ func _make_plan() -> Array:
 			plan.append([at + after, "%s_%03d" % [name, after]])
 		at += 300
 	plan.append([at, _flashbang])
-	plan.append([at + FLASH_VIEW, "flashbang"])
+	for after: int in FLASH_AT:
+		plan.append([at + after, "flashbang" if after == FLASH_AT[0] else "flashbang_%03d" % after])
 	at += 200
-	for step: Array in [["hip", 0], ["ads", 0], ["shotgun", 2], ["sniper", 6]]:
+	for step: Array in [["hip", 0], ["ads", 0], ["shotgun", 2], ["sniper", SNIPER]]:
 		plan.append([at, _arm.bind(step[1], step[0] != "hip")])
 		plan.append([at + 50, _press.bind("fire")])
 		plan.append([at + 51, "muzzle_%s" % step[0]])

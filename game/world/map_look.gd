@@ -65,6 +65,7 @@ static func _tune_environment(map: Node3D) -> void:
 ## map 아래에서 Surfaces 재질을 쓰는 메시를 재질과 구역별로 합친다.
 static func merge(map: Node3D) -> void:
 	var groups := {}
+	var paints := _paints(map)
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		var instance := found as MeshInstance3D
 		if instance.mesh == null or not instance.is_visible_in_tree():
@@ -86,11 +87,12 @@ static func merge(map: Node3D) -> void:
 			var place := map.global_transform.affine_inverse() * instance.global_transform
 			for part: Array in _parts(instance, surface, place):
 				var at: Vector3 = (part[0] as Transform3D).origin
+				var shown: Variant = kind if painted else _painted_as(paints, kind, at)
 				var cell := Vector2i(floori(at.x / CHUNK + 0.5), floori(at.z / CHUNK + 0.5))
 				# 칠한 것은 가볍고 색마다 흩어져 있어, 구역으로 나누면 호출만 는다.
 				if painted:
 					cell = Vector2i.ZERO
-				var key := [kind, material.get_meta("variant", ""), square, casts, cell]
+				var key := [shown, material.get_meta("variant", ""), square, casts, cell]
 				if not groups.has(key):
 					groups[key] = []
 				groups[key].append(part)
@@ -102,6 +104,29 @@ static func merge(map: Node3D) -> void:
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		if found.has_meta("merged"):
 			found.queue_free()
+
+
+## 건물마다 다른 칠: maps/<맵>/decor_<맵>.gd의 PAINTS는 [원래 재질, 구역(AABB), 보일 재질]의 목록이다.
+## 보이는 것만 바뀐다. 충돌, 탄흔, 구운 빛은 맵의 배치 표에 적힌 재질을 따른다.
+static func _paints(map: Node3D) -> Array:
+	var path := Props.decor_path(map.scene_file_path)
+	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
+		return []
+	var both: Array = (load(path) as Script).get_script_constant_map().get("PAINTS", [])
+	for item: Array in both.duplicate():
+		var area: AABB = item[1]
+		var far := Vector3(-area.end.x, area.position.y, -area.end.z)
+		if map.get("reflect") == true:
+			far.x = area.position.x
+		both = both + [[item[0], AABB(far, area.size), item[2]]]
+	return both
+
+
+static func _painted_as(paints: Array, kind: String, at: Vector3) -> String:
+	for item: Array in paints:
+		if item[0] == kind and (item[1] as AABB).has_point(at):
+			return item[2]
+	return kind
 
 
 ## 메시 하나를 합칠 조각으로: 상자는 [자리, 크기], 다른 모양은 [자리, 메시, 표면 번호].
@@ -128,13 +153,8 @@ static func _add_group(map: Node3D, key: Array, items: Array) -> void:
 		instance.mesh = _merged_boxes(items, Surfaces.bevel(kind))
 		instance.material_override = Surfaces.boxes(kind)
 	else:
-		var tool := SurfaceTool.new()
-		for item: Array in items:
-			tool.append_from(item[1], item[2], item[0])
-		instance.mesh = tool.commit()
-		instance.material_override = (
-			Surfaces.frame(kind) if key[1] == "frame" else Surfaces.material(kind)
-		)
+		instance.mesh = _merged_models(items)
+		instance.material_override = Surfaces.look(kind, key[1])
 	_place(map, instance, key[3])
 
 
@@ -144,6 +164,22 @@ static func _place(map: Node3D, instance: MeshInstance3D, casts: bool) -> void:
 		WorldLight.cast_static(instance)
 	else:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## 모델들을 메시 하나로 합친다. 모델마다 다른 0~1 값을 정점 색의 빨강에 적고 알파를 0으로 두면
+## 셰이더(surface.gdshaderinc)가 그 값으로 색을 조금씩 달리한다: 같은 컨테이너가 나란히 서지 않는다.
+static func _merged_models(items: Array) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	for item: Array in items:
+		var arrays := (item[1] as Mesh).surface_get_arrays(item[2])
+		var colors := PackedColorArray()
+		colors.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		colors.fill(Color(Surfaces.mark_at((item[0] as Transform3D).origin), 0.0, 0.0, 0.0))
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var part := ArrayMesh.new()
+		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		tool.append_from(part, 0, item[0])
+	return tool.commit()
 
 
 ## 상자들을 모서리를 깎은 메시 하나로 만든다. 정점 자료의 뜻은 surface.gdshaderinc의 BOXES 참고.
@@ -178,12 +214,15 @@ class BoxBuilder:
 	var _sizes := PackedVector2Array()
 	var _colors := PackedColorArray()
 	var _indices := PackedInt32Array()
+	## 지금 넣는 상자가 파 놓은 수로의 바닥에 섰으면 1: 때를 재는 땅이 다르다(above_floor).
+	var _sunk := 0.0
 
 	func add(place: Transform3D, size: Vector3, wanted_bevel: float) -> void:
 		var half := size * 0.5
 		var cut := minf(wanted_bevel, minf(half.x, minf(half.y, half.z)) * 0.3)
-		# 자리에서 정한 0~1 값: 같은 종류라도 상자마다 색과 무늬 자리가 조금 다르다.
-		var mark := fposmod(sin(place.origin.dot(Vector3(12.99, 78.23, 37.72))) * 43758.5453, 1.0)
+		var mark := Surfaces.mark_at(place.origin)
+		var foot := place.origin.y - (place.basis * half).abs().y
+		_sunk = 1.0 if foot < -0.05 else 0.0
 		for face: Array in FACES:
 			_face(place, half, cut, face, mark)
 		for a in 3:
@@ -211,7 +250,7 @@ class BoxBuilder:
 			_normals.append(normal)
 			_uvs.append(at + extent)
 			_sizes.append(extent * 2.0)
-			_colors.append(Color(mark, 0.0, 0.0))
+			_colors.append(Color(mark, 0.0, _sunk))
 		_indices.append_array([start, start + 1, start + 2, start, start + 2, start + 3])
 
 	## 두 면 사이의 빗면. axes는 [첫 면의 축, 둘째 면의 축, 모서리가 뻗은 축].
@@ -250,7 +289,7 @@ class BoxBuilder:
 		_normals.append((place.basis * normal).normalized())
 		_uvs.append(Vector2.ZERO)
 		_sizes.append(Vector2.ONE)
-		_colors.append(Color(mark, 1.0, 0.0))
+		_colors.append(Color(mark, 1.0, _sunk))
 
 	## 앞면(시계 방향)이 정점 법선 쪽을 보게 순서를 맞춘다.
 	func _triangle(a: int, b: int, c: int) -> void:

@@ -6,6 +6,11 @@ const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
 const Props := preload("res://game/world/props.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
+const ContainerMarks := preload("res://game/world/container_marks.gd")
+const Rooms := preload("res://game/world/rooms.gd")
+const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
+const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
+const Snow := preload("res://maps/outpost/outpost_snow.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MAPS := ["depot", "compound", "outpost", "harbor", "refinery"]
@@ -64,6 +69,97 @@ func test_layout_hash_changes_with_boxes_and_sun() -> String:
 		return "moving a box must change the hash"
 	if first == WorldLight.layout_hash(boxes, Vector3.BACK):
 		return "turning the sun must change the hash"
+	return ""
+
+
+## 스텐실 한 장에 모은 칸끼리 겹치면 회사 이름 옆에 엉뚱한 조각이 함께 찍힌다.
+func test_container_stencils_do_not_overlap() -> String:
+	var names: Array = ContainerMarks.CELLS.keys()
+	var sheet := Rect2(Vector2.ZERO, Image.load_from_file(
+		ProjectSettings.globalize_path(ContainerMarks.ATLAS)).get_size())
+	for index in names.size():
+		var cell: Rect2 = ContainerMarks.CELLS[names[index]]
+		if not sheet.encloses(cell):
+			return "%s leaves the sheet" % names[index]
+		for other in range(index + 1, names.size()):
+			if cell.intersects(ContainerMarks.CELLS[names[other]]):
+				return "%s overlaps %s" % [names[index], names[other]]
+	return ""
+
+
+## 방 안의 덧칠은 방을 바라보는 면에만, 방 안에서만 입힌다. 바깥 면과 문틀은 원래 재질이다.
+func test_room_paint_covers_only_the_inside() -> String:
+	var area := AABB(Vector3(-2.0, 0.0, -3.0), Vector3(4.0, 3.0, 6.0))
+	# x = 2에 선 벽. 방보다 길어 양끝이 밖으로 나간다.
+	var faces := Rooms.faces(area, Vector3(2.2, 1.5, 0.0), Vector3(0.4, 3.0, 9.0))
+	if faces.size() != 1:
+		return "one wall of the room gave %d faces" % faces.size()
+	var low: Vector3 = faces[0][1]
+	var high: Vector3 = faces[0][2]
+	if faces[0][0] != Vector3.LEFT or low.z != -3.0 or high.z != 3.0:
+		return "the face looks %s from %s to %s" % faces[0]
+	if not is_equal_approx(low.x, 2.0) or not is_equal_approx(high.x, 2.0):
+		return "the paint floats off the wall at x %.2f" % low.x
+	# 방 한가운데의 칸막이는 네 면이 다 보인다. 방 밖의 벽은 하나도 보이지 않는다.
+	if Rooms.faces(area, Vector3(0.0, 1.5, 0.0), Vector3(0.4, 3.0, 2.0)).size() != 4:
+		return "a partition shows all four sides"
+	if not Rooms.faces(area, Vector3(5.0, 1.5, 0.0), Vector3(0.4, 3.0, 2.0)).is_empty():
+		return "a wall outside was painted"
+	return ""
+
+
+## Compound의 테두리, 선반, 자루, 홈통은 맵의 벽에 붙어 있어야 한다(맵을 고치면 여기서 걸린다).
+func test_compound_fittings_hang_on_walls() -> String:
+	var map := _map("compound")
+	var boxes := _boxes(map)
+	var faults: PackedStringArray = []
+	for hole: Array in CompoundRooms.HOLES:
+		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(hole[2])), hole[0])
+		var side := (hole[1] as Vector2).x * 0.5
+		if _solid(place * Vector3(0, 0, -0.2), boxes, map.ARENA):
+			faults.append("hole %s is walled up" % hole[0])
+		for x: float in [-side - 0.08, side + 0.08]:
+			if not _solid(place * Vector3(x, 0, -0.2), boxes, map.ARENA):
+				faults.append("hole %s has no wall beside it" % hole[0])
+	var hung := []
+	for item: Array in CompoundRooms.SHELVES + CompoundRooms.SPOUTS:
+		hung.append([item[0], item[-1]])
+	for row: Array in CompoundRooms.SACKS:
+		hung.append([(row[0] as Vector3) + Vector3.UP * 0.2, row[1]])
+	for item: Array in hung:
+		var place := Transform3D(Basis(Vector3.UP, deg_to_rad(item[1])), item[0])
+		var back := _solid(place * Vector3(0, -0.1, -0.1), boxes, map.ARENA)
+		if not back or _solid(place * Vector3(0, -0.1, 0.12), boxes, map.ARENA):
+			faults.append("%s is off its wall" % item[0])
+	map.free()
+	return "; ".join(faults)
+
+
+func test_depot_shelves_are_found_in_the_layout() -> String:
+	var map := _map("depot")
+	var boxes: Array = map.half_boxes.duplicate()
+	map.free()
+	var racks := DepotRooms.racks(boxes)
+	if racks.is_empty():
+		return "no shelf in the warehouse or the office"
+	for rack: Array in racks:
+		if (rack[1] as Vector3).y > 3.0:
+			return "a wall was taken for a shelf: %s" % [rack]
+	return ""
+
+
+## 쌓인 눈은 정강이보다 낮고, 막사 안과 막힌 자리에는 없다.
+func test_snow_banks_stay_low_and_out_of_the_way() -> String:
+	for index in 200:
+		var spot := Vector3(index * 0.37 - 30.0, 0.0, index * 0.91 - 80.0)
+		var tall := Snow.height_at([], spot, Vector3.BACK)
+		if tall < 0.0 or tall > 0.45:
+			return "a bank %.2f m high at %s" % [tall, spot]
+	if Snow.height_at([], Vector3(-18.0, 0.0, 12.0), Vector3.BACK) != 0.0:
+		return "it snowed inside the cabin"
+	var crate := [[Vector3(0.0, 0.6, 0.5), Vector3(2.0, 1.2, 1.0), "crate"]]
+	if Snow.height_at(crate, Vector3.ZERO, Vector3.BACK) != 0.0:
+		return "the snow lies inside a crate"
 	return ""
 
 

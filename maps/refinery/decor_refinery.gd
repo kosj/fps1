@@ -15,6 +15,7 @@ const RUST := Color(0.44, 0.28, 0.18)
 const DARK := Color(0.13, 0.13, 0.14)
 const RED := Color(0.46, 0.20, 0.14)
 const WHITE := Color(0.82, 0.81, 0.77)
+const LAMP := Color(2.6, 2.3, 1.7)
 
 ## 증류탑(maps/refinery/refinery.gd의 HALF_ROUNDS): 자리, 반지름, 높이.
 const COLUMN := Vector3(-3.4, 0.0, 4.0)
@@ -228,7 +229,8 @@ static func _crossover(work: Sculpt) -> void:
 static func _pipe_runs(work: Sculpt) -> void:
 	for run: Array in [
 		[Vector3(10.64, 3.02, 8.0), Vector3(10.64, 3.02, 22.0), 0.1, PIPE],
-		[Vector3(10.6, 6.05, 7.9), Vector3(10.6, 6.05, 22.1), 0.12, RUST],
+		# 이름판(S CONTROL, 윗변 6.1 m)보다 위로 지난다.
+		[Vector3(10.6, 6.29, 7.9), Vector3(10.6, 6.29, 22.1), 0.12, RUST],
 		[Vector3(-31.8, 3.75, 2.0), Vector3(-31.8, 3.75, 38.0), 0.1, PIPE],
 		[Vector3(-31.8, 3.5, 2.0), Vector3(-31.8, 3.5, 38.0), 0.07, RUST],
 	]:
@@ -238,6 +240,15 @@ static func _pipe_runs(work: Sculpt) -> void:
 		for index in 7:
 			var spot := from.lerp(to, (index + 0.5) / 7.0)
 			work.box(spot, Vector3(0.3, 0.3, 0.08), DARK)
+
+
+## 배수로 벽의 방수등: 받침, 밝은 유리, 쇠 울.
+static func _bulkhead(work: Sculpt, at: Vector3, out: Vector3) -> void:
+	var turn := Basis(Vector3.UP.cross(out), Vector3.UP, out)
+	work.box(at, Vector3(0.34, 0.17, 0.06), DARK, turn)
+	work.box(at + out * 0.045, Vector3(0.27, 0.11, 0.05), LAMP, turn)
+	for x: float in [-0.09, 0.0, 0.09]:
+		work.box(at + turn * Vector3(x, 0.0, 0.075), Vector3(0.012, 0.13, 0.012), DARK, turn)
 
 
 ## 배수로: 턱의 쇠테와 노란 띠, 벽에 붙은 관과 받침, 물이 흐른 자국 줄. 벽에서 15 cm 안쪽으로만 나온다.
@@ -256,7 +267,7 @@ static func _channel(work: Sculpt) -> void:
 		work.box(center - inward * 0.22 + Vector3.UP * 0.006, line, YELLOW)
 		var wet := center + inward * 0.012 - Vector3.UP * 1.62
 		var stain := Vector3(0.02, 0.34, long) if along_z else Vector3(long, 0.34, 0.02)
-		work.box(wet, stain, Color(0.16, 0.17, 0.13))
+		work.box(wet, stain, Color(0.27, 0.28, 0.23))
 		for run: Array in [[-0.62, 0.09, PIPE], [-0.88, 0.06, RUST]]:
 			var off := inward * 0.12 + Vector3.UP * float(run[0])
 			work.tube(from + off, to + off, run[1], run[2], -1.0, 8)
@@ -265,3 +276,5 @@ static func _channel(work: Sculpt) -> void:
 			var spot := from.lerp(to, share) + inward * 0.08 - Vector3.UP * 0.74
 			var clamp_size := Vector3(0.16, 0.5, 0.08) if along_z else Vector3(0.08, 0.5, 0.16)
 			work.box(spot, clamp_size, DARK)
+			if index % 2 == 0:
+				_bulkhead(work, spot + inward * -0.04 + Vector3.UP * 0.44, inward)

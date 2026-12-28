@@ -20,6 +20,8 @@ const FACES := [
 ## 칠의 밝기에 곱하는 값. 텍스처를 입힌 맵 재질 옆에서 새로 칠한 것처럼 떠 보이지 않게 맞춘다.
 const TONE := 0.72
 
+## 땅보다 낮은 수로 바닥에 선 것이면 참: 재질이 튄 흙을 땅이 아니라 수로 바닥에서부터 잰다.
+var sunk := false
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -48,6 +50,28 @@ func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -
 		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			_add(center + turn * (out + side * corner.x + up * corner.y), turn * face[0], color)
 		_quad(first, first + 1, first + 2, first + 3)
+
+
+## 면에 붙은 판: 뒷면이 없는 상자(삼각형 열). turn의 z가 바깥 방향이다.
+func plate(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
+	var half := size * 0.5
+	face(center + turn.z * half.z, Vector2(size.x, size.y), color, turn)
+	for side: Array in [[turn.x, turn.y, half.x, size.y], [turn.y, -turn.x, half.y, size.x]]:
+		for way: float in [-1.0, 1.0]:
+			var out: Vector3 = side[0] * way
+			var up: Vector3 = side[1]
+			var spot := center + out * float(side[2])
+			face(spot, Vector2(size.z, side[3]), color, Basis(up.cross(out), up, out))
+
+
+## 앞에서만 보이는 네모 한 장(삼각형 둘). 살창의 살처럼 많고 뒤가 안 보이는 것에 쓴다.
+## turn의 z가 바깥 방향이다.
+func face(center: Vector3, size: Vector2, color: Color, turn := Basis.IDENTITY) -> void:
+	var first := _vertices.size()
+	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var spot := Vector3(corner.x * size.x * 0.5, corner.y * size.y * 0.5, 0.0)
+		_add(center + turn * spot, turn.z, color)
+	_quad(first, first + 1, first + 2, first + 3)
 
 
 ## 두 점을 잇는 네모 각재.
@@ -197,7 +221,8 @@ func _cap(
 func _add(point: Vector3, normal: Vector3, color: Color) -> void:
 	_vertices.append(_place * point)
 	_normals.append((_tilt * normal).normalized())
-	_colors.append(Color(color.r * TONE, color.g * TONE, color.b * TONE))
+	var foot := 0.0 if sunk else 1.0
+	_colors.append(Color(color.r * TONE, color.g * TONE, color.b * TONE, foot))
 
 
 func _quad(a: int, b: int, c: int, d: int) -> void:

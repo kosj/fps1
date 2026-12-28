@@ -9,6 +9,7 @@ const Sculpt := preload("res://game/world/sculpt.gd")
 const Vehicles := preload("res://game/world/vehicles.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Snow := preload("res://maps/outpost/outpost_snow.gd")
 
 const STEEL := Color(0.45, 0.47, 0.50)
 const DARK := Color(0.12, 0.13, 0.15)
@@ -142,6 +143,7 @@ static func build(map: Node3D) -> void:
 	_mast(work)
 	_signals(work)
 	work.finish(map, "RadioMast", 0.6)
+	Snow.add(map)
 	snow.finish(map, "Drifts", 0.9, false, Surfaces.material("roof_snow"))
 	for turn: float in [0.0, 180.0]:
 		var out := Basis(Vector3.UP, deg_to_rad(turn)) * Vector3(0.0, 7.3, 2.0)

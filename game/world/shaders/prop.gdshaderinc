@@ -32,7 +32,7 @@ void fragment() {
 		vec3 n = normalize(world_normal);
 		vec3 color = texture(sheet, UV).rgb * paint;
 		// 바닥에 가까울수록 흙먼지가 앉는다.
-		float dust = exp(-max(world_position.y, 0.0) * 5.0) * 0.35;
+		float dust = exp(-above_floor(world_position.y) * 5.0) * 0.35;
 		color = mix(color, color * vec3(0.62, 0.56, 0.48), dust);
 #ifndef LOW_GRAPHICS
 		vec3 bumps = texture(relief, UV).rgb;

@@ -8,6 +8,7 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Kit := preload("res://maps/arena_kit.gd")
 const RailCars := preload("res://game/world/rail_cars.gd")
+const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
 
 const YELLOW := Color(0.80, 0.60, 0.14)
 const DARK := Color(0.13, 0.13, 0.14)
@@ -147,6 +148,7 @@ static func build(map: Node3D) -> void:
 	work.at(Transform3D.IDENTITY)
 	_hoist(work)
 	work.finish(map, "Gantry")
+	DepotRooms.build(map)
 	# 두 진영에서 읽히는 이름판. 크레인의 보에 붙는다.
 	Kit.add_sign(map, Vector3(-3.6, 9.6, 5.0), 0.0, "EASTLINE FREIGHT", 0.62, NIGHT)
 	Kit.add_sign(map, Vector3(3.6, 9.6, -5.0), 180.0, "EASTLINE FREIGHT", 0.62, NIGHT)

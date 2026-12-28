@@ -4,6 +4,8 @@ extends Node3D
 ## 장마다 하늘 자리를 희게 칠한 <이름>_sky.png도 남긴다(밝기 검사 check_luma.py가 하늘을 뺀다).
 ## 장마다 그리기 호출과 삼각형 수를 VIEW 줄로 적는다. --views=1,3은 그 장만, --low는 저사양 그래픽으로 찍는다.
 ## --at=x,y,z,x,y,z/...는 적은 자리(카메라, 바라보는 곳)에서만 찍는다. 맵을 고치며 볼 때 쓴다.
+## --soldiers=x,y,z,각도/...는 적은 자리에 군인을 더 세운다(어두운 곳의 적이 보이는지 본다). --plain은 하늘을
+## 칠한 그림을 만들지 않아 두 배 빠르다.
 ## --menu는 메뉴에 쓰는 맵 사진의 자리(MENU)에서 군인 없이 찍는다. 줄이기는 menu_pictures.py가 한다.
 const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
@@ -65,6 +67,7 @@ const MENU_FOV := 58.0
 var _frame := 0
 var _view := 0
 var _masking := false
+var _plain := false
 var _environment: Environment
 var _exposure := 1.0
 var _cam: Camera3D
@@ -99,11 +102,17 @@ func _ready() -> void:
 		_shown = Array(wanted).map(func(text: String) -> int: return int(text))
 	else:
 		_shown = range(_views.size())
+	_plain = args.has("plain")
 	# 크기 비교용 군인 둘.
-	for spot: Vector3 in [] if for_menu else [Vector3(-3, 0, 22), Vector3(4, 0, 14)]:
+	var posts: Array = [] if for_menu else [[-3.0, 0.0, 22.0, 0.0], [4.0, 0.0, 14.0, 0.0]]
+	if args.has("soldiers"):
+		for one in str(args["soldiers"]).split("/"):
+			posts.append(Array(one.split_floats(",")))
+	for post: Array in posts:
 		var soldier := RemoteAvatar.new()
 		add_child(soldier)
-		soldier.position = spot
+		soldier.position = Vector3(post[0], post[1], post[2])
+		soldier.rotation.y = deg_to_rad(post[3])
 	# 군인도 저사양 모습으로 만들어진 뒤에 설정을 되돌린다.
 	Settings.forget(Settings.LOW_GRAPHICS)
 	_cam = Camera3D.new()
@@ -141,7 +150,10 @@ func _process(_delta: float) -> void:
 		print("VIEW %s %d draws %d tris %d" % [_map_name, _shown[_view],
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-		_mask(true)
+		if not _plain:
+			_mask(true)
+			return
+		_next()
 		return
 	image.resize(image.get_width() / 2, image.get_height() / 2, Image.INTERPOLATE_NEAREST)
 	for y in image.get_height():
@@ -152,6 +164,10 @@ func _process(_delta: float) -> void:
 	image.convert(Image.FORMAT_L8)
 	image.save_png(path + "_sky.png")
 	_mask(false)
+	_next()
+
+
+func _next() -> void:
 	_view += 1
 	if _view >= _shown.size():
 		get_tree().quit()
