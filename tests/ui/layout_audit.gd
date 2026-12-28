@@ -3,9 +3,11 @@ extends RefCounted
 ## - 글자가 칸보다 길어 잘림(끝을 ...으로 줄이도록 정한 칸은 may_trim이 있어야 한다)
 ## - 화면 밖으로 나간 글자와 단추, 단추나 판 밖으로 삐져나온 내용
 ## - 서로 겹치는 단추·슬라이더·입력칸, 너무 작은 글자, 손가락으로 누르기에 작은 단추
+## - 바탕과 밝기가 비슷해 읽기 어려운 글자(contrast_audit.gd)
 ## 스크롤 칸 안에서는 스크롤로 볼 수 있는 방향으로 넘치는 것은 괜찮다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const ContrastAudit := preload("res://tests/ui/contrast_audit.gd")
 const SLACK := 1.5
 
 var min_font := 14
@@ -27,6 +29,7 @@ func check(root: Node, screen: Vector2) -> PackedStringArray:
 			var shared: Rect2 = (_targets[index][1] as Rect2).intersection(_targets[other][1])
 			if shared.size.x > SLACK and shared.size.y > SLACK:
 				_report("%s overlaps %s" % [_targets[index][0], _targets[other][0]])
+	problems.append_array(ContrastAudit.new().check(root, _screen))
 	return problems
 
 

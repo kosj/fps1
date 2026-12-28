@@ -1,11 +1,13 @@
 extends PanelContainer
-## 키 하나를 그린 작은 자판 모양(도움말, 팁, 킬스트릭 칸). 글자는 지금 정해 둔 키를 따른다.
+## 키 하나를 그린 작은 자판 모양(도움말, 팁, 킬스트릭 칸).
+## of_action으로 만들면 글자가 정해 둔 키를 따르고, 키보드와 패드를 바꿔 쥘 때마다 스스로 바뀐다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const KeyBindings := preload("res://game/core/key_bindings.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
 
 var _label: Label
+var _action := ""
 
 
 func _init(text := "", size := UiStyle.SIZE_XS) -> void:
@@ -18,6 +20,23 @@ func _init(text := "", size := UiStyle.SIZE_XS) -> void:
 	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_label.custom_minimum_size.x = 12.0
 	add_child(_label)
+
+
+## 이 동작에 정해 둔 키를 늘 따라가는 자판.
+static func of_action(action: String, size := UiStyle.SIZE_XS) -> PanelContainer:
+	var made := new(key_of(action), size)
+	made._action = action
+	return made
+
+
+func _ready() -> void:
+	if not _action.is_empty():
+		InputSetup.follow_device(self, refresh)
+
+
+## 동작에 정해 둔 키를 다시 읽는다(키를 바꿨을 때).
+func refresh() -> void:
+	set_text(key_of(_action))
 
 
 func set_text(text: String) -> void:

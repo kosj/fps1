@@ -55,7 +55,7 @@ func _init() -> void:
 	_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bottom.add_child(_name)
 	for item: Array in [["grenade", "bomb"], ["tactical", "bolt"]]:
-		var cap := KeyCap.new(KeyCap.key_of(item[0]))
+		var cap := KeyCap.of_action(item[0])
 		var icon := UiStyle.icon(item[1], UiStyle.SIZE_S)
 		var number := UiStyle.label("0", UiStyle.SIZE_S, UiStyle.TEXT, UiStyle.FONT_BOLD)
 		number.custom_minimum_size.x = 14.0
@@ -83,7 +83,7 @@ func set_weapon(weapon_id: int, slot: int) -> void:
 	if _revision != Settings.revision:
 		_revision = Settings.revision
 		for action: String in _throwables:
-			(_throwables[action][0] as KeyCap).set_text(KeyCap.key_of(action))
+			(_throwables[action][0] as KeyCap).refresh()
 
 
 func set_ammo(ammo: int, magazine_size: int) -> void:

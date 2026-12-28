@@ -20,6 +20,8 @@ var yields := false
 var _row: HBoxContainer
 var _text: Label
 var _hint := ""
+## 떠 있는 팁을 만들 때 받은 [state, mode]. 장치가 바뀌면 이것으로 다시 만든다.
+var _shown_for := []
 var _shown := 0.0
 var _rest := 1.0
 var _seen := {}
@@ -40,6 +42,16 @@ func _init() -> void:
 	add_child(_row)
 	_text = UiStyle.label("", UiStyle.SIZE_S, UiStyle.TEXT)
 	visible = false
+
+
+func _ready() -> void:
+	InputSetup.follow_device(self, _on_device_changed)
+
+
+## 키보드와 패드를 바꿔 쥐면 떠 있는 팁의 키 이름도 바꾼다.
+func _on_device_changed() -> void:
+	if not _hint.is_empty() and not _shown_for.is_empty():
+		_fill(_shown_for[0], _shown_for[1])
 
 
 ## 매 프레임 부른다. state는 player가 채운 것(hud.gd의 _tip_state).
@@ -93,10 +105,18 @@ func _show(hint: String, state: Dictionary, mode: String) -> void:
 		return
 	_hint = hint
 	_shown = 0.0
+	_shown_for = [state, mode]
+	_fill(state, mode)
+	modulate.a = 0.0
+	visible = true
+
+
+## 팁의 키 그림과 글. 지금 쓰는 장치에 맞춘다.
+func _fill(state: Dictionary, mode: String) -> void:
 	var device: String = InputSetup.device
 	if bool(state.get("touch", false)):
 		device = "touch"
-	var parts := HintRules.text(hint, device, mode, int(state.get("streak", 0)))
+	var parts := HintRules.text(_hint, device, mode, int(state.get("streak", 0)))
 	for child in _row.get_children():
 		_row.remove_child(child)
 		if child != _text:
@@ -110,5 +130,3 @@ func _show(hint: String, state: Dictionary, mode: String) -> void:
 		if child != _text:
 			keys += child.get_combined_minimum_size().x + 5.0
 	MenuKit.wrap(_text, room - keys - 32.0)
-	modulate.a = 0.0
-	visible = true

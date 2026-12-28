@@ -33,6 +33,14 @@ func _input(event: InputEvent) -> void:
 			return
 
 
+## 쓰는 장치가 바뀔 때마다 node의 call을 부른다(키 이름을 그린 화면이 다시 그리게).
+## node가 트리에 있어야 한다. 자동 로드가 없는 단위 테스트에서는 아무 일도 하지 않는다.
+static func follow_device(node: Node, call: Callable) -> void:
+	var setup := node.get_node_or_null(^"/root/InputSetup")
+	if setup != null and not setup.is_connected(&"device_changed", call):
+		setup.connect(&"device_changed", call)
+
+
 ## 입력이 온 장치. 알 수 없거나 무시할 입력이면 빈 글자.
 static func device_of(event: InputEvent) -> String:
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:

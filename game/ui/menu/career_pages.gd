@@ -102,14 +102,14 @@ static func _reward_tile(reward: Array, size: Vector2, earned: bool, next: bool)
 		var ink := UiStyle.TEXT
 		var glyph: String = KINDS[kind][1]
 		if kind == "charm":
-			ink = (Progression.CHARMS[reward[2]][2] as Color).lightened(0.15)
+			ink = (Progression.CHARMS[reward[2]][2] as Color).lightened(0.4)
 			glyph = CHARM_ICONS.get(reward[2], glyph)
 		elif kind == "part":
 			glyph = PART_ICONS[reward[2][0]]
 		picture = UiStyle.icon(glyph, 26, ink)
 		(picture as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	picture.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	picture.modulate.a = 1.0 if earned or next else 0.45
+	picture.modulate.a = 1.0 if earned or next else 0.65
 	column.add_child(picture)
 	var title := CareerData.reward_name(reward)
 	column.add_child(MenuKit.trimmed(UiStyle.label(title, UiStyle.SIZE_XS,

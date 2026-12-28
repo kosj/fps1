@@ -7,6 +7,10 @@ const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const Progression := preload("res://game/core/progression.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const Options := preload("res://game/core/options.gd")
+const KeyBindings := preload("res://game/core/key_bindings.gd")
+## 모두 되돌리기를 시험할 때만 쓰는 파일(내 설정을 지우지 않는다).
+const RESET_STORE := "user://menu_smoke_reset.cfg"
 ## 로드아웃에서 저격총에 다는 것: 확장 탄창(붙박이 조준경이라 레드 닷은 무시된다).
 const SNIPER_BUILD := 9
 
@@ -92,6 +96,7 @@ func _physics_process(_delta: float) -> void:
 			_expect(narrow < 60.0 and narrow > 55.0, "FOV 90 should set about 59 degrees tall")
 			_set_in_pause(Settings.SHOW_FPS, true)
 			_expect(player.get("hud").get("show_fps"), "the FPS counter did not turn on")
+			_check_reset()
 			# 킬스트릭: 3킬을 채우고 3번 키로 UAV를 쓴다.
 			player.set("require_mouse_capture", false)
 			# 시작 카운트다운 동안은 킬스트릭도 쓸 수 없으므로 끝낸다.
@@ -142,6 +147,32 @@ func _physics_process(_delta: float) -> void:
 
 func _set_in_pause(key: String, value: Variant) -> void:
 	_game.call("pause_menu").get("_settings").call("_save", value, key)
+
+
+## 설정의 RESET ALL: 두 번 눌러야 하고, 설정은 처음 값이 되어 내 플레이어에도 들어가며, 이름은 남는다.
+func _check_reset() -> void:
+	Settings.path = RESET_STORE
+	Settings.write("player/name", "Keeper")
+	_set_in_pause(Settings.SENSITIVITY, 2.0)
+	Options.store("palette", "blue_orange")
+	var settings: Node = _game.call("pause_menu").get("_settings")
+	var button: Button = null
+	for found: Button in settings.find_children("*", "Button", true, false):
+		if found.text == "RESET ALL":
+			button = found
+	_expect(button != null, "the settings have no RESET ALL")
+	if button != null:
+		button.emit_signal("pressed")
+		_expect(Settings.sensitivity() == 2.0, "RESET ALL did not ask first")
+		button.emit_signal("pressed")
+		var player: Node = _game.call("local_player")
+		_expect(Settings.sensitivity() == 1.0 and player.get("sensitivity_scale") == 1.0,
+			"RESET ALL left the sensitivity at %s" % player.get("sensitivity_scale"))
+		_expect(str(Options.value("palette")) == "standard", "RESET ALL left the colours")
+		_expect(Settings.read("player/name", "") == "Keeper", "RESET ALL erased the name")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESET_STORE))
+	Settings.path = Settings.PATH
+	KeyBindings.apply()
 
 
 func _finish() -> void:
