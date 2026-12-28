@@ -76,6 +76,10 @@ var view_from_cmd := false
 ## 헤드리스 테스트에는 포인터 잠금이 없으므로 끌 수 있게 한다.
 var require_mouse_capture := true
 ## 마우스 감도 배율. - 와 = 키로 조절하고 설정 파일에 저장한다.
+## 고개를 든 각도(라디안). 다른 사람에게 보이는 총구 방향에 쓴다.
+var view_pitch: float:
+	get:
+		return _head.rotation.x
 var sensitivity_scale := 1.0:
 	set(value):
 		sensitivity_scale = clampf(value, Settings.MIN_SENSITIVITY, Settings.MAX_SENSITIVITY)
@@ -412,12 +416,14 @@ func set_primary(code: int) -> void:
 		weapon.set_loadout(Armory.loadout(primary, build))
 
 
-## 서버가 알려 준 체력, 생존 여부, 탄약, 주무기를 반영한다.
+## 서버가 알려 준 체력, 생존 여부, 주무기를 반영한다(탄은 net_client.gd가 입력 번호에 맞춰 맞춘다).
+## life_seed는 목숨마다 바뀌는 탄퍼짐 씨앗이라, 바뀌었으면 새로 태어난 것이다.
 func apply_net_status(
-	new_health: float, new_alive: bool, ammo: int, server_slot: int, server_primary: int
+	new_health: float, new_alive: bool, server_primary: int, life_seed: int
 ) -> void:
 	set_primary(server_primary)
-	if new_alive and not alive:
+	if new_alive and (not alive or life_seed != weapon.spread_seed):
+		weapon.spread_seed = life_seed
 		weapon.reset()
 		move_state = MoveState.NORMAL
 		crouching = false
@@ -430,10 +436,6 @@ func apply_net_status(
 		health_changed.emit(health)
 		if is_local:
 			hud.set_health(health, max_health)
-	# 예측한 탄약이 서버와 크게 어긋났을 때만 맞춘다(발사 직후의 작은 차이는 정상).
-	if server_slot == weapon.slot and weapon.ammo_drifted(ammo):
-		weapon.state.ammo = ammo
-		weapon.ammo_changed.emit(ammo, weapon.data.magazine_size)
 
 
 ## 예측 보정으로 몸이 순간 이동했을 때 부른다. 카메라만 원래 자리에서 새 자리로 부드럽게 따라간다.

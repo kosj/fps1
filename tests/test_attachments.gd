@@ -25,6 +25,7 @@ class FakeBody:
 	var alive := true
 	var global_position := Vector3.ZERO
 	var rotation := Vector3.ZERO
+	var view_pitch := 0.0
 	var weapon := FakeWeapon.new()
 
 	func is_low() -> bool:

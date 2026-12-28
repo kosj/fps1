@@ -26,10 +26,30 @@ const SUITES := {
 	"sounds": preload("res://tests/test_sounds.gd"),
 	"custom": preload("res://tests/test_custom.gd"),
 	"match_flow": preload("res://tests/test_match_flow.gd"),
+	"wire": preload("res://tests/test_wire.gd"),
+	"server_door": preload("res://tests/test_server_door.gd"),
+	"hits": preload("res://tests/test_hits.gd"),
+	"prediction": preload("res://tests/test_prediction.gd"),
 }
 
 
+
+## 스크립트 오류를 센다. 반환 형식이 String인 함수는 오류가 나도 빈 문자열을 돌려주어 통과처럼 보인다.
+class ErrorCounter:
+	extends Logger
+	var script_errors := 0
+
+	func _log_error(
+		_function: String, _file: String, _line: int, _code: String, _rationale: String,
+		_notify: bool, error_type: int, _traces: Array[ScriptBacktrace]
+	) -> void:
+		if error_type == ERROR_TYPE_SCRIPT:
+			script_errors += 1
+
+
 func _init() -> void:
+	var errors := ErrorCounter.new()
+	OS.add_logger(errors)
 	var passed := 0
 	var failed := 0
 	for suite_name: String in SUITES:
@@ -38,9 +58,11 @@ func _init() -> void:
 			var method_name: String = method["name"]
 			if not method_name.begins_with("test_"):
 				continue
-			# 실행 중 스크립트 오류가 나면 문자열 대신 null이 온다. 통과로 세지 않는다.
+			var errors_before := errors.script_errors
 			var result: Variant = suite.call(method_name)
-			var message := str(result) if result is String else "script error (no result)"
+			var message := str(result) if result is String else "no result"
+			if errors.script_errors > errors_before:
+				message = "script error (see above)"
 			if message.is_empty():
 				passed += 1
 			else:
