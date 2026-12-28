@@ -131,6 +131,7 @@ var _reload_weight := 0.0
 ## 쏜 뒤 손으로 넘기는 동작의 시각(초). 큰 값은 하지 않는 중.
 var _cycle_time := 100.0
 var _ads_position := ADS_POSITION
+var _ads_tilt := 0.0
 var _hip_position := HIP_POSITION
 var _hide_when_aimed := false
 ## 총구 불빛 세기. 소음기는 화염이 거의 없다.
@@ -175,8 +176,16 @@ func set_weapon(data: Resource) -> void:
 		_muzzle_light.position = muzzle_at
 	_place_arms()
 	_hip_position = HIP_POSITION + _data.hip_offset
-	_ads_position = Vector3(0.0, -_data.sight_height, -_data.aim_distance)
+	_ads_tilt = deg_to_rad(_data.aim_tilt)
+	_ads_position = aimed_position(_data)
 	_hide_when_aimed = _data.hide_when_aimed
+
+
+## 정조준한 총의 자리(카메라 기준). 조준선(또는 aim_tilt만큼 든 총의 구슬)이 화면 가운데에 온다.
+static func aimed_position(data: WeaponData) -> Vector3:
+	var bead := Vector3(0.0, data.sight_height, -data.bead_distance)
+	var turned := Basis(Vector3.RIGHT, deg_to_rad(data.aim_tilt)) * bead
+	return Vector3(0.0, 0.0, -data.aim_distance - data.bead_distance) - turned
 
 
 ## 총 모델에 부착물을 달고 색을 누른다. 다른 플레이어가 든 총(remote_avatar.gd)도 같은 함수를 쓴다.
@@ -337,7 +346,7 @@ func _place_gun(delta: float) -> void:
 	turn += EQUIP_TILT * away + THROW_DIP_TILT * dip + WALL_TILT * _wall * hip
 
 	position = _hip_position.lerp(_ads_position, aim) + sway + spring + move
-	rotation = turn
+	rotation = turn + Vector3(_ads_tilt * aim, 0.0, 0.0)
 
 
 ## 부품과 손: 탄창이 빠졌다 들어오고, 노리쇠(펌프)가 밀리고, 손이 따라간다.

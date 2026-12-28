@@ -40,6 +40,10 @@ extends Resource
 @export var optic_base := 0.078
 ## 정조준할 때 눈에서 총 원점까지의 거리(m). 개머리판이 긴 총은 줄여서 눈을 뒤쪽에 둔다.
 @export var aim_distance := 0.2
+## 가늠쇠 구슬만 있는 총은 정조준할 때 총구를 이만큼(도) 들어, 리시버가 과녁 아래를 가리지 않게 한다.
+## 총 원점에서 bead_distance(m) 앞의 구슬이 그대로 화면 가운데에 남는다.
+@export var aim_tilt := 0.0
+@export var bead_distance := 0.0
 ## 1인칭 손목 위치(총 원점 기준, m). 오른손은 손잡이를 쥐고, 왼손은 총열 덮개를 왼쪽 아래에서 감싼다.
 @export var grip_point := Vector3(0.02, -0.1, 0.07)
 @export var support_point := Vector3(-0.022, -0.085, -0.21)

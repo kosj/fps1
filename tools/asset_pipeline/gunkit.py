@@ -297,11 +297,14 @@ class Gun:
                 bpy.ops.object.select_all(action="DESELECT")
                 obj.select_set(True)
                 bpy.context.view_layer.objects.active = obj
+                own = next((m for m in obj.data.materials if m is not None), None)
+                if own is None:
+                    raise ValueError(f"{self.name}: {obj.name} ({group}) has no material")
                 for mod in list(obj.modifiers):
                     bpy.ops.object.modifier_apply(modifier=mod.name)
                 # 재질이 없는 자르개가 빈 재질 칸을 남길 수 있다. 부품 하나의 재질은 늘 하나다.
-                while len(obj.data.materials) > 1:
-                    obj.data.materials.pop()
+                obj.data.materials.clear()
+                obj.data.materials.append(own)
                 obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
                 angle = math.radians(60 if obj["smooth"] else 32)
                 bpy.ops.object.shade_smooth_by_angle(angle=angle)

@@ -146,6 +146,7 @@ static func apply(data: Resource, build: int) -> Resource:
 	made.set("ads_fov", float(data.get("ads_fov")) * float(OPTIC_ZOOM[optic]))
 	if optic != NO_OPTIC:
 		made.set("sight_height", optic_center(data, optic))
+		made.set("aim_tilt", 0.0)
 	if muzzle == SUPPRESSOR:
 		made.set("falloff_start", float(data.get("falloff_start")) * SUPPRESSOR_RANGE)
 		made.set("falloff_end", float(data.get("falloff_end")) * SUPPRESSOR_RANGE)

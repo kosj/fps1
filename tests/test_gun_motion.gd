@@ -124,6 +124,12 @@ func test_aiming_puts_the_sight_on_the_shot() -> String:
 		return "the front sight trails %.2f degrees behind at 30 degrees a second" % off
 	for id: int in [0, 1, 2, 6, 7]:
 		var plain: WeaponData = Armory.WEAPONS[id]
+		# 총구를 든 산탄총도 구슬은 화면 가운데에 있다.
+		var bead := Vector3(0.0, plain.sight_height, -plain.bead_distance)
+		var seen: Vector3 = ViewModel.aimed_position(plain)
+		seen += Basis(Vector3.RIGHT, deg_to_rad(plain.aim_tilt)) * bead
+		if Vector2(seen.x, seen.y).length() > 0.0001 or seen.z > -plain.aim_distance:
+			return "%s aims with its sight at %s" % [plain.display_name, seen]
 		var dot: Resource = Attachments.apply(plain, Attachments.build_code(1, 0, 0))
 		if float(dot.get("sight_height")) <= plain.sight_height:
 			return "%s: the red dot sits below the iron sights" % plain.display_name
