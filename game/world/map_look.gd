@@ -128,13 +128,8 @@ static func _add_group(map: Node3D, key: Array, items: Array) -> void:
 		instance.mesh = _merged_boxes(items, Surfaces.bevel(kind))
 		instance.material_override = Surfaces.boxes(kind)
 	else:
-		var tool := SurfaceTool.new()
-		for item: Array in items:
-			tool.append_from(item[1], item[2], item[0])
-		instance.mesh = tool.commit()
-		instance.material_override = (
-			Surfaces.frame(kind) if key[1] == "frame" else Surfaces.material(kind)
-		)
+		instance.mesh = _merged_models(items)
+		instance.material_override = Surfaces.look(kind, key[1])
 	_place(map, instance, key[3])
 
 
@@ -144,6 +139,22 @@ static func _place(map: Node3D, instance: MeshInstance3D, casts: bool) -> void:
 		WorldLight.cast_static(instance)
 	else:
 		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## 모델들을 메시 하나로 합친다. 모델마다 다른 0~1 값을 정점 색의 빨강에 적고 알파를 0으로 두면
+## 셰이더(surface.gdshaderinc)가 그 값으로 색을 조금씩 달리한다: 같은 컨테이너가 나란히 서지 않는다.
+static func _merged_models(items: Array) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	for item: Array in items:
+		var arrays := (item[1] as Mesh).surface_get_arrays(item[2])
+		var colors := PackedColorArray()
+		colors.resize((arrays[Mesh.ARRAY_VERTEX] as PackedVector3Array).size())
+		colors.fill(Color(Surfaces.mark_at((item[0] as Transform3D).origin), 0.0, 0.0, 0.0))
+		arrays[Mesh.ARRAY_COLOR] = colors
+		var part := ArrayMesh.new()
+		part.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		tool.append_from(part, 0, item[0])
+	return tool.commit()
 
 
 ## 상자들을 모서리를 깎은 메시 하나로 만든다. 정점 자료의 뜻은 surface.gdshaderinc의 BOXES 참고.
@@ -182,8 +193,7 @@ class BoxBuilder:
 	func add(place: Transform3D, size: Vector3, wanted_bevel: float) -> void:
 		var half := size * 0.5
 		var cut := minf(wanted_bevel, minf(half.x, minf(half.y, half.z)) * 0.3)
-		# 자리에서 정한 0~1 값: 같은 종류라도 상자마다 색과 무늬 자리가 조금 다르다.
-		var mark := fposmod(sin(place.origin.dot(Vector3(12.99, 78.23, 37.72))) * 43758.5453, 1.0)
+		var mark := Surfaces.mark_at(place.origin)
 		for face: Array in FACES:
 			_face(place, half, cut, face, mark)
 		for a in 3:

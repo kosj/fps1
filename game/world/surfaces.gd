@@ -20,22 +20,22 @@ const KINDS := {
 	"wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.7, 0.69, 0.68),
 		"mute": 0.4, "grime": Color(0.2, 0.18, 0.16), "grime_amount": 0.75, "bevel": 0.03,
 		"wear": Color(0.68, 0.66, 0.63), "wear_amount": 0.55},
-	"container": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.33, 0.42, 0.36), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
 	"crate": {"map": "plywood", "tile": 0.6, "tint": Color(0.66, 0.6, 0.52), "mute": 0.35,
 		"grime": Color(0.16, 0.12, 0.09), "grime_amount": 0.7, "bevel": 0.012,
 		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5},
-	"container_blue": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_blue": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.29, 0.38, 0.45), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"container_rust": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_rust": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.47, 0.35, 0.28), "grime": Color(0.26, 0.17, 0.11), "grime_amount": 0.7,
 		"wear": Color(0.35, 0.21, 0.13), "wear_amount": 0.8, "gloss": 0.9},
-	"container_sand": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_sand": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.55, 0.49, 0.38), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"container_white": {"map": "container_side", "color_map": "container_grey", "tile": 0.4,
+	"container_white": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.58, 0.59, 0.58), "grime": Color(0.32, 0.2, 0.12), "grime_amount": 0.7,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
 	"barrier": {"map": "cracked_concrete_wall", "tile": 0.7, "tint": Color(0.52, 0.52, 0.51),
@@ -84,19 +84,19 @@ const KINDS := {
 	"quay_wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.6, 0.62, 0.64),
 		"mute": 0.5, "grime": Color(0.16, 0.16, 0.15), "grime_amount": 0.8, "bevel": 0.03,
 		"wear": Color(0.6, 0.6, 0.59), "wear_amount": 0.5},
-	"shed_wall": {"map": "container_side", "color_map": "container_grey", "tile": 0.3,
+	"shed_wall": {"map": "container_paint", "tile": 0.3,
 		"tint": Color(0.52, 0.57, 0.58), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.7,
 		"bevel": 0.012, "wear": Color(0.36, 0.24, 0.17), "wear_amount": 0.7},
-	"shed_roof": {"map": "container_side", "color_map": "container_grey", "tile": 0.3,
+	"shed_roof": {"map": "container_paint", "tile": 0.3,
 		"tint": Color(0.42, 0.45, 0.47), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.6},
 	# 부두에 댄 카페리: 짙은 남색 선체, 흰 선교, 붉은 녹막이 칠의 갑판과 바닥
 	"hull": {"tint": Color(0.15, 0.20, 0.27), "roughness": 0.6, "metallic": 0.0,
 		"grime": Color(0.34, 0.20, 0.13), "grime_amount": 0.55, "bevel": 0.02},
 	"ship_white": {"tint": Color(0.60, 0.61, 0.60), "roughness": 0.55, "metallic": 0.0,
 		"grime": Color(0.40, 0.27, 0.18), "grime_amount": 0.5, "bevel": 0.02},
-	"ship_deck": {"map": "box_profile_metal_sheet", "color_map": "container_grey", "tile": 0.35,
-		"tint": Color(0.40, 0.25, 0.21), "grime": Color(0.17, 0.13, 0.11), "grime_amount": 0.75,
-		"bump": 0.4, "wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.5},
+	"ship_deck": {"map": "box_profile_metal_sheet", "color_map": "asphalt_02", "tile": 0.35,
+		"tint": Color(0.78, 0.51, 0.43), "mute": 0.8, "grime": Color(0.17, 0.13, 0.11),
+		"grime_amount": 0.75, "bump": 0.4, "wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.5},
 	# Refinery 맵: 콘크리트 바닥과 벽, 흰 칠 저장 탱크, 바랜 노란 칠 철골, 청회색 펌프 기계
 	"plant_ground": {"map": "concrete_floor", "tile": 0.167, "tint": Color(0.62, 0.6, 0.57),
 		"ground": true, "grime": Color(0.22, 0.2, 0.17), "grime_amount": 0.6, "wetness": 0.04,
@@ -117,7 +117,7 @@ const KINDS := {
 		"wear": Color(0.6, 0.58, 0.54), "wear_amount": 0.6},
 	"shed_glass": {"tint": Color(0.10, 0.14, 0.17), "roughness": 0.18, "metallic": 0.0,
 		"grime": Color(0.3, 0.29, 0.26), "grime_amount": 0.4},
-	"machine": {"map": "container_side", "color_map": "container_grey", "tile": 0.6,
+	"machine": {"map": "container_paint", "tile": 0.6,
 		"tint": Color(0.36, 0.42, 0.45), "grime": Color(0.24, 0.16, 0.11), "grime_amount": 0.7,
 		"bevel": 0.015, "wear": Color(0.42, 0.36, 0.3), "wear_amount": 0.7},
 }
@@ -127,6 +127,9 @@ const SHADER_VALUES := [
 	"mute", "grime", "grime_amount", "wear", "wear_amount", "wetness", "bump", "gloss",
 	"roughness", "metallic", "shuffle",
 ]
+## 직접 만든 칠한 골판(tools/asset_pipeline/make_container.py). 얼룩은 옅고, orm의 파랑이 녹슨 자리다.
+const PAINTED_STEEL := "container_paint"
+const STEEL_BLOTCH := 0.45
 ## 색 텍스처마다의 평균 색(tests/test_look.gd가 그림과 견준다). tint는 여기에 곱하는 값이라, 눈에 보이는
 ## 벽의 색은 둘을 곱해야 나온다. 탄흔과 먼지의 색이 이것을 쓴다.
 const MEANS := {
@@ -134,7 +137,7 @@ const MEANS := {
 	"castle_wall_slates": Color(0.56, 0.51, 0.42),
 	"concrete_floor": Color(0.60, 0.58, 0.55),
 	"concrete_slab_wall_02": Color(0.49, 0.47, 0.44),
-	"container_grey": Color(0.71, 0.71, 0.71),
+	"container_paint": Color(0.71, 0.71, 0.71),
 	"corrugated_iron_02": Color(0.35, 0.35, 0.32),
 	"cracked_concrete_wall": Color(0.74, 0.69, 0.62),
 	"dark_planks": Color(0.40, 0.39, 0.35),
@@ -163,9 +166,19 @@ static func boxes(kind: String) -> ShaderMaterial:
 	return _made(kind, "boxes")
 
 
+## 그 종류의 변형: "boxes" 합친 상자, "panel" 컨테이너 모델의 몸통, "frame" 테두리, "" 나머지.
+static func look(kind: String, variant: String) -> ShaderMaterial:
+	return _made(kind, variant)
+
+
 ## 컨테이너 기둥처럼 몸통보다 어두운 테두리.
 static func frame(kind: String) -> ShaderMaterial:
 	return _made(kind, "frame")
+
+
+## 자리에서 정한 0~1 값: 같은 종류라도 하나하나 색과 무늬가 조금 다르다. 모든 화면에서 같다.
+static func mark_at(origin: Vector3) -> float:
+	return fposmod(sin(origin.dot(Vector3(12.99, 78.23, 37.72))) * 43758.5453, 1.0)
 
 
 ## 그 표면이 고른 빛 아래에서 눈에 보이는 평균 색.
@@ -260,11 +273,14 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 		var name := "surface"
 		if is_ground(kind):
 			name = "ground"
-		elif variant == "boxes":
-			name = "boxes"
+		elif variant in ["boxes", "panel"]:
+			name = variant
 		made = _shader(name)
 		var prefix: String = TEXTURE_DIR + str(spec["map"])
 		made.set_shader_parameter("tile", spec["tile"])
+		if spec["map"] == PAINTED_STEEL:
+			made.set_shader_parameter("chipped", 1.0)
+			made.set_shader_parameter("blotch", STEEL_BLOTCH)
 		made.set_shader_parameter(
 			"albedo_map", _use(TEXTURE_DIR + str(spec.get("color_map", spec["map"])) + "_diff.jpg")
 		)
@@ -282,22 +298,31 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 	return made
 
 
-## 종류와 크기에 맞는 엄폐물 모델을 돌려준다. 그 크기의 모델이 없으면 null(상자로 대신한다).
-## 모델의 재질 슬롯 panel, frame을 이 모음의 재질로 바꿔 끼운다.
-static func prop(kind: String, size: Vector3) -> Node3D:
-	# container_blue 같은 색 변형은 container 모델을 같이 쓴다.
-	var path := "%s%s_%d_%d_%d.glb" % [
+static func has_prop(kind: String, size: Vector3) -> bool:
+	return ResourceLoader.exists(_prop_path(kind, size))
+
+
+## container_blue 같은 색 변형은 container 모델을 같이 쓴다.
+static func _prop_path(kind: String, size: Vector3) -> String:
+	return "%s%s_%d_%d_%d.glb" % [
 		PROP_DIR, kind.get_slice("_", 0),
 		roundi(size.x * 100.0), roundi(size.y * 100.0), roundi(size.z * 100.0)
 	]
+
+
+## 종류와 크기에 맞는 엄폐물 모델을 돌려준다. 그 크기의 모델이 없으면 null(상자로 대신한다).
+## 모델의 재질 슬롯 panel, frame을 이 모음의 재질로 바꿔 끼운다.
+static func prop(kind: String, size: Vector3) -> Node3D:
+	var path := _prop_path(kind, size)
 	if not ResourceLoader.exists(path):
 		return null
 	var node := (_use(path) as PackedScene).instantiate() as Node3D
+	var body := "panel" if kind.begins_with("container") else ""
 	for found in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := found as MeshInstance3D
 		for surface in mesh_instance.mesh.get_surface_count():
 			var slot := mesh_instance.mesh.surface_get_material(surface).resource_name
 			mesh_instance.set_surface_override_material(
-				surface, frame(kind) if slot == "frame" else material(kind)
+				surface, frame(kind) if slot == "frame" else look(kind, body)
 			)
 	return node

@@ -5,6 +5,7 @@ extends RefCounted
 ## 맵 하나에 메시 하나다. 보이기만 하고 충돌은 없으며, 겉에서 6 cm 넘게 나오지 않는다.
 
 const Sculpt := preload("res://game/world/sculpt.gd")
+const ContainerMarks := preload("res://game/world/container_marks.gd")
 
 const FRAME := Color(0.15, 0.16, 0.17)
 const STEEL := Color(0.46, 0.47, 0.48)
@@ -28,6 +29,7 @@ static func dress(map: Node3D) -> void:
 	var boxes: Variant = map.get("layout_boxes")
 	if not boxes is Array:
 		return
+	ContainerMarks.add(map)
 	var work := Sculpt.new()
 	for box: Array in boxes:
 		var kind := str(box[2])

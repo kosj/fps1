@@ -1,6 +1,6 @@
 """맵 엄폐물(컨테이너, 나무 상자)을 크기별로 모델링해 GLB로 내보낸다.
 
-blender -b --python build_props.py -- <out_dir>
+blender -b --python build_props.py -- <out_dir>  (또는 bpy가 든 python3 build_props.py -- <out_dir>)
 
 충돌은 게임에서 상자 그대로 쓰므로, 모델은 주어진 크기 상자 안에 정확히 들어가야 한다.
 크기를 늘려 쓰면 테두리 굵기가 찌그러지므로 맵에서 쓰는 크기마다 따로 만든다.
@@ -11,8 +11,8 @@ import math
 import os
 import sys
 
+import bpy  # bpy를 먼저 읽어야 bmesh가 보인다
 import bmesh
-import bpy
 from mathutils import Matrix, Vector
 
 # maps/depot/depot.gd에서 쓰는 크기. 맵에 새 크기를 넣으면 여기에도 추가한다.
@@ -33,8 +33,9 @@ class Builder:
         self.bm = bmesh.new()
         self.slots = ["panel", "frame"]
 
-    def box(self, lo, hi, slot, matrix=None):
-        """Godot 좌표(x, y, z)의 두 모서리로 상자를 더한다."""
+    def box(self, lo, hi, slot, matrix=None, skip=(), measured=False):
+        """Godot 좌표(x, y, z)의 두 모서리로 상자를 더한다. skip은 만들지 않을 면의 방향(Godot 좌표)이고,
+        measured면 면마다 왼쪽 위에서 잰 거리(m)와 면의 크기를 UV와 UV2에 적는다(surface.gdshaderinc PANEL)."""
         lo, hi = Vector(lo), Vector(hi)
         size = hi - lo
         center = (lo + hi) / 2
@@ -46,8 +47,38 @@ class Builder:
             bmesh.ops.transform(self.bm, matrix=matrix, verts=verts)
         bmesh.ops.translate(self.bm, vec=(center.x, -center.z, center.y), verts=verts)
         index = self.slots.index(slot)
-        for face in {f for v in verts for f in v.link_faces}:
+        faces = {f for v in verts for f in v.link_faces}
+        for face in faces:
             face.material_index = index
+        if measured:
+            self.measure(faces, center)
+        if skip:
+            hidden = [Vector((d[0], -d[2], d[1])) for d in skip]
+            for face in faces:
+                face.normal_update()
+            bmesh.ops.delete(self.bm, context="FACES_ONLY",
+                             geom=[f for f in faces if any(f.normal.dot(d) > 0.9 for d in hidden)])
+
+    def measure(self, faces, center):
+        at = self.bm.loops.layers.uv.get("at") or self.bm.loops.layers.uv.new("at")
+        size = self.bm.loops.layers.uv.get("size") or self.bm.loops.layers.uv.new("size")
+        for face in faces:
+            face.normal_update()
+            n = face.normal
+            out = (round(n.x), round(n.z), round(-n.y))
+            right = {(1, 0, 0): (0, 0, -1), (-1, 0, 0): (0, 0, 1), (0, 0, -1): (-1, 0, 0)}.get(out, (1, 0, 0))
+            down = (0, -1, 0) if out[1] == 0 else (0, 0, out[1])
+            spots = []
+            for loop in face.loops:
+                p = loop.vert.co
+                own = (p.x - center.x, p.z - center.y, -p.y - center.z)
+                spots.append((sum(a * b for a, b in zip(own, right)), sum(a * b for a, b in zip(own, down))))
+            left, top = min(s[0] for s in spots), min(s[1] for s in spots)
+            wide, tall = max(s[0] for s in spots) - left, max(s[1] for s in spots) - top
+            for loop, spot in zip(face.loops, spots):
+                # glTF로 내보낼 때 v가 뒤집히므로 미리 뒤집어 둔다.
+                loop[at].uv = (spot[0] - left, 1.0 - (spot[1] - top))
+                loop[size].uv = (wide, 1.0 - tall)
 
     def prism(self, points, along, lo, hi, slot):
         """단면 다각형 (가로, 높이)을 along 축("x" 또는 "z") 방향으로 lo~hi까지 돌출한다."""
@@ -93,41 +124,60 @@ class Builder:
 
 
 def container(size):
-    """골판 옆면은 텍스처로 표현하고, 형태는 모서리 기둥·위아래 보·문짝 잠금봉으로 만든다."""
+    """골판 옆면은 텍스처로 표현하고, 형태는 모서리 기둥과 주물 모서리, 위아래 보, 문짝의 잠금봉으로 만든다."""
     x, y, z = (s / 2 for s in size)
     h = size[1]
     b = Builder()
-    post, rail, inset = 0.12, 0.12, 0.045
-    b.box((-x + inset, 0.02, -z + inset), (x - inset, h - 0.03, z - inset), "panel")
+    post, rail, inset, lip = 0.12, 0.12, 0.045, 0.008
+    b.box((-x + inset, 0.02, -z + inset), (x - inset, h - 0.03, z - inset), "panel", measured=True)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            cx, cz = sx * (x - post / 2), sz * (z - post / 2)
-            b.box((cx - post / 2, 0, cz - post / 2), (cx + post / 2, h, cz + post / 2), "frame")
+            cx, cz = sx * (x - lip - post / 2), sz * (z - lip - post / 2)
+            b.box((cx - post / 2, 0, cz - post / 2), (cx + post / 2, h, cz + post / 2), "frame",
+                  skip=((-sx, 0, 0), (0, 0, -sz)))
+            # 모서리마다 기둥보다 조금 튀어나온 주물(컨테이너를 거는 자리).
+            for level in (0.0, h - 0.118):
+                ex, ez = sx * (x - 0.081), sz * (z - 0.081)
+                b.box((ex - 0.081, level, ez - 0.081), (ex + 0.081, level + 0.118, ez + 0.081), "frame")
     for level in (0.0, h - rail):
         for sz in (-1, 1):
-            cz = sz * (z - 0.04)
-            b.box((-x + post, level, cz - 0.04), (x - post, level + rail, cz + 0.04), "frame")
+            cz = sz * (z - lip - 0.04)
+            b.box((-x + post, level, cz - 0.04), (x - post, level + rail, cz + 0.04), "frame",
+                  skip=((1, 0, 0), (-1, 0, 0), (0, 0, -sz)))
         for sx in (-1, 1):
-            cx = sx * (x - 0.04)
-            b.box((cx - 0.04, level, -z + post), (cx + 0.04, level + rail, z - post), "frame")
+            cx = sx * (x - lip - 0.04)
+            b.box((cx - 0.04, level, -z + post), (cx + 0.04, level + rail, z - post), "frame",
+                  skip=((0, 0, 1), (0, 0, -1), (-sx, 0, 0)))
     # 문은 좁은 쪽 한 면에 단다.
     along_x = size[0] <= size[2]
     half_width = x if along_x else z
     face = z if along_x else x
-    rods = [-half_width * 0.62, -half_width * 0.18, half_width * 0.18, half_width * 0.62]
-    for offset in rods + [0.0]:
-        thick = 0.012 if offset == 0.0 else 0.022
-        lo = (offset - thick, rail, face - inset)
-        hi = (offset + thick, h - rail, face - inset + 0.035)
+
+    def fit(offset, level, wide, tall, out, skip=()):
+        """문짝에 붙는 쇠붙이 하나: 문의 가로 자리, 높이, 폭, 높이, 문에서 나온 두께."""
+        lo = (offset - wide / 2, level - tall / 2, face - inset)
+        hi = (offset + wide / 2, level + tall / 2, face - inset + out)
+        away = [(0, 0, -1)] + list(skip)
         if not along_x:
             lo, hi = (lo[2], lo[1], lo[0]), (hi[2], hi[1], hi[0])
-        b.box(lo, hi, "frame")
-    for level in (h * 0.3, h * 0.55, h * 0.8):
-        lo = (-half_width + post, level - 0.02, face - inset)
-        hi = (half_width - post, level + 0.02, face - inset + 0.02)
-        if not along_x:
-            lo, hi = (lo[2], lo[1], lo[0]), (hi[2], hi[1], hi[0])
-        b.box(lo, hi, "frame")
+            away = [(d[2], d[1], d[0]) for d in away]
+        b.box(lo, hi, "frame", skip=away)
+
+    ends = ((0, 1, 0), (0, -1, 0))
+    middle = h / 2
+    fit(0.0, middle, 0.03, h - rail * 2, 0.012, ends)
+    for offset in (-0.62, -0.2, 0.2, 0.62):
+        at = offset * (half_width - post * 0.5)
+        fit(at, middle, 0.036, h - rail * 2, 0.034, ends)
+        for level in (rail + 0.05, h - rail - 0.05):
+            fit(at, level, 0.10, 0.07, 0.043)
+        # 손잡이는 봉에서 문 가운데로 눕는다.
+        reach = 0.30 * half_width
+        fit(at - math.copysign(reach / 2, offset) * (1 if abs(offset) > 0.4 else -1),
+            h * 0.42, reach, 0.035, 0.043)
+    for side in (-1, 1):
+        for level in (0.2, 0.5, 0.8):
+            fit(side * (half_width - post - 0.045), h * level, 0.10, 0.09, 0.040)
     return b
 
 

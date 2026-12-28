@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dbnbxqk2i5so"
-path="res://.godot/imported/container_side_arm.jpg-6c705e5d2a749e5c68a24df7488c90eb.ctex"
+uid="uid://c0js8sosd82ka"
+path="res://.godot/imported/container_paint_arm.jpg-85b75cfc53274694f8a864946edcc192.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://maps/textures/container_side_arm.jpg"
-dest_files=["res://.godot/imported/container_side_arm.jpg-6c705e5d2a749e5c68a24df7488c90eb.ctex"]
+source_file="res://maps/textures/container_paint_arm.jpg"
+dest_files=["res://.godot/imported/container_paint_arm.jpg-85b75cfc53274694f8a864946edcc192.ctex"]
 
 [params]
 
