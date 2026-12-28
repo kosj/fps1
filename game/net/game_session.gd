@@ -623,6 +623,7 @@ func _tick_authority(delta: float) -> void:
 					cmd.move = Vector2.ZERO
 					cmd.buttons = 0
 				player.simulate(cmd, delta)
+		_combat.check_fall(id, entry)
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry["avatar"] != null:
 			entry["avatar"].set_pose(player.is_low(), player.alive)

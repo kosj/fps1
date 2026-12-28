@@ -73,7 +73,7 @@ func setup(game_mode: String, map: Node) -> void:
 		domination = Domination.new(map.call("capture_zones"))
 	elif game_mode == "hp" and zones:
 		mode = "hp"
-		hardpoint = Hardpoint.new(map.call("capture_zones"))
+		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
@@ -130,7 +130,7 @@ func change_map(map: Node) -> void:
 	if hardpoint != null:
 		var held := hardpoint.held_time
 		var activations := hardpoint.activations
-		hardpoint = Hardpoint.new(map.call("capture_zones"))
+		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
 		hardpoint.held_time = held
 		hardpoint.activations = activations
 

@@ -37,7 +37,8 @@ func reset() -> void:
 
 ## goal로 한 걸음. 도착해 있으면 true. sprint면 앞을 보고 있을 때 달린다.
 func go(cmd: InputCmd, view: BotView, goal: Vector3, yaw: float, sprint: bool) -> bool:
-	var left := flat(view.feet, goal)
+	# 다리 위아래처럼 층이 다르면 도착한 것이 아니다.
+	var left := maxf(flat(view.feet, goal), absf(view.feet.y - goal.y) - 0.6)
 	if left < ARRIVED:
 		_stuck = 0.0
 		heading = Vector3.ZERO
@@ -87,7 +88,7 @@ func _next_point(view: BotView, goal: Vector3) -> Vector3:
 		return goal
 	_age += view.delta
 	if _path.is_empty() or _goal.distance_to(goal) > 1.5 or _age > REPATH_TIME:
-		_path = view.navigator.call("path", view.feet, goal)
+		_path = view.navigator.call("path", view.feet, goal, get_instance_id())
 		_goal = goal
 		_age = 0.0
 	while _path.size() > 1 and flat(view.feet, _path[0]) < NODE_RADIUS \

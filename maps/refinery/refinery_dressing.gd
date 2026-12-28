@@ -117,10 +117,10 @@ static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 	var paint := HarborDressing.flat(Color(0.8, 0.66, 0.16), 0.8, 0.0)
 	var lines: Array = [
 		# [중심, 크기(x, z)] 절반. 180도 돌린 자리에도 깐다.
-		[Vector3(-arena.x * 0.5 + 5.0, 0.0, 14.0), Vector2(0.15, 24.0)],
-		[Vector3(arena.x * 0.5 - 4.8, 0.0, 14.0), Vector2(0.15, 24.0)],
-		[Vector3(23.0, 0.0, 8.6), Vector2(8.6, 0.15)],
-		[Vector3(23.0, 0.0, 19.4), Vector2(8.6, 0.15)],
+		[Vector3(-arena.x * 0.5 + 14.6, 0.0, 13.0), Vector2(0.15, 22.0)],
+		[Vector3(arena.x * 0.5 - 2.4, 0.0, 15.0), Vector2(0.15, 14.0)],
+		[Vector3(19.0, 0.0, 7.2), Vector2(16.4, 0.15)],
+		[Vector3(19.0, 0.0, 22.8), Vector2(16.4, 0.15)],
 		[Vector3(0.0, 0.0, 33.0), Vector2(30.0, 0.15)],
 	]
 	for line: Array in lines:
