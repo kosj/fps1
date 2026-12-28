@@ -3,6 +3,7 @@ extends RefCounted
 ## 조각을 그리는 일은 game/fx/fx_hub.gd가 한꺼번에 하고, 여기서는 무엇을 얼마나 뿌릴지만 고른다.
 ## 화면이 없는 서버에서는 아무것도 하지 않는다.
 
+const WorldSound := preload("res://game/audio/world_sound.gd")
 const FxHub := preload("res://game/fx/fx_hub.gd")
 const ImpactKinds := preload("res://game/fx/impact_kinds.gd")
 const TRACER_SPEED := 260.0
@@ -62,10 +63,11 @@ static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
 		hub.streak(from, to, TRACER_SPEED, TRACER_LENGTH)
 
 
-## 탄착: 맞은 표면에 맞는 탄흔, 먼지, 불꽃, 파편(kind가 비면 맵의 배치에서 찾는다).
+## 탄착: 맞은 표면에 맞는 탄흔, 먼지, 불꽃, 파편과 소리(kind가 비면 맵의 배치에서 찾는다).
 ## 돌려준 노드에 소리 같은 것을 더 붙일 수 있고 IMPACT_NODE_TIME 뒤에 사라진다.
 static func impact(parent: Node, point: Vector3, normal: Vector3, kind := "") -> Node3D:
 	wall_hit(parent, point, normal, kind)
+	WorldSound.impact(parent, point)
 	var root := Node3D.new()
 	parent.add_child(root)
 	if root.is_inside_tree():

@@ -19,7 +19,7 @@ const SKY := "res://maps/sky/compound_sky.jpg"
 const SKY_SUN := Vector2(0.6377, 0.4590)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 26.0
-const AMBIENCE := preload("res://game/audio/sfx/ambience_yard.ogg")
+const AMBIENCE := preload("res://game/audio/sfx/ambience_desert.ogg")
 const AMBIENCE_VOLUME_DB := -24.0
 const ARENA := Vector2(48.0, 64.0)
 const BOUNDARY_HEIGHT := 4.0
@@ -251,13 +251,13 @@ func _ready() -> void:
 	build_arena(ARENA, BOUNDARY_HEIGHT, BRICK)
 	add_buildings(BACKDROP, "plaster_far")
 	# 지붕 아래가 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
-	for at: Vector3 in [Vector3(-5.0, 2.6, 0.0), Vector3(9.4, 2.6, 14.5), Vector3(15.8, 2.6, 14.5)]:
+	for at: Vector3 in [Vector3(-5.0, 2.6, 0.0), Vector3(11.4, 2.6, 14.5)]:
 		for spot: Vector3 in [at, mirror(at)]:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.82, 0.6)
 			lamp.light_energy = 2.4
-			lamp.omni_range = 8.0
+			lamp.omni_range = 9.0
 			add_child(lamp)
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)
 

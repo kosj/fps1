@@ -80,7 +80,7 @@ engine.start = (override) => assetsReady.then(() => startEngine(override));
 REDIRECT = """<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="cache-control" content="no-cache">
-<title>FPS1</title>
+<title>IRONYARD</title>
 <script>location.replace("v/%s/index.html" + location.search)</script>
 """
 

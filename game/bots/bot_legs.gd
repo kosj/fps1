@@ -10,7 +10,12 @@ const ARRIVED := 1.2
 const SPRINT_FROM := 7.0
 ## 우리 편과 이보다 가까우면 옆으로 비켜선다(m).
 const ELBOW := 1.1
-const REPATH_TIME := 4.0
+const REPATH_TIME := 8.0
+const JUMP_TIME := 0.06
+## 목적지가 이만큼(남은 거리에 대한 비율) 옮겨 갔을 때만 길을 다시 찾는다. 멀리 있는 적은 조금
+## 움직여도 가는 길이 같다.
+const GOAL_DRIFT := 0.2
+const GOAL_DRIFT_MIN := 1.5
 
 ## 지금 향하는 곳을 보는 방향(길을 따라 볼 곳). 걷고 있지 않으면 ZERO.
 var heading := Vector3.ZERO
@@ -22,7 +27,8 @@ var _goal := Vector3.INF
 var _age := 0.0
 var _stuck := 0.0
 var _tries := 0
-var _jump_ticks := 0
+## 뛰기 버튼을 더 누르고 있을 시간(초).
+var _jump_left := 0.0
 
 
 func reset() -> void:
@@ -30,7 +36,7 @@ func reset() -> void:
 	_goal = Vector3.INF
 	_stuck = 0.0
 	_tries = 0
-	_jump_ticks = 0
+	_jump_left = 0.0
 	gave_up = false
 	heading = Vector3.ZERO
 
@@ -87,7 +93,8 @@ func _next_point(view: BotView, goal: Vector3) -> Vector3:
 	if view.navigator == null:
 		return goal
 	_age += view.delta
-	if _path.is_empty() or _goal.distance_to(goal) > 1.5 or _age > REPATH_TIME:
+	var drift := maxf(view.feet.distance_to(goal) * GOAL_DRIFT, GOAL_DRIFT_MIN)
+	if _path.is_empty() or _goal.distance_to(goal) > drift or _age > REPATH_TIME:
 		_path = view.navigator.call("path", view.feet, goal, get_instance_id())
 		_goal = goal
 		_age = 0.0
@@ -101,16 +108,16 @@ func _next_point(view: BotView, goal: Vector3) -> Vector3:
 func _unstick(cmd: InputCmd, view: BotView) -> void:
 	var speed := Vector2(view.velocity.x, view.velocity.z).length()
 	_stuck = _stuck + view.delta if speed < 0.6 else maxf(_stuck - view.delta * 2.0, 0.0)
-	if _jump_ticks > 0:
-		_jump_ticks -= 1
+	if _jump_left > 0.0:
+		_jump_left -= view.delta
 		cmd.buttons |= InputCmd.JUMP
 	elif _stuck > 0.4 and _tries == 0:
 		_tries = 1
-		_jump_ticks = 4
+		_jump_left = JUMP_TIME
 	elif _stuck > 1.0 and _tries == 1:
 		_tries = 2
 		_path.clear()
-		_jump_ticks = 4
+		_jump_left = JUMP_TIME
 	elif _stuck > 1.6:
 		reset()
 		gave_up = true

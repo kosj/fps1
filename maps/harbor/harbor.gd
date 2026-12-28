@@ -72,10 +72,10 @@ const HALF_OBJECTS := [
 	# 안벽 길과 가운데 길을 나누는 2단 컨테이너. 틈: z 3 ~ 8, 12 ~ 15.5, 19.5 ~ 27.
 	[Vector3(-13.0, 1.25, 10.0), Vector3(2.0, 2.5, 4.0), STACK],
 	[Vector3(-13.0, 1.25, 17.5), Vector3(2.0, 2.5, 4.0), STACK],
-	# 가운데 길: 셔터를 가리는 컨테이너, 상자, 방호벽
-	[Vector3(-1.6, 1.25, 12.2), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(-7.4, 0.6, 14.0), Vector3(2.0, 1.2, 2.0), "crate"],
-	[Vector3(0.6, 1.25, 20.0), Vector3(2.0, 2.5, 4.0), CONTAINER],
+	# 가운데 길: 셔터 옆의 컨테이너, 상자, 방호벽. 진영 문에서 셔터까지 좁고 긴 시야가 트여 있다.
+	[Vector3(-6.0, 1.25, 11.4), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	[Vector3(-1.0, 0.6, 14.6), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(2.8, 1.25, 19.6), Vector3(2.0, 2.5, 4.0), CONTAINER],
 	[Vector3(-6.6, 0.5, 21.4), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(-9.6, 0.5, 6.4), Vector3(1.4, 1.0, 1.4), "barrels"],
 	[Vector3(4.6, 0.5, 23.6), Vector3(3.0, 1.0, 0.6), "barrier"],
@@ -120,7 +120,7 @@ const CENTER_OBJECTS := [
 ## 항로 표지탑: 남쪽은 붉은 탑, 북쪽은 초록 탑(충돌은 같다).
 const HALF_ROUNDS := [[Vector3(15.6, 0.0, 18.6), 1.1, TOWER_HEIGHT, "beacon_red", "beacon_green"]]
 const HALF_RAMPS := [
-	[Vector3(0.2, 0.0, 6.0), Vector3(5.4, FLOOR, 6.0), 1.5, DECK, "steps"],
+	[Vector3(0.4, 0.0, 6.0), Vector3(5.4, FLOOR, 6.0), 1.5, DECK, "steps"],
 	[Vector3(17.6, 0.0, 14.9), Vector3(12.2, FLOOR, 14.9), 2.0, DECK, "steps"],
 ]
 const HALF_RAILS := [
@@ -196,8 +196,8 @@ const HALF_NODES := [
 	Vector3(-24.6, 0.0, 1.0), Vector3(-13.0, 0.0, 13.8), Vector3(-13.6, 0.0, 1.0),
 	# 가운데 길
 	Vector3(-10.0, 0.0, 24.0), Vector3(-2.6, 0.0, 23.8), Vector3(8.0, 0.0, 24.8),
-	Vector3(-9.8, 0.0, 18.0), Vector3(-4.0, 0.0, 17.4), Vector3(3.4, 0.0, 18.2),
-	Vector3(-10.4, 0.0, 11.0), Vector3(-5.0, 0.0, 10.0), Vector3(2.6, 0.0, 10.4),
+	Vector3(-9.8, 0.0, 18.0), Vector3(-4.0, 0.0, 17.4), Vector3(5.4, 0.0, 19.0),
+	Vector3(-10.4, 0.0, 11.0), Vector3(-3.0, 0.0, 9.2), Vector3(2.6, 0.0, 10.4),
 	Vector3(-11.0, 0.0, 3.4), Vector3(9.6, 0.0, 9.4), Vector3(10.8, 0.0, 19.4),
 	# 창고 안
 	Vector3(-2.0, 0.0, 5.0), Vector3(-6.2, 0.0, 3.0), Vector3(1.4, 0.0, 3.4),
@@ -261,7 +261,7 @@ static func _shed_half() -> Array:
 	var half := SHED_SIZE * 0.5
 	var boxes: Array = []
 	boxes.append_array(Walls.wall("x", half.y, -half.x - 0.2, half.x + 0.2, y, SHED, [
-		[-4.0, 0.0, 0.0, 2.8], [5.5, 7.7, FLOOR, FLOOR + 2.3], [-7.4, -5.6, FLOOR + 1.0, FLOOR + 2.1],
+		[-4.4, 0.2, 0.0, 2.8], [5.5, 7.7, FLOOR, FLOOR + 2.3], [-7.4, -5.6, FLOOR + 1.0, FLOOR + 2.1],
 	]))
 	boxes.append_array(Walls.wall("z", -half.x, 0.0, half.y - 0.2, y, SHED, [
 		[1.6, 4.0, 0.0, 2.4], [2.0, 4.2, FLOOR + 1.0, FLOOR + 2.1],

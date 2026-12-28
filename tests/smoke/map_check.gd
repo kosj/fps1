@@ -118,7 +118,7 @@ func _report() -> void:
 	for note in _notes:
 		print("  ", note)
 	for failure in _failures:
-		printerr("MAP CHECK FAIL ", failure)
+		printerr("MAPCHECK FAIL ", failure)
 	print("map check: %s, %d failures" % [_map_name, _failures.size()])
 	get_tree().quit(1 if _failures.size() > 0 else 0)
 

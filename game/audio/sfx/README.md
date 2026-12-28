@@ -1,41 +1,59 @@
 # 효과음
 
-발사음·폭발음·배경음 일부는 ElevenLabs 효과음 생성(eleven_text_to_sound_v2)으로, 나머지는 VARCO Sound
-(NCSOFT, text-to-sound)로 만들었다. VARCO는 한 파일에 같은 소리를 여러 번 담아 주는 일이 많아서
-`tools/audio/cut_varco.py`가 쓸 구간을 잘라(시작점 다듬기, 끝 페이드, 피크 -3 dB 맞춤) OGG로 저장한다.
-어느 생성물의 몇 초를 썼는지는 그 파일의 MANIFEST에 있다.
+어떤 일에 어떤 파일을 얼마나 크게 낼지는 `game/audio/sound_table.gd`에, 만드는 법은 `tools/audio/`에, 원본과
+라이선스는 `tools/audio/SOURCES.md`에 있다. 모든 파일은 봉우리 -1 dBTP 아래, 같은 종류끼리 같은 음량이다
+(`python3 tools/audio/check_levels.py`가 검사한다).
+
+## 총소리와 폭발: 실제 총 녹음 (CC0)
+
+`tools/audio/make_shots.py`가 Free Firearms SFX Library(Ben Jaszczak, CC0 1.0)의 녹음을 층으로 쌓아 만든다:
+첫소리(가까운 마이크), 몸통(총 뒤 마이크), 짧은 저음, 노리쇠, 바깥의 반사음.
 
 | 파일 | 내용 |
 |---|---|
-| shot_rifle / shot_smg / shot_shotgun / shot_sniper | 무기별 발사음 |
-| dry | 빈 총 격발음 |
-| ambience_yard | 야적장 배경음(바람, 먼 기계음). 1.4초 반복 |
-| explosion | 수류탄 폭발음. 1초짜리 원본에 잔향 꼬리를 더했다 |
-| shot_pistol | 권총 발사음. 원본(세 발 연속)에서 첫 발만 잘라 짧은 잔향을 더했다 |
-| ambience_wind | Outpost 바람 소리. ElevenLabs가 아니라 `tools/audio/compose_wind.py`로 합성한 20초 반복(돌풍과 휘파람 소리) |
+| shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper, _quiet | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다). quiet는 소음기 |
+| far_rifle, far_smg, far_heavy, far_shotgun, far_pistol | 멀리서 들리는 총소리. 26~48 m 사이에서 가까운 소리와 섞이며 바뀐다 |
+| tail_auto, tail_smg, tail_heavy | 내 연발이 끝난 뒤에 남는 울림(스테레오) |
+| explosion, flashbang | 수류탄과 공습, 섬광탄 |
 
-## VARCO Sound
+## VARCO Sound (NCSOFT)
+
+`tools/audio/make_world.py`가 자른다(원본 ID와 넣은 글은 SOURCES.md).
 
 | 파일 | 내용 | 쓰는 곳 |
 |---|---|---|
-| suppressed | 소음기 단 총의 둔한 발사음 | 소음기 부착 시(나, 다른 사람) |
-| mag_out / mag_in | 탄창 빼기 / 끼우고 장전 손잡이 당기기 | 소총·기관단총 장전 시작·끝 |
-| pistol_in | 권총 탄창 끼우기와 슬라이드 놓기 | 권총 장전 끝 |
-| shell_in / pump | 산탄 한 발 넣기 / 펌프 | 산탄총 장전(넣기 4번, 끝에 펌프), 쏜 뒤 펌프 |
-| bolt | 노리쇠 열고 닫기 | 저격총 장전 끝, 쏜 뒤 |
+| step_metal, _dirt, _snow, _wood 1~5 | 재질마다 다른 군화 발소리 | 내 발소리, 다른 사람의 3D 발소리 |
+| impact_metal, _dirt, _snow, _wood 1~3 | 재질마다 다른 탄착 | 탄착 자리 3D |
+| near_miss_1~4 | 귀 옆을 스치는 총알 | 적의 총알이 가까이 지날 때 |
+| fall_1~3 / death | 장비를 멘 몸이 쓰러지는 소리 | 다른 사람 / 나 |
+| wave_horn | 먼 뿔나팔 | 생존 모드의 물결 시작 |
+| ambience_harbor, _refinery, _wind, _yard, _desert | 맵의 바탕 소리. 원본 다섯 개를 겹쳐 이은 32초 스테레오 반복 | `ambience.gd` |
+| amb_gull, amb_creak, amb_steam, amb_cable, amb_crow, amb_pump | 맵의 자리에서 나는 소리(갈매기, 삐걱이는 컨테이너, 증기, 깃대 줄, 까마귀, 펌프) | `ambience.gd` |
+
+아래는 `tools/audio/cut_varco.py`가 잘랐던 것을 `make_world.py --level`이 음량을 맞추고 다듬은 것이다.
+
+| 파일 | 내용 | 쓰는 곳 |
+|---|---|---|
+| mag_out / mag_in / pistol_in | 탄창 빼기 / 끼우고 장전 손잡이 당기기 / 권총 탄창과 슬라이드 | 장전(나, 가까운 다른 사람) |
+| shell_in / pump / bolt | 산탄 한 발 넣기 / 펌프 / 노리쇠 | 장전, 쏜 뒤 손으로 넘기기 |
 | equip | 총을 들어 올리는 옷·장비 소리 | 무기 바꾸기 |
-| hitmarker / headshot / kill | 맞힘 / 헬멧 맞힘 / 처치 확인 | 맞힘 표시 |
+| hitmarker / headshot / kill | 맞힘 / 헬멧 맞힘 / 처치 확인(머리를 맞혀 잡으면 둘이 겹친다) | 맞힘 표시 |
 | hurt | 몸에 맞는 둔탁한 소리 | 내가 맞았을 때 |
-| impact_1~3 | 콘크리트 탄착(튀는 소리) | 탄착 자리 3D |
-| step_1~6 | 콘크리트 위 군화 발소리(한 파일의 여러 걸음을 잘랐다) | 내 발소리, 달리는 적의 3D 발소리 |
-| land / slide / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동 |
-| pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비 |
-| bounce / flashbang | 수류탄 튀는 쇳소리 / 섬광탄 파열음 | 수류탄 3D |
-| streak_ready / uav / jam / alarm / tag | 킬스트릭 준비 비프 / UAV 소나 핑 / 재밍 잡음 / 경보 두 번 / 인식표 줍기 | 킬스트릭·인식표 알림 |
+| step_1~6 / impact_1~3 | 콘크리트 발소리 / 콘크리트 탄착 | 콘크리트 바닥과 벽 |
+| land / slide / vault | 착지 / 미끄러지기 / 난간 넘기 | 이동(나, 다른 사람) |
+| pin / throw | 수류탄 핀 / 던지기·근접 휘두르기 바람 소리 | 장비, 다른 사람의 근접 공격 |
+| bounce | 수류탄 튀는 쇳소리 | 수류탄 3D |
+| streak_ready / uav / jam / alarm / tag | 킬스트릭 준비 비프 / UAV 소나 핑 / 재밍 잡음 / 경보 두 번(적의 것) / 인식표 줍기 | 킬스트릭·인식표 알림 |
 | jet_flyby | 전투기 저공 통과(도플러) | 공습 |
 | medal / level_up | 메달 금속 차임 / 레벨 업 신스 상승음 | 경험치 알림 |
 | ui_click | 메뉴 버튼 딸깍 | 모든 메뉴 버튼(자동 로드 UiSound) |
-| shot_distant | 멀리서 들리는 총성과 건물 사이 메아리 | 40 m보다 먼 다른 사람의 발사 |
-| ambience_refinery / ambience_harbor / ambience_yard | 정유 시설 기계음·증기 / 항구 물결·갈매기 / 컨테이너 야적장 바람 | 맵 배경음(VARCO looping으로 이음매를 맞춘 반복음) |
 
-귀울림(섬광탄)과 예비 총성만 `game/audio/sfx_synth.gd`로 합성한다.
+## 그 밖에
+
+| 파일 | 내용 |
+|---|---|
+| step_dull_1~4 | 벽 뒤의 발소리. step_1~4를 520 Hz 아래로 깎았다. 웹에는 거리에 따른 저역 통과가 없어서 파일로 둔다 |
+| count_tick / count_go / heart / ui_hover / ui_back / ui_denied | 코드로 합성한 신호음(`make_world.py`의 SYNTH) |
+| dry | 빈 총 격발음(ElevenLabs 효과음 생성) |
+
+귀울림(섬광탄)은 `game/audio/sfx_synth.gd`가 게임 안에서 합성한다.

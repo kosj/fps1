@@ -44,6 +44,8 @@ const KINDS := {
 	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2},
 	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 6.5},
 }
+## 병과의 체력 배율이 곱해지는 값. 규칙의 체력(health)은 지키는 쪽에만 쓴다: 셋이서 여럿을 막는다.
+const ENEMY_HEALTH := 100.0
 const PLAYERS := 0
 const ENEMIES := 1
 
@@ -81,11 +83,11 @@ static func is_boss_wave(number: int) -> bool:
 
 
 static func difficulty_for(number: int) -> String:
-	if number <= 2:
+	if number <= 3:
 		return "easy"
-	if number <= 5:
+	if number <= 6:
 		return "normal"
-	return "hard" if number <= 8 else "veteran"
+	return "hard" if number <= 10 else "veteran"
 
 
 func fighting() -> bool:
@@ -162,7 +164,7 @@ func _arm(entry: Dictionary, kind: String) -> void:
 		entry["base_frags"] = player.frags_per_life
 	entry["boss"] = kind == "boss"
 	entry["primary"] = _gun(values["guns"], int(entry.get("wanted", entry["primary"])))
-	entry["max_health"] = float(player.max_health) * float(values["health"])
+	entry["max_health"] = ENEMY_HEALTH * float(values["health"])
 	player.speed_scale = float(entry["base_speed"]) * float(values["speed"])
 	player.frags_per_life = int(values.get("frags", entry["base_frags"]))
 	if entry["bot"] == null:

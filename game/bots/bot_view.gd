@@ -8,7 +8,9 @@ enum Order { ROAM, GO, HOLD, ESCORT }
 
 const CoverMap := preload("res://game/bots/cover_map.gd")
 
+## 지난 판단 뒤 흐른 시간(초)과, 그 사이에 손(조준, 방아쇠)만 움직이는 간격(초).
 var delta := 1.0 / 60.0
+var hand := 1.0 / 60.0
 ## 이번 판에서 흐른 시간(초).
 var now := 0.0
 var eye := Vector3(0.0, 1.6, 0.0)

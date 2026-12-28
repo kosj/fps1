@@ -141,7 +141,7 @@ static func may_respawn(rules: MatchRules, entry: Dictionary) -> bool:
 static func is_over(rules: MatchRules, peers: Dictionary, team_scores: Array) -> bool:
 	if rules.survival != null:
 		return rules.survival.cleared >= rules.score_limit() or _humans_out(peers) \
-			or not _standing_teams(peers).has(Survival.PLAYERS)
+			or _defenders_out(peers)
 	if rules.infection != null:
 		return rules.infection.is_over(peers)
 	if int(team_scores.max()) >= rules.score_limit():
@@ -241,6 +241,13 @@ static func _standing_teams(peers: Dictionary) -> Array:
 		if not out and not teams.has(int(entry["team"])):
 			teams.append(int(entry["team"]))
 	return teams
+
+
+## 생존을 지키는 쪽이 있는데 모두 쓰러졌는지. 아무도 없는 서버는 사람을 기다린다.
+static func _defenders_out(peers: Dictionary) -> bool:
+	var defended: bool = peers.values().any(
+		func(entry: Dictionary) -> bool: return int(entry["team"]) == Survival.PLAYERS)
+	return defended and not _standing_teams(peers).has(Survival.PLAYERS)
 
 
 ## 사람이 있는데 모두 목숨을 다 썼는지.

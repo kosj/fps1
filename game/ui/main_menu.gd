@@ -131,7 +131,9 @@ func _top_bar() -> Control:
 	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	var brand := UiStyle.column(0)
 	bar.add_child(brand)
-	brand.add_child(UiStyle.label("FPS1", 40 if _compact else 56, Color.WHITE, UiStyle.display_font()))
+	brand.add_child(UiStyle.label(
+		str(ProjectSettings.get_setting("application/config/name")), 40 if _compact else 56,
+		Color.WHITE, UiStyle.display_font()))
 	brand.add_child(UiStyle.caption("Tactical arena shooter", UiStyle.ACCENT, 12))
 	bar.add_child(UiStyle.spacer(0.0, 0.0, true))
 	if notice != "":

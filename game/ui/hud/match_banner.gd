@@ -6,7 +6,9 @@ extends VBoxContainer
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
-const TICK_SOUND := preload("res://game/audio/sfx/ui_click.ogg")
+const TICK_SOUND := preload("res://game/audio/sfx/count_tick.ogg")
+const GO_SOUND := preload("res://game/audio/sfx/count_go.ogg")
+const Mixer := preload("res://game/audio/mixer.gd")
 const GO_TIME := 0.9
 const OVERTIME_TIME := 3.0
 const NUMBER_SIZE := 104
@@ -30,7 +32,8 @@ func _init() -> void:
 	_number = _line(NUMBER_SIZE, UiStyle.ACCENT, UiStyle.display_font())
 	_tick = AudioStreamPlayer.new()
 	_tick.stream = TICK_SOUND
-	_tick.volume_db = -4.0
+	_tick.volume_db = -8.0
+	_tick.bus = &"UI"
 	add_child(_tick)
 	visible = false
 
@@ -50,14 +53,14 @@ func show_state(mode: String, limit: int, extra: Dictionary) -> void:
 	if count > 0:
 		if count != _count:
 			_pop = 1.0
-			_tick.pitch_scale = 1.0
-			_tick.play()
+			_tick.stream = TICK_SOUND
+			Mixer.play(_tick)
 		_show(ModeLine.title(mode), ModeLine.goal(mode, limit), str(count))
 	elif _count > 0:
 		_flash_left = GO_TIME
 		_pop = 1.0
-		_tick.pitch_scale = 1.6
-		_tick.play()
+		_tick.stream = GO_SOUND
+		Mixer.play(_tick)
 		_show("", "", "GO")
 	_count = count
 	var overtime := bool(extra.get("overtime", false))

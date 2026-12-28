@@ -265,13 +265,13 @@ func _ready() -> void:
 	layout_boxes.append([PIPE_RACK[0], PIPE_RACK[1], STEEL])
 	Kit.add_solid(self, PIPE_RACK[0], PIPE_RACK[1])
 	RefineryDressing.add_pipe_rack(self, PIPE_RACK[0], PIPE_RACK[1], [-16.0, -7.5, 7.5, 16.0])
-	for at: Vector3 in [Vector3(15.0, 2.5, 15.0), Vector3(23.4, 2.5, 15.0), Vector3(15.0, 5.7, 15.0)]:
+	for at: Vector3 in [Vector3(18.4, 2.5, 16.4), Vector3(15.0, 5.7, 15.0)]:
 		for spot: Vector3 in [at, mirror(at)]:
 			var lamp := OmniLight3D.new()
 			lamp.position = spot
 			lamp.light_color = Color(1.0, 0.88, 0.7)
 			lamp.light_energy = 2.8
-			lamp.omni_range = 9.0
+			lamp.omni_range = 10.0
 			add_child(lamp)
 	RefineryDressing.add_ground_details(self, ARENA)
 	RefineryDressing.add_backdrop(self, ARENA)

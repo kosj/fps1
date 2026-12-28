@@ -18,7 +18,7 @@ const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const RING := 2.2
 const POST_NEAR := 4.5
 const POST_FAR := 12.0
-const TAG_REACH := 24.0
+const TAG_REACH := 34.0
 ## 하드포인트가 옮기기 이만큼(초) 전에 바깥 사람이 다음 자리로 간다.
 const ROTATE_EARLY := 13.0
 
@@ -27,19 +27,20 @@ var roam := BotRoam.new()
 var _cover: CoverMap
 ## 봇 id -> [맡은 일(글자), 거점이나 군번줄 번호]. 일을 자꾸 바꾸지 않게 기억한다.
 var _jobs := {}
-var _fort := Vector3.INF
+## 조마다 버티기로 고른 자리.
+var _forts: Array = []
 
 
 func use_map(map: Node3D, cover: CoverMap) -> void:
 	_cover = cover
-	_fort = Vector3.INF
+	_forts.clear()
 	roam.use_map(map, cover)
 	_jobs.clear()
 
 
 func reset() -> void:
 	_jobs.clear()
-	_fort = Vector3.INF
+	_forts.clear()
 	roam.reset()
 
 
@@ -52,12 +53,16 @@ func spotted(team: int, _enemy: int, at: Vector3, now: float) -> void:
 	roam.spotted(team, at, now)
 
 
-## 모두의 일을 다시 나눈다(1초에 두세 번).
-func update(peers: Dictionary, views: Dictionary, rules, now: float) -> void:
+## 일을 다시 나눈다. 팀마다 1초에 두세 번이면 되므로, turns번에 나눠 부르면 이번 차례(turn)의 팀만 한다.
+func update(
+	peers: Dictionary, views: Dictionary, rules, now: float, turn := 0, turns := 1
+) -> void:
 	var teams := {}
 	for id: int in views:
 		if peers.has(id) and peers[id]["player"].alive:
 			var team := int(peers[id]["team"])
+			if posmod(team, turns) != turn:
+				continue
 			if not teams.has(team):
 				teams[team] = []
 			teams[team].append(id)
@@ -89,12 +94,12 @@ func _assign(
 			_tags(peers, views, rules.tags, team, ids, now)
 		"surv":
 			if team == 0:
-				_guard_people(peers, views, team, ids, now)
+				_guard_people(peers, views, team, ids, 6)
 			else:
 				_attack_wave(peers, views, ids, now)
 		"inf":
 			if team == Infection.SURVIVORS:
-				_guard_people(peers, views, team, ids, now)
+				_guard_people(peers, views, team, ids, 3)
 			else:
 				_attack_wave(peers, views, ids, now)
 		"elim":
@@ -233,17 +238,19 @@ func _team_fight(
 		_keep_roaming(peers, views, id, now)
 
 
-## 생존의 우리 편과 감염의 생존자: 사람 둘레의 엄폐물에서 버틴다. 사람이 없으면 맵에서 가장 구석진
-## 자리 하나를 골라 함께 버틴다.
+## 생존의 우리 편과 감염의 생존자: squad명씩 나뉘어 버틴다. 앞의 조부터 사람 한 명씩의 둘레를 지키고,
+## 남은 조는 저마다 맵의 구석진 자리를 하나씩 골라 지킨다.
 func _guard_people(
-	peers: Dictionary, views: Dictionary, team: int, ids: Array, _now: float
+	peers: Dictionary, views: Dictionary, team: int, ids: Array, squad: int
 ) -> void:
-	var center := _stronghold(_middle_of(peers, ids))
+	var people: Array = []
 	for id: int in peers:
 		if not views.has(id) and int(peers[id]["team"]) == team and peers[id]["player"].alive:
-			center = peers[id]["player"].global_position
-			break
+			people.append(peers[id]["player"].global_position)
 	for id: int in ids:
+		var group := (id % 1000) / squad
+		var center: Vector3 = people[group] if group < people.size() \
+			else _stronghold(group - people.size(), peers[id]["player"].global_position)
 		var view: BotView = views[id]
 		var job: Array = _jobs.get(id, ["", 0])
 		# 사람이 자리를 옮겼을 때만 따라 옮긴다.
@@ -253,19 +260,24 @@ func _guard_people(
 		_give(peers, views, id, BotView.Order.HOLD, _free_post(views, id, center, 3.0, 10.0), 9.0)
 
 
-## 버틸 자리: 숨을 곳이 많고 멀리서 보이지 않는 지점. 판마다 하나를 골라 끝까지 쓴다.
-func _stronghold(near: Vector3) -> Vector3:
-	if _fort != Vector3.INF or _cover == null or not _cover.is_ready() or _cover.points.is_empty():
-		return _fort if _fort != Vector3.INF else near
-	var best := -INF
-	for index in _cover.points.size():
-		var at: Vector3 = _cover.points[index]
-		var value := mini(_cover.posts(at, 0.0, 8.0).size(), 12) * 2.0 - _cover.exposure(index) \
-			- near.distance_to(at) * 0.25 + randf() * 10.0
-		if value > best:
-			best = value
-			_fort = at
-	return _fort
+## 조가 버틸 자리: 숨을 곳이 많고 멀리서 보이지 않으며 다른 조와 떨어진 지점. 한 번 고르면 끝까지 쓴다.
+func _stronghold(group: int, near: Vector3) -> Vector3:
+	if _cover == null or not _cover.is_ready() or _cover.points.is_empty():
+		return near
+	while _forts.size() <= group:
+		var best := -INF
+		var chosen := near
+		for index in _cover.points.size():
+			var at: Vector3 = _cover.points[index]
+			var value := mini(_cover.posts(at, 0.0, 8.0).size(), 12) * 2.0 \
+				- _cover.exposure(index) - near.distance_to(at) * 0.25 + randf() * 10.0
+			for other: Vector3 in _forts:
+				value -= maxf(24.0 - at.distance_to(other), 0.0) * 2.0
+			if value > best:
+				best = value
+				chosen = at
+		_forts.append(chosen)
+	return _forts[group]
 
 
 ## 생존의 적: 가장 가까운 사람에게 몰려간다. 멀리 보는 총은 전망 좋은 자리에서 쏜다.
