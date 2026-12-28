@@ -154,7 +154,7 @@ static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 ## 경기장 밖: 지평선까지의 아스팔트 땅, 남북의 증류탑 무리, 동서의 큰 저장 탱크, 북서쪽의 플레어 스택,
 ## 멀리 아지랑이 낀 언덕. 모두 그림자를 드리우지 않는다.
 static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
-	Dressing.add_far_ground(parent, "dock")
+	Dressing.add_far_ground(parent, "plant_yard")
 	var parts: Array = []
 	var edge := arena.y * 0.5
 	# 증류탑: [자리, 반지름, 높이]. 남북 두 무리(180도 돌린 짝).
