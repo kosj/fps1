@@ -26,7 +26,12 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	_game = MAIN_SCENE.instantiate()
 	add_child(_game)
-	_plan = [
+	_plan = _make_plan()
+
+
+## 찍을 차례. 다른 장면(fx_shots.gd)은 이것만 바꾼다.
+func _make_plan() -> Array:
+	return [
 		[5, _start], [40, _begin], [80, _place.bind(0, 0, 9.0)], [110, "hip_rifle"],
 		[112, _press.bind("fire")], [122, "firing"], [123, _release.bind("fire")],
 		[140, _place.bind(0, 2, 9.0)], [180, "hip_shotgun"],

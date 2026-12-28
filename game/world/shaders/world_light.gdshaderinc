@@ -157,6 +157,9 @@ vec3 baked_light(vec3 at, vec3 normal) {
 	return vec3(sky, bounce + room, baked.a);
 }
 
+const float HELD_FILL = 0.05;
+const float HELD_KEY = 0.34;
+
 // 내 손과 총이 받는 빛. 그늘에 서도 모양이 보이도록 바닥값을 둔다(보는 사람에게만 보이므로 괜찮다).
 vec3 held_light(vec3 at, vec3 normal) {
 	return max(baked_light(at, normal), vec3(0.78, 0.10, 0.85));
@@ -177,6 +180,14 @@ vec3 blast_on(vec3 at, vec3 normal) {
 // 튕긴 햇빛의 몫과 폭발 빛. 색에 곱해 EMISSION에 더한다.
 vec3 bounced(float amount, vec3 at, vec3 normal) {
 	return shown(bounce_light * amount + blast_on(at, normal));
+}
+
+// 내 손과 총에만 보태는 빛: 튕긴 햇빛에, 카메라 왼쪽 위에서 늘 비추는 약한 빛을 더한다. 그늘에서도
+// 모서리와 면이 나뉘어 보이게 하는 것이라, 해가 비치는 만큼 줄인다.
+vec3 held_glow(float amount, vec3 at, vec3 normal, vec3 view_normal, float sun) {
+	float key = max(dot(view_normal, vec3(-0.446, 0.743, 0.5)), 0.0);
+	vec3 lamp = vec3(0.94, 0.97, 1.0) * (HELD_FILL + HELD_KEY * key) * (1.0 - 0.8 * sun);
+	return shown(bounce_light * amount + blast_on(at, normal) + lamp);
 }
 
 // 기본 램버트 확산광과 GGX 반짝임. 저사양에서는 확산광만.

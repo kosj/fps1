@@ -5,7 +5,8 @@ shader_type spatial;
 //   COLOR 물체 색과 가림, INSTANCE_CUSTOM (칸 번호, 장면 수, 돌림, 열의 세기)
 //   장면 수가 0이면 두 칸짜리 큰 그림. 돌림이 100 이상이면 속도 방향으로 늘인다(배율 = 값 - 100),
 //   -100 이하면 돌리지 않고 세워 둔다(먼지 기둥).
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled,
+// 색에 가림을 미리 곱해 내보내므로(premul) 연기와 불빛을 한 번에 그린다.
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled,
 	skip_vertex_transform, fog_disabled;
 
 #include "res://game/fx/shaders/fx_common.gdshaderinc"
@@ -64,6 +65,8 @@ void vertex() {
 void fragment() {
 	vec4 texel = mix(texture(atlas, uv_now), texture(atlas, uv_next), look.x);
 	vec4 drawn = fx_color(texel, COLOR.rgb, look.y, look.z);
-	ALBEDO = drawn.rgb;
-	ALPHA = drawn.a;
+	// 연기가 섞이지 않은 불빛은 뒤를 가리는 대신 더한다(빛이 번져 보인다).
+	float light = clamp(texel.g * abs(look.z) - texel.a, 0.0, 1.0);
+	ALBEDO = drawn.rgb * drawn.a;
+	ALPHA = drawn.a * (1.0 - 0.75 * light);
 }
