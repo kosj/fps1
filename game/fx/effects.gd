@@ -343,11 +343,11 @@ static func _flash_mesh(variant: int) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_flash_plate(tool, FxHub.FLASH + variant, Vector3(0.0, 0.0, -0.05),
-		Vector3.RIGHT * 0.15, Vector3.UP * 0.15)
+		Vector3.RIGHT * 0.20, Vector3.UP * 0.20)
 	for turn in 2:
-		var across := Vector3.UP.rotated(Vector3.FORWARD, turn * PI * 0.5) * 0.09
-		_flash_plate(tool, FxHub.FLASH_SIDE + (variant + turn) % 4, Vector3(0.0, 0.0, -0.17),
-			Vector3.FORWARD * 0.19, across)
+		var across := Vector3.UP.rotated(Vector3.FORWARD, turn * PI * 0.5) * 0.12
+		_flash_plate(tool, FxHub.FLASH_SIDE + (variant + turn) % 4, Vector3(0.0, 0.0, -0.22),
+			Vector3.FORWARD * 0.25, across)
 	return tool.commit()
 
 

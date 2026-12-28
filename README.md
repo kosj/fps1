@@ -228,7 +228,7 @@ AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼
 
 손 자세 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --script res://tests/shots/grip_views.gd -- --out=/tmp/grip`
 가 총마다 손을 플레이어 시점·옆·아래에서 찍습니다(손 자리는 무기 데이터의 `grip_*`, `support_*`). `--film=reload`(또는 `empty`, `cycle`, `wall`, `equip`)를 주면 그 동작을 여러 장으로 찍습니다.
-다른 플레이어의 모습(겨눈 높이, 움찔하기, 쓰러지기)은 `tests/shots/soldier_shots.gd`가, 조준선·킬 마커·피격 표시는 `tests/shots/fight_shots.tscn`이 찍습니다.
+다른 플레이어의 모습(겨눈 높이, 움찔하기, 쓰러지기)은 `tests/shots/soldier_shots.gd`가, 조준선·킬 마커·피격 표시는 `tests/shots/fight_shots.tscn`이, 폭발이 퍼지는 순간들과 총구 화염, 재질마다의 탄흔, 거점의 고리는 `tests/shots/fx_shots.tscn`이 찍습니다.
 `<out>/params.json`에 `{"0": {"optic": 2, "muzzle": 1, "extended_mag": true}}`처럼 부착물을 넣으면 `side` 사진으로 부착물 자리를 봅니다.
 
 화면 확인: 창이 없는 환경에서도 `xvfb-run godot --rendering-driver opengl3 res://tests/shots/shots.tscn -- --out=build/shots`

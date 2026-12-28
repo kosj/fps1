@@ -88,7 +88,7 @@ func _marks() -> void:
 	var middle: Vector3 = _player.call("eye_position") - out * 1.45
 	for index in KINDS.size():
 		for row in 2:
-			Effects.impact(_player, middle + side * (index - 3) * 0.36
+			Effects.impact(_player, middle + side * (index - 3) * 0.24
 				+ Vector3.UP * (0.32 - row * 0.3), out, KINDS[index])
 
 
