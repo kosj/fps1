@@ -20,6 +20,8 @@ const SHOTS := {
 		"own": -6.5, "db": -11.5, "far_db": -21.2, "tail_db": -17.0},
 	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.0, "db": -12.0, "far_db": -21.2},
 	"pistol": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -12.0, "far_db": -20.2},
+	"revolver": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -12.0,
+		"far_db": -18.7},
 	"shotgun": {"near": 3, "far": "far_shotgun", "tail": "", "own": -4.0, "db": -11.0,
 		"far_db": -20.2},
 	"sniper": {"near": 3, "far": "far_heavy", "tail": "", "own": -4.5, "db": -11.0, "far_db": -19.2},

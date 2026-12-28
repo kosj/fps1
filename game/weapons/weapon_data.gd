@@ -28,7 +28,7 @@ extends Resource
 @export var cycle_sound: AudioStream
 
 @export_group("Model")
-## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "shells", "bolt", "belt".
+## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "revolver", "shells", "bolt", "belt".
 @export var reload_style := "mag"
 ## 1인칭 모델(GLB). body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
 @export var model: PackedScene

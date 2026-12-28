@@ -8,6 +8,7 @@ const SMG: WeaponData = preload("res://game/weapons/data/smg_kestrel.tres")
 const SHOTGUN: WeaponData = preload("res://game/weapons/data/shotgun_m90.tres")
 const SNIPER: WeaponData = preload("res://game/weapons/data/sniper_lr12.tres")
 const PISTOL: WeaponData = preload("res://game/weapons/data/pistol_p9.tres")
+const REVOLVER: WeaponData = preload("res://game/weapons/data/revolver_rv6.tres")
 const DMR: WeaponData = preload("res://game/weapons/data/dmr_dr8.tres")
 const LMG: WeaponData = preload("res://game/weapons/data/lmg_l75.tres")
 const PRIMARIES := [RIFLE, SMG, SHOTGUN, SNIPER, DMR, LMG]
@@ -15,7 +16,7 @@ const HEALTH := 100.0
 
 
 func test_all_weapons_have_sane_values() -> String:
-	for weapon: WeaponData in PRIMARIES + [PISTOL]:
+	for weapon: WeaponData in PRIMARIES + [PISTOL, REVOLVER]:
 		var name := weapon.display_name
 		if weapon.damage <= 0.0 or weapon.min_damage <= 0.0 or weapon.min_damage > weapon.damage:
 			return "%s has invalid damage values" % name
@@ -29,7 +30,7 @@ func test_all_weapons_have_sane_values() -> String:
 
 
 func test_aiming_trades_speed_for_accuracy() -> String:
-	for weapon: WeaponData in PRIMARIES + [PISTOL]:
+	for weapon: WeaponData in PRIMARIES + [PISTOL, REVOLVER]:
 		var name := weapon.display_name
 		if weapon.ads_spread_deg > weapon.hip_spread_deg:
 			return "%s is less accurate when aiming than from the hip" % name
@@ -126,6 +127,24 @@ func test_one_headshot_saves_a_bullet() -> String:
 	return ""
 
 
+## 두 보조 무기는 서로 다른 때에 낫다. 다친 적을 마무리할 때는 빨리 꺼내는 권총이, 멀쩡한 적을 처음부터
+## 상대할 때는 두 발(머리면 한 발)에 쓰러뜨리는 리볼버가 빠르다. 어느 쪽도 가까이서 기관단총을 이기지 못한다.
+func test_each_sidearm_has_its_moment() -> String:
+	for wounded: float in [25.0, HEALTH]:
+		var pistol := PISTOL.swap_time + _finish_time(PISTOL, wounded, 10.0)
+		var revolver := REVOLVER.swap_time + _finish_time(REVOLVER, wounded, 10.0)
+		if (pistol < revolver) != (wounded < HEALTH):
+			return "with %.0f health left the P-9 takes %.2f s and the RV-6 %.2f s" % [
+				wounded, pistol, revolver]
+	if WeaponState.damage_at(REVOLVER, REVOLVER.falloff_start, true) < HEALTH:
+		return "a close headshot should be enough"
+	if WeaponState.damage_at(REVOLVER, 20.0, true) >= HEALTH:
+		return "a revolver should not take heads off across the yard"
+	if _finish_time(SMG, HEALTH, 8.0) >= _finish_time(REVOLVER, HEALTH, 8.0):
+		return "a revolver should not outgun the SMG up close"
+	return "" if REVOLVER.magazine_size < PISTOL.magazine_size else "the revolver holds too much"
+
+
 ## 패턴을 다 외운 뒤에도 좌우로 움직이되 한쪽으로 흐르지는 않는다(탄창 끝까지 눌러 잡을 거리가 있다).
 func test_recoil_keeps_moving_to_the_end_of_the_magazine() -> String:
 	for weapon: WeaponData in [RIFLE, SMG, LMG]:
@@ -214,6 +233,12 @@ func _shots_to_kill(weapon: WeaponData, distance: float, heads: int, chest: bool
 		left -= weapon.pellets * WeaponState.damage_at(weapon, distance, shots < heads, chest)
 		shots += 1
 	return shots
+
+
+## 남은 체력을 몸을 맞혀 다 깎는 데 걸리는 시간(초).
+func _finish_time(weapon: WeaponData, left: float, distance: float) -> float:
+	var hit := weapon.pellets * float(WeaponState.damage_at(weapon, distance, false))
+	return (ceilf(left / hit) - 1.0) * weapon.fire_interval
 
 
 ## 30 m에서 탄창 하나를 모두 몸통에 맞히면 쓰러뜨리는 사람 수.

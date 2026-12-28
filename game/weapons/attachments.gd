@@ -1,14 +1,16 @@
 extends RefCounted
-## 총기 부착물(Call of Duty 건스미스를 줄인 것). 주무기마다 세 칸을 고른다.
+## 총기 부착물(Call of Duty 건스미스를 줄인 것). 주무기마다 부착물 세 칸과 함께 들 보조 무기를 고른다.
 ## - 조준경: 가늠자(기본) / 레드 닷 / 홀로그래픽. 조준점이 깔끔하고 살짝 더 당겨 보이지만
 ##   정조준이 조금 느려진다. 저격총은 붙박이 조준경이라 고를 수 없다.
 ## - 총구: 없음 / 소음기(쏴도 적 미니맵에 안 뜨고 소리가 작다. 사거리가 줄고 정조준이 느려진다) /
 ##   보정기(위로 튀는 반동이 준다. 좌우로는 더 튀고, 앞이 무거워 겨눈 채로는 느리게 걷는다).
 ## - 탄창: 기본 / 확장(탄이 1/3 많다. 재장전과 정조준이 느려진다).
-## 정조준이 늦어지는 양은 총의 정조준 시간에 대한 비율이라, 무거운 총일수록 크게 늦어진다. 한 부착물이
-## 적어도 두 틱(33 ms)은 늦춰야 손에 느껴지므로, 다 다는 것이 늘 좋지는 않다(건스미스의 주고받기).
+## - 보조 무기: P-9(빠르게 꺼내는 권총) / RV-6(두 발에 쓰러뜨리지만 느리게 꺼내는 리볼버). 무기의 능력치는
+##   바꾸지 않는다. 같은 코드에 실어 저장, 잠금, 전송을 부착물과 똑같이 한다.
+## 정조준이 늦어지는 양은 총의 정조준 시간에 대한 비율이라, 무거운 총일수록 크게 늦어진다. 다 달면 거의
+## 절반이 더 걸리므로 다 다는 것이 늘 좋지는 않다(건스미스의 주고받기).
 ##
-## 세 칸은 정수 하나(빌드 코드: 조준경 + 총구 × 3 + 탄창 × 9, 0~17)로 주고받고,
+## 네 칸은 정수 하나(빌드 코드: 조준경 + 총구 × 3 + 탄창 × 9 + 보조 무기 × 18, 0~35)로 주고받고,
 ## 네트워크와 설정에서는 주무기 번호와 합친 로드아웃 코드(주무기 + 빌드 × 16)를 쓴다.
 ## 빌드가 0이면 로드아웃 코드가 주무기 번호와 같아서 예전 서버·클라이언트와도 통한다.
 ## 능력치는 서버와 클라이언트가 같은 함수(apply)로 바꾸므로 서버가 판정을 정한다.
@@ -17,6 +19,7 @@ const Settings := preload("res://game/core/settings.gd")
 const OPTICS := ["IRON SIGHTS", "RED DOT", "HOLOGRAPHIC"]
 const MUZZLES := ["NONE", "SUPPRESSOR", "COMPENSATOR"]
 const MAGAZINES := ["STANDARD", "EXTENDED"]
+const SIDEARMS := ["P-9", "RV-6"]
 ## 카드에 붙일 짧은 이름(기본값은 안 쓴다).
 const SHORT := {
 	"RED DOT": "RED DOT", "HOLOGRAPHIC": "HOLO", "SUPPRESSOR": "SUPPRESSOR",
@@ -28,14 +31,19 @@ const NOTES := {
 	"RED DOT": "Clean dot, slight zoom  ·  slower aim",
 	"HOLOGRAPHIC": "Ring reticle, more zoom  ·  slower aim",
 	"NONE": "Loud, shows you on the enemy minimap",
-	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  a quarter less range, slowest aim",
+	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  a quarter less range, slower aim",
 	"COMPENSATOR": "A quarter less climb  ·  more side kick, slower steps while aiming",
 	"STANDARD": "Fast reload",
 	"EXTENDED": "A third more ammo  ·  slower reload and aim",
+	"P-9": "12 rounds, the fastest swap",
+	"RV-6": "Two hits up close  ·  six rounds, slower swap, hard kick",
 }
-const SLOT_NAMES := ["OPTIC", "MUZZLE", "MAGAZINE"]
-const SLOT_COUNTS := [3, 3, 2]
-const BUILD_COUNT := 18
+const SLOT_NAMES := ["OPTIC", "MUZZLE", "MAGAZINE", "SIDEARM"]
+const SLOT_COUNTS := [3, 3, 2, 2]
+const SIDEARM_SLOT := 3
+## 부착물만의 빌드 코드 수와, 보조 무기까지 더한 수.
+const PARTS_COUNT := 18
+const BUILD_COUNT := 36
 ## 로드아웃 코드에서 주무기 번호가 차지하는 자리(16 = 4비트).
 const PRIMARY_SPAN := 16
 
@@ -65,26 +73,27 @@ const SETTING := "loadout/build_%d"
 static var _cache := {}
 
 
-static func build_code(optic: int, muzzle: int, magazine: int) -> int:
+static func build_code(optic: int, muzzle: int, magazine: int, sidearm := 0) -> int:
 	return (
 		clampi(optic, 0, SLOT_COUNTS[0] - 1)
 		+ clampi(muzzle, 0, SLOT_COUNTS[1] - 1) * 3
 		+ clampi(magazine, 0, SLOT_COUNTS[2] - 1) * 9
+		+ clampi(sidearm, 0, SLOT_COUNTS[3] - 1) * PARTS_COUNT
 	)
 
 
-## 빌드 코드 → [조준경, 총구, 탄창]. 범위 밖이면 기본(모두 0).
+## 빌드 코드 → [조준경, 총구, 탄창, 보조 무기]. 범위 밖이면 기본(모두 0).
 static func parts(build: int) -> Array:
 	if build < 0 or build >= BUILD_COUNT:
 		build = 0
-	return [build % 3, (build / 3) % 3, build / 9]
+	return [build % 3, (build / 3) % 3, (build / 9) % 2, build / PARTS_COUNT]
 
 
 ## 한 칸만 바꾼 빌드 코드.
 static func with_part(build: int, slot: int, choice: int) -> int:
 	var chosen := parts(build)
 	chosen[slot] = choice
-	return build_code(chosen[0], chosen[1], chosen[2])
+	return build_code(chosen[0], chosen[1], chosen[2], chosen[3])
 
 
 static func pack(primary: int, build: int) -> int:
@@ -121,13 +130,14 @@ static func allowed(data: Resource, build: int) -> int:
 	for slot in chosen.size():
 		if int(chosen[slot]) >= choices(data, slot):
 			chosen[slot] = 0
-	return build_code(chosen[0], chosen[1], chosen[2])
+	return build_code(chosen[0], chosen[1], chosen[2], chosen[3])
 
 
 ## 부착물을 단 무기 데이터. 빌드 0이면 원래 데이터를 그대로 돌려준다.
 ## 사본의 base는 원래 데이터(무기 번호를 찾을 때 쓴다).
 static func apply(data: Resource, build: int) -> Resource:
-	build = allowed(data, build)
+	# 보조 무기는 이 무기의 능력치와 상관없다.
+	build = allowed(data, build) % PARTS_COUNT
 	if build == 0:
 		return data
 	var key := "%s:%d" % [data.resource_path, build]
@@ -182,16 +192,15 @@ static func optic_center(data: Resource, optic: int) -> float:
 static func summary(build: int) -> String:
 	var chosen := parts(build)
 	var names := PackedStringArray()
-	var lists := [OPTICS, MUZZLES, MAGAZINES]
 	for slot in chosen.size():
 		if int(chosen[slot]) > 0:
-			names.append(str(SHORT.get(lists[slot][chosen[slot]], "")))
+			var full := choice_name(slot, int(chosen[slot]))
+			names.append(str(SHORT.get(full, full)))
 	return "  ·  ".join(names)
 
 
 static func choice_name(slot: int, choice: int) -> String:
-	var lists := [OPTICS, MUZZLES, MAGAZINES]
-	return str(lists[slot][choice])
+	return str([OPTICS, MUZZLES, MAGAZINES, SIDEARMS][slot][choice])
 
 
 static func note(slot: int, choice: int) -> String:

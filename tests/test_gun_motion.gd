@@ -5,6 +5,7 @@ extends RefCounted
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
 const ViewModel := preload("res://game/weapons/view_model.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
@@ -79,6 +80,39 @@ func test_shells_go_in_when_the_hand_pushes() -> String:
 	return "" if loaded == 3 else "loaded %d of 3 shells" % loaded
 
 
+## 리볼버: 실린더가 열린 채로만 탄이 드나들고, 빈 탄피가 사라진 다음에 새 탄이 오고, 여섯 발이 다 꽂힌 때에
+## 탄이 찬다. 쏠 때마다 실린더가 한 칸(60도) 돈다.
+func test_the_revolver_reloads_through_an_open_cylinder() -> String:
+	var gun: WeaponData = Armory.WEAPONS[8]
+	var track := ReloadTrack.new()
+	var emptied := false
+	for step in 201:
+		var now := step / 200.0
+		track.sample(gun.reload_style, now, 1.0, 1.0, false)
+		var moving := track.eject > 0.0 or track.drop > 0.0 and track.loader > 0.0
+		if moving and track.cover < 0.99:
+			return "rounds move at %.2f with the cylinder %.2f open" % [now, track.cover]
+		emptied = emptied or not track.mag_shown
+		if track.loader > 0.0 and track.mag_shown and not emptied:
+			return "new rounds came before the old cases were gone"
+	track.sample(gun.reload_style, ReloadTrack.seated(gun.reload_style), 1.0, 1.0, false)
+	if not emptied or track.drop > 0.01:
+		return "the rounds are not in when the ammo counts (%.2f)" % track.drop
+	var model := gun.model.instantiate() as Node3D
+	var rig: RefCounted = CylinderRig.of(model)
+	track.clear()
+	var cylinder := model.find_child("cylinder", true, false) as Node3D
+	rig.fire()
+	for frame in 60:
+		rig.update(track, 0.0, Vector3.ZERO, TICK)
+	var turned := absf(rad_to_deg(cylinder.rotation.z))
+	var moved := (cylinder.transform * CylinderRig.AXIS).distance_to(CylinderRig.AXIS)
+	model.free()
+	if absf(turned - 60.0) > 1.0 or moved > 0.0001:
+		return "a shot turned the cylinder %.1f degrees and moved it %.4f m" % [turned, moved]
+	return ""
+
+
 func test_firing_stops_a_shell_reload() -> String:
 	var gun: WeaponData = Armory.WEAPONS[2]
 	var state := WeaponState.new(gun)
@@ -122,7 +156,7 @@ func test_aiming_puts_the_sight_on_the_shot() -> String:
 	var off := rad_to_deg(atan(worst * ViewModel.ADS_SWAY / (gun.aim_distance + 0.55)))
 	if off > 0.1:
 		return "the front sight trails %.2f degrees behind at 30 degrees a second" % off
-	for id: int in [0, 1, 2, 6, 7]:
+	for id: int in [0, 1, 2, 6, 7] + Armory.SIDEARMS:
 		var plain: WeaponData = Armory.WEAPONS[id]
 		# 총구를 든 산탄총도 구슬은 화면 가운데에 있다.
 		var bead := Vector3(0.0, plain.sight_height, -plain.bead_distance)
@@ -130,6 +164,8 @@ func test_aiming_puts_the_sight_on_the_shot() -> String:
 		seen += Basis(Vector3.RIGHT, deg_to_rad(plain.aim_tilt)) * bead
 		if Vector2(seen.x, seen.y).length() > 0.0001 or seen.z > -plain.aim_distance:
 			return "%s aims with its sight at %s" % [plain.display_name, seen]
+		if not plain.takes_attachments:
+			continue
 		var dot: Resource = Attachments.apply(plain, Attachments.build_code(1, 0, 0))
 		if float(dot.get("sight_height")) <= plain.sight_height:
 			return "%s: the red dot sits below the iron sights" % plain.display_name

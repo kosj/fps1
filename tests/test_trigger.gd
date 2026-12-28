@@ -65,7 +65,7 @@ class Shooter:
 
 
 func test_a_click_just_before_the_gun_is_ready_still_fires() -> String:
-	for id: int in [DMR, SHOTGUN, SNIPER, Armory.SIDEARM]:
+	for id: int in [DMR, SHOTGUN, SNIPER] + Armory.SIDEARMS:
 		var data: Resource = Armory.WEAPONS[id]
 		var hand := Shooter.new([data])
 		hand.click()
@@ -84,7 +84,7 @@ func test_a_click_just_before_the_gun_is_ready_still_fires() -> String:
 func test_clicking_at_the_fire_rate_loses_almost_nothing() -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	for id: int in [DMR, SHOTGUN, Armory.SIDEARM]:
+	for id: int in [DMR, SHOTGUN] + Armory.SIDEARMS:
 		var data := (Armory.WEAPONS[id] as Resource).duplicate()
 		data.set("magazine_size", 1000)
 		var hand := Shooter.new([data])
@@ -162,7 +162,7 @@ func test_a_tap_while_the_gun_comes_up_from_a_sprint_fires() -> String:
 
 ## 새 탄창이 꽂힌 뒤에 무기를 바꾸면 탄이 남고, 그 전이면 남지 않는다. 쏘는 것은 끝까지 기다린다.
 func test_a_seated_magazine_survives_a_swap() -> String:
-	for id: int in [0, 1, SNIPER, DMR, 7, Armory.SIDEARM]:
+	for id: int in [0, 1, SNIPER, DMR, 7] + Armory.SIDEARMS:
 		var data: Resource = Armory.WEAPONS[id]
 		var seated: float = WeaponState.seated_time(data)
 		var full := float(data.get("reload_time"))

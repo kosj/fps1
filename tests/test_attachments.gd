@@ -60,7 +60,7 @@ func test_codes_round_trip_and_plain_ids_mean_no_attachments() -> String:
 
 func test_build_parts_and_summary() -> String:
 	var build := Attachments.build_code(Attachments.HOLO, Attachments.SUPPRESSOR, 1)
-	if Attachments.parts(build) != [2, 1, 1]:
+	if Attachments.parts(build) != [2, 1, 1, 0]:
 		return "parts of build %d are %s" % [build, Attachments.parts(build)]
 	if Attachments.with_part(build, 1, Attachments.COMPENSATOR) != build + 3:
 		return "changing one slot changed the others"
@@ -110,7 +110,7 @@ func test_muzzles_optics_and_card_stats() -> String:
 func test_every_attachment_costs_something_you_can_feel() -> String:
 	for id: int in Armory.PRIMARIES:
 		var plain: Resource = Armory.WEAPONS[id]
-		for slot in Attachments.SLOT_COUNTS.size():
+		for slot in Attachments.SIDEARM_SLOT:
 			for choice in range(1, Attachments.choices(plain, slot)):
 				var fitted: Resource = Attachments.apply(plain, Attachments.with_part(0, slot, choice))
 				var later: float = fitted.ads_time - plain.ads_time
@@ -151,7 +151,7 @@ func test_the_sniper_keeps_its_scope() -> String:
 		return "the sniper should have no optic choice but muzzle choices"
 	var wanted := Attachments.build_code(Attachments.RED_DOT, Attachments.SUPPRESSOR, 1)
 	var kept := Attachments.allowed(sniper, wanted)
-	if Attachments.parts(kept) != [0, 1, 1]:
+	if Attachments.parts(kept) != [0, 1, 1, 0]:
 		return "a red dot on the sniper should be dropped: %s" % [Attachments.parts(kept)]
 	if Attachments.extended_size(5) != 7:
 		return "the sniper's extended mag should hold 7"
@@ -240,6 +240,61 @@ func test_view_model_parts_move_the_muzzle() -> String:
 		return "the suppressor should move the muzzle forward (%s)" % [muzzle]
 	if not optic or not made:
 		return "the red dot and suppressor should be added to the model"
+	return ""
+
+
+## 보조 무기는 로드아웃 코드에 실려 주무기, 부착물과 함께 서버로 간다. 주무기의 능력치는 그대로다.
+func test_the_sidearm_travels_with_the_loadout() -> String:
+	if Attachments.SIDEARMS != Armory.SIDEARMS.map(Armory.title):
+		return "the sidearm slot offers %s" % [Attachments.SIDEARMS]
+	for index in Armory.SIDEARMS.size():
+		var build := Attachments.build_code(Attachments.RED_DOT, 0, 1, index)
+		var code := Attachments.pack(1, build)
+		var entry := {"player": FakePlayer.new(), "bot": null, "primary": 0, "since_damage": 999.0,
+			"respawn": 0.0, "fired": false, "swap_left": 0.0}
+		Authority.choose_primary(entry, code)
+		var kept := int(entry["wanted"])
+		if kept != code:
+			return "the server kept loadout %d instead of %d" % [kept, code]
+		var carried := Armory.loadout(1, Attachments.build_of(kept))
+		if carried[1] != Armory.WEAPONS[Armory.SIDEARMS[index]]:
+			return "sidearm %d came out as %s" % [index, carried[1].display_name]
+		if carried[0].build >= Attachments.PARTS_COUNT or carried[0].magazine_size != 43:
+			return "the primary was changed by the sidearm"
+	return ""
+
+
+## 조준경을 달면 기계식 조준기가 누워 창 아래로 내려가고, 떼면 다시 선다(가늠쇠 끝이 조준점에 온다).
+func test_iron_sights_fold_under_an_optic() -> String:
+	for id: int in [0, 1, 6, 7]:
+		for optic: int in [0, Attachments.RED_DOT, Attachments.HOLO]:
+			var data: Resource = Attachments.apply(Armory.WEAPONS[id],
+				Attachments.build_code(optic, 0, 0))
+			var model := (data.get("model") as PackedScene).instantiate() as Node3D
+			AttachmentParts.attach(model, data, Vector3.ZERO)
+			var fault := _sight_fault(model, data, optic)
+			model.free()
+			if not fault.is_empty():
+				return "%s with optic %d: %s" % [data.get("display_name"), optic, fault]
+	return ""
+
+
+## 눈에서 볼 때 조준기의 맨 위가 어디인지 본다. 조준경의 창은 조준점 아래로 0.0125 m까지다.
+static func _sight_fault(model: Node3D, data: Resource, optic: int) -> String:
+	var eye := float(data.get("aim_distance"))
+	var line := float(data.get("sight_height"))
+	for part: String in ["sight_rear", "sight_front"]:
+		var sight := model.find_child(part, true, false) as MeshInstance3D
+		if sight == null:
+			return "no %s" % part
+		var box := sight.transform * sight.mesh.get_aabb()
+		if optic == 0:
+			if box.end.y < line - 0.0005 or box.end.y > line + 0.014:
+				return "%s ends at %.4f, the aim line is %.4f" % [part, box.end.y, line]
+			continue
+		var away := eye + box.position.z
+		if box.end.y > line - 0.0125 * away / eye:
+			return "%s stands %.4f high in the window" % [part, box.end.y]
 	return ""
 
 

@@ -1,13 +1,14 @@
 """VK-7 돌격소총: 평판 상부 리시버, M-LOK 총열 덮개, 접이식 가늠자, 신축식 개머리판.
 
 치수는 실제 AR 계열 소총에 가깝게 잡았다(mm 단위 감각). 게임에 묶인 자리는 지킨다:
-레일 윗면 z 0.0525(조준경 자리, game/weapons/attachment_parts.gd), 가늠자 홈과 가늠쇠 끝 z 0.0825
-(sight_height 0.078 근처), 총열 축 z 0.012, 손잡이와 덮개 자리(손 자세, 무기 데이터의 grip/support).
+레일 윗면 z 0.0525(조준경 자리, game/weapons/attachment_parts.gd), 가늠쇠 끝 z 0.0825
+(무기 데이터의 sight_height), 총열 축 z 0.012, 손잡이와 덮개 자리(손 자세, 무기 데이터의 grip/support).
 """
 from mathutils import Vector
 
 from gunkit import Gun
-from guns.parts import birdcage, buis, ergo_grip, mlok_guard, polymer_mag, trigger_and_guard
+from guns.parts import (
+    birdcage, ergo_grip, fork_rear, mlok_guard, polymer_mag, post_front, trigger_and_guard)
 
 BORE_Z = 0.012
 
@@ -120,8 +121,9 @@ def _barrel(g):
 
 
 def _sights(g):
-    """접이식 가늠자와 가늠쇠. 홈 바닥과 기둥 끝은 z 0.0825."""
-    buis(g, -0.07, 0.53, 0.0525, 0.0825)
+    """접이식 가늠자(U자)와 가늠쇠(낮은 두 귀 사이 기둥). 기둥 끝은 z 0.0825."""
+    fork_rear(g, -0.07, 0.0525, 0.0825)
+    post_front(g, 0.53, 0.0525, 0.0825)
 
 
 def _magazine(g):

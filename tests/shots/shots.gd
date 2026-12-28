@@ -14,7 +14,7 @@ const SETTLE_FRAMES := 50
 const THROW_FRAMES := [4, 9, 14, 18, 21, 25, 30, 38, 48]
 
 ## 찍을 무기: 주무기 여섯 가지와 권총(game/weapons/armory.gd 번호).
-var _weapons := [0, 1, 2, 3, 6, 7, 4]
+var _weapons := [0, 1, 2, 3, 6, 7, 4, 8]
 var _player: CharacterBody3D
 var _out := "build/shots"
 var _frame := 0
