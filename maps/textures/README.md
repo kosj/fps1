@@ -35,3 +35,9 @@ Outpost 맵:
 | castle_wall_slates | https://polyhaven.com/a/castle_wall_slates | 돌담, 경기장 벽 |
 | dark_planks | https://polyhaven.com/a/dark_planks | 통나무 막사, 장작더미 |
 | box_profile_metal_sheet | https://polyhaven.com/a/box_profile_metal_sheet | 빨간 철판 창고 |
+
+직접 만든 것(외부 소재 없음):
+
+| 파일 접두어 | 만드는 법 | 용도 |
+|---|---|---|
+| rock_face | `python3 tools/asset_pipeline/make_rock.py maps/textures` | Outpost의 바위 |

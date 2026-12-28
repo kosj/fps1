@@ -93,6 +93,7 @@ one() {
   IFS='|' read -r name limit command <<< "$1"
   log="$LOGS/$name.log"
   start=$SECONDS
+  echo "$name" >> "$RAN"
   # 저장된 설정(user://)이 검사끼리, 그리고 내가 하던 게임과 섞이지 않게 저마다 빈 폴더를 쓴다.
   local home
   home=$(mktemp -d)
@@ -111,7 +112,8 @@ one() {
 export -f one
 export LOGS
 FAILED=$(mktemp)
-export FAILED
+RAN=$(mktemp)
+export FAILED RAN
 
 run() {
   grep -E "${ONLY:-.}" | tr '\n' '\0' | xargs -0 -r -P "$1" -I{} bash -c 'one "$1"' _ {}
@@ -123,4 +125,6 @@ done | run "$JOBS"
 case " $GROUPS_WANTED " in *" net "*) list net | run 2 ;; esac
 case " $GROUPS_WANTED " in *" soak "*) list soak | run 1 ;; esac
 if [ -s "$FAILED" ]; then echo "failed: $(tr '\n' ' ' < "$FAILED")"; exit 1; fi
+# ONLY를 잘못 적어 하나도 돌지 않은 것을 통과로 알지 않게 한다.
+if [ ! -s "$RAN" ]; then echo "no check matches ONLY=${ONLY:-}"; exit 1; fi
 echo "all checks passed"

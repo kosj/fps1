@@ -33,6 +33,42 @@ const VIGAS := [
 	[Vector3(4.8, 2.74, 10.4), Vector3(4.8, 2.74, 18.6), Vector3.LEFT, 10],
 	[Vector3(5.6, 2.74, 9.8), Vector3(18.4, 2.74, 9.8), Vector3.FORWARD, 14],
 	[Vector3(5.6, 2.74, 19.2), Vector3(18.4, 2.74, 19.2), Vector3.BACK, 14],
+	# 진영 앞줄의 집들
+	[Vector3(-4.2, 2.74, 21.4), Vector3(5.6, 2.74, 21.4), Vector3.FORWARD, 11],
+	[Vector3(-4.2, 2.74, 27.6), Vector3(5.6, 2.74, 27.6), Vector3.BACK, 11],
+	[Vector3(-18.8, 3.9, 21.7), Vector3(-10.0, 3.9, 21.7), Vector3.FORWARD, 10],
+	[Vector3(-18.8, 3.9, 26.7), Vector3(-10.0, 3.9, 26.7), Vector3.BACK, 10],
+	[Vector3(10.9, 3.9, 22.5), Vector3(19.5, 3.9, 22.5), Vector3.FORWARD, 10],
+	[Vector3(10.9, 3.9, 27.9), Vector3(19.5, 3.9, 27.9), Vector3.BACK, 10],
+]
+## 속이 찬 집의 닫힌 문과 덧문 닫은 창: [벽면의 가운데, 크기, 바라보는 각도(도), 문인지].
+const FRONTS := [
+	[Vector3(-16.6, 1.05, 21.7), Vector2(1.1, 2.1), 180.0, true],
+	[Vector3(-18.2, 2.7, 21.7), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(-14.4, 2.7, 21.7), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(-11.6, 2.7, 21.7), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(-9.6, 1.05, 25.4), Vector2(1.1, 2.1), 90.0, true],
+	[Vector3(-19.2, 2.6, 23.2), Vector2(0.9, 1.1), -90.0, false],
+	[Vector3(-17.6, 1.05, 26.7), Vector2(1.1, 2.1), 0.0, true],
+	[Vector3(-15.8, 2.6, 26.7), Vector2(0.9, 1.1), 0.0, false],
+	[Vector3(-12.6, 1.05, 29.3), Vector2(1.0, 2.1), 0.0, true],
+	[Vector3(13.2, 1.05, 22.5), Vector2(1.1, 2.1), 180.0, true],
+	[Vector3(11.6, 2.7, 22.5), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(15.0, 2.7, 22.5), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(18.6, 2.7, 22.5), Vector2(0.9, 1.1), 180.0, false],
+	[Vector3(10.5, 2.6, 24.4), Vector2(0.9, 1.1), -90.0, false],
+	[Vector3(19.9, 1.05, 24.0), Vector2(1.1, 2.1), 90.0, true],
+	[Vector3(19.9, 2.6, 26.2), Vector2(0.9, 1.1), 90.0, false],
+	[Vector3(17.0, 1.05, 27.9), Vector2(1.1, 2.1), 0.0, true],
+	[Vector3(19.2, 1.6, 12.4), Vector2(0.9, 1.1), 90.0, false],
+	[Vector3(19.2, 1.6, 15.6), Vector2(0.9, 1.1), 90.0, false],
+	[Vector3(12.4, 1.8, 30.1), Vector2(0.9, 1.0), 0.0, false],
+]
+## 지붕 난간을 얹는 집: [윗면의 가운데, 크기(x, z)]. 올라설 수 없는 지붕이다(HALF_CLIPS).
+const TOPS := [
+	[Vector3(-14.4, 4.6, 24.2), Vector2(9.6, 5.0)], [Vector3(15.2, 4.6, 25.2), Vector2(9.4, 5.4)],
+	[Vector3(-12.6, 3.4, 28.0), Vector2(4.0, 2.6)], [Vector3(12.4, 3.4, 29.0), Vector2(3.8, 2.2)],
+	[Vector3(0.7, 3.2, 24.5), Vector2(11.4, 6.2)],
 ]
 ## 창과 문의 나무: [벽면의 가운데(y는 구멍 가운데), 구멍 크기, 바라보는 각도(도), 덧문이 있는지].
 const OPENINGS := [
@@ -43,12 +79,17 @@ const OPENINGS := [
 	[Vector3(4.8, 1.2, 15.0), Vector2(2.4, 2.4), -90.0, false],
 	[Vector3(10.6, 1.2, 19.2), Vector2(2.4, 2.4), 0.0, false],
 	[Vector3(8.2, 1.2, 0.0), Vector2(2.2, 2.4), 90.0, false],
+	[Vector3(-2.4, 1.2, 21.4), Vector2(2.4, 2.4), 180.0, false],
+	[Vector3(3.7, 1.6, 21.4), Vector2(2.2, 1.2), 180.0, true],
+	[Vector3(4.0, 1.2, 27.6), Vector2(2.4, 2.4), 0.0, false],
 ]
 ## 문 위의 차양: [벽면의 자리, 폭, 각도, 두 색].
 const AWNINGS := [
 	[Vector3(-4.0, 2.72, 6.2), 3.0, 0.0, WINE, CREAM],
 	[Vector3(15.2, 2.72, 9.8), 3.0, 180.0, INDIGO, CREAM],
 	[Vector3(10.6, 2.72, 19.2), 3.0, 0.0, OCHRE, CREAM],
+	[Vector3(-2.4, 2.72, 21.4), 3.0, 180.0, TILE, CREAM],
+	[Vector3(4.0, 2.72, 27.6), 3.0, 0.0, TILE, CREAM],
 ]
 ## 벽에 건 양탄자: [자리, 크기, 각도, 바탕색, 무늬색].
 const RUGS := [
@@ -79,17 +120,16 @@ const HALF := [
 	["wall_lamp", Vector3(-23.98, 2.8, 16.0), 90.0],
 	["wall_lamp", Vector3(-3.0, 2.8, 31.98), 180.0],
 	["wall_lamp", Vector3(12.0, 2.8, 31.98), 180.0],
-	["power_box", Vector3(7.6, 0.0, 6.24), 0.0, Color(0.9, 0.85, 0.75)],
+	["power_box", Vector3(7.4, 0.0, 6.44), 0.0, Color(0.9, 0.85, 0.75)],
 	["air_unit", Vector3(18.2, 1.9, 9.6), 180.0],
 	["air_unit", Vector3(5.6, 1.9, 19.4), 0.0],
 	["gas_bottles", Vector3(17.6, 0.0, 19.34), 0.0],
 	["boards_lean", Vector3(7.0, 0.0, 19.22), 0.0],
-	["boards_lean", Vector3(-23.98, 0.0, 6.2), 90.0],
+	["boards_lean", Vector3(-23.98, 0.0, 7.8), 90.0],
 	["crates_small", Vector3(14.6, 0.0, 19.22), 0.0],
 	["crates_small", Vector3(-23.98, 0.0, 12.4), 90.0],
 	["crates_small", Vector3(5.22, 0.0, 11.4), 90.0],
-	["cartons", Vector3(18.6, 0.0, 12.2), -90.0],
-	["pallet_lean", Vector3(18.76, 0.0, 14.6), -90.0],
+	["crates_small", Vector3(19.22, 0.0, 17.4), 90.0],
 	["tyre_lean", Vector3(23.98, 0.0, 14.6), -90.0],
 	["tyre_lean", Vector3(23.98, 0.0, 15.4), -90.0],
 	["boards_lean", Vector3(23.98, 0.0, 19.6), -90.0],
@@ -107,8 +147,8 @@ const EARTH := Color(0.80, 0.68, 0.50, 0.8)
 const HALF_MARKS := [
 	["dirt", Vector3(-4.0, 0.0, 8.2), 20.0, Vector2(4.2, 4.2), EARTH],
 	["dirt", Vector3(-14.6, 0.0, 10.8), 80.0, Vector2(5.0, 5.0), EARTH],
-	["dirt", Vector3(3.4, 0.0, 15.2), 200.0, Vector2(3.6, 3.6), EARTH],
-	["dirt", Vector3(-10.8, 0.0, 23.2), 130.0, Vector2(3.8, 3.0), EARTH],
+	["dirt", Vector3(0.6, 0.0, 15.0), 200.0, Vector2(3.6, 3.6), EARTH],
+	["dirt", Vector3(-7.2, 0.0, 25.6), 90.0, Vector2(3.2, 3.0), EARTH],
 	["gravel", Vector3(-18.0, 0.0, 6.4), 40.0, Vector2(2.6, 2.6)],
 	["gravel", Vector3(-5.2, 0.0, 18.4), 160.0, Vector2(2.2, 2.2)],
 	["gravel", Vector3(14.4, 0.0, 5.0), 10.0, Vector2(2.4, 2.4)],
@@ -120,13 +160,13 @@ const HALF_MARKS := [
 	["oil", Vector3(-20.6, 0.0, 5.4), 120.0, Vector2(1.5, 1.5)],
 	["spill", Vector3(10.2, 0.0, 13.0), 10.0, Vector2(2.2, 2.2)],
 	["drain", Vector3(3.6, 0.0, 11.0), 0.0, Vector2(0.7, 0.7)],
-	["leak", Vector3(-6.0, 1.9, 21.81), 0.0, Vector2(2.4, 2.2), FADED, true],
+	["leak", Vector3(-13.0, 1.7, 21.69), 180.0, Vector2(2.0, 2.2), FADED, true],
 	["leak", Vector3(6.6, 1.5, 9.79), 180.0, Vector2(2.0, 2.4), FADED, true],
 	["streak", Vector3(13.4, 1.8, 19.21), 0.0, Vector2(1.8, 1.8), FADED, true],
 	["posters", Vector3(-7.2, 1.5, 6.21), 0.0, Vector2(1.2, 1.2), FADED, true],
-	["posters", Vector3(16.4, 1.6, 21.19), 180.0, Vector2(1.3, 1.3), FADED, true],
-	["posters", Vector3(-16.6, 1.6, 21.19), 180.0, Vector2(1.3, 1.3), FADED, true],
-	["posters", Vector3(-2.0, 1.6, 24.49), 180.0, Vector2(1.2, 1.2), FADED, true],
+	["posters", Vector3(16.6, 1.5, 22.49), 180.0, Vector2(1.3, 1.3), FADED, true],
+	["posters", Vector3(-9.59, 1.6, 23.4), 90.0, Vector2(1.3, 1.3), FADED, true],
+	["posters", Vector3(-4.81, 1.6, 24.4), -90.0, Vector2(1.2, 1.2), FADED, true],
 	["leak", Vector3(-23.92, 2.2, 19.4), 90.0, Vector2(2.4, 3.0), FADED, true],
 ]
 
@@ -139,7 +179,7 @@ static func build(map: Node3D) -> void:
 		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 		_walls(work)
 		_market(work)
-		Vehicles.truck(work, Vector3(1.6, 0.0, 13.4), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
+		Vehicles.truck(work, Vector3(2.5, 0.0, 13.6), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
 		Vehicles.truck(
 			work, Vector3(-22.4, 0.0, 4.6), Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2)
 		)
@@ -153,8 +193,8 @@ static func build(map: Node3D) -> void:
 		for palm: Array in PALMS:
 			_palm(far, palm[0], palm[1], float(palm[2]) + turn)
 	far.finish(map, "Palms", 0.9, true)
-	Kit.add_sign(map, Vector3(9.6, 9.2, -14.92), 0.0, "WATER 07", 0.8, Color(0.16, 0.30, 0.31))
-	Kit.add_sign(map, Vector3(9.6, 9.2, -20.28), 180.0, "WATER 07", 0.8, Color(0.16, 0.30, 0.31))
+	Kit.add_sign(map, Vector3(9.6, 9.2, -14.92), 0.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
+	Kit.add_sign(map, Vector3(9.6, 9.2, -20.28), 180.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
 
 
 ## 벽면의 자리와 각도에서, 가로(x)와 앞(z)을 갖는 자세.
@@ -193,10 +233,40 @@ static func _walls(work: Sculpt) -> void:
 					spot + turn * Vector3(x, -top + 0.16 + slat * 0.18, 0.065),
 					Vector3(0.4, 0.09, 0.03), SHUTTER.darkened(0.18), turn
 				)
+	for front: Array in FRONTS:
+		_front(work, front)
+	for top: Array in TOPS:
+		var size: Vector2 = top[1]
+		for side: float in [-1.0, 1.0]:
+			var along := Vector3(0.0, 0.17, side * (size.y * 0.5 - 0.1))
+			var across := Vector3(side * (size.x * 0.5 - 0.1), 0.17, 0.0)
+			work.box((top[0] as Vector3) + along, Vector3(size.x + 0.08, 0.34, 0.28), LIME)
+			work.box((top[0] as Vector3) + across, Vector3(0.28, 0.34, size.y + 0.08), LIME)
 	for awning: Array in AWNINGS:
 		_awning(work, awning)
 	for rug: Array in RUGS:
 		_rug(work, rug)
+
+
+## 닫힌 나무 문이나 덧문 닫은 창. 벽에서 6 cm 안쪽으로만 나온다.
+static func _front(work: Sculpt, item: Array) -> void:
+	var spot: Vector3 = item[0]
+	var size: Vector2 = item[1]
+	var turn := _facing(item[2])
+	var color := WOOD.lightened(0.06) if item[3] else SHUTTER
+	work.box(spot, Vector3(size.x + 0.2, size.y + 0.1, 0.05), LIME.darkened(0.12), turn)
+	work.box(spot, Vector3(size.x, size.y, 0.07), DARK, turn)
+	for side: float in [-1.0, 1.0]:
+		var leaf := spot + turn * Vector3(side * size.x * 0.25, 0.0, 0.0)
+		work.box(leaf, Vector3(size.x * 0.5 - 0.03, size.y - 0.04, 0.09), color, turn)
+		for level: float in [-0.32, 0.32]:
+			var bar := leaf + turn * Vector3(0.0, level * size.y, 0.0)
+			work.box(bar, Vector3(size.x * 0.5 - 0.08, 0.09, 0.12), color.darkened(0.2), turn)
+	var lintel := spot + turn * Vector3(0.0, size.y * 0.5 + 0.1, 0.02)
+	work.box(lintel, Vector3(size.x + 0.5, 0.14, 0.12), WOOD, turn)
+	if not item[3]:
+		var sill := spot + turn * Vector3(0.0, -size.y * 0.5 - 0.06, 0.04)
+		work.box(sill, Vector3(size.x + 0.3, 0.09, 0.16), LIME, turn)
 
 
 ## 문 위의 줄무늬 차양: 기운 천과 쇠막대 둘. 머리 위(2.4 m)에 걸린다.

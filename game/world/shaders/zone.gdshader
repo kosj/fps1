@@ -6,14 +6,13 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 uniform vec3 color = vec3(0.7);
 uniform float progress = 0.0;
 uniform float radius = 4.0;
-uniform float rise = 1.1;
 
 varying vec3 at;
-varying float wall;
+varying vec2 wall;
 
 void vertex() {
 	at = VERTEX;
-	wall = COLOR.r;
+	wall = COLOR.rg;
 }
 
 void fragment() {
@@ -21,8 +20,8 @@ void fragment() {
 	float turn = fract(atan(at.x, -at.z) / TAU);
 	float lit = progress <= 0.0 ? 0.0 : 1.0 - step(progress, turn);
 	float alpha;
-	if (wall > 0.5) {
-		float up = clamp(1.0 - at.y / rise, 0.0, 1.0);
+	if (wall.x > 0.5) {
+		float up = 1.0 - wall.y;
 		alpha = up * up * mix(0.16, 0.42, lit);
 	} else {
 		float away = length(at.xz);

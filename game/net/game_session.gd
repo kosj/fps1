@@ -268,6 +268,8 @@ func _wait_for_map(map_name: String, heading: String) -> bool:
 	screen.setup(map_name, heading)
 	if not AssetPack.has_map(map_name):
 		screen.progress = 0.0
+		screen.offer_back()
+		screen.cancelled.connect(_return_to_menu)
 	var arrived: bool = await AssetPack.fetch_map(get_tree(), map_name)
 	# 화면이 한 번 그려진 뒤에 맵을 짓는다(짓는 동안은 멈춘다).
 	for frame in 2:
@@ -591,8 +593,8 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 ## 태어날 자리로 옮긴다. 개인전, 생존의 적, 감염자는 맵 전체에서 고른다.
 func place(entry: Dictionary, id: int) -> void:
 	var team := int(entry["team"])
-	_place_at(entry["player"],
-		_spawns.choose(_map, _peers, id, team, Roster.spawns_anywhere(_rules, team)))
+	_place_at(entry["player"], _spawns.choose(_map, _peers, id, team,
+		Roster.spawns_anywhere(_rules, team), SpawnPicker.goals(_rules, team)))
 
 
 func _recolor_avatars() -> void:

@@ -29,6 +29,8 @@ static var _stack: Array = []
 
 var arena := Vector2(60.0, 80.0)
 var layout_key := 0
+## 간접광 부피가 시작하는 높이의 바닥(땅을 판 맵은 0보다 낮다).
+var lowest := 0.0
 ## 튕긴 햇빛의 색과 세기(맵마다 바닥 색에 맞춘다).
 var bounce := Color(0.5, 0.48, 0.44)
 
@@ -44,6 +46,7 @@ var _sun_frame := Vector4.ZERO
 func setup(map: Node3D, size: Vector2, key: int) -> void:
 	arena = size
 	layout_key = key
+	lowest = lowest_floor(map)
 	_sun = map.get_node_or_null("Sun") as DirectionalLight3D
 	_volume = _load_volume(map.scene_file_path)
 
@@ -139,9 +142,21 @@ static func volume_cells(size: Vector2) -> Vector3i:
 	)
 
 
-static func volume_origin(size: Vector2) -> Vector3:
+## 부피가 시작하는 모서리. 땅을 판 맵은 판 바닥(lowest, 0보다 낮다)부터 시작한다.
+static func volume_origin(size: Vector2, lowest := 0.0) -> Vector3:
 	var cells := volume_cells(size)
-	return Vector3(-cells.x * VOXEL * 0.5, 0.0, -cells.z * VOXEL * 0.5)
+	var low := floorf(lowest / VOXEL) * VOXEL
+	return Vector3(-cells.x * VOXEL * 0.5, low, -cells.z * VOXEL * 0.5)
+
+
+## 맵에서 가장 낮은 바닥의 높이(땅을 파지 않은 맵은 0).
+static func lowest_floor(map: Node) -> float:
+	var deepest := 0.0
+	for list: String in ["half_pits", "center_pits"]:
+		var pits: Variant = map.get(list)
+		for pit: Array in pits if pits is Array else []:
+			deepest = maxf(deepest, float(pit[2]))
+	return -deepest
 
 
 ## 구운 그림(높이 칸마다 위에서 내려다본 평면을 아래로 이어 붙인 것)을 3D 텍스처로 읽는다.
@@ -257,7 +272,7 @@ func _apply() -> void:
 	values["volume_scale"] = Vector3.ZERO
 	if _volume != null:
 		values["light_volume"] = _volume.get_rid()
-		values["volume_origin"] = volume_origin(arena)
+		values["volume_origin"] = volume_origin(arena, lowest)
 		values["volume_scale"] = Vector3.ONE / (Vector3(cells) * VOXEL)
 	for key: String in values:
 		RenderingServer.global_shader_parameter_set(key, values[key])

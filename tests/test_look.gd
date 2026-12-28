@@ -7,6 +7,7 @@ const Props := preload("res://game/world/props.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
+const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MAPS := ["depot", "compound", "outpost", "harbor", "refinery"]
 ## 이보다 낮은 상자는 넘겨다보는 엄폐물이다. 위에 얹는 소품은 LOW_ITEM보다 얇아야 한다.
 const COVER_TOP := 2.3
@@ -70,7 +71,7 @@ static func _map(map_name: String) -> Node3D:
 	return (load("res://maps/%s/%s.gd" % [map_name, map_name]) as Script).new()
 
 
-## 맵의 상자(180도 돌린 짝 포함)를 AABB로.
+## 맵의 상자(짝 포함)를 AABB로.
 static func _boxes(map: Node3D) -> Array:
 	var all: Array = []
 	for box: Array in map.half_boxes:
@@ -80,7 +81,7 @@ static func _boxes(map: Node3D) -> Array:
 			at.y += size.y * 0.5
 			size.y *= 2.0
 		all.append(AABB(at - size * 0.5, size))
-		all.append(AABB(Vector3(-at.x, at.y, -at.z) - size * 0.5, size))
+		all.append(AABB((map.mirror(at) as Vector3) - size * 0.5, size))
 	for box: Array in map.center_boxes:
 		all.append(AABB((box[0] as Vector3) - (box[1] as Vector3) * 0.5, box[1]))
 	return all
@@ -90,7 +91,11 @@ static func _items(map_name: String, list: String) -> Array:
 	var path := "res://maps/%s/decor_%s.gd" % [map_name, map_name]
 	if not ResourceLoader.exists(path):
 		return []
-	return Props.mirrored((load(path) as Script).get_script_constant_map().get(list, []))
+	var items: Array = (load(path) as Script).get_script_constant_map().get(list, [])
+	var map := _map(map_name)
+	var flat: bool = map.reflect
+	map.free()
+	return Props.mirrored(items, flat)
 
 
 static func _solid(at: Vector3, boxes: Array, arena: Vector2) -> bool:
@@ -181,4 +186,20 @@ func test_bullet_marks_stay_close_to_the_wall() -> String:
 		var mark := ImpactKinds.dust_color(kind).get_luminance()
 		if mark < wall or (mark > wall * 1.9 and mark - wall > 0.22):
 			return "%s: a mark of %.2f on a wall of %.2f" % [kind, mark, wall]
+	return ""
+
+
+## 거점의 고리는 턱과 수로를 따라가지만, 상자 하나 위로 올라가거나 허공에 뜨지 않는다.
+func test_the_zone_ring_follows_the_floor() -> String:
+	var heights := ZoneMarker.level_ring(0.0)
+	for index in range(20, 50):
+		heights[index] = 1.8
+	for index in range(60, 65):
+		heights[index] = 1.2
+	var floors := ZoneMarker.floors(heights)
+	if not is_equal_approx(floors[30], 1.8) or floors[62] != 0.0 or floors[0] != 0.0:
+		return "yard %.1f, crate %.1f, channel %.1f" % [floors[30], floors[62], floors[0]]
+	var top := ZoneMarker.build_mesh(floors, floors).get_aabb()
+	if not is_equal_approx(top.end.y, 1.8 + ZoneMarker.RISE) or top.position.y != 0.0:
+		return "the ring covers %s" % top
 	return ""

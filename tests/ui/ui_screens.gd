@@ -94,6 +94,7 @@ func show(screen: String) -> void:
 		_port.add_child(loading)
 		loading.setup("refinery", "KILL CONFIRMED")
 		loading.progress = 0.42
+		loading.offer_back()
 	elif screen == "connecting":
 		var waiting := ConnectScreen.new()
 		_port.add_child(waiting)

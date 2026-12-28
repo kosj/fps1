@@ -74,14 +74,15 @@ static func map_name(map: Node) -> String:
 
 
 ## 계단과 비탈은 상자에 "ramp"라고만 적혀 있다. 맵의 목록(half_ramps: [낮은 끝, 높은 끝, 너비, 재질, 모양])과
-## 그것을 180도 돌린 짝 가운데 가장 가까운 것의 재질을 쓴다.
-static func ramp_kind(ramps: Variant, point: Vector3) -> String:
+## 그 짝(180도 돌린 것, reflect면 비춘 것) 가운데 가장 가까운 것의 재질을 쓴다.
+static func ramp_kind(ramps: Variant, point: Vector3, reflect := false) -> String:
+	var twin := Vector3(1.0 if reflect else -1.0, 1.0, -1.0)
 	var found := ""
 	var nearest := INF
 	if not ramps is Array:
 		return found
 	for ramp: Array in ramps:
-		for turn: Vector3 in [Vector3.ONE, Vector3(-1.0, 1.0, -1.0)]:
+		for turn: Vector3 in [Vector3.ONE, twin]:
 			var on := Geometry3D.get_closest_point_to_segment(point, ramp[0] * turn, ramp[1] * turn)
 			if on.distance_to(point) < nearest:
 				nearest = on.distance_to(point)
@@ -93,12 +94,13 @@ static func _index(map: Node, boxes: Array) -> void:
 	_map_id = map.get_instance_id()
 	_box_count = boxes.size()
 	_cells.clear()
+	var reflect: bool = map.get("reflect") == true
 	for box: Array in boxes:
 		if box.size() < 3 or not box[2] is String:
 			continue
 		var entry := box
 		if box[2] == "ramp":
-			entry = [box[0], box[1], ramp_kind(map.get("half_ramps"), box[0])]
+			entry = [box[0], box[1], ramp_kind(map.get("half_ramps"), box[0], reflect)]
 		var half: Vector3 = box[1] * 0.5 + Vector3.ONE * REACH
 		var from := _cell(box[0] - half)
 		var to := _cell(box[0] + half)

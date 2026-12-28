@@ -14,7 +14,7 @@ const LOW_CONTACT_MARGIN := 1.0
 const LOW_CONTACT_STRENGTH := 0.72
 const CONTACT_SHADER := """
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+render_mode unshaded, blend_mix, depth_draw_never, shadows_disabled;
 // 사각형 안쪽(물체 발자국)이 차지하는 비율. 0~1, 가로와 세로.
 uniform vec2 inner = vec2(0.5);
 uniform float strength = 0.5;
@@ -74,7 +74,8 @@ static func add_far_ground(parent: Node3D, kind: String) -> void:
 
 ## 바닥에 닿은 상자(중심 center, 크기 size) 둘레에 번지는 어두운 접지 그림자.
 static func add_contact_shadow(parent: Node3D, center: Vector3, size: Vector3) -> void:
-	if center.y - size.y * 0.5 > 0.05:
+	# 땅에 닿지 않거나 땅 밑(판 바닥)에 있는 상자는 땅 위에 그림자를 남기지 않는다.
+	if center.y - size.y * 0.5 > 0.05 or center.y + size.y * 0.5 < 0.05:
 		return
 	var low := Settings.low_graphics()
 	var margin := LOW_CONTACT_MARGIN if low else CONTACT_MARGIN
@@ -328,20 +329,21 @@ static func add_mountains(
 static func _add_range(
 	tool: SurfaceTool, radius: float, height: float, low: Color, high: Color, seed_value: int
 ) -> void:
-	const SEGMENTS := 220
-	const ROWS := 7
+	const SEGMENTS := 300
+	const ROWS := 9
 	const SUNWARD := Vector3(0.62, 0.62, 0.48)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var phases: Array[float] = []
-	for index in 5:
-		phases.append(rng.randf() * TAU)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	noise.fractal_octaves = 4
+	noise.frequency = 0.9 / height
 	var points: Array[Vector3] = []
 	for row in ROWS:
-		var share := float(row) / (ROWS - 1)
 		for index in SEGMENTS + 1:
-			points.append(_slope_point(TAU * index / SEGMENTS, share, radius, height, phases))
-	# 이웃한 점과의 기울기로 점마다 밝기를 정해, 면이 접힌 종이처럼 보이지 않고 부드럽게 이어진다.
+			points.append(_slope_point(
+				TAU * index / SEGMENTS, float(row) / (ROWS - 1), Vector2(radius, height), noise
+			))
+	# 이웃한 점과의 기울기로 점마다 색을 정한다: 가파른 데는 바위, 완만한 데와 높은 데는 눈.
 	var colors: Array[Color] = []
 	var wide := SEGMENTS + 1
 	for row in ROWS:
@@ -354,9 +356,9 @@ static func _add_range(
 			var at := points[row * wide + index]
 			if normal.y < 0.0:
 				normal = -normal
-			var lit := clampf(normal.dot(SUNWARD) * 0.5 + 0.5, 0.0, 1.0)
-			var snow := smoothstep(0.22, 0.70, at.y / height + (lit - 0.5) * 0.45)
-			colors.append(low.lerp(high, snow).darkened(0.24 * (1.0 - lit)))
+			var lit := clampf(normal.dot(SUNWARD) * 0.75 + 0.35, 0.0, 1.0)
+			var snow := smoothstep(0.42, 0.78, normal.y + at.y / height * 0.32)
+			colors.append(low.lerp(high, snow).darkened(0.42 * (1.0 - lit)))
 	for row in ROWS - 1:
 		for index in SEGMENTS:
 			var corner := row * wide + index
@@ -367,19 +369,18 @@ static func _add_range(
 				tool.add_vertex(points[spot])
 
 
-## 비탈의 한 점. share는 능선(0)에서 바닥(1)까지. 아래로 갈수록 앞으로 나오고, 산줄기와 골짜기가 갈린다.
+## 비탈의 한 점. share는 능선(0)에서 바닥(1)까지, size는 [능선까지의 반지름, 높이]. 능선 모양과 갈비처럼
+## 갈라져 내려오는 산줄기는 모두 그 자리의 잡음(능선 꼴)에서 나온다.
 static func _slope_point(
-	angle: float, share: float, radius: float, height: float, phases: Array[float]
+	angle: float, share: float, size: Vector2, noise: FastNoiseLite
 ) -> Vector3:
-	var ridge := 0.46 + 0.24 * sin(angle * 3.0 + phases[0]) + 0.18 * sin(angle * 7.0 + phases[1])
-	ridge += 0.20 * (1.0 - absf(sin(angle * 11.0 + phases[2])))
-	ridge += 0.09 * (1.0 - absf(sin(angle * 29.0 + phases[3])))
-	var spur := 1.0 - absf(sin(angle * 19.0 + phases[4] + share * 1.3))
-	spur += 0.5 * (1.0 - absf(sin(angle * 43.0 + phases[2] - share * 2.1)))
-	var middle := sin(share * PI)
-	var out := radius - height * (1.5 * share + 0.34 * spur * middle)
-	var tall := maxf(ridge, 0.15) * (pow(1.0 - share, 1.35) + 0.10 * (spur - 0.7) * middle)
-	return Vector3(sin(angle) * out, tall * height - 0.25 * height * share, cos(angle) * out)
+	var out := size.x - size.y * 1.9 * share
+	var at := Vector2(sin(angle), cos(angle)) * out
+	var crest := noise.get_noise_2d(at.x, at.y) * 0.5 + 0.5
+	var bulk := 0.62 + 0.30 * sin(angle * 3.0 + noise.seed)
+	bulk += 0.16 * sin(angle * 7.0 + 1.3 * noise.seed)
+	var tall := maxf(bulk, 0.2) * pow(1.0 - share, 1.25) * (0.42 + 0.78 * crest)
+	return Vector3(at.x, tall * size.y - 0.06 * size.y * share, at.y)
 
 
 static func _inside_any(at: Vector3, boxes: Array, margin: float) -> bool:

@@ -28,11 +28,14 @@ var _indices := PackedInt32Array()
 var _place := Transform3D.IDENTITY
 ## 법선에 곱하는 것. 눌러 편 자리(눈더미)에서도 법선이 면에 곧게 선다.
 var _tilt := Basis.IDENTITY
+## 자리가 비춘 것(거울상)이면 삼각형의 앞뒤가 바뀐다.
+var _flipped := false
 
 
 func at(place: Transform3D) -> void:
 	_place = place
 	_tilt = place.basis.inverse().transposed()
+	_flipped = place.basis.determinant() < 0.0
 
 
 func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
@@ -137,23 +140,28 @@ func ring(
 func finish(
 	parent: Node3D, title: String, roughness := 0.65, far := false, look: Material = null
 ) -> MeshInstance3D:
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _vertices
-	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
-	arrays[Mesh.ARRAY_INDEX] = _indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var instance := MeshInstance3D.new()
 	instance.name = title
-	instance.mesh = mesh
+	instance.mesh = mesh()
 	instance.material_override = look if look != null else Surfaces.painted(roughness, 0.0, far)
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 	if not far:
 		WorldLight.cast_static(instance)
 	return instance
+
+
+## 모은 모양의 메시(여러 번 놓을 것은 MultiMesh에 넣는다).
+func mesh() -> ArrayMesh:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _vertices
+	arrays[Mesh.ARRAY_NORMAL] = _normals
+	arrays[Mesh.ARRAY_COLOR] = _colors
+	arrays[Mesh.ARRAY_INDEX] = _indices
+	var made := ArrayMesh.new()
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return made
 
 
 func triangles() -> int:
@@ -198,4 +206,4 @@ func _quad(a: int, b: int, c: int, d: int) -> void:
 
 ## 고도는 시계 방향이 앞면이다. 적은 순서는 바깥에서 봤을 때 반시계 방향이라 뒤집는다.
 func _triangle(a: int, b: int, c: int) -> void:
-	_indices.append_array([a, c, b])
+	_indices.append_array([a, b, c] if _flipped else [a, c, b])

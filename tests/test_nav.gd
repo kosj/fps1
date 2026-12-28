@@ -71,7 +71,7 @@ func test_nearest_point_prefers_the_same_floor() -> String:
 	return ""
 
 
-## 맵마다 두 팀의 조건이 같다: 스폰, 거점, 이동 지점이 모두 180도 돌린 짝을 가진다.
+## 맵마다 두 팀의 조건이 같다: 스폰, 거점, 이동 지점이 모두 상대편 짝(돌리거나 비춘 것)을 가진다.
 func test_every_map_is_fair_and_has_material_for_every_mode() -> String:
 	for map_name: String in Catalog.names():
 		var arena: Node3D = (load(Catalog.path(map_name)) as PackedScene).instantiate()
@@ -86,8 +86,9 @@ func test_every_map_is_fair_and_has_material_for_every_mode() -> String:
 
 static func _zone_problem(arena: Node3D) -> String:
 	var zones: Array = arena.capture_zones()
-	if not (zones[0][1] as Vector3).is_equal_approx(arena.mirror(zones[2][1])):
-		return "A and C should mirror each other"
+	for index in 3:
+		if not (zones[index][1] as Vector3).is_equal_approx(arena.mirror(zones[2 - index][1])):
+			return "flag %d has no twin, zones are %s" % [index, zones]
 	if (zones[0][1] as Vector3).z < 5.0:
 		return "A should sit on the first team's side, it is at %s" % zones[0][1]
 	var hills: Array = arena.hill_zones()
@@ -113,8 +114,8 @@ static func _spawn_problem(arena: Node3D) -> String:
 		var away: Transform3D = arena.spawn_point(index + arena.half_spawns.size())
 		if not away.origin.is_equal_approx(arena.mirror(home.origin)):
 			return "spawn %d is not mirrored" % index
-		if home.basis.z.dot(away.basis.z) > -0.99:
-			return "spawn %d and its twin should face opposite ways" % index
+		if not away.basis.z.is_equal_approx(arena.mirror(home.basis.z)):
+			return "spawn %d and its twin should face matching ways" % index
 		if arena.callout_at(home.origin).is_empty():
 			return "spawn %d has no callout" % index
 	return ""
@@ -126,10 +127,33 @@ func test_five_hills_open_in_order() -> String:
 	for index in 5:
 		zones.append([str(index + 1), Vector3(index * 10.0, 0.0, 0.0)])
 	var hill := Hardpoint.new(zones)
+	hill.turned = false
 	var order: Array = []
 	for step in 6:
 		order.append(hill.next_zone_at(step))
 	return "" if order == [0, 1, 2, 3, 4, 0] else "hills should open in order, got %s" % [order]
+
+
+## 맵마다 다섯 하드포인트를 다 여는 데 4분이 안 걸리고, 뒤집힌 판은 상대 쪽 자리부터 같은 차례로 돈다.
+func test_a_match_sees_every_hill_and_either_side_can_go_first() -> String:
+	for map_name: String in Catalog.names():
+		var arena: Node3D = (load(Catalog.path(map_name)) as PackedScene).instantiate()
+		var hill := Hardpoint.new(arena.hill_zones())
+		var tour := Hardpoint.START_DELAY + Hardpoint.HILL_TIME * hill.centers.size()
+		var plain: Array = []
+		var turned: Array = []
+		for step in hill.centers.size():
+			hill.turned = false
+			plain.append(hill.centers[hill.next_zone_at(step)])
+			hill.turned = true
+			turned.append(arena.mirror(hill.centers[hill.next_zone_at(step)]))
+		arena.free()
+		if tour > 240.0:
+			return "%s: a full tour of the hills takes %.0f s" % [map_name, tour]
+		for step in plain.size():
+			if not (plain[step] as Vector3).is_equal_approx(turned[step]):
+				return "%s: hill %d has no matching hill in a turned match" % [map_name, step]
+	return ""
 
 
 ## 문은 바닥부터, 창은 턱 위부터 뚫리고 나머지는 막혀 있다.

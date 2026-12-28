@@ -63,6 +63,10 @@ const KINDS := {
 	"stone": {"map": "castle_wall_slates", "tile": 0.4, "tint": Color(0.6, 0.61, 0.63),
 		"mute": 0.5, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.7, "bevel": 0.03,
 		"wear": Color(0.6, 0.6, 0.6), "wear_amount": 0.25},
+	# 깎지 않은 바위. 전용 모양은 maps/outpost/outpost_rocks.gd가 만든다.
+	"rock": {"map": "rock_face", "tile": 0.24, "tint": Color(0.78, 0.80, 0.86),
+		"mute": 0.2, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.6, "bevel": 0.12,
+		"wear": Color(0.62, 0.62, 0.62), "wear_amount": 0.2},
 	"planks": {"map": "dark_planks", "tile": 0.5, "tint": Color(0.86, 0.8, 0.74), "mute": 0.3,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.6, "bevel": 0.015,
 		"wear": Color(0.44, 0.38, 0.32), "wear_amount": 0.5},
@@ -85,6 +89,14 @@ const KINDS := {
 		"bevel": 0.012, "wear": Color(0.36, 0.24, 0.17), "wear_amount": 0.7},
 	"shed_roof": {"map": "container_side", "color_map": "container_grey", "tile": 0.3,
 		"tint": Color(0.42, 0.45, 0.47), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.6},
+	# 부두에 댄 카페리: 짙은 남색 선체, 흰 선교, 붉은 녹막이 칠의 갑판과 바닥
+	"hull": {"tint": Color(0.15, 0.20, 0.27), "roughness": 0.6, "metallic": 0.0,
+		"grime": Color(0.34, 0.20, 0.13), "grime_amount": 0.55, "bevel": 0.02},
+	"ship_white": {"tint": Color(0.60, 0.61, 0.60), "roughness": 0.55, "metallic": 0.0,
+		"grime": Color(0.40, 0.27, 0.18), "grime_amount": 0.5, "bevel": 0.02},
+	"ship_deck": {"map": "box_profile_metal_sheet", "color_map": "container_grey", "tile": 0.35,
+		"tint": Color(0.40, 0.25, 0.21), "grime": Color(0.17, 0.13, 0.11), "grime_amount": 0.75,
+		"bump": 0.4, "wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.5},
 	# Refinery 맵: 콘크리트 바닥과 벽, 흰 칠 저장 탱크, 바랜 노란 칠 철골, 청회색 펌프 기계
 	"plant_ground": {"map": "concrete_floor", "tile": 0.167, "tint": Color(0.62, 0.6, 0.57),
 		"ground": true, "grime": Color(0.22, 0.2, 0.17), "grime_amount": 0.6, "wetness": 0.04,
@@ -129,6 +141,7 @@ const MEANS := {
 	"dry_ground_01": Color(0.52, 0.48, 0.42),
 	"plywood": Color(0.50, 0.38, 0.26),
 	"red_brick_03": Color(0.43, 0.34, 0.31),
+	"rock_face": Color(0.45, 0.44, 0.43),
 	"snow_02": Color(0.65, 0.65, 0.66),
 	"yellow_plaster": Color(0.55, 0.47, 0.30),
 }

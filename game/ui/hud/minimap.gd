@@ -33,6 +33,8 @@ const GRID_METERS := 8.0
 const ROOF := Color(0.27, 0.3, 0.33, 1.0)
 const COVER := Color(0.4, 0.43, 0.47, 1.0)
 const WALL := Color(0.66, 0.69, 0.73, 1.0)
+## 땅보다 낮은 바닥(도랑).
+const PIT := Color(0.11, 0.13, 0.17, 1.0)
 
 var _canvas: Control
 var _map: WeakRef = weakref(null)
@@ -218,6 +220,7 @@ static func layout_image(arena: Vector2, boxes: Array) -> Image:
 			var color := ROOF
 			if not pass_roofs:
 				color = COVER if _top(box) < LOW_COVER else WALL
+				color = PIT if _top(box) < 0.0 else color
 			var corner := Vector2(center.x - box_size.x / 2.0, center.z - box_size.z / 2.0)
 			image.fill_rect(_image_rect(origin, corner, Vector2(box_size.x, box_size.z)), color)
 	return image
