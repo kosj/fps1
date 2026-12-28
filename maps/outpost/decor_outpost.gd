@@ -29,7 +29,6 @@ const CABIN := Vector3(-18.5, 0.0, 12.0)
 ## 장작더미가 된 나무 상자: [가운데, 크기].
 const LOGS := [
 	[Vector3(-3.6, 0.9, 11.6), Vector3(3.0, 1.8, 1.2)],
-	[Vector3(8.4, 0.9, 7.6), Vector3(1.2, 1.8, 3.0)],
 	[Vector3(-26.0, 0.9, 2.2), Vector3(1.2, 1.8, 3.0)],
 ]
 ## 벽 밑의 눈더미: [가운데, 반지름(가로, 높이, 세로)].
@@ -131,10 +130,11 @@ static func build(map: Node3D) -> void:
 	for turn: float in [0.0, PI]:
 		var place := Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
 		work.at(place)
-		Vehicles.truck(work, Vector3(-7.6, 0.0, 15.8), Vector3(2.4, 2.6, 5.4), OLIVE, CANVAS)
 		_cabin(work)
 		for pile: Array in LOGS:
 			_logs(work, pile[0], pile[1])
+		work.at(place * Transform3D(Basis(Vector3.UP, deg_to_rad(-16.0)), Vector3(-7.6, 0.0, 15.8)))
+		Vehicles.truck(work, Vector3.ZERO, Vector3(2.4, 2.6, 5.4), OLIVE, CANVAS)
 		for drift: Array in DRIFTS:
 			snow.at(place * Transform3D(Basis.from_scale(drift[1]), drift[0]))
 			snow.dome(Vector3.ZERO, 1.0, Color.WHITE, Vector3.UP, 12)
