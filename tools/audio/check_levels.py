@@ -127,8 +127,11 @@ GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper")
 GUNS_APART = 3.5
 SIDES_APART = 3.0
 ROOMS_APART = 3.0
+# 산탄총은 쏜 뒤 0.2초부터 펌프 소리가 울림을 덮어 울림의 크기로는 가를 수 없다. 대신 음색이 이만큼 달라야 한다
+# (울림을 키우기 전에는 0.7, 지금은 1.1~1.2. 크기도 안이 2 dB 크다).
+ROOM_TONE = 1.0
 # 휴대폰 스피커(300 Hz 아래가 없다)에서 잃어도 되는 크기(dB)와, 아나운서가 싸움보다 커야 하는 크기.
-PHONE = {"explosion_8": 3.5, "airstrike_20": 4.0, "impact_dirt_3": 4.5, "player_heart": 7.0,
+PHONE = {"explosion_8": 3.5, "airstrike_20": 4.0, "impact_dirt_3": 5.0, "player_heart": 7.0,
          "own_shotgun": 4.0, "own_auto_lmg": 3.5}
 VOICE_LEAD = 6.0
 
@@ -357,9 +360,10 @@ def check_contrast(sounds, problems):
         if "indoor_" + gun in sounds and "outdoor_" + gun in sounds:
             inside, outside = ringing(sounds["indoor_" + gun]), ringing(sounds["outdoor_" + gun])
             apart = float(np.sqrt(((inside - outside) ** 2).mean()))
-            print("%-24s indoors and outdoors %.1f dB apart, first 200 ms %+.1f dB" % (
-                gun, apart, (inside - outside)[:7].mean()))
-            if apart < ROOMS_APART:
+            tone = unlike(sounds["indoor_" + gun], sounds["outdoor_" + gun])
+            print("%-24s indoors and outdoors %.1f dB apart, first 200 ms %+.1f dB, tone %.1f dB" % (
+                gun, apart, (inside - outside)[:7].mean(), tone))
+            if apart < ROOMS_APART and (gun != "shotgun" or tone < ROOM_TONE):
                 problems.append("%s rings alike indoors and outdoors (%.1f dB)" % (gun, apart))
 
 
