@@ -38,6 +38,25 @@ func test_a_weak_server_opens_fewer_seats() -> String:
 	return "" if answer.contains("6 players") else "a server for six told the seventh '%s'" % answer
 
 
+func test_other_content_is_told_to_reload() -> String:
+	# 형식의 번호는 같아도 맵이나 총이 다른 빌드다(content_print.gd).
+	var door := Door.new()
+	door.arrive(5)
+	return "" if door.hello(5, 2, 2, 0, false) == Door.OLD_CLIENT else "different content got in"
+
+
+func test_silent_sockets_cannot_crowd_the_door() -> String:
+	var door := Door.new()
+	for id in Door.MAX_WAITING:
+		if not door.arrive(id + 1):
+			return "socket %d was turned away" % id
+	if door.arrive(900):
+		return "too many sockets may wait without a word"
+	# 인사한 사람은 더 기다리지 않으므로 자리가 난다.
+	door.hello(1, 2, 2, 0)
+	return "" if door.arrive(901) else "the door stays shut after a hello"
+
+
 func test_silent_connections_are_dropped_once() -> String:
 	# 쫓겨나는 사람은 이유를 듣는 0.5초 동안에도 목록에 있다. 그동안 다시 쫓아내면 안 된다.
 	var door := Door.new()

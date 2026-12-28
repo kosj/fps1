@@ -46,7 +46,8 @@ class Deploys(unittest.TestCase):
         listed = {name: {"hash": stage_site.hashlib.sha256(text.encode()).hexdigest(), "size": len(text)}
                   for name, text in contents.items()}
         (packs / "packs.json").write_text(
-            json.dumps({"packs": listed, "maps": {"harbor": ["map_harbor"]}, "later": ["music"]}))
+            json.dumps({"packs": listed, "maps": {"harbor": ["map_harbor"]}, "later": ["music"],
+                        "print": f"print-of-{version}"}))
         command = [sys.executable, "tools/web/stage_site.py", "--export", export, "--packs", packs,
                    "--version", version, "--out", out]
         if previous:
@@ -69,6 +70,14 @@ class Deploys(unittest.TestCase):
         html = (site / "index.html").read_text()
         self.assertNotIn("location.replace", html)
         self.assertNotIn("../", html)
+
+    def test_each_page_tells_the_server_its_own_content(self):
+        """열려 있던 탭은 옛 지문을, 새 페이지는 새 지문을 말한다. 서버가 이것으로 옛 탭을 알아본다."""
+        old = self.deploy("aaa", None)
+        page = (old / "index.html").read_text()
+        new = self.deploy("bbb", old)
+        self.assertIn('print: "print-of-aaa"', page)
+        self.assertIn('print: "print-of-bbb"', (new / "index.html").read_text())
 
     def test_open_tabs_survive_the_next_two_deploys(self):
         sites = [self.deploy("aaa", None)]
