@@ -152,6 +152,18 @@ static func _shape(tool: SurfaceTool, charm: String, at: Vector3, color: Color) 
 					Color(0.75, 0.08, 0.12))
 				_solid(tool, _sphere(0.0018), at + Vector3(side, -0.0055, -0.0026),
 					Color(0.75, 0.08, 0.12))
+		"star":
+			_plate(tool, _star(0.0148, 0.0062), 0.005, at + Vector3(0.0, -0.001, 0.0), color)
+			_plate(tool, _star(0.0098, 0.0041), 0.0064, at + Vector3(0.0, -0.001, 0.0),
+				color.lightened(0.35))
+		"trophy":
+			_solid(tool, _cylinder(0.0098, 0.0045, 0.013), at + Vector3(0.0, 0.0075, 0.0), color)
+			_solid(tool, _cylinder(0.0018, 0.0018, 0.008), at + Vector3(0.0, -0.002, 0.0), color)
+			_solid(tool, _cylinder(0.006, 0.0075, 0.0055), at + Vector3(0.0, -0.0085, 0.0),
+				Color(0.18, 0.13, 0.1))
+			for side: float in [-0.0095, 0.0095]:
+				_solid(tool, _torus(0.003, 0.0046), at + Vector3(side, 0.008, 0.0), color,
+					Vector3(PI / 2.0, 0.0, 0.0))
 		_:
 			_solid(tool, _cylinder(0.0085, 0.013, 0.006, 8), at + Vector3(0.0, 0.0075, 0.0),
 				color.lightened(0.35))
@@ -214,6 +226,14 @@ static func _gear(teeth: int, inner: float, outer: float) -> PackedVector2Array:
 		for corner: Array in [[-0.3, inner], [-0.18, outer], [0.18, outer], [0.3, inner]]:
 			var angle := TAU * (tooth + float(corner[0])) / teeth
 			points.append(Vector2(cos(angle), sin(angle)) * float(corner[1]))
+	return points
+
+
+static func _star(outer: float, inner: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for corner in 10:
+		var angle := PI * 0.5 + TAU * corner / 10.0
+		points.append(Vector2(cos(angle), sin(angle)) * (outer if corner % 2 == 0 else inner))
 	return points
 
 

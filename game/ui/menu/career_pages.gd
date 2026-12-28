@@ -23,7 +23,8 @@ const PART_ICONS := ["crosshairs", "burst", "table-list"]
 const CHARM_ICONS := {
 	"dog_tag": "tags", "bullet": "location-crosshairs", "dice": "dice", "anchor": "anchor",
 	"compass": "compass", "gear": "gear", "flame": "fire", "skull": "skull",
-	"lightning": "bolt", "crown": "crown", "diamond": "gem",
+	"lightning": "bolt", "crown": "crown", "diamond": "gem", "star": "star",
+	"trophy": "trophy",
 }
 
 
@@ -48,7 +49,7 @@ static func bar(value: float, most: float, height := 6.0) -> ProgressBar:
 	return node
 
 
-## 레벨 2부터 30까지의 보상을 가로로 늘어놓고, 다음에 풀릴 것이 보이게 밀어 둔다.
+## 레벨마다의 보상을 가로로 늘어놓고, 다음에 풀릴 것이 보이게 밀어 둔다.
 static func reward_track(_room: float, short: bool) -> Control:
 	var level := Progression.saved_level()
 	var tile := TILE_SHORT if short else TILE

@@ -34,7 +34,7 @@ func test_levels_follow_the_xp_curve() -> String:
 	var previous_span := 0
 	for level in range(1, Progression.MAX_LEVEL):
 		var span := Progression.level_start(level + 1) - Progression.level_start(level)
-		if span <= previous_span:
+		if span < previous_span or span == previous_span and level <= Progression.CORE_LEVEL:
 			return "level %d is not harder than the one before" % level
 		previous_span = span
 		if Progression.level_for(Progression.level_start(level)) != level:
@@ -58,7 +58,7 @@ func test_every_level_up_to_the_cap_unlocks_something() -> String:
 		return "the default rifle must be usable at level 1"
 	if not Progression.is_unlocked(Armory.SIDEARM, 1):
 		return "the pistol must be usable at level 1"
-	for level in range(2, Progression.MAX_LEVEL + 1):
+	for level in range(2, Progression.CORE_LEVEL + 1):
 		var rows := Progression.REWARDS.filter(func(row: Array) -> bool: return row[0] == level)
 		if rows.size() != 1:
 			return "level %d has %d rewards" % [level, rows.size()]
@@ -88,6 +88,10 @@ func test_the_next_unlock_is_told() -> String:
 	var next := Progression.next_unlock(1, 300)
 	if int(next["level"]) != 2 or int(next["xp_left"]) != Progression.FIRST_SPAN - 300:
 		return "next unlock is %s" % [next]
+	# 무기와 부착물을 다 푼 뒤에도 기다릴 것이 있다.
+	var late := Progression.next_unlock(Progression.CORE_LEVEL)
+	if late.is_empty() or int(late["xp_left"]) > Progression.LATE_SPAN * 10:
+		return "after level %d the next reward is %s" % [Progression.CORE_LEVEL, late]
 	if not Progression.next_unlock(Progression.MAX_LEVEL).is_empty():
 		return "nothing is left at the top"
 	var tracker := XpTracker.new(null, false)

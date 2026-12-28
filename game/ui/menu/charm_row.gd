@@ -1,6 +1,6 @@
 extends VBoxContainer
 ## 장비 화면의 장식 줄. 하나를 고르면 어느 총을 들든 총 옆에 매달린다(game/weapons/charm.gd).
-## 레벨이 모자란 것은 풀리는 레벨이 적혀 있다. 고르는 대로 저장하고, 들고 있던 총에도 바로 단다.
+## 레벨이 모자란 것은 풀리는 레벨이 적혀 있다. 레벨 30 뒤에 풀리는 장식은 30이 되면 보인다. 고르는 대로 저장하고, 들고 있던 총에도 바로 단다.
 
 signal picked(charm: String)
 
@@ -10,7 +10,9 @@ const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Progression := preload("res://game/core/progression.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+## 칸의 너비: 레벨이 다 오르기 전과, 장식이 더 늘어난 뒤(한 줄에 다 들어가게).
 const CHIP_WIDTH := 48.0
+const CHIP_NARROW := 40.0
 
 
 func _init(level: int) -> void:
@@ -29,8 +31,12 @@ func _init(level: int) -> void:
 	add_child(line)
 	line.add_child(_chip(Charm.NONE, 0, level, worn == Charm.NONE))
 	for reward: Array in Progression.REWARDS:
-		if reward[1] == "charm":
+		if reward[1] == "charm" and _shown(int(reward[0]), level):
 			line.add_child(_chip(reward[2], int(reward[0]), level, reward[2] == worn))
+
+
+static func _shown(needed: int, level: int) -> bool:
+	return needed <= Progression.CORE_LEVEL or level >= Progression.CORE_LEVEL
 
 
 ## 줄 옆의 설명: 단 것, 그리고 다음에 풀릴 것.
@@ -49,7 +55,8 @@ func _chip(charm: String, needed: int, level: int, on: bool) -> Button:
 	chip.theme_type_variation = "SegmentButton"
 	chip.toggle_mode = true
 	chip.button_pressed = on
-	chip.custom_minimum_size = Vector2(CHIP_WIDTH, UiScreen.row_height() - 6.0)
+	chip.custom_minimum_size = Vector2(
+		CHIP_WIDTH if level < Progression.CORE_LEVEL else CHIP_NARROW, UiScreen.row_height() - 6.0)
 	chip.pressed.connect(func() -> void: picked.emit(charm), CONNECT_DEFERRED)
 	if charm == Charm.NONE:
 		chip.text = "NONE"

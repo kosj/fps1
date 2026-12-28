@@ -21,11 +21,15 @@ const DRAW_XP := 300
 const LOSS_XP := 200
 ## 결과 경험치를 다 받는 판의 길이(분).
 const FULL_MATCH_MINUTES := 3.5
-const MAX_LEVEL := 30
+const MAX_LEVEL := 99
+## 무기와 부착물은 이 레벨까지 다 풀린다. 그 뒤로도 레벨은 계속 오르고(레벨마다 LATE_SPAN), 몇 레벨마다
+## 칭호나 장식이 하나씩 풀린다. 처음으로 되돌리는 것은 없다.
+const CORE_LEVEL := 30
+const LATE_SPAN := 8000
 ## 레벨 1에서 2로 가는 데 드는 경험치와, 레벨마다 늘어나는 양.
 const FIRST_SPAN := 800
 const SPAN_STEP := 200
-## 레벨 2부터 30까지 풀리는 것: [레벨, 종류, 무엇].
+## 레벨마다 풀리는 것(CORE_LEVEL까지는 레벨마다 하나): [레벨, 종류, 무엇].
 ## - weapon: 무기 번호(game/weapons/armory.gd). part: [칸, 선택지](game/weapons/attachments.gd).
 ## - charm: 총에 다는 장식(CHARMS). title: 이름 옆의 칭호.
 const REWARDS := [
@@ -38,6 +42,9 @@ const REWARDS := [
 	[22, "charm", "flame"], [23, "title", "GHOST"], [24, "charm", "skull"],
 	[25, "title", "WARLORD"], [26, "charm", "lightning"], [27, "charm", "crown"],
 	[28, "title", "IMMORTAL"], [29, "charm", "diamond"], [30, "title", "LEGEND"],
+	[35, "charm", "star"], [40, "title", "IRONCLAD"], [50, "title", "HALF CENTURY"],
+	[60, "charm", "trophy"], [70, "title", "UNBROKEN"], [80, "title", "RELENTLESS"],
+	[90, "title", "MYTHIC"], [99, "title", "IRONYARD"],
 ]
 ## 장식: 이름 -> [화면 이름, 색]. 모양은 game/weapons/charm.gd가 만든다.
 const CHARMS := {
@@ -52,13 +59,16 @@ const CHARMS := {
 	"lightning": ["LIGHTNING", Color(1.0, 0.85, 0.2)],
 	"crown": ["CROWN", Color(1.0, 0.78, 0.25)],
 	"diamond": ["DIAMOND", Color(0.6, 0.9, 1.0)],
+	"star": ["GOLD STAR", Color(1.0, 0.76, 0.2)],
+	"trophy": ["TROPHY", Color(0.95, 0.72, 0.25)],
 }
 
 
 ## level에 처음 도달하는 누적 경험치.
 static func level_start(level: int) -> int:
-	var steps := clampi(level, 1, MAX_LEVEL) - 1
-	return FIRST_SPAN * steps + SPAN_STEP * steps * (steps - 1) / 2
+	var steps := clampi(level, 1, CORE_LEVEL) - 1
+	var late := clampi(level, CORE_LEVEL, MAX_LEVEL) - CORE_LEVEL
+	return FIRST_SPAN * steps + SPAN_STEP * steps * (steps - 1) / 2 + LATE_SPAN * late
 
 
 static func level_for(xp: int) -> int:
