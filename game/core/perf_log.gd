@@ -5,6 +5,7 @@ extends Node
 ##   tick 1.2 ms | draws 212 tris 184k | video 143 MB | net 3.9 kB/s
 ## script와 physics는 지난 1초에서 가장 느린 한 번이고, tick은 60Hz 규칙·봇 계산 한 번의 평균이다.
 
+const TickProbe := preload("res://game/core/tick_probe.gd")
 const PERIOD := 5.0
 ## 이보다 긴 프레임(ms)은 끊김으로 센다.
 const SLOW := 33.4
@@ -12,19 +13,7 @@ const SLOW := 33.4
 ## 받은 스냅샷 바이트. 접속한 쪽(net_client.gd)이 더한다.
 static var received_bytes := 0
 
-## 물리 틱의 맨 앞과 맨 뒤에서 시각을 알리는 노드.
-class Probe extends Node:
-	signal reached
-
-	func _init(order: int) -> void:
-		process_physics_priority = order
-
-	func _physics_process(_delta: float) -> void:
-		reached.emit()
-
-
-var _tick_begin := 0
-var _tick_spent := 0
+var _tick_spent := 0.0
 var _ticks := 0
 var _frames := PackedFloat32Array()
 var _passed := 0.0
@@ -42,16 +31,13 @@ func _ready() -> void:
 	_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	layer.add_child(_label)
-	var first := Probe.new(-10000)
-	first.reached.connect(func() -> void: _tick_begin = Time.get_ticks_usec())
-	add_child(first)
-	var last := Probe.new(10000)
-	last.reached.connect(_on_tick_done)
-	add_child(last)
+	var probe := TickProbe.new()
+	probe.done.connect(_on_tick_done)
+	add_child(probe)
 
 
-func _on_tick_done() -> void:
-	_tick_spent += Time.get_ticks_usec() - _tick_begin
+func _on_tick_done(spent_ms: float, _gap_ms: float) -> void:
+	_tick_spent += spent_ms
 	_ticks += 1
 
 
@@ -64,7 +50,7 @@ func _process(delta: float) -> void:
 	line += " | script %.1f physics %.1f ms" % [
 		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0]
-	line += " | tick %.1f ms" % (_tick_spent / 1000.0 / maxi(_ticks, 1))
+	line += " | tick %.1f ms" % (_tick_spent / maxi(_ticks, 1))
 	line += " | draws %d tris %dk" % [
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
 		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000.0)]
@@ -75,7 +61,7 @@ func _process(delta: float) -> void:
 	_label.text = line
 	_frames.clear()
 	_passed = 0.0
-	_tick_spent = 0
+	_tick_spent = 0.0
 	_ticks = 0
 	received_bytes = 0
 

@@ -10,12 +10,19 @@ const PeerLink := preload("res://game/net/peer_link.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
+const ServerLoad := preload("res://game/net/server_load.gd")
 const Names := preload("res://game/core/names.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
 const FAREWELL := 0.5
+const PUMP_ORDER := 100
+## 서버가 벅찰 때 줄일 수 있는 봇의 수.
+const MAX_FEWER_BOTS := 8
+## 달라진 상태 한 칸을 보내는 데 드는 바이트의 어림(기록용).
+const CHANGE_BYTES := 8
 
 var _session: Node
 var _door := ServerDoor.new()
+var _load := ServerLoad.new()
 var _clock_usec := Time.get_ticks_usec()
 
 
@@ -36,7 +43,36 @@ func listen(port: int) -> bool:
 	multiplayer.multiplayer_peer = peer
 	multiplayer.peer_connected.connect(_door.arrive)
 	multiplayer.peer_disconnected.connect(_on_left)
+	_load.peers = _session.peers()
+	_load.bots_should_change.connect(_change_bots)
+	_session.add_child(_load)
+	# 화면이 없으니 프레임은 틱만큼만 돌린다. 받은 입력은 틱 바로 앞에서 읽고, 보낸 것은 틱 바로 뒤에 내보낸다.
+	Engine.max_fps = Protocol.TICK_RATE
+	_session.get_tree().multiplayer_poll = false
+	for order: int in [-PUMP_ORDER, PUMP_ORDER]:
+		var pump := Pump.new()
+		pump.process_physics_priority = order
+		_session.add_child(pump)
 	print("server listening on port %d" % port)
+	return true
+
+
+## 서버가 벅차면 봇을 하나씩 줄이고, 한동안 넉넉하면 처음 정한 수까지 되돌린다(server_load.gd).
+func _change_bots(by: int) -> void:
+	var fewer := clampi(_session.fewer_bots - by, 0, MAX_FEWER_BOTS)
+	if fewer == _session.fewer_bots:
+		return
+	_session.fewer_bots = fewer
+	print("LOAD the server is %s: %d bots fewer than asked for" % [
+		"busy" if by < 0 else "calm", fewer])
+	_session.fill_with_bots()
+
+
+## 사람이 없으면 경기를 멈춰 둔다(봇끼리의 경기에 CPU를 쓰지 않는다). 문지기의 일만 한다.
+func rests() -> bool:
+	if not _humans().is_empty():
+		return false
+	_watch_door()
 	return true
 
 
@@ -115,28 +151,37 @@ func simulate(entry: Dictionary, delta: float, frozen: bool, combat) -> void:
 
 ## 틱 끝: 내보낼 사람을 내보내고, 차례가 되면 스냅샷을 보낸다.
 func tick(_delta: float) -> void:
-	var passed := Time.get_ticks_usec() - _clock_usec
-	_clock_usec += passed
-	for row: Array in _door.tick(_session.peers(), passed / 1000000.0):
-		_turn_away(row[0], row[1])
+	_watch_door()
 	var now: int = _session.tick_number()
 	if now % Protocol.SNAPSHOT_INTERVAL != 0:
 		return
 	if now % Protocol.SCORE_INTERVAL == 0:
 		send_scores()
-	var rows := Authority.snapshot_rows(_session.peers())
-	for id: int in _humans():
-		var entry: Dictionary = _session.peers()[id]
+	var peers: Dictionary = _session.peers()
+	var rows := SnapshotCodec.encode_rows(Authority.snapshot_rows(peers))
+	var index := -1
+	for id: int in peers:
+		index += 1
+		var entry: Dictionary = peers[id]
 		var link: PeerLink = entry["link"]
-		if not link.wants_snapshot(now):
+		if link == null or not link.wants_snapshot(now):
 			continue
-		var others := rows.filter(func(row: Array) -> bool: return int(row[0]) != id)
 		var status: Array = _session.status_of(entry)
 		var whole := now % Protocol.FULL_STATUS_INTERVAL == 0
 		var changes := MatchStatus.diff([] if whole else link.sent, status)
 		link.sent = status.duplicate(true)
-		_session.send_to(id, &"_rpc_snapshot", [SnapshotCodec.pack(now, link.last_seq,
-			link.coasted, entry["player"].capture_state(), others), changes])
+		var data := SnapshotCodec.pack_rows(now, link.last_seq, link.coasted,
+			entry["player"].capture_state(), SnapshotCodec.without_row(rows, index), peers.size() - 1)
+		_load.sent_bytes += data.size() + changes.size() * CHANGE_BYTES
+		_session.send_to(id, &"_rpc_snapshot", [data, changes])
+
+
+## 내보낼 사람을 내보낸다. 서버가 바빠 틱이 밀려도 시간은 실제로 지난 만큼 센다.
+func _watch_door() -> void:
+	var passed := Time.get_ticks_usec() - _clock_usec
+	_clock_usec += passed
+	for row: Array in _door.tick(_session.peers(), passed / 1000000.0):
+		_turn_away(row[0], row[1])
 
 
 ## 점수판은 킬과 함께, 들어오고 나갈 때, 새 판에, 그리고 1초마다(목표 점수) 보낸다.
@@ -150,6 +195,12 @@ func send_map(id: int, map_name: String) -> void:
 		[CustomCode.map_with_rules(map_name, _session.rules().custom)])
 
 
+## 끝날 때의 통계에 더할 값(서버가 바빴던 정도).
+func totals() -> Dictionary:
+	_load.report()
+	return _load.totals()
+
+
 ## 접속한 사람 모두에게 보낸다.
 func to_all(method: StringName, arguments: Array) -> void:
 	for id: int in _humans():
@@ -159,3 +210,9 @@ func to_all(method: StringName, arguments: Array) -> void:
 func _humans() -> Array:
 	var peers: Dictionary = _session.peers()
 	return peers.keys().filter(func(id: int) -> bool: return str(peers[id]["kind"]) == "peer")
+
+
+## 물리 틱의 앞뒤에서 접속을 돌본다(받은 것을 RPC로 부르고, 쌓인 것을 내보낸다).
+class Pump extends Node:
+	func _physics_process(_delta: float) -> void:
+		multiplayer.poll()

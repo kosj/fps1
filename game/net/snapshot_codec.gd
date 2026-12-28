@@ -23,13 +23,12 @@ const FLAG_MANTLE := 4
 static func pack(
 	tick: int, last_seq: int, coasted: int, own: Array, others: Array
 ) -> PackedByteArray:
+	return pack_rows(tick, last_seq, coasted, own, encode_rows(others), others.size())
+
+
+## 참가자 줄을 바이트로. 한 사람은 늘 ROW_BYTES라, 서버는 한 번만 만들어 사람마다 자기 줄만 빼고 쓴다.
+static func encode_rows(others: Array) -> PackedByteArray:
 	var buffer := StreamPeerBuffer.new()
-	buffer.put_u32(tick)
-	buffer.put_u32(last_seq)
-	buffer.put_u8(clampi(coasted, 0, 255))
-	buffer.put_u8(others.size())
-	buffer.put_u8(1 if own.size() > OWN_FIELDS else 0)
-	_put_own(buffer, own)
 	for row: Array in others:
 		buffer.put_u32(int(row[0]))
 		_put_position(buffer, row[1])
@@ -37,6 +36,25 @@ static func pack(
 		buffer.put_8(clampi(roundi(float(row[5]) / PITCH_STEP), -127, 127))
 		buffer.put_u16(int(row[3]))
 		buffer.put_u8(clampi(int(row[4]), 0, 255))
+	return buffer.data_array
+
+
+## index번째 줄을 뺀 나머지.
+static func without_row(rows: PackedByteArray, index: int) -> PackedByteArray:
+	return rows.slice(0, index * ROW_BYTES) + rows.slice((index + 1) * ROW_BYTES)
+
+
+static func pack_rows(
+	tick: int, last_seq: int, coasted: int, own: Array, rows: PackedByteArray, count: int
+) -> PackedByteArray:
+	var buffer := StreamPeerBuffer.new()
+	buffer.put_u32(tick)
+	buffer.put_u32(last_seq)
+	buffer.put_u8(clampi(coasted, 0, 255))
+	buffer.put_u8(count)
+	buffer.put_u8(1 if own.size() > OWN_FIELDS else 0)
+	_put_own(buffer, own)
+	buffer.put_data(rows)
 	if own.size() > OWN_FIELDS:
 		buffer.put_var(own.slice(OWN_FIELDS))
 	return buffer.data_array

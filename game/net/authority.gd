@@ -17,6 +17,8 @@ const MELEE_CONE := 0.7
 const MELEE_DAMAGE := 100.0
 ## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
 const KILL_HEIGHT := -3.0
+## 틱마다 0까지 줄어드는 시간(초).
+const TIMERS := ["protected", "swap_left", "blind"]
 
 
 ## 맵 밖으로 떨어졌는지(세션이 쓰러뜨리고 다시 태어나게 한다).
@@ -314,7 +316,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 static func tick_entry(entry: Dictionary, tick: int, delta: float, history_size: int) -> void:
 	var player = entry["player"]
 	entry["since_damage"] = float(entry["since_damage"]) + delta
-	for timer: String in ["protected", "swap_left", "blind"]:
+	for timer: String in TIMERS:
 		var left: float = entry[timer]
 		if left > 0.0:
 			entry[timer] = maxf(left - delta, 0.0)

@@ -1,0 +1,85 @@
+extends RefCounted
+## 서버의 형편을 보는 부분(game/net/server_load.gd)과, 나쁜 회선 흉내(game/net/test_line.gd).
+
+const ServerLoad := preload("res://game/net/server_load.gd")
+const TestLine := preload("res://game/net/test_line.gd")
+const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
+
+
+func test_a_busy_server_sheds_bots_and_takes_them_back() -> String:
+	var asked: Array = []
+	var load_log := _load(asked)
+	# 열 틱에 하나씩 50ms 늦는 30초: CPU를 뺏기는 서버.
+	for tick in 1800:
+		load_log._on_tick(3.0, 50.0 if tick % 10 == 0 else 16.7)
+	var shed := asked.duplicate()
+	asked.clear()
+	# 그 뒤 3분 넘게 제때 돈다.
+	for tick in 60 * 200:
+		load_log._on_tick(1.0, 16.7)
+	load_log.free()
+	if shed != [-1, -1, -1]:
+		return "30 busy seconds asked for %s" % [shed]
+	return "" if asked == [1] else "3 calm minutes asked for %s" % [asked]
+
+
+func test_one_hiccup_does_not_cost_a_bot() -> String:
+	var asked: Array = []
+	var load_log := _load(asked)
+	for tick in 3600:
+		load_log._on_tick(1.0, 400.0 if tick == 1000 else 16.7)
+	load_log.free()
+	return "" if asked.is_empty() else "one hiccup in a minute asked for %s" % [asked]
+
+
+func test_an_empty_server_is_not_measured() -> String:
+	var asked: Array = []
+	var load_log := _load(asked)
+	load_log.peers = {1000: {"link": null}}
+	for tick in 1800:
+		load_log._on_tick(9.0, 100.0)
+	var share: float = load_log.totals()["late_share"]
+	load_log.free()
+	return "" if asked.is_empty() and share == 0.0 else "bots alone counted as load"
+
+
+func test_a_bad_line_delays_but_never_reorders_or_loses() -> String:
+	seed(5)
+	var line := TestLine.new({"net-delay-ms": "50", "net-jitter-ms": "40", "net-stall-ms": "400"})
+	var last := 0
+	var together := 0
+	var longest := 0
+	for tick in 1200:
+		var due := line.due(TestLine.Way.IN, tick)
+		if due < last or due < tick + 3:
+			return "sent at %d, arrived at %d after one that arrived at %d" % [tick, due, last]
+		together = together + 1 if due == last else 0
+		longest = maxi(longest, together)
+		last = due
+	# 막혔던 0.4초(24틱) 동안 보낸 것은 풀릴 때 한꺼번에 온다.
+	return "" if longest >= 20 else "a 400 ms stall delivered at most %d at once" % longest
+
+
+func test_everyone_gets_all_the_others_and_not_himself() -> String:
+	var rows: Array = []
+	for index in 4:
+		rows.append([100 + index, Vector3(index, 0, 0), 0.0, 0, index % 2, 0.0])
+	var bytes := SnapshotCodec.encode_rows(rows)
+	var own := [Vector3.ZERO, Vector3.ZERO, 0, false, 0.0, Vector3.ZERO, Vector3.ZERO, 0.0, 0, 1.8,
+		1.6, false, 0.0, 0.0]
+	for index in 4:
+		var data := SnapshotCodec.pack_rows(
+			1, 1, 0, own, SnapshotCodec.without_row(bytes, index), 3)
+		var ids: Array = SnapshotCodec.unpack(data)[4].map(func(row: Array) -> int: return row[0])
+		var wanted: Array = [100, 101, 102, 103]
+		wanted.erase(100 + index)
+		if ids != wanted:
+			return "player %d was sent %s" % [100 + index, ids]
+	return ""
+
+
+func _load(asked: Array) -> ServerLoad:
+	var load_log := ServerLoad.new()
+	load_log.peers = {1: {"link": RefCounted.new()}, 1000: {"link": null}}
+	load_log.bots_should_change.connect(func(by: int) -> void: asked.append(by))
+	return load_log

@@ -7,11 +7,14 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const Prediction := preload("res://game/net/prediction.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
+const TestLine := preload("res://game/net/test_line.gd")
 const PerfLog := preload("res://game/core/perf_log.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const PENDING_LIMIT := 240
+## 새 스냅샷이 이만큼(틱) 오지 않으면 화면이 낡은 것으로 센다(200ms, 자동 테스트).
+const STALE_AFTER := 12
 ## 렌더 시점이 이만큼(틱)보다 더 어긋나면 천천히 맞추지 않고 바로 옮긴다.
 const RENDER_SNAP := 6.0
 
@@ -20,8 +23,8 @@ var avatars := {}
 ## 서버가 알려 준 내 상태(MatchStatus)와 점수판 줄.
 var status: Array = []
 var score_rows: Array = []
-## 인위적 지연(틱, 자동 테스트).
-var delay_ticks := 0
+## 나쁜 회선 흉내(자동 테스트).
+var line := TestLine.new()
 ## 한 틱에 입력을 두 번 만드는 속임수(자동 테스트가 서버의 방어를 확인한다).
 var speedhack := false
 
@@ -34,6 +37,8 @@ var _pending: Array = []
 var _latest_tick := -1
 var _render_tick := 0.0
 var _tick := 0
+## 마지막 스냅샷을 받은 틱.
+var _fresh_at := 0
 var _outgoing: Array = []
 var _incoming: Array = []
 var _ready_to_show := false
@@ -51,7 +56,7 @@ func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
 func on_snapshot(data: PackedByteArray, changes: Array) -> void:
 	if _count_bytes:
 		PerfLog.received_bytes += data.size() + var_to_bytes(changes).size()
-	_incoming.append([_tick + delay_ticks, data, changes])
+	_incoming.append([line.due(TestLine.Way.IN, _tick), data, changes])
 
 
 ## 한 틱: 도착한 스냅샷을 반영하고, 입력을 만들어 적용하고 보낸다. 화면을 다시 그려야 하면 true.
@@ -63,6 +68,9 @@ func tick(local, view, delta: float) -> bool:
 		fresh = _apply(packet[1], packet[2], local, view, delta) or fresh
 	if local == null:
 		return false
+	_stats["ticks"] += 1
+	if _latest_tick >= 0 and _tick - _fresh_at > STALE_AFTER:
+		_stats["stale_ticks"] += 1
 	_advance_render_tick()
 	for step in 2 if speedhack else 1:
 		_send_input(local, view, delta)
@@ -109,7 +117,7 @@ func _send_input(local, view, delta: float) -> void:
 	_pending.append([_seq, cmd, local.capture_state(), Prediction.kit_of(local)])
 	if _pending.size() > PENDING_LIMIT:
 		_pending.pop_front()
-	_outgoing.append([_tick + delay_ticks, cmd.to_array()])
+	_outgoing.append([line.due(TestLine.Way.OUT, _tick), cmd.to_array()])
 
 
 ## 다른 플레이어를 그릴 시점을 "최신 스냅샷보다 INTERP_TICKS 과거"로 부드럽게 맞춘다.
@@ -133,6 +141,7 @@ func _apply(
 		return false
 	_stats["snapshots"] += 1
 	_latest_tick = maxi(_latest_tick, int(parts[0]))
+	_fresh_at = _tick
 	view.own_team = int(status[AT.TEAM])
 	view.update_avatars(_session, avatars, int(parts[0]), parts[4])
 	if local == null:

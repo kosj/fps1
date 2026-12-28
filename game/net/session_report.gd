@@ -39,6 +39,7 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-players", "peak_players", "players")
 	_at_least(failures, args, stats, "expect-rejected", "rejected_inputs", "rejected inputs")
 	_at_least(failures, args, stats, "expect-kills", "total_kills", "kills")
+	_at_least(failures, args, stats, "expect-hits", "hits", "hits")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")
 	_at_least(failures, args, stats, "expect-zone-captures", "zone_captures", "zone captures")
@@ -60,6 +61,16 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 			failures.append(
 				"%d prediction corrections (limit %d)" % [int(stats["corrections"]), allowed]
 			)
+	if args.has("max-stale"):
+		# 스냅샷이 끊겨 낡은 화면을 본 시간의 비율(%).
+		var stale := 100.0 * int(stats["stale_ticks"]) / maxf(float(stats["ticks"]), 1.0)
+		if stale > float(args["max-stale"]):
+			failures.append("stale %.1f %% of the time (limit %s)" % [stale, args["max-stale"]])
+	for limit: Array in [["max-tick-ms", "tick_ms"], ["max-late", "late_share"],
+			["max-rejected", "rejected_inputs"]]:
+		# 서버의 한 틱에 드는 평균 시간(ms), 늦게 시작한 틱의 비율(%), 버린 입력의 수.
+		if args.has(limit[0]) and float(stats.get(limit[1], 0.0)) > float(args[limit[0]]):
+			failures.append("%s is %s (limit %s)" % [limit[1], stats[limit[1]], args[limit[0]]])
 	var shots := int(stats["shots"])
 	var ratio := float(stats["hits"]) / maxf(float(shots), 1.0)
 	if args.has("expect-hit-ratio"):

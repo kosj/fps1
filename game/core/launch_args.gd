@@ -21,6 +21,13 @@ static func parse() -> Dictionary:
 	return args
 
 
+## --seed=<n>이 있으면 모든 난수(봇의 판단, 스폰 자리, 탄 퍼짐)를 여기 한곳에서 정한다. --fixed-fps와 함께 쓰면
+## 같은 번호의 경기는 킬 하나까지 똑같이 되풀이된다(tests/checks.sh의 repeat가 확인한다).
+static func seed_luck(args: Dictionary) -> void:
+	if args.has("seed"):
+		seed(hash("ironyard %s" % args["seed"]))
+
+
 ## 주소의 ? 뒤를 읽는다. 링크는 누구나 만들 수 있으므로, 모르는 이름과 맵과 방식은 버리고 봇 수는 자른다.
 static func from_address(query: String) -> Dictionary:
 	var args := {}

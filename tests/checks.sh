@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # 자동 검사 모음. CI와 내 컴퓨터에서 같은 명령으로 돌린다. 서로 관계없는 검사는 동시에 돌린다.
 #
-#   GODOT=godot JOBS=4 tests/checks.sh [묶음...]     묶음: unit maps play ui bots net (없으면 전부)
+#   GODOT=godot JOBS=4 tests/checks.sh [묶음...]     묶음: unit maps play ui bots net soak (없으면 soak 빼고 전부)
 #   ONLY=dom tests/checks.sh bots                    이름에 dom이 들어간 검사만
 #
 # 통과 조건: 종료 코드 0, 그리고 기록에 SCRIPT ERROR가 없을 것. 기록은 build/checks/<이름>.log.
-# net은 실제 시간으로 도는 접속 시험이라 다른 검사와 겹치지 않게 마지막에 둘씩 돌린다.
+# net은 실제 시간으로 도는 접속 시험이라 다른 검사와 겹치지 않게 마지막에 둘씩 돌린다. soak(열두 명이 2분)은
+# 프로세스 열셋이 함께 돌아 코어 넷이 필요하므로 따로 부른다.
 set -u
 cd "$(dirname "$0")/.."
 export GODOT="${GODOT:-godot}"
@@ -34,7 +35,10 @@ list() {
       echo "ui-desktop|900|$sim res://tests/ui/ui_check.tscn -- --kind=desktop"
       echo "ui-phone|900|$sim res://tests/ui/ui_check.tscn -- --kind=phone" ;;
     bots)
-      local bots="$sim -- --spectate --bots=6"
+      # 씨앗을 정해 두어 같은 코드면 늘 같은 경기다. 실패하면 같은 명령으로 그대로 다시 볼 수 있다.
+      local bots="$sim -- --spectate --bots=6 --seed=1"
+      echo "repeat-tdm|300|tests/repeat_check.sh"
+      echo "repeat-hp-harbor|300|tests/repeat_check.sh --mode=hp --map=harbor"
       echo "bots-tdm|300|$bots --exit-after=60 --expect-kills=3 --expect-grenades=1"
       # 점령전은 맵마다: 봇이 문과 좁은 길로 드나들며 거점을 점령해야 한다.
       echo "bots-dom-depot|300|$bots --mode=dom --exit-after=180 --expect-zone-captures=2 --expect-streaks=1"
@@ -44,7 +48,7 @@ list() {
       echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
       # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
-      echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --check"
+      echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --seed=1 --check"
       # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
       local rotate="$bots --mode=rotate --match-seconds=50 --exit-after=240 --expect-matches=3"
       echo "bots-rotate-a|600|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"
@@ -58,10 +62,12 @@ list() {
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction door custom map; do
+      for variant in lagcomp nolagcomp prediction rough rejoin door custom map; do
         port=$((port + 1))
         echo "net-$variant|120|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;
+    soak)
+      echo "net-soak|300|env PORT=7820 tests/net/run_net_test.sh soak" ;;
     *) echo "unknown group: $1" >&2; exit 2 ;;
   esac
 }
@@ -102,8 +108,9 @@ run() {
 }
 
 for group in $GROUPS_WANTED; do
-  [ "$group" = net ] || list "$group"
+  [ "$group" = net ] || [ "$group" = soak ] || list "$group"
 done | run "$JOBS"
 case " $GROUPS_WANTED " in *" net "*) list net | run 2 ;; esac
+case " $GROUPS_WANTED " in *" soak "*) list soak | run 1 ;; esac
 if [ -s "$FAILED" ]; then echo "failed: $(tr '\n' ' ' < "$FAILED")"; exit 1; fi
 echo "all checks passed"

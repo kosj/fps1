@@ -14,19 +14,19 @@ extends Node
 ##   --rules=<코드>              커스텀 게임 규칙(메뉴의 CUSTOM에서 만든 공유 코드). --mode와 --bots를 대신한다
 ##   --difficulty=easy|normal|hard|veteran 봇 난이도
 ##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
-##   --seed=<n>                  봇의 난수 씨앗을 바꾼다(균형 측정용)
+##   --seed=<n>                  난수 씨앗을 정한다. --fixed-fps와 함께면 같은 경기가 되풀이된다
 ##   --spectate                  로컬 대전을 사람 없이 봇끼리만 진행(자동 테스트)
 ##   --server --port=7777        서버로 실행
 ##   --connect=127.0.0.1:7777    서버에 접속 (wss://host/path 형식도 가능, 웹은 주소창에 ?connect=...)
 ##   --map=res://...tscn         맵 지정
 ##   --bot=strafer|shooter|runner 사람 대신 봇이 조작(자동 테스트)
-##   --net-delay-ms=50           클라이언트 송수신에 인위적 지연 추가(자동 테스트)
+##   --net-delay-ms=50           나쁜 회선 흉내(자동 테스트). 흔들림과 막힘은 game/net/test_line.gd
 ##   --no-lagcomp                지연 보상 끄기(비교 테스트)
 ##   --protocol=1                다른 버전인 척 접속한다(자동 테스트)
 ##   --speedhack                 입력을 두 배로 보낸다(서버가 막는지 보는 자동 테스트)
 ##   --match-seconds=90          한 판의 시간(자동 테스트)
 ##   --perf                      5초마다 프레임 시간과 통신량을 찍는다(웹은 ?perf=1)
-##   --exit-after=10             N초 뒤 통계를 출력하고 종료
+##   --exit-after=10             N초 뒤 통계를 출력하고 종료. --crash도 주면 인사 없이 죽는다(자동 테스트)
 ##   --expect-...                종료 시 검증할 조건(자동 테스트)
 
 enum Mode { RANGE, LOCAL_MATCH, SERVER, CLIENT }
@@ -101,6 +101,8 @@ var stats := {
 	"melee_hits": 0,
 	"score_rows": 0,
 	"snapshots": 0,
+	"ticks": 0,
+	"stale_ticks": 0,
 	"corrections": 0,
 	"max_error": 0.0,
 	"shots": 0,
@@ -117,6 +119,8 @@ var stats := {
 	"tags_confirmed": 0,
 	"hill_time": 0,
 }
+## 서버가 벅차서 줄인 봇의 수(net_server.gd).
+var fewer_bots := 0
 
 var _args := {}
 var _started := false
@@ -164,6 +168,7 @@ func _ready() -> void:
 	if not window.size_changed.is_connected(rescale):
 		window.size_changed.connect(rescale)
 	_args = LaunchArgs.parse()
+	LaunchArgs.seed_luck(_args)
 	add_child(_grenades)
 	_grenades.exploded.connect(_on_grenade_exploded)
 	if _left_game:
@@ -214,6 +219,10 @@ func _change_map(map_name: String, heading := "") -> void:
 	print("map: %s" % map_name)
 	_wanted_map = map_name
 	if Catalog.path(map_name) == _map.scene_file_path:
+		# 다른 맵을 받던 중에 되돌아왔으면 그 맵은 버린다.
+		if _loading != null:
+			_loading.close()
+			_loading = null
 		return
 	if DisplayServer.get_name() != "headless" and not await _wait_for_map(map_name, heading):
 		return
@@ -509,7 +518,7 @@ func fill_with_bots(coming := 0) -> void:
 		return
 	var bots := _peers.keys().filter(
 		func(id: int) -> bool: return str(_peers[id]["kind"]) == "bot").size()
-	var wanted := Roster.bots_wanted(_bots, _peers.size() - bots + coming)
+	var wanted := Roster.bots_wanted(_bots - fewer_bots, _peers.size() - bots + coming)
 	for extra in bots - wanted:
 		remove_participant(Roster.bot_to_leave(_peers))
 	for missing in wanted - bots:
@@ -599,6 +608,8 @@ func _rpc_input(data: Array) -> void:
 
 ## 판정 권한이 있는 쪽의 한 틱. 서버와 로컬 대전이 함께 쓴다.
 func _tick_authority(delta: float) -> void:
+	if _server != null and _server.rests():
+		return
 	_update_match(delta)
 	if _rules.teams_changed:
 		_rules.teams_changed = false
@@ -779,8 +790,7 @@ func announce_kill(kill: Array) -> void:
 func _start_client(address: String) -> void:
 	mode = Mode.CLIENT
 	_client = NetClient.new(self, stats, _args.has("perf"))
-	_client.delay_ticks = roundi(
-		float(_args.get("net-delay-ms", "0")) * Protocol.TICK_RATE / 1000.0)
+	_client.line = NetClient.TestLine.new(_args)
 	_client.speedhack = _args.has("speedhack")
 	var connector := Connector.new()
 	add_child(connector)
@@ -921,11 +931,14 @@ func _rpc_kill(kill: Array, scores: Array) -> void:
 ## 통계를 출력하고, --expect 조건을 검사해 종료 코드로 결과를 알린다.
 func _finish() -> void:
 	_exit_after = 0.0
+	if _args.has("crash"):
+		OS.kill(OS.get_process_id())
 	SessionReport.collect(stats, _local, _view, _streaks.used,
 		_client.remote_span() if _client != null else -1.0)
 	var role := "local"
 	if mode == Mode.SERVER:
 		role = "server"
+		stats.merge(_server.totals())
 	elif mode == Mode.CLIENT:
 		role = "client:%s" % str(_args.get("bot", "human"))
 	get_tree().quit(0 if SessionReport.report(role, mode == Mode.CLIENT, _args, stats) else 1)
