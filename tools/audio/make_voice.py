@@ -56,6 +56,11 @@ BATCHES = {
         ("wave_start", "Wave incoming."), ("wave_cleared", "Wave cleared."),
         ("wave_final", "Final wave."), ("wave_boss", "Juggernaut incoming."),
         ("wave_rush", "Fast attack incoming.")],
+    "David_Survive": [
+        ("start_inf", "Survive the infection."), ("start_elim", "Eliminate their team."),
+        ("outbreak", "Infection started."), ("infected", "You are infected."),
+        ("last_survivor", "One survivor left."), ("round_won", "Round won."),
+        ("round_lost", "Round lost."), ("round_next", "Next round.")],
 }
 # 침착한 교신으로 들리게: 줄마다 높이의 가운데를 맞추고, 오르내림을 줄이고, 울림통을 조금 키운다.
 PITCH_HZ = 98.0
@@ -150,7 +155,9 @@ def save(x, path):
 
 def words(text):
     text = text.lower().replace("30", "thirty").replace("10", "ten").replace("hard point", "hardpoint")
-    text = text.replace("air strike", "airstrike")
+    # 소리가 같은 말은 같은 것으로 본다.
+    text = text.replace("air strike", "airstrike").replace("round one", "round won")
+    text = text.replace("infections started", "infection started")
     return re.sub(r"[^a-z ]+", " ", text).split()
 
 
@@ -171,10 +178,13 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("target", type=Path)
     parser.add_argument("--check")
+    parser.add_argument("--only", default="", help="이 앞부분으로 시작하는 묶음만")
     args = parser.parse_args()
     wrong = 0
     print("| file | line | s | LUFS (400 ms) | peak dBFS |\n|---|---|---|---|---|")
     for prefix, lines in BATCHES.items():
+        if not prefix.startswith(args.only):
+            continue
         x = read(next(iter(sorted(args.source.glob(prefix + "*.wav")))))
         made = []
         for (name, text), (a, b) in zip(lines, segments(x, len(lines))):

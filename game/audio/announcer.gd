@@ -32,6 +32,7 @@ const REPEAT_GAP := 6.0
 const URGENT := [
 	"start", "victory", "defeat", "draw", "one_minute", "thirty_seconds", "ten_seconds", "overtime",
 	"match_point", "enemy_match_point", "last_life", "wave_final", "wave_boss",
+	"round_won", "round_lost", "infected", "last_survivor",
 ]
 const MINOR := ["zone_taken", "zone_lost", "tag_confirmed", "tag_denied", "lead_taken", "lead_lost"]
 ## 긴장 음악: 이 시간(초)이 남으면 시작해서 끝날 때까지 커진다.

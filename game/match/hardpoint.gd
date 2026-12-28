@@ -1,5 +1,6 @@
 extends RefCounted
-## 하드포인트 규칙(Call of Duty). 맵의 거점 A·B·C 가운데 한 곳만 "하드포인트"로 열리고 정해진 순서로 옮겨 간다.
+## 하드포인트 규칙(Call of Duty). 맵이 정한 자리(hill_zones, 다섯 곳) 가운데 한 곳만 "하드포인트"로 열리고
+## 정해진 순서로 옮겨 간다. 자리를 따로 정하지 않은 맵은 거점 A·B·C를 쓴다.
 ## - 판이 시작하고 START_DELAY(5초) 뒤 첫 하드포인트가 열린다.
 ## - 하드포인트는 HILL_TIME(60초) 동안 열려 있다가 다음 자리로 옮긴다. 옮기기 REVEAL_TIME(10초) 전에
 ##   다음 자리를 미리 알린다(원작의 "10초 전 예고").
@@ -16,10 +17,9 @@ const START_DELAY := 5.0
 const REVEAL_TIME := 10.0
 const SCORE_LIMIT := 150
 const NEUTRAL := -1
-## 열리는 순서(거점 번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 매 판 같은 순서라 미리 움직일 수 있다.
+## 거점 세 곳을 쓸 때 열리는 순서(번호): 가운데 B에서 시작해 A, C를 번갈아 간다. 자리가 그보다 많으면
+## 맵이 적은 차례대로 연다. 매 판 같은 순서라 미리 움직일 수 있다.
 const ORDER := [1, 0, 2]
-## 하드포인트를 잡고 있지 않은 팀의 봇은 옮기기 이 시간(초) 전에 다음 자리로 먼저 간다.
-const BOT_ROTATE_EARLY := 6.0
 
 var names: Array = []
 var centers: Array = []
@@ -33,6 +33,8 @@ var scores := [0.0, 0.0]
 ## 열린 하드포인트 수와 양 팀이 점수를 얻은 시간의 합(자동 테스트 통계).
 var activations := 0
 var held_time := 0.0
+## 옮겨 가는 속도의 배율(커스텀 규칙). 2면 30초마다 옮긴다.
+var pace := 1.0
 var _step := -1
 
 
@@ -78,7 +80,7 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 	if time_left <= 0.0:
 		_step += 1
 		active = next_zone_at(_step)
-		time_left += HILL_TIME
+		time_left += HILL_TIME / pace
 		activations += 1
 		holder = NEUTRAL
 	if active < 0:
@@ -102,24 +104,14 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 
 
 func next_zone_at(step: int) -> int:
+	if centers.size() > ORDER.size():
+		return step % centers.size()
 	return int(ORDER[step % ORDER.size()]) % centers.size()
 
 
-## 봇이 향할 곳: 열린 하드포인트. 우리가 잡고 있지 않으면 옮기기 직전에 다음 자리로 먼저 간다.
-## 첫 하드포인트가 열리기 전에는 열릴 자리로 간다.
-func objectives_for(team: int, _position: Vector3) -> Array:
-	if centers.is_empty():
-		return []
-	if active < 0:
-		return [centers[next_zone()]]
-	if time_left <= BOT_ROTATE_EARLY and holder != team:
-		return [centers[next_zone()]]
-	return [centers[active]]
-
-
-## 안에 있으면 그 자리를 지킨다(Authority.bot_cmd가 hold_point로 쓴다).
-func hold_zone_for(_team: int, position: Vector3) -> int:
-	return active if inside(position) else -1
+## 맵의 하드포인트 자리 [이름, 중심] 목록.
+static func zones_of(map: Node) -> Array:
+	return map.call("hill_zones" if map.has_method("hill_zones") else "capture_zones")
 
 
 ## 클라이언트에 보낼 상태: [열린 거점(-1), 다음 거점, 남은 시간, 점수 얻는 팀, 경합인지, 내 점령 시간(초)].

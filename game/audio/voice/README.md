@@ -59,3 +59,10 @@ VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David, `emotion=neutra
 | wave_final | Final wave. | 마지막 물결 |
 | wave_boss | Juggernaut incoming. | 저거너트 물결 |
 | wave_rush | Fast attack incoming. | 돌격 물결 |
+| start_inf | Survive the infection. | 감염 시작 |
+| start_elim | Eliminate their team. | 섬멸전 시작 |
+| outbreak | Infection started. | 첫 감염자가 정해짐 |
+| infected | You are infected. | 내가 감염됨 |
+| last_survivor | One survivor left. | 생존자가 한 명 남음 |
+| round_won / round_lost | Round won. / Round lost. | 섬멸전의 라운드가 끝남 |
+| round_next | Next round. | 섬멸전의 다음 라운드 |

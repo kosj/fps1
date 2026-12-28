@@ -23,6 +23,8 @@ const EFFECTS := [
 ]
 ## 물결이 시작하기 이만큼(초) 전에 준비하라고 말한다.
 const READY_TIME := 5.0
+## 적이 뛰어드는 물결(Survival.WAVES의 이름).
+const RUSHES := ["RUSH", "BLADES"]
 
 var _last := {}
 var _leader := 0
@@ -78,7 +80,7 @@ func _check_score(now: Dictionary, said: Array) -> void:
 	var own := int(now["own"])
 	var other := int(now["other"])
 	var limit := int(now["limit"])
-	if limit <= 0 or now["mode"] in ["gun", "surv"]:
+	if limit <= 0 or now["mode"] in ["gun", "surv", "inf"]:
 		return
 	var left := FLOW_POINT_LEFT if now["mode"] in ["dom", "hp"] else POINT_LEFT
 	for row: Array in [[own, "match_point"], [other, "enemy_match_point"]]:
@@ -111,21 +113,42 @@ func _check_rules(before: Dictionary, now: Dictionary, said: Array) -> void:
 			said.append("demoted")
 		elif tier > int(was["tier"]) and tier == GunGame.size() - 1:
 			said.append("final_weapon")
+	if extra.has("round") and was.has("round"):
+		_check_round(was["round"], extra["round"], int(now["team"]), said)
+	if extra.has("outbreak") and was.has("outbreak"):
+		_check_infection(before, now, said)
 	if extra.has("wave") and was.has("wave"):
 		var line := wave_line(was["wave"], extra["wave"], int(now["limit"]))
 		if not line.is_empty():
 			said.append(line)
 
 
-## 물결 상태(Survival.status: [물결, 쉬는 시간, 남은 적, 보스, 돌격])가 바뀌며 할 말.
+## 섬멸전의 라운드(Elimination.status: [라운드, 남은 시간, 앞 라운드를 딴 팀, 쉬는 중인지]).
+static func _check_round(before: Array, now: Array, team: int, said: Array) -> void:
+	if bool(now[3]) and not bool(before[3]) and int(now[2]) >= 0:
+		said.append("round_won" if int(now[2]) == team else "round_lost")
+	elif int(now[0]) > int(before[0]):
+		said.append("round_next")
+
+
+static func _check_infection(before: Dictionary, now: Dictionary, said: Array) -> void:
+	if int(now["team"]) != int(before["team"]):
+		said.append("infected")
+	elif int(before["extra"]["outbreak"]) > 0 and int(now["extra"]["outbreak"]) <= 0:
+		said.append("outbreak")
+	if bool(now["extra"]["last"]) and not bool(before["extra"]["last"]):
+		said.append("last_survivor")
+
+
+## 물결 상태(Survival.status: [물결, 쉬는 시간, 남은 적, 저거넛이 있는지, 물결 이름])가 바뀌며 할 말.
 static func wave_line(before: Array, now: Array, limit: int) -> String:
 	var rest := float(now[1])
 	if float(before[1]) > 0.0 and rest <= 0.0:
-		if bool(now[3]):
-			return "wave_boss"
 		if int(now[0]) >= limit:
 			return "wave_final"
-		return "wave_rush" if bool(now[4]) else "wave_start"
+		if bool(now[3]):
+			return "wave_boss"
+		return "wave_rush" if str(now[4]) in RUSHES else "wave_start"
 	if int(now[0]) > int(before[0]):
 		return "wave_cleared"
 	return "get_ready" if float(before[1]) > READY_TIME and rest <= READY_TIME and rest > 0.0 else ""

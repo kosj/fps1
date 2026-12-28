@@ -93,20 +93,37 @@ func test_custom_rules() -> String:
 	], ["final_weapon", "demoted", "overtime", "last_life"])
 	if not guns.is_empty():
 		return guns
-	var waves: Array = [[1, 6.0, 0, false, false], [1, 4.0, 0, false, false],
-		[1, 0.0, 5, false, false],
-		[2, 8.0, 0, false, true], [2, 0.0, 5, false, true], [3, 4.0, 0, true, false],
-		[3, 0.0, 5, true, false], [5, 4.0, 0, false, false], [5, 0.0, 5, false, false]]
+	var waves: Array = [[1, 6.0, 0, false, "SCOUTS"], [1, 4.0, 0, false, "SCOUTS"],
+		[1, 0.0, 5, false, "SCOUTS"], [2, 8.0, 0, false, "RUSH"], [2, 0.0, 5, false, "RUSH"],
+		[3, 4.0, 0, true, "JUGGERNAUT"], [3, 0.0, 5, true, "JUGGERNAUT"],
+		[5, 4.0, 0, true, "FINAL ASSAULT"], [5, 0.0, 5, true, "FINAL ASSAULT"]]
 	return _expect(waves.map(func(wave: Array) -> Dictionary:
 		return {"mode": "surv", "limit": 5, "extra": {"wave": wave}}),
 		["get_ready", "wave_start", "wave_cleared", "wave_rush", "wave_cleared", "wave_boss",
 			"wave_cleared", "wave_final"])
 
 
+func test_rounds_and_infection() -> String:
+	var rounds := _expect([
+		{"mode": "elim", "limit": 4, "extra": {"round": [1, 60, -1, false]}},
+		{"mode": "elim", "limit": 4, "extra": {"round": [1, 20, 0, true]}},
+		{"mode": "elim", "limit": 4, "extra": {"round": [2, 90, 0, false]}},
+		{"mode": "elim", "limit": 4, "extra": {"round": [2, 30, 1, true]}},
+	], ["round_won", "round_next", "round_lost"])
+	if not rounds.is_empty():
+		return rounds
+	return _expect([
+		{"mode": "inf", "extra": {"outbreak": 3, "last": false}},
+		{"mode": "inf", "extra": {"outbreak": 0, "last": false}, "own": 5, "other": 1},
+		{"mode": "inf", "extra": {"outbreak": 0, "last": false}, "team": 1, "own": 2, "other": 4},
+		{"mode": "inf", "extra": {"outbreak": 0, "last": true}, "team": 1, "own": 5, "other": 1},
+	], ["outbreak", "infected", "last_survivor"])
+
+
 func test_every_line_has_a_voice_file() -> String:
 	var lines: Array = ["victory", "defeat", "draw", "one_minute", "get_ready", "overtime",
 		"last_life", "final_weapon", "demoted", "zone_all", "zone_taken", "zone_lost"]
-	for mode in ["tdm", "dom", "kc", "hp", "ffa", "gun", "surv"]:
+	for mode in ["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim"]:
 		lines.append("start_" + mode)
 	for letter in ["a", "b", "c"]:
 		lines.append_array(["zone_%s_taken" % letter, "zone_%s_lost" % letter])
@@ -117,7 +134,8 @@ func test_every_line_has_a_voice_file() -> String:
 	lines.append_array(["airstrike_friendly", "airstrike_enemy", "hill_online", "hill_moving",
 		"hill_contested", "hill_taken", "hill_lost", "tag_confirmed", "tag_denied", "lead_taken",
 		"lead_lost", "match_point", "enemy_match_point", "wave_start", "wave_rush", "wave_boss",
-		"wave_final", "wave_cleared"])
+		"wave_final", "wave_cleared", "round_won", "round_lost", "round_next", "outbreak", "infected",
+		"last_survivor"])
 	for line: String in lines:
 		if not ResourceLoader.exists(Announcer.VOICE + line + ".ogg"):
 			return "no voice file for %s" % line

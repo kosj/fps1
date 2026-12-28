@@ -2,6 +2,8 @@ extends RefCounted
 ## 경기 정보를 화면에 그리는 부분(점수판, 거점 표시, 킬 로그, 팀 색).
 ## 경기 진행(game_session.gd)과 분리해, 로컬 대전과 네트워크 클라이언트가 함께 쓴다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
+const Catalog := preload("res://maps/catalog.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
@@ -60,6 +62,8 @@ var _markers: Array = []
 var _killed_by := ""
 ## 지난번에 본 판 상태(아나운서가 바뀐 순간을 알아채는 데 쓴다). 남은 시간이 음수면 아직 못 봤다.
 var _was_over := false
+## 지금 맵의 짧은 이름(다음 맵을 미리 받을 때 쓴다).
+var _map_name := ""
 var _last_time := -1.0
 var _zone_owners: Array = []
 ## 점령전인지(거점 상태를 한 번이라도 받았으면).
@@ -214,12 +218,14 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 	for index in states.size():
 		var row: Array = states[index]
 		var color := relative_color(int(row[0]))
+		# 두 팀이 함께 서 있으면 깜빡인다.
+		var blink: bool = row.size() > 3 and row[3] and Time.get_ticks_msec() % 600 < 300
 		if float(row[1]) > 0.0:
 			_markers[index].set_state(relative_color(int(row[2])), float(row[1]))
 		else:
 			_markers[index].set_state(color, 0.0)
 		var owner := int(row[0])
-		items.append([str(zones[index][0]), hud_color(owner), owner >= 0,
+		items.append([str(zones[index][0]), UiStyle.ACCENT if blink else hud_color(owner), owner >= 0,
 			hud_color(int(row[2])), float(row[1])])
 	if hud != null:
 		hud.set_zones(items)
@@ -258,6 +264,7 @@ func _check_kill_detail(kills: int) -> void:
 	if _own_kills >= 0 and kills > _own_kills and last_kill.size() > 6 and xp != null:
 		for medal: String in medals.on_kill_detail(str(last_kill[1]), int(last_kill[4])):
 			xp.on_medal(medal, Medals.xp_for(medal))
+		xp.on_kill_detail(last_kill)
 	_own_kills = kills
 
 
@@ -290,6 +297,7 @@ func _leader(team: int) -> int:
 
 ## 받은 상태(match_status.gd)를 화면에 모두 반영한다. 혼자 하는 경기와 접속한 쪽이 함께 쓴다.
 func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: int) -> void:
+	_map_name = Catalog.name_of(map.scene_file_path)
 	own_team = int(status[AT.TEAM])
 	death_info = status[AT.DEATH]
 	last_kill = status[AT.LAST_KILL]
@@ -317,7 +325,8 @@ func show_match(hud, status: Array) -> void:
 	var other := score_b if team == 0 else score_a
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
-		xp.on_match_state(bool(status[4]), own, other)
+		xp.follow(bool(status[4]), _outcome(own, other), int(status[6]),
+			_current_mode(_kill_confirmed), extra, custom)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()
@@ -325,6 +334,9 @@ func show_match(hud, status: Array) -> void:
 		medals.reset()
 	if announcer != null:
 		_announce(bool(status[4]), float(status[3]), own, other)
+	if bool(status[4]) and not _was_over and bool(custom.value("rotate")):
+		# 결과를 보는 동안 다음 맵을 받아 둔다(웹. 다른 빌드는 받을 것이 없다).
+		AssetPack.prefetch(Catalog.next(_map_name))
 	_was_over = bool(status[4])
 	_last_time = float(status[3])
 	if hud == null:

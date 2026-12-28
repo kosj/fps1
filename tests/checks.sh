@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# 자동 검사 모음. CI와 내 컴퓨터에서 같은 명령으로 돌린다. 서로 관계없는 검사는 동시에 돌린다.
+#
+#   GODOT=godot JOBS=4 tests/checks.sh [묶음...]     묶음: unit maps play bots net (없으면 전부)
+#   ONLY=dom tests/checks.sh bots                    이름에 dom이 들어간 검사만
+#
+# 통과 조건: 종료 코드 0, 그리고 기록에 SCRIPT ERROR가 없을 것. 기록은 build/checks/<이름>.log.
+# net은 실제 시간으로 도는 접속 시험이라 다른 검사와 겹치지 않게 마지막에 둘씩 돌린다.
+set -u
+cd "$(dirname "$0")/.."
+export GODOT="${GODOT:-godot}"
+JOBS="${JOBS:-$(nproc)}"
+GROUPS_WANTED="${*:-unit maps play bots net}"
+LOGS=build/checks
+mkdir -p "$LOGS"
+sim="$GODOT --headless --fixed-fps 60"
+
+# 이름|제한 시간(초)|명령
+list() {
+  case "$1" in
+    unit)
+      echo "unit|300|$GODOT --headless --script res://tests/run_tests.gd" ;;
+    maps)
+      for map in depot compound outpost harbor refinery; do
+        echo "map-$map|300|$sim res://tests/smoke/map_check.tscn -- --map=$map"
+      done ;;
+    play)
+      echo "smoke|300|$sim res://tests/smoke/smoke.tscn"
+      echo "menu|300|$sim res://tests/smoke/menu_smoke.tscn"
+      echo "custom-menu|300|$sim res://tests/smoke/custom_smoke.tscn" ;;
+    bots)
+      local bots="$sim -- --spectate --bots=6"
+      echo "bots-tdm|300|$bots --exit-after=60 --expect-kills=3 --expect-grenades=1"
+      # 점령전은 맵마다: 봇이 문과 좁은 길로 드나들며 거점을 점령해야 한다.
+      echo "bots-dom-depot|300|$bots --mode=dom --exit-after=60 --expect-zone-captures=2 --expect-streaks=1"
+      for map in compound outpost harbor refinery; do
+        echo "bots-dom-$map|300|$bots --mode=dom --map=$map --exit-after=60 --expect-kills=3 --expect-zone-captures=2"
+      done
+      echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
+      echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
+      # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
+      local rotate="$bots --mode=rotate --match-seconds=75 --exit-after=480 --expect-matches=3"
+      echo "bots-rotate-a|300|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"
+      echo "bots-rotate-b|300|$rotate --map=harbor --expect-zone-captures=1 --expect-tags=1"
+      # 커스텀 게임: 메뉴의 프리셋과 같은 공유 코드(game/match/custom_presets.gd).
+      echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
+      echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
+      echo "custom-survival|300|$bots --rules=A6B2D5F7J3N1P --exit-after=90 --expect-kills=8"
+      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J3R5T5U2W0X0Y03 --exit-after=120 --expect-kills=3"
+      echo "custom-knife|300|$bots --rules=A4B1C3F8I1O2T6W0Y0G --exit-after=120 --expect-kills=3"
+      echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
+    net)
+      local port=7790
+      for variant in lagcomp nolagcomp prediction door custom map; do
+        port=$((port + 1))
+        echo "net-$variant|120|env PORT=$port tests/net/run_net_test.sh $variant"
+      done ;;
+    *) echo "unknown group: $1" >&2; exit 2 ;;
+  esac
+}
+
+one() {
+  local name limit command log start
+  IFS='|' read -r name limit command <<< "$1"
+  log="$LOGS/$name.log"
+  start=$SECONDS
+  # 저장된 설정(user://)이 검사끼리, 그리고 내가 하던 게임과 섞이지 않게 저마다 빈 폴더를 쓴다.
+  local home
+  home=$(mktemp -d)
+  XDG_DATA_HOME="$home" timeout "$limit" $command > "$log" 2>&1
+  local status=$?
+  rm -rf "$home"
+  if [ $status -eq 0 ] && ! grep -q "SCRIPT ERROR" "$log"; then
+    echo "ok    $name ($((SECONDS - start))s)"
+    return 0
+  fi
+  echo "FAIL  $name (exit $status, $((SECONDS - start))s) — $log"
+  grep -E "SCRIPT ERROR|^FAIL|NETTEST FAIL|NETTEST .* failed|MAPCHECK.*FAIL" -A2 "$log" | head -25 | sed 's/^/      /'
+  echo "$name" >> "$FAILED"
+}
+export -f one
+export LOGS
+FAILED=$(mktemp)
+export FAILED
+
+run() {
+  grep -E "${ONLY:-.}" | tr '\n' '\0' | xargs -0 -r -P "$1" -I{} bash -c 'one "$1"' _ {}
+}
+
+for group in $GROUPS_WANTED; do
+  [ "$group" = net ] || list "$group"
+done | run "$JOBS"
+case " $GROUPS_WANTED " in *" net "*) list net | run 2 ;; esac
+if [ -s "$FAILED" ]; then echo "failed: $(tr '\n' ' ' < "$FAILED")"; exit 1; fi
+echo "all checks passed"

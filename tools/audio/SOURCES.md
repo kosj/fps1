@@ -42,6 +42,7 @@ ID의 차례다. ID로 VARCO Sound에서 같은 파일을 다시 받을 수 있�
 | David_Overtime | 86a529e6-5066-4283-9ef8-c5c644a0e5e2 |
 | David_UAV_ready | 820c6aab-e80f-4e84-86ca-9e728c4667f1 |
 | David_Wave_incoming | e11749bb-c048-441b-96df-a7ff8a9d07b4 |
+| David_Survive_the | 3d1f8095-ec5e-4846-88ff-b371453dcb8f |
 
 ## 총소리 녹음 (CC0)
 

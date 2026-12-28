@@ -22,6 +22,8 @@ const OLD_DEFAULT_ADDRESS := "127.0.0.1:7777"
 const BACKDROP_MAP := "res://maps/depot/depot.tscn"
 const BACKDROP_PICTURE := "res://game/ui/maps/backdrop.jpg"
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
+const Catalog := preload("res://maps/catalog.gd")
 ## 배경 카메라가 맵 가운데를 도는 반지름, 높이, 한 바퀴 시간(초).
 const ORBIT_RADIUS := 17.0
 const ORBIT_HEIGHT := 5.5
@@ -410,7 +412,7 @@ func _shade() -> TextureRect:
 ## 메뉴 뒤에 보이는 배경: 실제 맵을 천천히 도는 카메라와 서 있는 병사 몇 명.
 ## 저사양 설정에서는 3D 대신 맵 사진을 깐다. 메뉴가 닫히면 함께 사라진다.
 func _build_backdrop() -> void:
-	if Settings.low_graphics() or not ResourceLoader.exists(BACKDROP_MAP):
+	if Settings.low_graphics() or not AssetPack.has_map(Catalog.name_of(BACKDROP_MAP)):
 		_build_picture_backdrop()
 		return
 	var backdrop := Node3D.new()

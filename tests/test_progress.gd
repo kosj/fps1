@@ -1,0 +1,229 @@
+extends RefCounted
+## 성장: 레벨과 풀리는 것, 무기 레벨과 위장, 도전 과제, 전적, 커스텀 게임의 경험치 제한.
+
+const Armory := preload("res://game/weapons/armory.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
+const Career := preload("res://game/match/career.gd")
+const Challenges := preload("res://game/match/challenges.gd")
+const CustomPresets := preload("res://game/match/custom_presets.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
+const Progression := preload("res://game/core/progression.gd")
+const RewardPolicy := preload("res://game/match/reward_policy.gd")
+const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
+const XpTracker := preload("res://game/match/xp_tracker.gd")
+
+
+## 판 하나의 끝까지: 결과를 정산시킨다.
+static func _finish(tracker: XpTracker, outcome: String, minutes: float, mode := "tdm") -> void:
+	tracker.played = minutes * 60.0
+	for _repeat in 3:
+		tracker.follow(true, outcome, 0, mode, {}, CustomRules.new())
+	tracker.follow(false, "draw", 0, mode, {}, CustomRules.new())
+
+
+func test_levels_follow_the_xp_curve() -> String:
+	if Progression.level_for(0) != 1 or Progression.level_start(1) != 0:
+		return "a new player should be level 1"
+	if Progression.level_for(Progression.FIRST_SPAN - 1) != 1:
+		return "levelled up before reaching the first threshold"
+	if Progression.level_for(Progression.FIRST_SPAN) != 2:
+		return "did not reach level 2 at %d xp" % Progression.FIRST_SPAN
+	var previous_span := 0
+	for level in range(1, Progression.MAX_LEVEL):
+		var span := Progression.level_start(level + 1) - Progression.level_start(level)
+		if span <= previous_span:
+			return "level %d is not harder than the one before" % level
+		previous_span = span
+		if Progression.level_for(Progression.level_start(level)) != level:
+			return "level_for disagrees with level_start at %d" % level
+	return ""
+
+
+func test_level_cap_and_progress_within_a_level() -> String:
+	if Progression.level_for(10000000) != Progression.MAX_LEVEL:
+		return "level is not capped"
+	if Progression.progress_in_level(10000000) != [0, 0]:
+		return "the top level should have no progress bar"
+	var progress := Progression.progress_in_level(Progression.level_start(3) + 50)
+	if progress != [50, 1200]:
+		return "progress in level 3 is %s" % [progress]
+	return ""
+
+
+func test_every_level_up_to_the_cap_unlocks_something() -> String:
+	if not Progression.is_unlocked(Armory.DEFAULT_PRIMARY, 1):
+		return "the default rifle must be usable at level 1"
+	if not Progression.is_unlocked(Armory.SIDEARM, 1):
+		return "the pistol must be usable at level 1"
+	for level in range(2, Progression.MAX_LEVEL + 1):
+		var rows := Progression.REWARDS.filter(func(row: Array) -> bool: return row[0] == level)
+		if rows.size() != 1:
+			return "level %d has %d rewards" % [level, rows.size()]
+		if rows[0][1] == "charm" and not Progression.CHARMS.has(rows[0][2]):
+			return "no data for the charm %s" % rows[0][2]
+	for weapon_id: int in [1, 2, 3]:
+		var level := Progression.unlock_level(weapon_id)
+		if level < 2 or Progression.is_unlocked(weapon_id, level - 1) \
+				or not Progression.unlocked_at(level).has(weapon_id):
+			return "weapon %d does not unlock exactly at level %d" % [weapon_id, level]
+	return ""
+
+
+func test_locked_parts_are_left_off() -> String:
+	var build := Attachments.build_code(1, 1, 1)
+	if Progression.allowed_build(build, 1) != 0:
+		return "a new player should have no parts"
+	var level := Progression.part_level(1, 1)
+	if Attachments.parts(Progression.allowed_build(build, level)) != [1, 1, 0]:
+		return "at level %d the red dot and the suppressor should stay" % level
+	if Progression.allowed_build(build, Progression.MAX_LEVEL) != build:
+		return "everything should be allowed at the top level"
+	return ""
+
+
+func test_the_next_unlock_is_told() -> String:
+	var next := Progression.next_unlock(1, 300)
+	if int(next["level"]) != 2 or int(next["xp_left"]) != Progression.FIRST_SPAN - 300:
+		return "next unlock is %s" % [next]
+	if not Progression.next_unlock(Progression.MAX_LEVEL).is_empty():
+		return "nothing is left at the top"
+	var tracker := XpTracker.new(null, false)
+	return "" if tracker.summary().contains("NEXT: ") else "the result line misses the next unlock"
+
+
+func test_a_match_pays_once_and_short_matches_pay_less() -> String:
+	var tracker := XpTracker.new(null, false)
+	tracker.on_kill(false)
+	tracker.on_kill(true)
+	var kills := Progression.KILL_XP * 2 + Progression.HEADSHOT_XP
+	if tracker.earned != kills:
+		return "two kills (one headshot) gave %d xp" % tracker.earned
+	_finish(tracker, "victory", 5.0)
+	if tracker.earned != kills + Progression.WIN_XP:
+		return "a won match gave %d xp in total" % tracker.earned
+	var before := tracker.earned
+	_finish(tracker, "defeat", 5.0)
+	if tracker.earned != before + Progression.LOSS_XP:
+		return "a lost match counted %d xp" % (tracker.earned - before)
+	before = tracker.earned
+	_finish(tracker, "victory", 0.5)
+	if tracker.earned - before > Progression.WIN_XP / 4:
+		return "a 30 second match paid %d xp" % (tracker.earned - before)
+	return ""
+
+
+func test_easy_custom_rules_cannot_be_farmed() -> String:
+	if RewardPolicy.factor(CustomRules.new()) != 1.0:
+		return "a normal match should pay in full"
+	var farm := CustomPresets.build({"difficulty": "easy", "damage": 100.0, "ammo": "bottomless",
+		"respawn": 0.5, "enemies": 11, "allies": 0})
+	if RewardPolicy.factor(farm) > 0.35 or RewardPolicy.counts(farm):
+		return "one-shot rules against easy bots pay %.2f" % RewardPolicy.factor(farm)
+	if RewardPolicy.factor(CustomPresets.build({"difficulty": "veteran"})) <= 1.0:
+		return "veteran bots should pay more"
+	var tracker := XpTracker.new(null, false)
+	tracker.follow(false, "draw", 0, "tdm", {}, farm)
+	for kill in 200:
+		tracker.on_kill(true)
+	if tracker.earned > RewardPolicy.CAP_PER_MINUTE:
+		return "a minute paid %d xp" % tracker.earned
+	return "" if tracker.career.totals.is_empty() else "farmed kills should not count"
+
+
+func test_every_preset_pays_something() -> String:
+	for index in CustomPresets.PRESETS.size():
+		var amount := RewardPolicy.factor(CustomPresets.rules(index))
+		if amount < 0.4 or amount > RewardPolicy.HIGHEST:
+			return "%s pays %.2f" % [CustomPresets.PRESETS[index][0], amount]
+	return ""
+
+
+func test_challenges_are_the_same_all_day_and_change_at_midnight() -> String:
+	var first := {}
+	var second := {}
+	Challenges.refresh(first, 20000, 30)
+	Challenges.refresh(second, 20000, 30)
+	if first != second or Challenges.rows(first).size() != 3 \
+			or Challenges.rows(first, true).size() != 3:
+		return "the day should have the same three challenges: %s" % [first]
+	Challenges.count(first, "kills", 1000)
+	if Challenges.refresh(first, 20000, 30):
+		return "progress should survive the day"
+	var seen := {}
+	for day in range(20000, 20030):
+		Challenges.refresh(first, day, 1)
+		for row: Dictionary in Challenges.rows(first):
+			seen[row["id"]] = true
+	if seen.size() < 10:
+		return "a month brings only %d kinds" % seen.size()
+	if seen.has("d_sniper"):
+		return "a level 1 player cannot use the sniper rifle yet"
+	return ""
+
+
+func test_a_finished_challenge_pays_once() -> String:
+	var tracker := XpTracker.new(null, false)
+	tracker.career.challenges = {"day": 0, "week": 0, "daily": {"d_heads": 0}, "weekly": {}}
+	for kill in 12:
+		tracker.on_kill(true)
+	var kills := 12 * (Progression.KILL_XP + Progression.HEADSHOT_XP)
+	if tracker.earned != kills + 600:
+		return "expected one challenge reward, earned %d for %d" % [tracker.earned, kills]
+	var row: Dictionary = Challenges.rows(tracker.career.challenges)[0]
+	if not row["done"] or row["have"] != 6:
+		return "the challenge should read done: %s" % [row]
+	if tracker.report()["challenges"].size() != 1:
+		return "the result screen should list the challenge"
+	return ""
+
+
+func test_weapons_level_up_and_open_camos() -> String:
+	var career := Career.new()
+	var levels := 0
+	var camos: Array = []
+	for kill in 40:
+		var up := career.weapon_kill(1, kill % 4 == 0, 12)
+		if not up.is_empty():
+			levels += 1
+			camos.append_array(up[2])
+	if career.weapon_level(1) != levels + 1 or camos.is_empty():
+		return "level %d after %d level-ups, camos %s" % [career.weapon_level(1), levels, camos]
+	if camos != WeaponMastery.unlocked_camos(career.weapon_level(1)):
+		return "camos opened %s" % [camos]
+	if WeaponMastery.unlocked_camos(WeaponMastery.MAX_LEVEL).size() != WeaponMastery.CAMOS.size():
+		return "some camos can never be reached"
+	return ""
+
+
+func test_career_keeps_records_through_a_save() -> String:
+	var tracker := XpTracker.new(null, false)
+	var rules := CustomRules.new()
+	tracker.follow(false, "draw", 0, "ffa", {}, rules)
+	for kill in 4:
+		tracker.on_kill(false)
+		tracker.on_kill_detail([1, "gun", 2, 100, 35, false, 0])
+	tracker.follow(false, "draw", 1, "ffa", {}, rules)
+	tracker.on_kill(false)
+	tracker.on_kill_detail([1, "melee", 0, 100, 1, false, 0])
+	tracker.played = 240.0
+	tracker.follow(true, "victory", 1, "ffa", {}, rules)
+	var back := Career.new(tracker.career.to_data())
+	var shown := back.summary()
+	if shown["best_streak"] != 4 or shown["best_kills"] != 5 or shown["kills"] != 5:
+		return "records are %s" % [shown]
+	if shown["favorite"] != 2 or shown["longest_kill"] != 35 or shown["kd"] != 5.0:
+		return "the shotgun should be the favourite: %s" % [shown]
+	if shown["modes"][0]["mode"] != "ffa" or shown["modes"][0]["wins"] != 1:
+		return "wins per mode are %s" % [shown["modes"]]
+	return "" if int(back.totals["solo_wins"]) == 1 else "the solo win was not counted"
+
+
+func test_the_best_survival_wave_is_kept() -> String:
+	var tracker := XpTracker.new(null, false)
+	var rules := CustomPresets.rules(2)
+	for wave: int in [1, 2, 3]:
+		tracker.follow(false, "draw", 0, "surv", {"wave": [wave, 0.0, 3, false, "X"]}, rules)
+	tracker.follow(true, "defeat", 0, "surv", {"wave": [3, 0.0, 3, false, "X"]}, rules)
+	if int(tracker.career.best["best_wave"]) != 2 or int(tracker.career.totals["waves"]) != 2:
+		return "two waves cleared, kept %s" % [tracker.career.best]
+	return ""

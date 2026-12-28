@@ -1,30 +1,91 @@
 extends Node
-## 웹 빌드는 에셋(텍스처, 모델, 소리, 글꼴)을 본 팩과 따로 받는다(tools/web/stage_site.py).
-## 무거운 팩(맵 재질, 모델, 음악)과 가벼운 팩(효과음, 음성, UI)으로 나눠, 자주 바뀌는 가벼운 쪽만
-## 다시 받게 한다(tools/web/make_asset_pack.gd). 페이지가 두 팩을 아래 이름으로 미리 받아 두면,
-## 다른 무엇이 에셋을 읽기 전에 여기서 끼워 넣는다. 그래서 자동 로드 목록의 맨 앞에 둔다.
+## 웹 빌드는 에셋(텍스처, 모델, 소리, 글꼴)을 본 팩과 따로 받는다(tools/web/make_asset_pack.gd).
+## - 시작할 때: 무거운 팩(모델, 음악)과 가벼운 팩(효과음, 음성, UI). 페이지가 미리 받아 두면 다른 무엇이
+##   에셋을 읽기 전에 여기서 끼워 넣는다. 그래서 자동 로드 목록의 맨 앞에 둔다.
+## - 맵을 고를 때: 그 맵의 팩(fetch_map). 페이지의 window.fps1이 받아서 엔진의 파일 시스템에 놓는다
+##   (tools/web/stage_site.py).
 ## 데스크톱과 서버 빌드는 에셋이 본 팩에 들어 있어서 할 일이 없다.
 
-## 팩 이름 -> 팩에 담긴 에셋의 "uid://... res://경로" 목록 경로.
-const PACKS := {
-	"assets.pck": "res://.godot/asset_uids.txt",
-	"assets_light.pck": "res://.godot/asset_uids_light.txt",
-}
+const BOOT := ["heavy", "light"]
+## 받기에 실패하면 이만큼 쉬고 다시 받는다(초).
+const RETRY := 3.0
+const TRIES := 5
 
-## 에셋 팩을 모두 끼워 넣었는지(웹 빌드에서만 true).
+## 시작 팩을 모두 끼워 넣었는지(웹 빌드에서만 true).
 static var mounted := false
+static var _mounted_packs := {}
+## 맵 이름 -> 필요한 팩 이름들. 웹이 아니면 비어 있다.
+static var _maps := {}
 
 
 func _init() -> void:
 	if not OS.has_feature("web"):
 		return
 	mounted = true
-	for pack: String in PACKS:
-		if not ProjectSettings.load_resource_pack(pack):
-			mounted = false
-			push_error("web asset pack %s is missing: textures, models and sounds will not load" % pack)
-			continue
-		register_uids(FileAccess.get_file_as_string(PACKS[pack]))
+	for pack: String in BOOT:
+		mounted = _mount(pack) and mounted
+	var listed: Variant = JSON.parse_string(
+		str(JavaScriptBridge.eval("JSON.stringify(window.fps1 ? fps1.maps : {})", true)))
+	if listed is Dictionary:
+		_maps = listed
+
+
+## 팩에 담긴 에셋의 "uid://... res://경로" 목록 경로.
+static func uid_list(pack: String) -> String:
+	return "res://.godot/asset_uids_%s.txt" % pack
+
+
+## 이 맵을 지금 바로 지을 수 있는지.
+static func has_map(map_name: String) -> bool:
+	return _missing(map_name).is_empty()
+
+
+## 맵의 팩을 받기 시작한다(이미 받는 중이면 그대로 둔다). 다음 판의 맵을 미리 받을 때도 쓴다.
+static func prefetch(map_name: String) -> void:
+	for pack: String in _missing(map_name):
+		JavaScriptBridge.eval("fps1.fetch('%s')" % pack, true)
+
+
+## 받은 정도(0~1).
+static func progress(map_name: String) -> float:
+	var packs: Array = _maps.get(map_name, [])
+	if packs.is_empty():
+		return 1.0
+	return float(JavaScriptBridge.eval("fps1.progress(%s)" % JSON.stringify(packs), true))
+
+
+## 맵의 팩이 모두 올 때까지 기다린다. 끝내 받지 못하면 false. 받을 것이 없으면 기다리지 않는다.
+static func fetch_map(tree: SceneTree, map_name: String) -> bool:
+	for attempt in TRIES:
+		prefetch(map_name)
+		while not _missing(map_name).is_empty():
+			var states: Array = _missing(map_name).map(func(pack: String) -> String:
+				return str(JavaScriptBridge.eval("fps1.state['%s']" % pack, true)))
+			if states.has("failed"):
+				break
+			for pack: String in _missing(map_name):
+				if str(JavaScriptBridge.eval("fps1.state['%s']" % pack, true)) == "ready":
+					_mount(pack)
+			await tree.process_frame
+		if _missing(map_name).is_empty():
+			return true
+		await tree.create_timer(RETRY).timeout
+	push_error("could not download the map %s" % map_name)
+	return false
+
+
+static func _missing(map_name: String) -> Array:
+	return (_maps.get(map_name, []) as Array).filter(
+		func(pack: String) -> bool: return not _mounted_packs.has(pack))
+
+
+static func _mount(pack: String) -> bool:
+	if not ProjectSettings.load_resource_pack(pack + ".pck"):
+		push_error("web asset pack %s is missing: textures, models and sounds will not load" % pack)
+		return false
+	_mounted_packs[pack] = true
+	register_uids(FileAccess.get_file_as_string(uid_list(pack)))
+	return true
 
 
 ## 본 팩의 UID 목록에 없는 에셋 UID를 등록한다. 한 줄에 "uid://... res://경로".
