@@ -39,7 +39,7 @@ const HUD := [
 const WAIT := ["loading", "connecting"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
 	"WWWWWWWWWWWWWW", "Ada", "Quill", "Rook", "Vesper"]
-const SETTINGS_TABS := ["controls", "keys", "video", "audio", "hud"]
+const SETTINGS_TABS := ["controls", "keys", "video", "audio", "hud", "credits"]
 
 var _port: SubViewport
 var _touch := false

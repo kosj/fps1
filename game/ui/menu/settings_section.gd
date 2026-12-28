@@ -18,6 +18,7 @@ const KeyEditor := preload("res://game/ui/menu/key_editor.gd")
 const Preview := preload("res://game/ui/menu/settings_preview.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
+const CreditsPage := preload("res://game/ui/menu/credits_page.gd")
 const Hints := preload("res://game/ui/hud/hint_rules.gd")
 ## 음량 네 개의 저장 키(0~1). 값을 실제 소리에 옮기는 것은 game/audio/mixer.gd의 apply()다.
 const VOLUMES := [
@@ -112,11 +113,11 @@ func is_busy() -> bool:
 func _tab_list() -> Array:
 	var touch := Settings.touch_enabled()
 	var list := [["controls", "Controls"], ["keys", "Keys"], ["touch", "Touch"], ["video", "Video"],
-		["audio", "Audio"], ["hud", "HUD"]]
+		["audio", "Audio"], ["hud", "HUD"], ["credits", "Credits"]]
 	if touch:
-		list = [list[2], list[0], list[3], list[4], list[5]]
+		list = [list[2], list[0], list[3], list[4], list[5], list[6]]
 		if not Input.get_connected_joypads().is_empty():
-			list.append(["keys", "Keys"])
+			list.insert(5, ["keys", "Keys"])
 	elif not DisplayServer.is_touchscreen_available():
 		list.remove_at(2)
 	return list
@@ -175,6 +176,8 @@ func _intro(tab: String) -> String:
 			return "The crosshair above updates as you change it."
 		"audio":
 			return "Turn the announcer or the music down on their own."
+		"credits":
+			return "The people and tools behind the art, sound and technology in this game."
 	return "Point at a setting to see what it does. Everything is saved as you change it."
 
 
@@ -312,6 +315,10 @@ func _page_audio() -> Control:
 func _on_volume(value: float, key: String) -> void:
 	Mixer.set_volume(key, value)
 	_notify(key)
+
+
+func _page_credits() -> Control:
+	return CreditsPage.new()
 
 
 func _page_hud() -> Control:
