@@ -8,6 +8,8 @@ extends Node3D
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const AvatarLook := preload("res://game/player/avatar_look.gd")
+const UiStyle := preload("res://game/ui/ui_style.gd")
+const WorldLabel := preload("res://game/ui/hud/world_label.gd")
 const RemoteAudio := preload("res://game/player/remote_audio.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
 const DeathClips := preload("res://game/player/death_clips.gd")
@@ -91,7 +93,7 @@ var _hold_offset := Vector2(-0.1, 0.07)
 var _grip_bone := -1
 var _support_bone := -1
 var _shown_alive := true
-var _tag: Label3D
+var _tag: WorldLabel
 ## 마지막으로 맞은 것: [밀린 방향(월드), 헤드샷인지]. 쓰러지는 쪽을 정한다.
 var _last_hit := [Vector3.ZERO, false]
 ## 쓰러진 뒤 지난 시간(초), 몸이 도는 각도와 밀리는 방향(아바타 기준), 떨어지기 전 총의 자리.
@@ -170,18 +172,12 @@ func set_tag(text: String, shown: bool) -> void:
 	if _tag == null:
 		if not shown:
 			return
-		_tag = Label3D.new()
+		_tag = WorldLabel.new()
 		_tag.position = Vector3(0.0, HitMath.STAND_HEIGHT + 0.35, 0.0)
-		_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_tag.fixed_size = true
-		_tag.pixel_size = 0.0011
-		_tag.font_size = 28
-		_tag.outline_size = 8
-		_tag.modulate = Color(0.6, 0.82, 1.0)
-		_tag.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_tag)
 	_tag.text = text
-	_tag.visible = shown
+	_tag.color = UiStyle.ally().lerp(Color.WHITE, 0.25)
+	_tag.visible = shown and alive
 
 
 ## 들고 있는 무기를 바꾼다. 모델과 발사음이 그 무기 것으로 바뀐다.

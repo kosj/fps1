@@ -28,6 +28,11 @@ const MODES := ["tdm", "dom", "kc", "hp"]
 const TDM_PER_PLAYER := 7.5
 const KC_PER_PLAYER := 4.5
 const FFA_SCORE_LIMIT := 20
+## 참가자 수와 상관없는 목표 점수(감염은 시간으로만 끝난다).
+const FIXED_LIMITS := {
+	"dom": Domination.SCORE_LIMIT, "hp": Hardpoint.SCORE_LIMIT, "ffa": FFA_SCORE_LIMIT,
+	"surv": Survival.DEFAULT_WAVES, "elim": Elimination.WIN_ROUNDS, "inf": 0,
+}
 const MIN_KILL_LIMIT := 20
 const MAX_KILL_LIMIT := 75
 
@@ -137,15 +142,11 @@ func change_map(map: Node) -> void:
 
 static func score_limit_for(game_mode: String, count := 6) -> int:
 	match game_mode:
-		"dom":
-			return Domination.SCORE_LIMIT
+		"tdm":
+			return _kill_limit(TDM_PER_PLAYER, count)
 		"kc":
 			return _kill_limit(KC_PER_PLAYER, count)
-		"hp":
-			return Hardpoint.SCORE_LIMIT
-	return int({"ffa": FFA_SCORE_LIMIT, "gun": GunGame.size(), "surv": Survival.DEFAULT_WAVES,
-		"elim": Elimination.WIN_ROUNDS, "inf": 0}.get(
-		game_mode, _kill_limit(TDM_PER_PLAYER, count)))
+	return int(FIXED_LIMITS.get(game_mode, 0)) if game_mode != "gun" else GunGame.size()
 
 
 ## 참가자 수에 맞춘 목표 점수(5점 단위).
@@ -155,8 +156,8 @@ static func _kill_limit(per_player: float, count: int) -> int:
 
 ## 이 규칙에서 game_mode의 목표 점수. 커스텀 규칙이 정했으면 그 값.
 static func limit_with(rules: CustomRules, game_mode: String, count := 6) -> int:
-	var wanted := int(rules.value("score")) if rules.applies("score") else 0
-	return wanted if wanted > 0 else score_limit_for(game_mode, count)
+	var wanted := int(rules.value("score"))
+	return wanted if wanted > 0 and rules.applies("score") else score_limit_for(game_mode, count)
 
 
 func score_limit() -> int:

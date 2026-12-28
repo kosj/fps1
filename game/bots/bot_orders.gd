@@ -18,6 +18,7 @@ const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const RING := 2.2
 const POST_NEAR := 4.5
 const POST_FAR := 12.0
+const POST_TRIES := 7
 const TAG_REACH := 34.0
 ## 하드포인트가 옮기기 이만큼(초) 전에 바깥 사람이 다음 자리로 간다.
 const ROTATE_EARLY := 13.0
@@ -351,21 +352,21 @@ func _post(
 func _free_post(
 	views: Dictionary, id: int, center: Vector3, inner: float, outer: float
 ) -> Vector3:
-	var best := center
-	var best_cost := INF
 	if _cover == null:
-		return best
+		return center
+	var rated: Array = []
 	for at: Vector3 in _cover.posts(center, inner, outer):
 		var cost: float = views[id].feet.distance_to(at) * 0.4 + randf() * 8.0
-		if not views[id].clear(center + Vector3.UP * 1.4, at + Vector3.UP * 1.4):
-			cost += 10.0
 		for other: int in views:
 			if other != id and views[other].spot.distance_to(at) < 3.5:
 				cost += 20.0
-		if cost < best_cost:
-			best = at
-			best_cost = cost
-	return best
+		rated.append([cost, at])
+	rated.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# 가운데가 보이는 자리를 고르되, 좋은 차례로 몇 곳만 광선으로 확인한다.
+	for row: Array in rated.slice(0, POST_TRIES):
+		if views[id].clear(center + Vector3.UP * 1.4, (row[1] as Vector3) + Vector3.UP * 1.4):
+			return row[1]
+	return rated[0][1] if not rated.is_empty() else center
 
 
 func _give(

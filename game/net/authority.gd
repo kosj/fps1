@@ -311,10 +311,14 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 static func tick_entry(entry: Dictionary, tick: int, delta: float, history_size: int) -> void:
 	var player = entry["player"]
 	entry["since_damage"] = float(entry["since_damage"]) + delta
-	entry["protected"] = maxf(float(entry["protected"]) - delta, 0.0)
-	entry["swap_left"] = maxf(float(entry["swap_left"]) - delta, 0.0)
-	entry["blind"] = maxf(float(entry["blind"]) - delta, 0.0)
+	for timer: String in ["protected", "swap_left", "blind"]:
+		var left: float = entry[timer]
+		if left > 0.0:
+			entry[timer] = maxf(left - delta, 0.0)
+	# 가득 차면 가장 오래된 줄을 고쳐 다시 쓴다(틱마다 사람마다 새 목록을 만들지 않는다).
 	var history: Array = entry["history"]
-	history.append([tick, player.global_position, player.is_low()])
-	if history.size() > history_size:
-		history.pop_front()
+	var row: Array = [0, Vector3.ZERO, false] if history.size() < history_size else history.pop_front()
+	row[0] = tick
+	row[1] = player.global_position
+	row[2] = player.is_low()
+	history.append(row)

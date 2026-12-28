@@ -12,16 +12,16 @@ const SFX := "res://game/audio/sfx/"
 ## own(내 총의 dB), db(다른 사람 총의 dB), far_db, tail_db.
 const SHOTS := {
 	"rifle": {"near": 4, "far": "far_rifle", "tail": "tail_auto",
-		"own": -7.0, "db": -10.0, "far_db": -19.0, "tail_db": -17.0},
+		"own": -8.5, "db": -13.0, "far_db": -19.7, "tail_db": -17.0},
 	"smg": {"near": 4, "far": "far_smg", "tail": "tail_smg",
-		"own": -7.0, "db": -9.5, "far_db": -18.5, "tail_db": -19.0},
+		"own": -8.6, "db": -12.6, "far_db": -19.2, "tail_db": -19.0},
 	"lmg": {"near": 4, "far": "far_rifle", "tail": "tail_heavy",
-		"own": -6.5, "db": -10.0, "far_db": -18.0, "tail_db": -17.0},
-	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.5, "db": -10.5, "far_db": -19.0},
-	"pistol": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -10.5, "far_db": -18.0},
-	"shotgun": {"near": 3, "far": "far_shotgun", "tail": "", "own": -4.0, "db": -9.5,
-		"far_db": -18.0},
-	"sniper": {"near": 3, "far": "far_heavy", "tail": "", "own": -4.5, "db": -9.5, "far_db": -17.0},
+		"own": -6.5, "db": -11.5, "far_db": -18.7, "tail_db": -17.0},
+	"dmr": {"near": 3, "far": "far_heavy", "tail": "", "own": -5.5, "db": -12.0, "far_db": -19.7},
+	"pistol": {"near": 3, "far": "far_pistol", "tail": "", "own": -5.0, "db": -12.0, "far_db": -18.7},
+	"shotgun": {"near": 3, "far": "far_shotgun", "tail": "", "own": -4.0, "db": -11.0,
+		"far_db": -18.7},
+	"sniper": {"near": 3, "far": "far_heavy", "tail": "", "own": -4.5, "db": -11.0, "far_db": -17.7},
 	"quiet": {"near": 3, "far": "", "tail": "", "own": -13.0, "db": -4.0},
 }
 ## 먼 소리 묶음의 변형 수.

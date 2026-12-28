@@ -37,7 +37,7 @@ GUNS = {
         "mech": [["D_8", 0], ["D_9", 0], ["D_10", 0], ["D_8", 0]],
         "gains": [-6, -9, -19, -27], "sub": [150, 58, 0.040], "seconds": 0.36,
         "tone": [-14, -9, -8, -8, -7, -7, -9, -13],
-        "drive": 4.2, "floor": -16},
+        "drive": 4.2, "floor": -17.5, "trim": 2.5},
     "shot_smg": {
         "near": [["P_24", 0], ["P_30", 1], ["P_24", 3], ["P_24", 5]],
         "body": [["G_26", 0], ["G_26", 1], ["G_32", 0], ["G_26", 2]],
@@ -45,7 +45,7 @@ GUNS = {
         "mech": [["D_8", 0], ["D_10", 0], ["D_9", 0], ["D_8", 0]],
         "gains": [-9, -15, -17, -30], "sub": [190, 85, 0.024], "seconds": 0.30,
         "tone": [-21, -13, -9, -8, -6, -7, -8, -12],
-        "drive": 3.2, "floor": -19},
+        "drive": 3.2, "floor": -20, "trim": 2.5},
     "shot_lmg": {
         "near": [["C_25", 0], ["C_25", 3], ["C_28", 1], ["C_25", 6]],
         "body": [["C_39", 0], ["C_42", 0], ["C_39", 1], ["C_42", 1]],
@@ -208,6 +208,17 @@ def clip(x, drive):
     return signal.resample_poly(y, 1, 4)[:len(x)]
 
 
+def press(x, trim):
+    """봉우리만 trim dB만큼 부드럽게 누른다. 음량은 그대로인데 여러 총이 겹칠 때 넘치지 않는다."""
+    y = signal.resample_poly(x, 4, 1)
+    size = np.abs(y)
+    top = size.max() * db(-trim)
+    knee = 0.6 * top
+    over = np.maximum(size - knee, 0)
+    y = np.sign(y) * np.where(size > knee, knee + (top - knee) * np.tanh(over / (top - knee)), size)
+    return signal.resample_poly(y, 1, 4)[:len(x)]
+
+
 def sub(spec, count):
     start, end, decay = spec
     t = np.arange(count) / RATE
@@ -267,6 +278,8 @@ def near_shot(folder, gun, index):
     mix *= 1 + ramp * (min(want / rest, 4.0) - 1)
     # 기계음은 누르기 뒤에 넣어야 총성만큼 커지지 않는다.
     mix[late:late + len(mech)] += peak * levels[2] * unit(mech)
+    if "trim" in gun:
+        mix = press(mix, gun["trim"])
     return fades(mix, min(0.12, gun["seconds"] * 0.35))
 
 

@@ -25,8 +25,8 @@ const OBJECTIVES := {
 }
 ## 장치마다 다른 문구: [키보드·마우스와 패드에서 쓸 동작 이름들, 문구, 터치 문구].
 const LINES := {
-	"move": [["move_forward", "move_left", "move_back", "move_right", "sprint"],
-		"Move. Hold the last one to sprint.",
+	"move": [["move_forward", "move_left", "move_back", "move_right"],
+		"Move. Hold %s to sprint.",
 		"Drag the left side to move. Push all the way up to sprint."],
 	"shoot": [["aim", "fire"], "Aim, then fire.",
 		"Drag the right side to look. AIM, then hold FIRE."],
@@ -111,10 +111,13 @@ static func text(hint: String, device: String, mode := "tdm", streak := 0) -> Ar
 		return [[], line[2]]
 	if device == "pad" and hint == "move":
 		return [["LS", KeyBindings.label("sprint", kind)], "Move. Click the stick to sprint."]
+	var said: String = line[1]
+	if hint == "move":
+		said = said % KeyBindings.label("sprint", kind)
 	var keys: Array = []
 	for action: String in line[0]:
 		keys.append(KeyBindings.label(action, kind))
-	return [keys, line[1]]
+	return [keys, said]
 
 
 static func seen() -> Dictionary:

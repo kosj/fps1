@@ -6,6 +6,7 @@ const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const Hints := preload("res://game/ui/hud/hint_rules.gd")
 const MatchEvents := preload("res://game/ui/hud/match_events.gd")
 const NoticeStack := preload("res://game/ui/hud/notice_stack.gd")
+const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const StreakPanel := preload("res://game/ui/hud/streak_panel.gd")
 const CustomRandom := preload("res://game/ui/menu/custom_random.gd")
@@ -129,6 +130,28 @@ func test_objective_markers_stay_on_screen() -> String:
 			if not Rect2(Vector2.ZERO, area).has_point(spot[0]):
 				return "%s (behind %s) went to %s" % [seen, behind, spot[0]]
 	return ""
+
+
+func test_objective_markers_do_not_cover_each_other() -> String:
+	var area := Vector2(1280, 720)
+	var taken: Array = []
+	for at: Vector2 in [Vector2(1100, 330), Vector2(1104, 340), Vector2(1100, 350)]:
+		var placed := ObjectiveMarkers.clear_of(at, taken, area)
+		for other: Vector2 in taken:
+			if absf(placed.y - other.y) < 40.0:
+				return "%s is too close to %s" % [placed, other]
+		taken.append(placed)
+	return ""
+
+
+func test_allies_show_a_name_in_sight_and_an_arrow_behind_a_wall() -> String:
+	if WorldLabels.look(true, false, 20.0) != "name":
+		return "a visible ally must show the name"
+	if WorldLabels.look(false, false, 20.0) != "arrow":
+		return "an ally behind a wall must only show an arrow"
+	if WorldLabels.look(true, false, WorldLabels.NAME_RANGE + 1.0) != "arrow":
+		return "a far ally must only show an arrow"
+	return "" if WorldLabels.look(false, true, 90.0) == "name" else "the killer is always named"
 
 
 func test_kills_to_the_next_streak() -> String:

@@ -266,6 +266,8 @@ func _pause(paused: bool) -> void:
 		return
 	if _game.call("pause_menu") == null:
 		_game.call("_add_pause_menu")
+		# 이미 뛰고 있던 판이므로 시작 안내(CLICK TO PLAY)가 아니라 일시 정지 화면이 떠야 한다.
+		(_game.call("pause_menu") as Object).set("briefing", false)
 	if player.get("touch") != null:
 		player.call("set_paused", paused)
 	else:

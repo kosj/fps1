@@ -1,17 +1,19 @@
 extends SceneTree
 ## 게임이 실제로 내는 소리를 상황마다 녹음한다. 듣는 사람은 원점에 서서 -Z를 본다.
 ##
-##   godot --headless --script res://tools/audio/capture.gd -- <저장할 폴더>
+##   godot --headless --script res://tools/audio/capture.gd -- <저장할 폴더> [fight]
 ##   python3 tools/audio/check_levels.py --captures <저장할 폴더>
 ##
 ## 데스크톱의 넘침 막기(Master의 리미터)는 끄고 잰다. 웹에는 그것이 없으므로 파일과 표의
-## 크기만으로 넘치지 않아야 한다.
+## 크기만으로 넘치지 않아야 한다. 싸움은 변형과 겹치는 때가 매번 달라 여러 번 녹음한다(fight를 주면
+## 그것만 한다).
 
 const Mixer := preload("res://game/audio/mixer.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
+const FIGHTS := 6
 const EAR := Vector3(0.0, 1.6, 0.0)
 
 var _capture: AudioEffectCapture
@@ -38,13 +40,15 @@ func _run() -> void:
 	AudioServer.add_bus_effect(0, _capture)
 	_build()
 	await _wait(0.5)
-	await _own_guns()
-	await _other_guns()
-	await _bodies()
-	await _world()
-	await _interface()
-	await _beds()
-	await _fight()
+	if args.size() < 2:
+		await _own_guns()
+		await _other_guns()
+		await _bodies()
+		await _world()
+		await _interface()
+		await _beds()
+	for index in FIGHTS:
+		await _fight("fight_%d" % (index + 1))
 	print("captured into %s at %d Hz" % [_folder, int(AudioServer.get_mix_rate())])
 	quit()
 
@@ -222,12 +226,12 @@ func _beds() -> void:
 
 
 ## 가장 시끄러운 순간: 나와 적 둘이 연사하고, 수류탄이 터지고, 산탄이 박히고, 아나운서가 말한다.
-func _fight() -> void:
+func _fight(title: String) -> void:
 	var data: Resource = _guns["rifle"]
 	_player.set_weapon(data)
 	var voice := Announcer.new()
 	_scene.add_child(voice)
-	await _grab("fight", func() -> void:
+	await _grab(title, func() -> void:
 		_repeat(30, 0.085, func() -> void: _player.shot(data))
 		_repeat(28, 0.085, func() -> void: WorldSound.shot(_scene, "rifle", Vector3(6.0, 1.3, -8.0)))
 		_repeat(35, 0.065, func() -> void: WorldSound.shot(_scene, "smg", Vector3(-4.0, 1.3, -4.0)))

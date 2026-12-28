@@ -193,7 +193,8 @@ func _bar(room: float, short: bool) -> Control:
 	var bar: BoxContainer = UiStyle.column(6) if stacked else UiStyle.row(10)
 	var info: BoxContainer = UiStyle.row(10) if stacked or short else UiStyle.column(-2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.alignment = (BoxContainer.ALIGNMENT_BEGIN if short and not stacked
+		else BoxContainer.ALIGNMENT_CENTER)
 	bar.add_child(info)
 	_countdown = UiStyle.label("NEXT MATCH", UiStyle.SIZE_L if not short else UiStyle.SIZE_S,
 		Color.WHITE, UiStyle.display_font())
