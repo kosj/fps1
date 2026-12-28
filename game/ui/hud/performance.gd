@@ -5,6 +5,7 @@ extends PanelContainer
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const MatchScore := preload("res://game/match/match_score.gd")
 const CARD_WIDTH := 316.0
 const MAX_CHALLENGES := 2
 
@@ -18,7 +19,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## info는 hud.gd의 follow가 받은 것(row, rank, players, objective, medals, career).
+## info는 hud.gd의 follow가 받은 것(row, rank, players, objective, medals, career). 칸은 늘 여섯이다.
 func show_info(info: Dictionary) -> void:
 	var row: Array = info.get("row", [])
 	var career: Dictionary = info.get("career", {})
@@ -45,13 +46,15 @@ static func stats(info: Dictionary) -> Array:
 	var deaths := int(row[3])
 	var found: Array = [
 		[str(int(row[6]) if row.size() > 6 else kills * 100), "SCORE"], [str(kills), "KILLS"],
-		[str(deaths), "DEATHS"], ["%.1f" % (kills / maxf(deaths, 1.0)), "K / D"],
+		[str(deaths), "DEATHS"], [str(MatchScore.row_assists(row)), "ASSISTS"],
 	]
 	var objective := str(info.get("objective", ""))
 	if not objective.is_empty() and row.size() > 7:
 		var value := int(row[7])
 		found.append(["%d:%02d" % [value / 60, value % 60] if objective == "TIME" else str(value),
 			objective])
+	else:
+		found.append(["%.1f" % (kills / maxf(deaths, 1.0)), "K / D"])
 	found.append([str(int(info.get("medals", 0))), "MEDALS"])
 	return found
 
@@ -90,7 +93,7 @@ func _build_card(info: Dictionary, career: Dictionary) -> void:
 func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	custom_minimum_size.x = 0.0
 	var split := room < 580.0
-	var holder: BoxContainer = UiStyle.column(4) if split else UiStyle.row(18)
+	var holder: BoxContainer = UiStyle.column(4) if split else UiStyle.row(14)
 	add_child(holder)
 	var line := UiStyle.row(10 if room < 700.0 else 20)
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -103,7 +106,7 @@ func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	if career.is_empty():
 		return
 	var side := _progress(career)
-	side.custom_minimum_size.x = 0.0 if split else minf(room * 0.27, 260.0)
+	side.custom_minimum_size.x = 0.0 if split else minf(room * 0.23, 260.0)
 	holder.add_child(side)
 
 

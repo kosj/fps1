@@ -300,7 +300,7 @@ static func lines(count: int) -> Array:
 	var found: Array = []
 	for index in count * 2:
 		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2, index != 2,
-			2450 - index * 170, 65 + index * 7])
+			2450 - index * 170, 65 + index * 7, 12 - index])
 	return found
 
 
@@ -325,7 +325,7 @@ static func info(changes: Dictionary) -> Dictionary:
 	var data := {
 		"mode": "tdm", "limit": 45, "map": "outpost", "own": 128,
 		"other": 97, "over": false, "time": 251.0, "zones": [], "team": 0,
-		"row": [1, 0, 21, 8, false, "SilverFalcon77", 2450, 5], "rank": 1, "players": 12,
+		"row": [1, 0, 21, 8, false, "SilverFalcon77", 2450, 5, 9, 410], "rank": 1, "players": 12,
 		"objective": "CAPS", "medals": 6, "custom": false, "extra": {},
 		"career": {"xp": 2700, "earned": 2950, "level": 3, "progress": [700, 1200],
 			"next": CareerData.next_unlock(1000),

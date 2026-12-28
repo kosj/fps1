@@ -89,6 +89,8 @@ var _strikes_seen := {}
 var _hill := HillView.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
+## 지난 점수판에서 본 내 도움의 [수, 점수]. 음수면 아직 못 봤다.
+var _own_assists := [-1, 0]
 ## 지난번에 본 내 킬 수(LONGSHOT을 셀 기준). 음수면 아직 못 봤다.
 var _own_kills := -1
 ## 지난 점수판 줄(메달의 KINGSLAYER, 결과 화면의 상위 3명)과 화면 주인 id.
@@ -409,7 +411,7 @@ func show_match(hud, status: Array) -> void:
 	# 경험치와 아나운서는 화면이 없어도(테스트) 판의 흐름을 따라간다.
 	if xp != null:
 		xp.follow(bool(status[4]), _outcome(own, other), int(status[6]),
-			_current_mode(_kill_confirmed), extra, custom)
+			_current_mode(_kill_confirmed), extra, custom, team)
 	_check_kill_detail(int(status[5]))
 	# 판이 시작하는 것을 보면(앞 판이 끝났거나 막 시작한 판에 들어오면) 메달을 새로 센다.
 	var fresh := _last_time < 0.0 and float(status[3]) >= _fresh_time()
@@ -444,12 +446,12 @@ func _show_events(hud) -> void:
 	_last_extra = extra
 
 
-## 점수판. rows는 Authority.score_rows 줄([id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표]).
+## 점수판. rows는 Authority.score_rows 줄(칸 번호는 match_score.gd의 ROW_...).
 ## 죽었거나 판이 끝났을 때(force), 또는 Tab을 누르는 동안 보인다.
 func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	learn_names(rows)
 	_own_id = own_id
-	_check_captures(rows, own_id)
+	_check_own_row(rows, own_id)
 	var shown := (force and not _death_focus()) or Input.is_action_pressed("scoreboard")
 	var lines: Array = []
 	if shown:
@@ -457,23 +459,31 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var id := int(row[0])
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
-				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row)])
+				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
+				MatchScore.row_assists(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
 
 
-## 점령전에서 내 점령 수(점수판 목표 칸)가 오르면 경험치. 처음 본 수와 판이 바뀌어 줄어든 수는
-## 기준으로만 삼는다.
-func _check_captures(rows: Array, own_id: int) -> void:
+## 점수판의 내 줄에서 오른 것에 경험치를 준다: 도움, 점령전의 점령 수, 감염에서 버틴 시간(목표 칸).
+## 처음 본 수와 판이 바뀌어 줄어든 수는 기준으로만 삼는다.
+func _check_own_row(rows: Array, own_id: int) -> void:
 	for row: Array in rows:
 		if int(row[0]) != own_id:
 			continue
-		var captured := MatchScore.row_objective(row)
-		if _own_objective >= 0 and _domination and xp != null:
-			for capture in maxi(captured - _own_objective, 0):
-				xp.on_capture()
-		_own_objective = captured
+		var objective := MatchScore.row_objective(row)
+		if _own_objective >= 0 and xp != null:
+			if _domination:
+				for capture in maxi(objective - _own_objective, 0):
+					xp.on_capture()
+			elif str(extra.get("mode", "")) == "inf":
+				xp.on_held(_own_objective, objective)
+		_own_objective = objective
+		var assists := [MatchScore.row_assists(row), MatchScore.row_assist_xp(row)]
+		if int(_own_assists[0]) >= 0 and assists[0] > _own_assists[0] and xp != null:
+			xp.on_assist(assists[0] - _own_assists[0], assists[1] - _own_assists[1])
+		_own_assists = assists
 
 
 ## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.

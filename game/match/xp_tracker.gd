@@ -10,6 +10,7 @@ const XpFeed := preload("res://game/ui/xp_feed.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Career := preload("res://game/match/career.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
+const GoalXp := preload("res://game/match/goal_xp.gd")
 const RewardPolicy := preload("res://game/match/reward_policy.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
@@ -43,6 +44,8 @@ var _streak := 0
 var _match_kills := 0
 var _deaths := -1
 var _wave := 0
+## 지난번에 본 판의 상태(라운드와 단계가 오른 순간을 알아채는 데 쓴다).
+var _extra := {}
 var _last_frame := -1
 var _minute := 0.0
 var _minute_xp := 0
@@ -119,6 +122,18 @@ func on_capture() -> void:
 	_count("captures")
 
 
+## 도움(game/match/assists.gd). count번에 모두 amount점을 받았다.
+func on_assist(count: int, amount: int) -> void:
+	_add(amount, "ASSIST")
+	_count("assists", count)
+
+
+## 감염에서 생존자로 버틴 시간(초)이 before에서 now가 되었다.
+func on_held(before: int, now: int) -> void:
+	for step in GoalXp.held_steps(before, now):
+		_add(GoalXp.HELD, "SURVIVED")
+
+
 ## 메달(game/match/medals.gd). 경험치 알림 줄에 메달 모양으로 뜬다.
 func on_medal(medal: String, amount: int) -> void:
 	_add(amount, medal, true)
@@ -133,9 +148,10 @@ func on_hill() -> void:
 
 
 ## 판의 상태를 받는다(화면을 고칠 때마다). outcome은 지금 끝나면의 결과(victory, draw, defeat),
-## deaths는 내 데스 수, extra는 Roster.extra_status. 판이 끝나는 순간 한 번만 결과를 정산한다.
+## deaths는 내 데스 수, extra는 Roster.extra_status, team은 내 팀. 판이 끝나는 순간 한 번만 결과를 정산한다.
 func follow(
-	over: bool, outcome: String, deaths: int, mode: String, extra: Dictionary, rules: CustomRules
+	over: bool, outcome: String, deaths: int, mode: String, extra: Dictionary, rules: CustomRules,
+	team := 0
 ) -> void:
 	if rules != _rules:
 		_rules = rules
@@ -148,6 +164,10 @@ func follow(
 	_deaths = deaths
 	if extra.has("wave"):
 		_follow_waves(int(extra["wave"][0]) - 1, over and outcome == "victory")
+	if not _match_over:
+		for award: Array in GoalXp.earned(_extra, extra, team):
+			_add(award[0], award[1])
+	_extra = extra
 	if over and not _match_over:
 		_settle(outcome, mode)
 	elif not over and _match_over:
@@ -218,6 +238,7 @@ func _tick(over: bool) -> void:
 func _follow_waves(cleared: int, won: bool) -> void:
 	var now := cleared + (1 if won and cleared == _wave else 0)
 	if now > _wave:
+		_add(GoalXp.WAVE * (now - _wave), "WAVE CLEARED")
 		_count("waves", now - _wave)
 		if _counts:
 			career.record("best_wave", now)
