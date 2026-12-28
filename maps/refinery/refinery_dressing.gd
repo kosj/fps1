@@ -5,6 +5,7 @@ extends RefCounted
 
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
+const Outskirts := preload("res://maps/outskirts.gd")
 const HarborDressing := preload("res://maps/harbor/harbor_dressing.gd")
 const STEEL_YELLOW := Color(0.78, 0.6, 0.14)
 const STEEL_GREY := Color(0.42, 0.43, 0.44)
@@ -136,11 +137,10 @@ static func add_ground_details(parent: Node3D, arena: Vector2) -> void:
 	var paint := HarborDressing.flat(Color(0.8, 0.66, 0.16), 0.8, 0.0)
 	var lines: Array = [
 		# [중심, 크기(x, z)] 절반. 180도 돌린 자리에도 깐다.
-		[Vector3(-arena.x * 0.5 + 14.6, 0.0, 13.0), Vector2(0.15, 22.0)],
-		[Vector3(arena.x * 0.5 - 2.4, 0.0, 15.0), Vector2(0.15, 14.0)],
+		[Vector3(arena.x * 0.5 - 1.0, 0.0, 15.0), Vector2(0.15, 14.0)],
 		[Vector3(19.0, 0.0, 7.2), Vector2(16.4, 0.15)],
 		[Vector3(19.0, 0.0, 22.8), Vector2(16.4, 0.15)],
-		[Vector3(0.0, 0.0, 33.0), Vector2(30.0, 0.15)],
+		[Vector3(-4.0, 0.0, 32.4), Vector2(12.0, 0.15)],
 	]
 	for line: Array in lines:
 		var at: Vector3 = line[0]
@@ -179,6 +179,14 @@ static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
 		for spot: Vector3 in [at, Vector3(-at.x, 0.0, -at.z)]:
 			_far_tank_parts(parts, spot, tank[1], tank[2])
 	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
+	var avoid := [
+		[Vector3(0.0, 0.0, edge + 28.0), Vector3(60.0, 9.0, 34.0)],
+		[Vector3(0.0, 0.0, -edge - 28.0), Vector3(60.0, 9.0, 34.0)],
+		[Vector3(arena.x * 0.5 + 28.0, 0.0, 0.0), Vector3(60.0, 9.0, 60.0)],
+		[Vector3(-arena.x * 0.5 - 28.0, 0.0, 0.0), Vector3(60.0, 9.0, 60.0)],
+	]
+	var works := {"tank": 12, "shed": 14, "mast": 8, "stack": 8, "scrub": 50}
+	Outskirts.add(parent, works, arena * 0.5, 190.0, avoid)
 	_add_flare(parent, Vector3(-arena.x * 0.5 - 30.0, 0.0, edge + 40.0))
 	Dressing.add_mountains(
 		parent, 760.0, 70.0, Color(0.44, 0.4, 0.36).lerp(FAR_HAZE, 0.5),

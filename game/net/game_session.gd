@@ -608,7 +608,8 @@ func _on_participant_fired(_kick: Vector2, id: int) -> void:
 
 ## 태어날 자리. 개인전, 생존의 적, 감염자는 맵 전체에서 고른다.
 func _pick_spawn(team: int, id: int) -> Transform3D:
-	return _spawns.choose(_map, _peers, id, team, Roster.spawns_anywhere(_rules, team))
+	var anywhere := Roster.spawns_anywhere(_rules, team)
+	return _spawns.choose(_map, _peers, id, team, anywhere, SpawnPicker.goals(_rules, team))
 
 
 func _recolor_avatars() -> void:

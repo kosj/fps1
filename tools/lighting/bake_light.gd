@@ -64,7 +64,7 @@ func _start() -> void:
 	_space = get_world_3d().direct_space_state
 	_sun_back = (_map.get_node("Sun") as Node3D).global_basis.z.normalized()
 	_cells = WorldLight.volume_cells(size)
-	_origin = WorldLight.volume_origin(size)
+	_origin = WorldLight.volume_origin(size, WorldLight.lowest_floor(_map))
 	_values.resize(_cells.x * _cells.y * _cells.z * 4)
 	_valid.resize(_cells.x * _cells.y * _cells.z)
 	_ray.collision_mask = 1

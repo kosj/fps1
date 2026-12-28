@@ -3,8 +3,8 @@
 
   python3 tools/telemetry/plan.py <출력.png> <dump.json> [--nav]
 
-색: 낮은 엄폐물(회색), 높은 벽(밝은 회색), 높은 바닥(파랑, 진할수록 높다), 계단(주황, 화살표가 오르막),
-스폰(점), 거점 A·B·C(원), 하드포인트 차례(숫자). --nav를 주면 봇 이동 그래프도 그린다.
+색: 낮은 엄폐물(회색), 높은 벽(밝은 회색), 높은 바닥(파랑, 진할수록 높다), 구덩이(짙은 남색), 계단(주황, 화살표가 오르막),
+스폰(점, 흰 테두리는 앞쪽 무리), 거점 A·B·C(원), 하드포인트 차례(숫자). --nav를 주면 봇 이동 그래프도 그린다.
 """
 import json
 import sys
@@ -17,6 +17,7 @@ BACK = (22, 25, 30)
 FLOOR = (47, 52, 60)
 LOW = (118, 122, 128)
 TALL = (206, 210, 216)
+PIT = (24, 40, 58)
 RAMP = (222, 140, 48)
 SOUTH, NORTH = (245, 170, 50), (70, 190, 175)
 
@@ -34,6 +35,8 @@ class Plan:
     def __init__(self, data):
         self.data = data
         self.w, self.h = data["arena"]
+        # 짝은 180도 돌린 것이거나 z = 0 선에 비춘 것이다.
+        self.across = 1 if data.get("reflect") else -1
         size = (int((self.w + MARGIN * 2) * SCALE), int((self.h + MARGIN * 2) * SCALE) + 40)
         self.image = Image.new("RGB", size, BACK)
         self.draw = ImageDraw.Draw(self.image, "RGBA")
@@ -51,7 +54,10 @@ class Plan:
 
     def boxes(self):
         solid = [b for b in self.data["boxes"] if b[6] != "ramp"]
-        ground = [b for b in solid if b[1] - b[4] / 2 < 1.0]
+        for box in solid:
+            if box[1] + box[4] / 2 < 0:
+                self.rect(box, PIT, (12, 18, 26))
+        ground = [b for b in solid if b[1] - b[4] / 2 < 1.0 and b[1] + b[4] / 2 >= 0]
         for box in sorted(ground, key=lambda b: b[1] + b[4] / 2):
             top = box[1] + box[4] / 2
             wide = min(box[3], box[5]) > 5.5 and top < 3.6
@@ -67,7 +73,8 @@ class Plan:
     def ramps(self):
         for low, high, width, *_ in self.data["half_ramps"]:
             for sign in (1, -1):
-                a, b = (low[0] * sign, low[2] * sign), (high[0] * sign, high[2] * sign)
+                turn = 1 if sign > 0 else self.across
+                a, b = (low[0] * turn, low[2] * sign), (high[0] * turn, high[2] * sign)
                 along_x = abs(a[0] - b[0]) > abs(a[1] - b[1])
                 half = width / 2
                 corners = [(a[0], a[1] - half), (b[0], b[1] + half)] if along_x else [
@@ -109,13 +116,14 @@ class Plan:
                               fill=(170, 90, 210))
             self.draw.text((x + shift, y - shift), name, font=font(15), fill=(255, 255, 255),
                            anchor="mm")
-        for at, _yaw in self.data["half_spawns"]:
+        for at, _yaw, *front in self.data["half_spawns"]:
             for sign, color in ((1, SOUTH), (-1, NORTH)):
-                x, y = self.px(at[0] * sign, at[2] * sign)
-                self.draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=color)
+                x, y = self.px(at[0] * (1 if sign > 0 else self.across), at[2] * sign)
+                self.draw.ellipse([x - 5, y - 5, x + 5, y + 5], fill=color,
+                                  outline=(255, 255, 255) if front else None)
         for south, north, at, _size in self.data["half_areas"]:
             self.text(at[0], at[2], south, 12, (*SOUTH, 230))
-            self.text(-at[0], -at[2], north, 12, (*NORTH, 230))
+            self.text(at[0] * self.across, -at[2], north, 12, (*NORTH, 230))
 
     def save(self, path):
         x, y = MARGIN * SCALE, self.image.height - 30

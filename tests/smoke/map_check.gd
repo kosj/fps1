@@ -2,17 +2,21 @@ extends Node3D
 ## 맵 검사. 눈으로 확인할 수 없는 배치 실수를 물리 광선과 실제 플레이어 몸(player.gd)으로 찾아낸다.
 ## - 이동 그래프의 모든 연결과 계단을 실제 플레이어가 양쪽으로 달려서 지나갈 수 있는지
 ## - 스폰, 이동 지점, 거점이 바닥 위에 있고 구조물 속이 아닌지, 양 팀 진영이 그래프로 이어져 있는지
-## - 어느 스폰에서도 상대 스폰이 보이지 않고, 상대 쪽 바닥에서 거의 안 보이는지
+## - 어느 스폰에서도 상대 스폰이 보이지 않고, 상대 쪽 바닥과 우리 앞마당에서 거의 안 보이는지
+## - 앞쪽 스폰 무리가 옆길에 있고, 진영을 겨누는 적에게서 떨어져 있는지
 ## - 남북으로 끝까지 트인 시야가 적은지, 거점마다 낮은 엄폐물과 높은 엄폐물이 있는지
 ## - 높은 자리마다 올라가는 길이 둘 이상인지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
+## - 소품과 자국이 벽과 바닥에 붙어 있는지(뜨거나 묻히지 않았는지)
 ## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(진짜 경기 장면에서 확인)
 ## 실행: godot --headless --fixed-fps 60 res://tests/smoke/map_check.tscn [-- --map=compound]
 ##   --dump=<파일>: 배치를 JSON으로 저장한다(tools/telemetry/plan.py가 평면도를 그린다).
+##   --only=dump: 저장만, --only=layout: 배치를 고치는 동안 빠르게(사람을 달려 보는 것과 진짜 경기는 뺀다).
 
 const Catalog := preload("res://maps/catalog.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
+const DecorCheck := preload("res://tests/smoke/decor_check.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
 const MatchScene := preload("res://game/main.tscn")
@@ -21,6 +25,14 @@ const MIN_SPAWNS := 8
 const SPAWN_SPACING := 2.0
 ## 스폰이 상대 쪽 바닥에서 보여도 되는 비율.
 const MAX_EXPOSURE := 0.08
+## 앞마당(가운데 선에서 8 m ~ 진영 앞)에 들어온 적에게는 이만큼까지 보여도 된다. 앞쪽 스폰은 마당 옆이라
+## 조금 더 보인다.
+const MAX_YARD_EXPOSURE := 0.12
+const MAX_FRONT_EXPOSURE := 0.25
+## 스폰이 있어야 하는 깊이(가운데 선에서 m): 뒤쪽과 앞쪽.
+const BASE_DEPTH := 20.0
+const FRONT_DEPTH := 14.0
+const MIN_FRONTS := 2
 ## 남쪽 벽에서 북쪽 벽까지 트인 세로줄(1 m 간격)의 상한.
 const MAX_COLUMNS := 6
 ## 걸어 올라갈 수 있는 높은 바닥(2 m 이상)의 최소 넓이(m2)와, 그 자리로 오르는 계단의 최소 수.
@@ -29,6 +41,8 @@ const MIN_RAISED_AREA := 40.0
 const MIN_RAMPS := 4
 ## 진짜 경기를 띄우고 자리잡기까지, 떨어뜨린 뒤 쓰러지기까지, 다시 태어나기까지 기다리는 틱 수.
 const MATCH_WARMUP := 30
+## 시험 경기가 이 시간(실제 ms) 안에 사람을 내보내지 않으면 멈춘 것으로 본다.
+const LOAD_LIMIT := 240000
 const FALL_TIME := 90
 const RESPAWN_TIME := 900
 
@@ -54,23 +68,32 @@ func _physics_process(_delta: float) -> void:
 		_check_fall()
 	elif _tick == 3:
 		_check_layout()
-		_start_match()
+		if LaunchArgs.parse().has("only"):
+			_report()
+		else:
+			_start_match()
 
 
 func _check_layout() -> void:
 	_probe = MapProbe.new(_map)
 	var graph: Dictionary = _map.call("nav_graph")
+	var only := str(LaunchArgs.parse().get("only", ""))
+	if LaunchArgs.parse().has("dump"):
+		_dump(str(LaunchArgs.parse()["dump"]), graph)
+	if only == "dump":
+		return
 	_check_places(graph)
 	_check_spawns()
 	_check_sight()
 	_check_zones()
 	_check_heights()
-	_check_routes(graph)
 	_check_two_ways_up(graph)
-	_check_light()
+	for line in DecorCheck.problems(_map):
+		_fail("decor: " + line)
+	if only != "layout":
+		_check_routes(graph)
+		_check_light()
 	_notes.append("%d nav points, %d links" % [graph["points"].size(), graph["edges"].size()])
-	if LaunchArgs.parse().has("dump"):
-		_dump(str(LaunchArgs.parse()["dump"]), graph)
 
 
 ## 구조물이나 해를 옮기고 빛을 다시 굽지 않으면 맵이 조용히 밋밋해진다.
@@ -102,6 +125,13 @@ func _start_match() -> void:
 ## 맵 밖으로 떨어진 사람이 쓰러지고, 자기 진영에서 다시 태어나는지 본다.
 func _check_fall() -> void:
 	var player: Node3D = _match.call("local_player")
+	# 맵을 뒤에서 읽는 동안에는 아직 사람이 없다. 나온 때부터 센다.
+	if player == null:
+		_tick = 0
+		if Time.get_ticks_msec() > LOAD_LIMIT:
+			_fail("the test match never gave us a player")
+			_report()
+		return
 	if _tick < MATCH_WARMUP:
 		return
 	if _tick == MATCH_WARMUP:
@@ -128,8 +158,9 @@ func _check_fall() -> void:
 
 
 func _report() -> void:
-	_match.queue_free()
-	_match = null
+	if _match != null:
+		_match.queue_free()
+		_match = null
 	_map.queue_free()
 	for note in _notes:
 		print("  ", note)
@@ -173,7 +204,8 @@ func _check_spawns() -> void:
 		for index: int in indices:
 			var spawn: Transform3D = _map.call("spawn_point", index)
 			var side := 1.0 if team == 0 else -1.0
-			if spawn.origin.z * side < 20.0:
+			var front: bool = _map.call("spawn_is_front", index)
+			if spawn.origin.z * side < (FRONT_DEPTH if front else BASE_DEPTH):
 				_fail("team %d spawn %d is outside its base" % [team, index])
 			for other: Vector3 in teams[team]:
 				if other.distance_to(spawn.origin) < SPAWN_SPACING:
@@ -184,14 +216,28 @@ func _check_spawns() -> void:
 		for b: Vector3 in teams[1]:
 			if _probe.sees(a, b):
 				_fail("spawns %s and %s see each other" % [a, b])
+	_check_exposure()
+
+
+func _check_exposure() -> void:
 	var spots := _probe.spots(2.0)
-	var worst := 0.0
-	for spawn: Vector3 in teams[0]:
-		var share := _probe.exposure(spawn, spots)
-		worst = maxf(worst, share)
-		if share > MAX_EXPOSURE:
-			_fail("spawn %s is seen from %.0f%% of the enemy side" % [spawn, share * 100.0])
-	_notes.append("most exposed spawn: seen from %.1f%% of the enemy side" % (worst * 100.0))
+	var worst := Vector2.ZERO
+	var fronts := 0
+	for index: int in _map.call("spawn_indices_for", 0):
+		var spawn: Vector3 = (_map.call("spawn_point", index) as Transform3D).origin
+		var front: bool = _map.call("spawn_is_front", index)
+		var far := _probe.exposure(spawn, spots)
+		var yard := _probe.exposure(spawn, spots, true, spawn.z - 3.0)
+		fronts += 1 if front else 0
+		worst = worst.max(Vector2(far, 0.0 if front else yard))
+		if far > MAX_EXPOSURE:
+			_fail("spawn %s is seen from %.0f%% of the enemy side" % [spawn, far * 100.0])
+		if yard > (MAX_FRONT_EXPOSURE if front else MAX_YARD_EXPOSURE):
+			_fail("spawn %s is seen from %.0f%% of its own yard" % [spawn, yard * 100.0])
+	if fronts < MIN_FRONTS:
+		_fail("needs a forward spawn group of %d, has %d" % [MIN_FRONTS, fronts])
+	_notes.append("most exposed spawn: seen from %.1f%% of the enemy side, %.1f%% of its yard" % [
+		worst.x * 100.0, worst.y * 100.0])
 
 
 func _check_sight() -> void:
@@ -295,6 +341,7 @@ func _check_two_ways_up(graph: Dictionary) -> void:
 
 func _dump(path: String, graph: Dictionary) -> void:
 	var data := {"map": _map.name, "arena": _flat(_map.get("arena_size"))}
+	data["reflect"] = _map.get("reflect")
 	data["boxes"] = (_map.get("layout_boxes") as Array).map(
 		func(box: Array) -> Array: return _flat(box[0]) + _flat(box[1]) + [box[2]]
 	)

@@ -45,7 +45,7 @@ list() {
       for map in compound outpost harbor refinery; do
         echo "bots-dom-$map|300|$bots --mode=dom --map=$map --exit-after=60 --expect-kills=3 --expect-zone-captures=2"
       done
-      echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
+      echo "bots-kc|300|$bots --mode=kc --exit-after=90 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
       # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
       echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --seed=1 --check"

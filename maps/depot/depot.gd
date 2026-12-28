@@ -1,6 +1,9 @@
 extends "res://maps/arena_base.gd"
 ## 첫 실전 맵 "Depot". 화물 야적장 한가운데에 컨테이너를 매단 노란 갠트리 크레인이 서 있다.
 ##
+## 진영과 마당 사이에는 화물 열차가 멈춰 서 있다. 화차 사이의 틈이나 열린 화차 속으로 지나고, 창고 쪽은
+## 배차 사무실을 거쳐 실내로만 나간다.
+##
 ## 크기 60 x 80 m. 0팀은 +z(남쪽, 주황 띠), 1팀은 -z(북쪽, 청록 띠)에서 시작한다.
 ## 세 길(0팀에서 본 모습. 1팀은 180도 돌린 것이라 똑같다):
 ## - 왼쪽: 철길 야적장. 유개화차 옆으로 40 m가 트인 긴 길(소총, 저격총)이고 거점 A가 있다.
@@ -8,12 +11,13 @@ extends "res://maps/arena_base.gd"
 ## - 가운데: 갠트리 아래 거점 B. 컨테이너 사이의 중거리 싸움.
 ## - 오른쪽: 우리 창고. 선반 사이의 근접전이고, 북쪽 문으로 나가면 상대 야적장(거점 C)이다.
 ## 높은 자리(3.2 m): 창고 중이층과, 거점 B 위를 지나 두 중이층을 잇는 갠트리 다리.
-## - 오르는 길은 반쪽마다 둘: 창고 안 계단(진영 쪽)과 다리 끝의 바깥 계단(가운데 길).
+## - 오르는 길은 반쪽마다 셋: 창고 안 계단, 다리 끝의 바깥 계단, 상대 야적장에서 중이층 북쪽 문으로.
 ## - 맞서는 자리: 상대 창고의 창, 다리를 올려다보는 컨테이너 뒤. 다리 난간은 총알을 막지 않는다.
 ## 생존에서 지키기 좋은 곳은 창고 중이층이다(계단 하나, 다리 문 하나, 뛰어내리는 틈 하나).
 
 const Walls := preload("res://maps/arena_walls.gd")
 const Nav := preload("res://maps/depot/depot_nav.gd")
+const Outskirts := preload("res://maps/outskirts.gd")
 const ARENA := Vector2(60.0, 80.0)
 const WALL_HEIGHT := 4.0
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v).
@@ -26,6 +30,8 @@ const WALL := "wall"
 const SHEET := "shed"
 const DECK := "deck"
 const STEEL := "rack_steel"
+const WAGON := "container_blue"
+const BOGIE := "shed_unseen"
 
 ## 창고(남동쪽, 돌린 짝은 북서쪽): x 12 ~ 30, z 6 ~ 26.
 const HOUSE_WEST := 12.0
@@ -34,6 +40,8 @@ const HOUSE_SOUTH := 26.0
 const HOUSE_HEIGHT := 6.4
 ## 높은 바닥(중이층과 갠트리 다리)의 높이.
 const FLOOR := 3.2
+## 열린 화차의 바닥 높이.
+const CAR_FLOOR := 1.1
 
 ## 경기장 바깥의 창고 건물(보이기만 하고 충돌은 없다). [중심, 크기].
 const BACKDROP := [
@@ -48,29 +56,34 @@ const BACKDROP := [
 ]
 
 const HALF_OBJECTS := [
-	# 진영 앞 벽(z = 29)과 틈 뒤의 가림막(z = 32.2). 나가는 틈마다 가림막이 있어 바깥에서 스폰이 안 보인다.
-	[Vector3(-22.0, 1.5, 29.0), Vector3(8.0, 3.0, 0.6), WALL],
-	[Vector3(-11.0, 1.5, 29.0), Vector3(7.0, 3.0, 0.6), WALL],
-	[Vector3(0.0, 1.5, 29.0), Vector3(8.0, 3.0, 0.6), WALL],
-	[Vector3(9.75, 1.5, 29.0), Vector3(4.5, 3.0, 0.6), WALL],
-	[Vector3(12.0, 1.5, 27.6), Vector3(0.6, 3.0, 3.4), WALL],
-	[Vector3(-27.25, 1.5, 32.2), Vector3(5.5, 3.0, 0.6), WALL],
-	[Vector3(-16.25, 1.5, 32.2), Vector3(6.5, 3.0, 0.6), WALL],
-	[Vector3(-5.75, 1.25, 32.4), Vector3(4.0, 2.5, 1.0), CONTAINER],
-	[Vector3(5.75, 1.25, 32.4), Vector3(4.0, 2.5, 1.0), CONTAINER],
-	[Vector3(15.5, 1.25, 29.6), Vector3(4.0, 2.5, 1.0), CONTAINER],
-	[Vector3(26.75, 1.25, 29.6), Vector3(4.0, 2.5, 1.0), CONTAINER],
-	[Vector3(-14.0, 1.25, 37.0), Vector3(2.0, 2.5, 3.0), CONTAINER],
-	[Vector3(14.5, 1.25, 37.0), Vector3(2.0, 2.5, 3.0), CONTAINER],
-	[Vector3(21.0, 0.6, 32.5), Vector3(3.0, 1.2, 1.2), "crate"],
+	# 진영 앞줄: 철길에 멈춰 선 화물 열차(z = 30). 서쪽부터 유개화차, 속으로 지나는 열린 화차(_boxcar), 기관차.
+	# 나가는 길: 서쪽 바깥 철길, 화차 사이 틈 둘, 열린 화차 속, 창고 앞마당, 배차 사무실(창고로 이어진다).
+	# 화차의 밑(바퀴와 차대)은 보이지 않는 상자이고 겉은 decor_depot.gd가 그린다.
+	[Vector3(-20.5, 2.35, 30.0), Vector3(11.0, 2.7, 3.0), "container_rust"],
+	[Vector3(-20.5, 0.5, 30.0), Vector3(11.0, 1.0, 3.0), BOGIE],
+	[Vector3(7.9, 1.95, 30.0), Vector3(7.8, 3.9, 3.0), "machine_unseen"],
+	# 틈 뒤의 가림막과 진영의 구석: 기관고
+	[Vector3(-27.4, 1.25, 33.8), Vector3(4.0, 2.5, 1.0), CONTAINER],
+	[Vector3(-13.3, 1.3, 34.4), Vector3(6.1, 2.6, 2.45), CONTAINER],
+	[Vector3(2.4, 1.3, 34.6), Vector3(6.1, 2.6, 2.45), CONTAINER],
+	[Vector3(14.6, 1.25, 33.0), Vector3(4.0, 2.5, 1.0), CONTAINER],
+	[Vector3(-26.0, 2.3, 38.4), Vector3(8.0, 4.6, 3.2), WALL],
+	[Vector3(13.9, 0.6, 28.4), Vector3(3.0, 1.2, 1.2), "crate"],
+	# 배차 사무실 안: 책상과 선반
+	[Vector3(25.0, 0.6, 30.2), Vector3(3.0, 1.2, 1.2), "crate"],
+	[Vector3(21.6, 1.25, 28.4), Vector3(1.0, 2.5, 2.2), SHEET],
 	# 철길 야적장: 유개화차(높다)와 평판화차(낮다)가 긴 길(x < -26)과 거점 A 사이를 가른다.
-	[Vector3(-24.5, 1.6, 17.5), Vector3(3.0, 3.2, 9.0), SHEET],
-	[Vector3(-24.5, 0.6, 6.5), Vector3(3.0, 1.2, 7.0), SHEET],
+	[Vector3(-24.5, 2.1, 17.5), Vector3(3.0, 2.2, 9.0), "container_rust"],
+	[Vector3(-24.5, 0.5, 17.5), Vector3(3.0, 1.0, 9.0), BOGIE],
+	[Vector3(-24.5, 1.05, 6.5), Vector3(3.0, 0.3, 7.0), "planks"],
+	[Vector3(-24.5, 0.45, 6.5), Vector3(3.0, 0.9, 7.0), BOGIE],
 	[Vector3(-17.2, 0.6, 14.6), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(-20.6, 0.5, 9.4), Vector3(1.4, 1.0, 1.4), "barrels"],
 	[Vector3(-16.4, 1.25, 7.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(-18.5, 0.6, 21.5), Vector3(3.0, 1.2, 1.5), "crate"],
-	[Vector3(-28.8, 0.5, 9.0), Vector3(0.6, 1.0, 3.0), "barrier"],
+	[Vector3(-16.0, 1.25, 21.5), Vector3(3.0, 2.5, 1.5), CONTAINER],
+	[Vector3(-27.6, 0.5, 9.0), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(-27.4, 1.25, 28.0), Vector3(2.0, 2.5, 1.0), "machine"],
+	[Vector3(-28.9, 1.2, 16.0), Vector3(2.0, 2.4, 1.0), "machine"],
 	[Vector3(-19.5, 0.5, 0.5), Vector3(3.0, 1.0, 0.6), "barrier"],
 	# 야적장과 가운데 길을 가르는 2단 컨테이너 줄. 틈: z 8.6 ~ 12.4, 16.6 ~ 20.
 	[Vector3(-11.0, 1.25, 22.0), Vector3(2.0, 2.5, 4.0), STACK],
@@ -79,8 +92,8 @@ const HALF_OBJECTS := [
 	# 가운데 길
 	[Vector3(5.0, 1.25, 20.5), Vector3(2.0, 2.5, 4.0), CONTAINER],
 	[Vector3(-5.5, 0.6, 20.0), Vector3(3.0, 1.2, 1.5), "crate"],
-	[Vector3(-4.6, 0.5, 13.4), Vector3(3.0, 1.0, 0.6), "barrier"],
-	[Vector3(7.5, 0.6, 14.0), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(-8.0, 0.5, 13.0), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(9.4, 0.6, 16.6), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(-6.5, 1.25, 8.0), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	# 거점 B: 다리 아래의 컨테이너와 상자, 드럼통
 	[Vector3(3.4, 1.25, 3.9), Vector3(3.0, 2.5, 1.5), CONTAINER],
@@ -101,8 +114,16 @@ const HALF_OBJECTS := [
 	[Vector3(6.6, FLOOR - 0.125, 9.0), Vector3(10.8, 0.25, 2.4), DECK],
 	[Vector3(0.0, 1.5, 7.0), Vector3(0.4, 2.95, 0.4), STEEL],
 	[Vector3(7.0, 1.5, 9.0), Vector3(0.4, 2.95, 0.4), STEEL],
-	# 다리 위의 낮은 철판: 여기만 총알을 막는다.
-	[Vector3(1.15, FLOOR + 0.5, 5.2), Vector3(0.12, 1.0, 3.0), STEEL],
+	# 다리 위의 낮은 철판(양옆을 번갈아 가린다)과 가운데의 배전함(서도 가려진다)
+	[Vector3(1.15, FLOOR + 0.55, 5.4), Vector3(0.12, 1.1, 2.6), STEEL],
+	[Vector3(-1.15, FLOOR + 0.55, 2.4), Vector3(0.12, 1.1, 2.6), STEEL],
+	[Vector3(-1.15, FLOOR + 0.55, 8.2), Vector3(0.12, 1.1, 2.6), STEEL],
+	[Vector3(4.6, FLOOR + 0.55, 7.85), Vector3(2.6, 1.1, 0.12), STEEL],
+	[Vector3(9.2, FLOOR + 0.55, 10.15), Vector3(2.6, 1.1, 0.12), STEEL],
+	[Vector3(0.7, FLOOR + 1.1, 2.9), Vector3(0.8, 2.2, 0.7), "machine"],
+	# 중이층 북쪽 문 밖의 계단참: 상대 야적장으로 내려간다.
+	[Vector3(23.6, FLOOR - 0.125, 5.0), Vector3(2.8, 0.25, 1.8), DECK],
+	[Vector3(24.7, 1.475, 4.4), Vector3(0.3, 2.95, 0.3), STEEL],
 	# 갠트리 크레인의 다리
 	[Vector3(9.0, 4.6, 4.6), Vector3(0.7, 9.2, 0.7), STEEL],
 	[Vector3(-9.0, 4.6, 4.6), Vector3(0.7, 9.2, 0.7), STEEL],
@@ -119,8 +140,19 @@ const HALF_RAMPS := [
 	# 창고 안 계단(남쪽 문 바로 앞)과 다리 남쪽 끝의 바깥 계단
 	[Vector3(27.2, 0.0, 24.0), Vector3(27.2, FLOOR, 18.6), 2.4, DECK, "steps"],
 	[Vector3(0.0, 0.0, 15.6), Vector3(0.0, FLOOR, 10.2), 2.4, DECK, "steps"],
+	[Vector3(23.6, 0.0, -1.3), Vector3(23.6, FLOOR, 4.1), 2.0, DECK, "steps"],
+	# 열린 화차의 발판
+	[Vector3(-8.3, 0.0, 26.2), Vector3(-8.3, CAR_FLOOR, 28.5), 2.4, "planks", "slope"],
+	[Vector3(-3.0, 0.0, 33.8), Vector3(-3.0, CAR_FLOOR, 31.5), 2.4, "planks", "slope"],
+]
+## 열차와 사무실 지붕에는 올라설 수 없다(진영이 보인다).
+const HALF_CLIPS := [
+	[Vector3(-7.0, 5.8, 30.0), Vector3(38.0, 4.2, 3.0)],
+	[Vector3(24.2, 5.4, 29.8), Vector3(12.0, 4.0, 7.4)],
 ]
 const HALF_RAILS := [
+	[Vector3(22.25, FLOOR, 4.1), Vector3(22.25, FLOOR, 5.9)],
+	[Vector3(24.95, FLOOR, 4.1), Vector3(24.95, FLOOR, 5.9)],
 	# 중이층: 북쪽 갑판의 남쪽 끝(x 14 ~ 16은 뛰어내리는 틈), 동쪽 갑판의 서쪽 끝과 계단 양옆
 	[Vector3(12.2, FLOOR, 10.4), Vector3(14.0, FLOOR, 10.4)],
 	[Vector3(16.0, FLOOR, 10.4), Vector3(24.6, FLOOR, 10.4)],
@@ -137,10 +169,12 @@ const HALF_SIGNS := [
 	[Vector3(20.0, 5.9, 5.75), 180.0, "S WAREHOUSE", "N WAREHOUSE", 0.7],
 	[Vector3(11.75, 4.4, 17.0), -90.0, "S", "N", 2.4],
 	[Vector3(-29.9, 2.2, 12.0), 90.0, "A", "C", 1.8],
-	[Vector3(0.0, 2.1, 28.65), 180.0, "SOUTH", "NORTH", 1.0],
+	[Vector3(24.4, 2.75, 33.25), 0.0, "DISPATCH", "DISPATCH", 0.5],
 	[Vector3(0.0, 2.0, 39.9), 180.0, "SOUTH BASE", "NORTH BASE", 1.0],
 ]
 const HALF_AREAS := [
+	["S BOXCAR", "N BOXCAR", Vector3(-5.5, 2.4, 30.0), Vector3(12.0, 3.0, 3.0)],
+	["S DISPATCH", "N DISPATCH", Vector3(24.3, 1.0, 29.7), Vector3(11.6, 4.0, 7.0)],
 	["S MEZZANINE", "N MEZZANINE", Vector3(21.0, 4.8, 12.5), Vector3(18.0, 3.4, 13.0)],
 	["S WAREHOUSE", "N WAREHOUSE", Vector3(21.0, 1.0, 16.0), Vector3(18.0, 4.0, 20.0)],
 	["S RAIL YARD", "N RAIL YARD", Vector3(-20.5, 1.5, 11.5), Vector3(19.0, 7.0, 35.0)],
@@ -153,15 +187,21 @@ const CENTER_AREAS := [
 ]
 
 const HALF_SPAWNS := [
-	[Vector3(0.0, 0.1, 35.5), 0.0],
-	[Vector3(-9.0, 0.1, 38.6), 0.0],
-	[Vector3(10.0, 0.1, 35.6), 0.0],
-	[Vector3(-19.0, 0.1, 35.0), 0.0],
-	[Vector3(19.5, 0.1, 36.0), 0.0],
-	[Vector3(-26.0, 0.1, 37.0), 0.0],
-	[Vector3(26.5, 0.1, 34.5), 0.0],
-	[Vector3(-4.5, 0.1, 38.0), 0.0],
-	[Vector3(4.5, 0.1, 38.0), 0.0],
+	[Vector3(-25.0, 0.1, 35.4), 0.0],
+	[Vector3(-19.4, 0.1, 34.6), 0.0],
+	[Vector3(-16.0, 0.1, 37.8), 0.0],
+	[Vector3(-11.2, 0.1, 37.4), 0.0],
+	[Vector3(-6.6, 0.1, 36.6), 0.0],
+	[Vector3(0.6, 0.1, 37.6), 0.0],
+	[Vector3(4.6, 0.1, 37.8), 0.0],
+	[Vector3(9.4, 0.1, 35.4), 0.0],
+	[Vector3(14.6, 0.1, 36.4), 0.0],
+	[Vector3(20.0, 0.1, 36.8), 0.0],
+	[Vector3(26.6, 0.1, 36.0), 0.0],
+	# 앞쪽: 서쪽 바깥 철길, 유개화차 옆
+	[Vector3(-28.8, 0.1, 25.0), 0.0, true],
+	[Vector3(-28.8, 0.1, 22.0), 0.0, true],
+	[Vector3(-28.8, 0.1, 19.0), 0.0, true],
 ]
 const HOME_ZONE := Vector3(-19.0, 0.0, 12.0)
 ## 하드포인트: 갠트리, 남쪽 야적장, 북쪽 야적장, 북쪽 창고, 남쪽 창고.
@@ -170,60 +210,33 @@ const HILLS := [
 	Vector3(20.0, 0.0, 15.5),
 ]
 
+## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
-	# 진영
-	Vector3(-22.5, 0.0, 34.8), Vector3(-10.5, 0.0, 34.8), Vector3(0.0, 0.0, 34.8),
-	Vector3(10.5, 0.0, 34.8), Vector3(20.5, 0.0, 35.0),
-	# 가림막 뒤와 틈
-	Vector3(-28.0, 0.0, 30.6), Vector3(-23.0, 0.0, 30.7), Vector3(-16.2, 0.0, 30.6),
-	Vector3(-11.5, 0.0, 30.8), Vector3(-5.8, 0.0, 30.6), Vector3(-1.8, 0.0, 31.0),
-	Vector3(1.8, 0.0, 31.0), Vector3(5.8, 0.0, 30.6), Vector3(15.5, 0.0, 27.6),
-	Vector3(19.0, 0.0, 28.6), Vector3(26.8, 0.0, 27.6), Vector3(23.0, 0.0, 28.6),
-	# 철길 야적장
-	Vector3(-28.0, 0.0, 26.5), Vector3(-28.0, 0.0, 17.0), Vector3(-27.6, 0.0, 5.0),
-	Vector3(-16.2, 0.0, 26.4), Vector3(-21.5, 0.0, 24.8), Vector3(-21.4, 0.0, 17.5),
-	HOME_ZONE, Vector3(-14.0, 0.0, 18.3), Vector3(-13.6, 0.0, 10.6),
-	Vector3(-21.0, 0.0, 4.5), Vector3(-14.5, 0.0, 3.5),
-	# 컨테이너 줄의 틈
-	Vector3(-11.0, 0.0, 18.3), Vector3(-11.0, 0.0, 10.5),
-	# 가운데 길
-	Vector3(-5.8, 0.0, 26.3), Vector3(5.8, 0.0, 26.3), Vector3(0.0, 0.0, 23.5),
-	Vector3(-8.2, 0.0, 17.0), Vector3(9.0, 0.0, 23.0), Vector3(3.5, 0.0, 16.2),
-	Vector3(0.0, 0.0, 16.2), Vector3(-3.0, 0.0, 10.8), Vector3(9.8, 0.0, 11.5),
-	Vector3(6.0, 0.0, 6.6), Vector3(-6.0, 0.0, 4.5),
-	# 창고 1층: 남서 문, 서쪽 문, 가운데, 셔터 문, 북동 문, 남동 문(계단 앞)
-	Vector3(15.5, 0.0, 24.0), Vector3(13.8, 0.0, 22.0), Vector3(10.0, 0.0, 22.0),
-	Vector3(18.2, 0.0, 19.6), Vector3(14.6, 0.0, 14.5), Vector3(20.0, 0.0, 15.5),
-	Vector3(19.0, 0.0, 9.0), Vector3(19.0, 0.0, 3.8), Vector3(23.4, 0.0, 16.0),
-	Vector3(27.6, 0.0, 9.0), Vector3(27.6, 0.0, 3.8), Vector3(26.0, 0.0, 14.0),
-	Vector3(27.0, 0.0, 24.7), Vector3(23.6, 0.0, 24.0), Vector3(15.0, 0.0, 9.0),
-	# 중이층과 다리
-	Vector3(27.2, FLOOR, 18.0), Vector3(27.4, FLOOR, 13.0), Vector3(26.5, FLOOR, 8.0),
-	Vector3(19.5, FLOOR, 7.2), Vector3(14.4, FLOOR, 9.0), Vector3(6.5, FLOOR, 9.0),
-	Vector3(0.0, FLOOR, 9.0),
-	# 뛰어내리는 자리와 내려선 자리: 창고 안(63, 64), 다리에서 거점 B로(65, 66)
+	HOME_ZONE,
+	# 뛰어내리는 자리와 내려선 자리: 창고 안(1, 2), 다리에서 거점 B로(3, 4)
 	Vector3(15.0, FLOOR, 9.6), Vector3(15.0, 0.0, 12.2), Vector3(0.2, FLOOR, 1.0),
 	Vector3(3.2, 0.0, 1.0),
 ]
-const HALF_DROPS := [[63, 64], [65, 66]]
-const CENTER_NODES := [Vector3(10.5, 0.0, -1.0), Vector3.ZERO, Vector3(-10.5, 0.0, 1.0)]
+const HALF_DROPS := [[1, 2], [3, 4]]
+const CENTER_NODES := [Vector3.ZERO]
 
 @onready var _sun: DirectionalLight3D = $Sun
 
 
 func _init() -> void:
-	half_boxes = HALF_OBJECTS + _warehouse()
+	half_boxes = HALF_OBJECTS + _warehouse() + _boxcar()
 	center_boxes = CENTER_OBJECTS
 	half_ramps = HALF_RAMPS
 	half_rails = HALF_RAILS
+	half_clips = HALF_CLIPS
 	half_signs = HALF_SIGNS
 	half_areas = HALF_AREAS
 	center_areas = CENTER_AREAS
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
-	half_nodes = HALF_NODES
-	center_nodes = CENTER_NODES
+	half_nodes = HALF_NODES + Nav.POINTS
+	center_nodes = CENTER_NODES + Nav.CENTER
 	links = Nav.LINKS
 	half_drops = HALF_DROPS
 	reach_limit = 4.5
@@ -237,6 +250,7 @@ func _ready() -> void:
 	($Floor/Mesh as MeshInstance3D).material_override = Surfaces.material("floor")
 	build_arena(ARENA, WALL_HEIGHT, WALL)
 	add_buildings(BACKDROP, "warehouse")
+	Outskirts.add(self, {"stack": 26, "shed": 12, "mast": 7, "tree": 70}, ARENA * 0.5, 170.0, BACKDROP)
 	# 창고 안이 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(17.0, 5.0, 14.0), Vector3(23.6, 5.0, 20.6)]:
 		for spot: Vector3 in [at, mirror(at)]:
@@ -260,7 +274,7 @@ static func _warehouse() -> Array:
 	]))
 	boxes.append_array(Walls.wall("x", HOUSE_NORTH, HOUSE_WEST, 30.0, y, SHEET, [
 		[14.4, 16.6, FLOOR + 1.0, FLOOR + 2.2], [17.0, 21.0, 0.0, 2.7],
-		[22.0, 25.4, FLOOR + 1.0, FLOOR + 2.2], [26.4, 28.8, 0.0, 2.4],
+		[22.5, 24.7, FLOOR, FLOOR + 2.4], [26.4, 28.8, 0.0, 2.4],
 	]))
 	boxes.append_array(Walls.wall("x", HOUSE_SOUTH, HOUSE_WEST, 30.0, y, SHEET, [
 		[14.0, 17.0, 0.0, 2.6], [25.6, 28.2, 0.0, 2.4],
@@ -269,4 +283,24 @@ static func _warehouse() -> Array:
 	boxes.append([
 		Vector3(21.0, HOUSE_HEIGHT + 0.15, 16.0), Vector3(18.6, 0.3, 20.8), "roof",
 	])
+	# 창고 남쪽에 붙은 배차 사무실: 진영 쪽 문과 서쪽 문, 북쪽은 창고의 문으로 이어진다.
+	var room := Vector2(0.0, 3.1)
+	boxes.append_array(Walls.wall("x", 33.0, 18.4, 30.0, room, WALL, [[20.2, 22.6, 0.0, 2.4]]))
+	boxes.append_array(Walls.wall("z", 18.6, 26.2, 32.8, room, WALL, [[27.2, 29.4, 0.0, 2.4]]))
+	boxes.append([Vector3(24.2, 3.225, 29.7), Vector3(12.0, 0.25, 7.0), "roof"])
+	return boxes
+
+
+## 속으로 지나는 열린 유개화차: 북쪽 문은 서쪽에, 남쪽 문은 동쪽에 있어 진영이 곧장 보이지 않는다.
+static func _boxcar() -> Array:
+	var y := Vector2(CAR_FLOOR, 3.45)
+	var boxes: Array = [
+		[Vector3(-5.5, CAR_FLOOR - 0.1, 30.0), Vector3(12.0, 0.2, 3.1), "planks"],
+		[Vector3(-5.5, 0.45, 30.0), Vector3(12.0, 0.9, 2.7), BOGIE],
+		[Vector3(-5.5, 3.575, 30.0), Vector3(12.0, 0.25, 3.0), "roof"],
+	]
+	boxes.append_array(Walls.wall("x", 28.6, -11.5, 0.5, y, WAGON, [[-9.6, -7.0, 1.0, 3.3]], 0.2))
+	boxes.append_array(Walls.wall("x", 31.4, -11.5, 0.5, y, WAGON, [[-4.3, -1.7, 1.0, 3.3]], 0.2))
+	for x: float in [-11.4, 0.4]:
+		boxes.append_array(Walls.wall("z", x, 28.7, 31.3, y, WAGON, [], 0.2))
 	return boxes

@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## 맵마다 maps/<맵>/decor_<맵>.gd에 자리를 적는다(game/world/map_look.gd가 있으면 부른다):
 ##   const HALF := [["drum", Vector3(x, y, z), 도는 각도(도), 색, 충돌], ...]   색과 충돌은 생략 가능
-##     180도 돌린 짝도 놓는다
+##     상대편 짝도 놓는다(돌리거나 비춘다)
 ##   const CENTER := [...]            적은 그대로 놓는다
 ##   const HALF_MARKS, CENTER_MARKS := [["oil", 자리, 도는 각도, Vector2(가로, 세로), 색, 벽인지], ...]
 ##     바닥과 벽의 자국. 벽이면 자리는 벽면의 점이고 도는 각도는 벽이 바라보는 쪽(0이 +z)이다
@@ -14,6 +14,7 @@ extends RefCounted
 ## 서버와 클라이언트에 똑같은 충돌이 생긴다.
 ## 자리는 바닥 가운데이고 도는 각도 0이면 정면이 +z를 본다.
 
+const Fittings := preload("res://game/world/fittings.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const KIT := "res://maps/props/kit.glb"
@@ -69,13 +70,16 @@ static var _meshes := {}
 
 ## 맵의 소품 파일이 있으면 읽어 놓는다. 서버에서도 부른다(충돌).
 static func decorate(map: Node3D) -> void:
+	if DisplayServer.get_name() != "headless":
+		Fittings.dress(map)
 	var path := decor_path(map.scene_file_path)
 	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
 		return
 	var decor: Script = load(path)
 	var constants := decor.get_script_constant_map()
-	place(map, mirrored(constants.get("HALF", [])) + (constants.get("CENTER", []) as Array))
-	add_marks(map, mirrored(constants.get("HALF_MARKS", []))
+	var flip: bool = map.get("reflect") == true
+	place(map, mirrored(constants.get("HALF", []), flip) + (constants.get("CENTER", []) as Array))
+	add_marks(map, mirrored(constants.get("HALF_MARKS", []), flip)
 		+ (constants.get("CENTER_MARKS", []) as Array))
 	for method: Dictionary in decor.get_script_method_list():
 		if method["name"] == "build":
@@ -88,14 +92,15 @@ static func decor_path(scene_path: String) -> String:
 	return "%s/decor_%s.gd" % [folder, folder.get_file()]
 
 
-## 소품 목록에 180도 돌린 짝을 더한다. 맵이 대칭이라 두 팀의 엄폐물이 같아야 한다.
-static func mirrored(items: Array) -> Array:
+## 소품 목록에 상대편 짝을 더한다. 맵이 대칭이라 두 팀의 엄폐물이 같아야 한다.
+## 짝은 180도 돌린 것이고, reflect면 z = 0 선에 비춘 것이다(maps/arena_base.gd와 같은 뜻).
+static func mirrored(items: Array, reflect := false) -> Array:
 	var all := items.duplicate()
 	for item: Array in items:
 		var twin := item.duplicate()
 		var at: Vector3 = item[1]
-		twin[1] = Vector3(-at.x, at.y, -at.z)
-		twin[2] = float(item[2]) + 180.0
+		twin[1] = Vector3(at.x if reflect else -at.x, at.y, -at.z)
+		twin[2] = 180.0 - float(item[2]) if reflect else float(item[2]) + 180.0
 		all.append(twin)
 	return all
 
