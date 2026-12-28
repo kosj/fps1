@@ -27,6 +27,7 @@ var _flinch_axis := Vector3.RIGHT
 var _flinch_side := 0.0
 var _head_hit := false
 var _cheek := 0.0
+var _head_rest := Basis.IDENTITY
 var _bones := {}
 
 
@@ -85,13 +86,17 @@ func _process_modification_with_delta(delta: float) -> void:
 func _face_forward(skeleton: Skeleton3D, head: int, pushed: float) -> void:
 	if head < 0:
 		return
-	var rest := skeleton.get_bone_global_rest(head).basis.orthonormalized()
-	var now := (skeleton.get_bone_global_pose(head).basis.orthonormalized() * rest.inverse())
+	if _head_rest == Basis.IDENTITY:
+		_head_rest = skeleton.get_bone_global_rest(head).basis.orthonormalized()
+	var above := skeleton.get_bone_global_pose(skeleton.get_bone_parent(head)).basis.orthonormalized()
+	var now := above * Basis(skeleton.get_bone_pose_rotation(head)) * _head_rest.transposed()
 	# 모델은 +Z를 보고 오른쪽이 -X다: 오른쪽으로 기울이기는 Z축의 양의 회전이다.
-	var want := Basis(Vector3.RIGHT, CHEEK.y * _cheek - pitch) * Basis(Vector3.BACK, CHEEK.x * _cheek)
-	var weight := FACE_WEIGHT * (1.0 - pushed)
-	var turned := Basis(Quaternion(now).slerp(Quaternion(want.orthonormalized()), weight))
-	_turn(skeleton, head, turned * now.inverse())
+	var want := Quaternion(Vector3.RIGHT, CHEEK.y * _cheek - pitch)
+	if _cheek > 0.0:
+		want *= Quaternion(Vector3.BACK, CHEEK.x * _cheek)
+	var turned := Quaternion(now).slerp(want, FACE_WEIGHT * (1.0 - pushed))
+	skeleton.set_bone_pose_rotation(
+		head, Quaternion(above.transposed() * Basis(turned) * _head_rest))
 
 
 ## 뼈를 뼈대 기준 축으로 turn만큼 돌린다. 자식 뼈는 따라간다.

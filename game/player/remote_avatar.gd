@@ -39,6 +39,10 @@ const SPRINT_SPEED := 6.1
 ## 발밑의 땅을 찾는 광선: 발에서 위로, 아래로(m).
 const GROUND_ABOVE := 0.4
 const GROUND_BELOW := 0.45
+## 총을 쥔 두 팔을 다시 푸는 간격: 카메라에서 이 거리(m)까지는 프레임마다, 그 너머는 두 프레임, 화면 밖과
+## 아주 먼 병사는 네 프레임에 한 번. 그 사이에는 팔과 총이 가슴을 따라가므로 손은 떨어지지 않는다.
+const HOLD_NEAR := 14.0
+const HOLD_FAR := 32.0
 ## 뼈대의 골반보다 몸의 가운데(머리와 골반 사이)가 이만큼 앞에 있다(모델 키 1 기준).
 const LEAN_AHEAD := 0.03
 ## 쏘는 눈높이(발에서 m): 서 있을 때와 앉았을 때. 접속한 쪽에서 탄이 간 곳을 짐작할 때 쓴다.
@@ -94,6 +98,8 @@ var _shot_ends: Array = []
 var _shots := 0
 ## 총을 쥔 자세. 뼈 이름이 다른 모델이면 null이고 총을 들지 않는다.
 var _hold: GunHold
+## 프레임 수. 병사마다 다른 값에서 시작해 팔을 푸는 프레임이 겹치지 않는다.
+var _hold_frame := randi() % 4
 var _sliding := false
 var _airborne := false
 var _shown_alive := true
@@ -372,8 +378,19 @@ func _off_ground(rising: float) -> bool:
 func _hold_rifle() -> void:
 	if _rifle == null or not alive:
 		return
-	_hold.apply(_skeleton)
+	_hold_frame += 1
+	_hold.apply(_skeleton, _hold_frame % _hold_every() == 0)
 	_rifle.transform = _hold.gun
+
+
+func _hold_every() -> int:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or not camera.is_position_in_frustum(global_position + Vector3.UP):
+		return 4
+	var away := camera.global_position.distance_to(global_position) * camera.fov / 75.0
+	if away < HOLD_NEAR:
+		return 1
+	return 2 if away < HOLD_FAR else 4
 
 
 func _look_direction() -> Vector3:

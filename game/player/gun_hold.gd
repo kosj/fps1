@@ -101,13 +101,20 @@ var _right: Arm
 var _left: Arm
 var _chest := -1
 var _chest_rest := Transform3D.IDENTITY
+## 이번 프레임의 가슴 뼈(뼈대 좌표). 두 어깨가 여기에 달려 있다.
+var _chest_now := Transform3D.IDENTITY
+## 마지막으로 푼 총의 자리(가슴 기준). 풀지 않는 프레임에는 총과 두 팔이 가슴을 그대로 따라간다.
+var _gun_kept := Transform3D.IDENTITY
+var _solved := false
 ## 총의 부품.
 var _mag: Node3D
 var _action: Node3D
 var _cover: Node3D
 var _butt := 0.38
-## 왼손이 덮개에서 뒤로 물러난 거리(m).
-var _slide := 0.0
+## 개머리판이 어깨에 닿을 때 어깨에서 총 원점까지의 앞뒤(m).
+var _back := 0.0
+## 부품이 제자리에 있어 옮길 것이 없다.
+var _parts_home := false
 ## 총 좌표에서 손목의 자리: 손잡이, 덮개, 탄창.
 var _grip := Transform3D.IDENTITY
 var _support := Transform3D.IDENTITY
@@ -138,6 +145,9 @@ class Arm:
 	var hand_at := Vector3.ZERO
 	## 장갑의 방향 → 손 뼈의 방향.
 	var glove := Basis.IDENTITY
+	## 마지막으로 푼 자세: 부모 기준 [빗장뼈, 위팔, 아래팔, 손]의 회전.
+	var turns: Array[Quaternion] = [
+		Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY, Quaternion.IDENTITY]
 
 	func _init(skeleton: Skeleton3D, bones: Array, glove_rest: Basis) -> void:
 		collar = skeleton.find_bone(bones[0])
@@ -159,6 +169,12 @@ class Arm:
 	func length() -> float:
 		return fore_at.length() + hand_at.length()
 
+	func write(skeleton: Skeleton3D) -> void:
+		skeleton.set_bone_pose_rotation(collar, turns[0])
+		skeleton.set_bone_pose_rotation(upper, turns[1])
+		skeleton.set_bone_pose_rotation(fore, turns[2])
+		skeleton.set_bone_pose_rotation(hand, turns[3])
+
 
 ## frame은 뼈대 좌표를 아바타 좌표로 옮기는 변환(모델의 배율, 방향, 자리).
 func _init(skeleton: Skeleton3D, frame: Transform3D) -> void:
@@ -169,6 +185,8 @@ func _init(skeleton: Skeleton3D, frame: Transform3D) -> void:
 	_chest = skeleton.find_bone(CHEST_BONE)
 	if _chest >= 0:
 		_chest_rest = skeleton.get_bone_global_rest(_chest)
+	if not _right.is_whole() or skeleton.get_bone_parent(_right.collar) != _chest:
+		_chest = -1
 
 
 ## 뼈의 자세(뼈대 좌표). 장면에 넣지 않은 뼈대(테스트)는 엔진이 계산해 두지 않으므로 부모부터 곱한다.
@@ -213,10 +231,12 @@ func set_weapon(model: Node3D, data: WeaponData) -> void:
 	_cover = model.find_child("cover", true, false) as Node3D
 	var body := model.find_child("body", true, false) as MeshInstance3D
 	_butt = body.mesh.get_aabb().end.z if body != null else 0.38
-	_slide = 0.0
+	var support := data.support_point
 	if _is_long():
-		_slide = fit(_butt, data.support_point.z).y
-	var support := data.support_point + Vector3(0.0, 0.0, _slide)
+		# 긴 총은 뒤로 당기고, 왼손도 덮개의 뒤쪽을 잡는다.
+		var moved := fit(_butt, support.z)
+		_back = moved.x - _butt - BUTT_AHEAD
+		support.z += moved.y
 	_grip = wrist(data.grip_elbow, data.grip_point, data.grip_roll)
 	_support = wrist(data.support_elbow, support, data.support_roll)
 	_mag_grip = _mag_hold(_mag as MeshInstance3D)
@@ -224,6 +244,8 @@ func set_weapon(model: Node3D, data: WeaponData) -> void:
 	_reload = 0.0
 	_cycle_time = 100.0
 	_equip = 1.0 if changed else 0.0
+	_solved = false
+	_parts_home = false
 
 
 ## 한 발 쐈다.
@@ -279,19 +301,27 @@ func _advance_reload(delta: float) -> void:
 
 
 ## 총을 놓고 두 팔을 뻗는다. 동작과 상체 움직임이 끝난 뼈 자세 위에서 부른다.
-func apply(skeleton: Skeleton3D) -> void:
-	var collar := pose_of(skeleton, _right.collar)
-	var shoulder := _frame * (collar * _right.upper_at)
+## solve가 거짓이면 다시 풀지 않고 앞서 푼 팔과 총을 가슴에 매단다: 손은 총에 붙은 채이고 값이 훨씬 싸다.
+func apply(skeleton: Skeleton3D, solve := true) -> void:
+	_chest_now = pose_of(skeleton, _chest)
+	if not solve and _solved:
+		_right.write(skeleton)
+		_left.write(skeleton)
+		gun = _frame * _chest_now * _gun_kept
+		return
+	var collar := Transform3D(skeleton.get_bone_pose_rotation(_right.collar), _right.collar_at)
+	var shoulder := _frame * (_chest_now * (collar * _right.upper_at))
 	gun = _place(shoulder)
 	_move_parts()
-	var right := gun * _right_wrist()
 	var pole := RIGHT_POLE.lerp(RIGHT_POLE_AIMED, _aim * (1.0 - _carry))
 	var left_pole := LEFT_POLE
 	if not _is_long():
 		pole = PISTOL_RIGHT_POLE
 		left_pole = PISTOL_LEFT_POLE
-	_reach(skeleton, _right, right, pole)
-	_reach(skeleton, _left, _left_wrist(skeleton, shoulder), left_pole)
+	_reach(skeleton, _right, gun * _right_wrist(), pole)
+	_reach(skeleton, _left, _left_wrist(shoulder), left_pole)
+	_gun_kept = (_frame * _chest_now).affine_inverse() * gun
+	_solved = true
 
 
 ## 총의 자리와 방향. 겨눈 쪽을 기준으로 어깨에 붙이고 자세들을 차례로 섞는다.
@@ -303,9 +333,8 @@ func _place(shoulder: Vector3) -> Transform3D:
 		ready = KNIFE_READY
 		aimed = KNIFE_READY
 	elif _is_long():
-		var back := fit(_butt, _data.support_point.z).x - _butt - BUTT_AHEAD
-		ready = Vector3(READY.x, READY.y, back)
-		aimed = Vector3(AIMED.x, AIMED.y, back)
+		ready = Vector3(READY.x, READY.y, _back)
+		aimed = Vector3(AIMED.x, AIMED.y, _back)
 	var aim := smoothstep(0.0, 1.0, _aim)
 	var offset := ready.lerp(aimed, aim)
 	var turn := Vector3(READY_DIP * (1.0 - aim), 0.0, 0.0)
@@ -331,6 +360,10 @@ func _place(shoulder: Vector3) -> Transform3D:
 
 ## 탄창, 노리쇠(펌프), 덮개를 재장전과 쏜 뒤의 동작에 맞춰 옮긴다. 탄창은 왼손이 옮긴다(_left_wrist).
 func _move_parts() -> void:
+	var still := _reload <= 0.0 and _cycle_time >= 10.0
+	if still and _parts_home:
+		return
+	_parts_home = still
 	var pulled := maxf(_track.pull * _reload, _cycle.pull if _cycle_time < 10.0 else 0.0)
 	if _action != null:
 		_action.position.z = (PUMP_TRAVEL if _data.hand_cycled() else BOLT_TRAVEL) * pulled
@@ -351,7 +384,7 @@ func _right_wrist() -> Transform3D:
 
 
 ## 왼손(아바타 기준): 덮개 → 탄창 → 가슴의 주머니 → 새 탄창 → 장전 손잡이 → 덮개.
-func _left_wrist(skeleton: Skeleton3D, shoulder: Vector3) -> Transform3D:
+func _left_wrist(shoulder: Vector3) -> Transform3D:
 	if _data.blade:
 		var guard := wrist(Vector3(-0.10, -0.25, 0.20), Vector3.ZERO, 250.0)
 		return Transform3D(guard.basis, shoulder + FREE_HAND)
@@ -362,7 +395,7 @@ func _left_wrist(skeleton: Skeleton3D, shoulder: Vector3) -> Transform3D:
 	if _reload <= 0.0:
 		_show_mag(true, Transform3D.IDENTITY)
 		return gun * hold
-	var pouch := _pouch(skeleton)
+	var pouch := _pouch()
 	var hand := _track.hand * _reload
 	if _data.loads_shells():
 		var port := wrist(_data.support_elbow, FEED_PORT + FEED_PUSH * _track.push, MAG_HAND_ROLL)
@@ -392,8 +425,8 @@ func _show_mag(shown: bool, moved: Transform3D) -> void:
 
 
 ## 가슴 앞 탄창 주머니에 넣은 손(아바타 기준). 가슴이 돌고 굽는 대로 따라간다.
-func _pouch(skeleton: Skeleton3D) -> Transform3D:
-	var moved := pose_of(skeleton, _chest) * _chest_rest.affine_inverse()
+func _pouch() -> Transform3D:
+	var moved := _chest_now * _chest_rest.affine_inverse()
 	var turned := (_frame.basis * moved.basis).orthonormalized() * POUCH_HAND
 	return Transform3D(turned.orthonormalized(), _frame * (moved * POUCH))
 
@@ -403,10 +436,10 @@ func _reach(skeleton: Skeleton3D, arm: Arm, target: Transform3D, pole: Vector3) 
 	var to := _unframe * target.origin
 	var out := (_unframe.basis * pole).normalized()
 	var turned := (_unframe.basis * target.basis).orthonormalized() * arm.glove
-	var above := pose_of(skeleton, skeleton.get_bone_parent(arm.collar))
-	above.basis = above.basis.orthonormalized()
+	var above := Transform3D(_chest_now.basis.orthonormalized(), _chest_now.origin)
 	var root := above * arm.collar_at
-	var collar := above.basis * Basis(skeleton.get_bone_pose_rotation(arm.collar))
+	arm.turns[0] = skeleton.get_bone_pose_rotation(arm.collar)
+	var collar := above.basis * Basis(arm.turns[0])
 	var joint := root + collar * arm.upper_at
 	var reach := arm.length() * 0.985
 	var short := joint.distance_to(to) - reach
@@ -416,8 +449,7 @@ func _reach(skeleton: Skeleton3D, arm: Arm, target: Transform3D, pole: Vector3) 
 		var wanted := bone.normalized().slerp((to - joint).normalized(),
 			minf(short / bone.length() * 1.3, SHOULDER_GIVE))
 		collar = Basis(Quaternion(bone.normalized(), wanted.normalized())) * collar
-		skeleton.set_bone_pose_rotation(
-			arm.collar, (above.basis.inverse() * collar).get_rotation_quaternion())
+		arm.turns[0] = (above.basis.inverse() * collar).get_rotation_quaternion()
 		joint = root + collar * arm.upper_at
 	var first := arm.fore_at.length()
 	var second := arm.hand_at.length()
@@ -433,9 +465,10 @@ func _reach(skeleton: Skeleton3D, arm: Arm, target: Transform3D, pole: Vector3) 
 	var fore := upper * Basis(skeleton.get_bone_pose_rotation(arm.fore))
 	fore = Basis(Quaternion((fore * arm.hand_at).normalized(),
 		(joint + line * span - elbow).normalized())) * fore
-	skeleton.set_bone_pose_rotation(arm.upper, (collar.inverse() * upper).get_rotation_quaternion())
-	skeleton.set_bone_pose_rotation(arm.fore, (upper.inverse() * fore).get_rotation_quaternion())
-	skeleton.set_bone_pose_rotation(arm.hand, (fore.inverse() * turned).get_rotation_quaternion())
+	arm.turns[1] = (collar.inverse() * upper).get_rotation_quaternion()
+	arm.turns[2] = (upper.inverse() * fore).get_rotation_quaternion()
+	arm.turns[3] = (fore.inverse() * turned).get_rotation_quaternion()
+	arm.write(skeleton)
 
 
 ## 어깨에 개머리판을 붙이는 총인지(권총과 칼은 아니다).
