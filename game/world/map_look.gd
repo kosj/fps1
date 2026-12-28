@@ -10,8 +10,8 @@ const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const Props := preload("res://game/world/props.gd")
-## 합칠 때 나누는 구역의 크기(m). 화면 밖 구역은 통째로 그리지 않는다.
-const CHUNK := 32.0
+## 합친 메시의 층: 실내등이 닿지 않는 것, 남쪽과 북쪽의 등이 닿는 것. 등은 제가 닿는 층만 비춘다.
+const LIT_LAYERS := [1 << 17, 1 << 18, 1 << 19]
 ## 바닥에 닿은 상자를 바닥 아래로 내리는 깊이(m).
 const SINK := 0.15
 const PAINT_BEVEL := 0.012
@@ -62,9 +62,14 @@ static func _tune_environment(map: Node3D) -> void:
 	holder.environment.ssao_enabled = false
 
 
-## map 아래에서 Surfaces 재질을 쓰는 메시를 재질과 구역별로 합친다.
+## map 아래에서 Surfaces 재질을 쓰는 메시를 재질별로 합친다. 자리로는 나누지 않는다: 다 해도 삼각형이 몇만이라,
+## 화면 밖을 덜 그리는 것보다 호출이 느는 값이 컸다. 다만 실내등이 닿는 것은 남쪽과 북쪽을 따로 묶는다. 그리는 쪽은
+## 메시에 닿는 등을 모두 픽셀마다 셈하므로, 바깥벽이나 반대편 건물이 그 값을 치르지 않게 한다.
 static func merge(map: Node3D) -> void:
 	var groups := {}
+	var lamps := map.find_children("*", "OmniLight3D", true, false)
+	# 등 -> 그 등이 닿는 층.
+	var reach := {}
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		var instance := found as MeshInstance3D
 		if instance.mesh == null or not instance.is_visible_in_tree():
@@ -85,12 +90,8 @@ static func merge(map: Node3D) -> void:
 				continue
 			var place := map.global_transform.affine_inverse() * instance.global_transform
 			for part: Array in _parts(instance, surface, place):
-				var at: Vector3 = (part[0] as Transform3D).origin
-				var cell := Vector2i(floori(at.x / CHUNK + 0.5), floori(at.z / CHUNK + 0.5))
-				# 칠한 것은 가볍고 색마다 흩어져 있어, 구역으로 나누면 호출만 는다.
-				if painted:
-					cell = Vector2i.ZERO
-				var key := [kind, material.get_meta("variant", ""), square, casts, cell]
+				var side := lit_side(part, lamps, reach)
+				var key := [kind, material.get_meta("variant", ""), square, casts, side]
 				if not groups.has(key):
 					groups[key] = []
 				groups[key].append(part)
@@ -99,9 +100,34 @@ static func merge(map: Node3D) -> void:
 			instance.set_meta("merged", true)
 	for key: Array in groups:
 		_add_group(map, key, groups[key])
+		var made: MeshInstance3D = map.get_child(-1)
+		made.layers = made.layers & ~1 | int(LIT_LAYERS[key[4]])
+	aim_lamps(lamps, reach)
 	for found in map.find_children("*", "MeshInstance3D", true, false):
 		if found.has_meta("merged"):
 			found.queue_free()
+
+
+## 실내등이 닿지 않는 조각은 0, 닿으면 놓인 쪽(남쪽 1, 북쪽 2). 닿는 등에는 그 층을 적어 둔다.
+static func lit_side(part: Array, lamps: Array, reach: Dictionary) -> int:
+	var size: Variant = part[1]
+	var box: AABB = AABB(size * -0.5, size) if size is Vector3 else (size as Mesh).get_aabb()
+	box = (part[0] as Transform3D) * box
+	var side := 1 if box.get_center().z > 0.0 else 2
+	var lit := false
+	for lamp: OmniLight3D in lamps:
+		if lamp.position.clamp(box.position, box.end).distance_to(lamp.position) < lamp.omni_range:
+			reach[lamp] = int(reach.get(lamp, 0)) | int(LIT_LAYERS[side])
+			lit = true
+	return side if lit else 0
+
+
+## 등마다 제 빛이 닿는 층만 비추게 한다. 병사와 총이 있는 1번 층은 언제나 비춘다.
+static func aim_lamps(lamps: Array, reach: Dictionary) -> void:
+	for lamp: OmniLight3D in lamps:
+		for layer: int in LIT_LAYERS:
+			if int(reach.get(lamp, 0)) & layer == 0:
+				lamp.light_cull_mask &= ~layer
 
 
 ## 메시 하나를 합칠 조각으로: 상자는 [자리, 크기], 다른 모양은 [자리, 메시, 표면 번호].
