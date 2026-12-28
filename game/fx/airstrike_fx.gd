@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 
 func _blast(at: Vector3) -> void:
 	var parent := get_parent()
-	Effects.explosion(parent, at)
+	Effects.bomb(parent, at)
 	var audio := AudioStreamPlayer3D.new()
 	audio.stream = BLAST_SOUND
 	audio.unit_size = 30.0
