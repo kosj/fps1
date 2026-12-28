@@ -78,6 +78,9 @@ static func _variations(theme: Theme) -> void:
 	for index in 3:
 		var style := UiStyle.margins(UiStyle.cut_box(colors[index], 12), 22.0, 11.0)
 		theme.set_stylebox(["normal", "hover", "pressed"][index], "PrimaryButton", style)
+	# 아직 누를 수 없을 때: 어두운 글자가 그대로 읽히게 색만 죽인다.
+	theme.set_stylebox("disabled", "PrimaryButton",
+		UiStyle.margins(UiStyle.cut_box(Color(0.52, 0.4, 0.17), 12), 22.0, 11.0))
 	theme.set_stylebox(
 		"hover_pressed", "PrimaryButton", theme.get_stylebox("pressed", "PrimaryButton")
 	)
@@ -86,6 +89,7 @@ static func _variations(theme: Theme) -> void:
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color",
 			"font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(state, "PrimaryButton", UiStyle.ACCENT_DARK)
+	theme.set_color("font_disabled_color", "PrimaryButton", UiStyle.ACCENT_DARK)
 
 	theme.set_type_variation("NavButton", "Button")
 	var empty := StyleBoxEmpty.new()

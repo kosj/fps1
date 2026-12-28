@@ -43,6 +43,8 @@ list() {
       done
       echo "bots-kc|300|$bots --mode=kc --exit-after=60 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
+      # 봇이 한 틱에 하는 일의 수(광선, 길찾기, 판단)가 정한 만큼을 넘지 않는지. 휴대폰을 위한 것이다.
+      echo "bots-cost|300|$sim res://tests/telemetry/tick_cost.tscn -- --spectate --bots=11 --mode=hp --map=harbor --no-countdown --time=40 --check"
       # 공개 서버의 경기 목록: 판마다 맵과 방식이 바뀐다. 둘로 나눠 동시에 돌리고, 합쳐서 다섯 맵을 지난다.
       local rotate="$bots --mode=rotate --match-seconds=50 --exit-after=240 --expect-matches=3"
       echo "bots-rotate-a|600|$rotate --map=depot --expect-zone-captures=1 --expect-tags=1"
@@ -50,9 +52,9 @@ list() {
       # 커스텀 게임: 메뉴의 프리셋과 같은 공유 코드(game/match/custom_presets.gd).
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
-      echo "custom-survival|300|$bots --rules=A6B2D5F7J3N1P --exit-after=90 --expect-kills=8"
-      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J3R5T5U2W0X0Y03 --exit-after=120 --expect-kills=3"
-      echo "custom-knife|300|$bots --rules=A4B1C3F8I1O2T6W0Y0G --exit-after=120 --expect-kills=3"
+      echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N1O --exit-after=90 --expect-kills=8"
+      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J4R5T5U2W0X0Y0X --exit-after=120 --expect-kills=3"
+      echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
