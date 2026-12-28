@@ -144,9 +144,9 @@ static func assist_targets(local, others: Dictionary, avatars: bool, own_team: i
 
 ## 폭발에 맞는 참가자와 피해. 각 항목은 [id, 피해, 맞은 자리(가슴)].
 ## 던진 사람 자신과 적만 맞고, 같은 팀은 맞지 않는다. 벽 뒤와 리스폰 보호 중인 사람은 제외한다.
-## spare_owner면 던진(부른) 사람도 다치지 않는다(공습).
+## kind는 원인("frag", "sticky", "airstrike"). 공습은 부른 사람도 다치지 않는다.
 static func blast_hits(
-	peers: Dictionary, owner_id: int, at: Vector3, spare_owner := false, friendly_fire := false
+	peers: Dictionary, owner_id: int, at: Vector3, kind := "frag", friendly_fire := false
 ) -> Array:
 	var hits: Array = []
 	var owner_entry: Dictionary = peers[owner_id]
@@ -158,10 +158,10 @@ static func blast_hits(
 		var ally := id != owner_id and int(entry["team"]) == int(owner_entry["team"])
 		if ally and not friendly_fire:
 			continue
-		if id == owner_id and spare_owner:
+		if id == owner_id and kind == "airstrike":
 			continue
 		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
-		var amount := Grenades.damage_at(at.distance_to(chest))
+		var amount := Grenades.damage_at(at.distance_to(chest), kind)
 		if amount <= 0.0:
 			continue
 		# 폭발 지점을 바닥에서 조금 띄워, 바닥의 수류탄이 낮은 턱에 가려지지 않게 한다.
@@ -178,15 +178,22 @@ static func blast_hits(
 static func choose_primary(entry: Dictionary, code: int, rules = null) -> bool:
 	var id := Armory.valid_primary(Armory.Attachments.primary_of(code))
 	var build := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
-	entry["wanted"] = Armory.Attachments.pack(id, build)
+	entry["wanted"] = Armory.Attachments.pack(id, build, Armory.Attachments.kit_of(code))
 	entry["primary"] = entry["wanted"]
 	if rules != null:
 		entry["primary"] = WeaponPool.code_for(rules, entry, int(entry["wanted"]))
 	var player = entry["player"]
 	if player.alive and float(entry["swap_left"]) > 0.0:
-		player.set_primary(int(entry["primary"]))
+		arm(entry)
 		return true
 	return false
+
+
+## 정해진 무기를 손에 들린다. 무기는 규칙이 바꿀 수 있지만(무기 제한, 건게임, 감염), 장비와 킬스트릭은
+## 늘 본인이 고른 것이다.
+static func arm(entry: Dictionary) -> void:
+	var kit := Armory.Attachments.kit_of(int(entry.get("wanted", entry["primary"])))
+	entry["player"].set_primary(Armory.Attachments.with_kit(int(entry["primary"]), kit))
 
 
 ## 섬광탄에 눈이 머는 참가자와 정도(0~1). 각 항목은 [id, 정도].
@@ -280,7 +287,7 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 
 ## 죽은 사람에게 보낼 사망 정보(사망 카드와 데스캠):
 ## [죽인 사람 id, 원인, 무기 번호, 죽인 사람의 남은 체력, 거리(m), 헤드샷, 죽인 사람의 팀].
-## 원인은 "gun"(이때만 무기 번호가 뜻을 가진다), "frag", "airstrike", "melee". 자폭이면 빈 목록.
+## 원인은 "gun"(이때만 무기 번호가 뜻을 가진다), "frag", "sticky", "airstrike", "melee". 자폭이면 빈 목록.
 static func death_info(
 	peers: Dictionary, shooter_id: int, target_id: int, cause: String, headshot: bool
 ) -> Array:
@@ -308,7 +315,7 @@ static func reset_for_spawn(entry: Dictionary, spawn_protection: float) -> void:
 	player.alive = true
 	player.move_state = 0
 	player.crouching = false
-	player.set_primary(int(entry["primary"]))
+	arm(entry)
 	player.weapon.spread_seed = randi() & 0xFFFFFF
 	player.weapon.reset()
 	player.grenades = player.frags_per_life

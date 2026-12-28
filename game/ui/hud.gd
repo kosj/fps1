@@ -339,10 +339,6 @@ func add_kill(
 	_feed.add(killer, killer_color, victim, victim_color, headshot, mine, how)
 
 
-func set_damage_marks(marks: Array) -> void:
-	_crosshair.damage_marks = marks
-
-
 ## 점수판 아래의 짧은 알림. 겹치면 차례로 보인다. heading을 주면 두 줄짜리 큰 알림이다(LEVEL UP).
 func show_notice(text: String, heading := "") -> void:
 	_notices.push(text, heading)
@@ -352,7 +348,15 @@ func set_weapon(weapon_id: int, slot: int) -> void:
 	_ammo.set_weapon(weapon_id, slot)
 
 
-## 남은 수류탄(G)과 섬광탄(F).
+## 고른 장비와 킬스트릭(game/match/field_kit.gd).
+func set_kit(lethal: String, tactical: String, picks: Array) -> void:
+	streaks.set_kinds(picks)
+	_ammo.set_kit(lethal, tactical)
+	if _touch != null:
+		_touch.set_kit(lethal, tactical, picks)
+
+
+## 남은 살상 장비(G)와 전술 장비(F).
 func set_grenades(frags: int, flashes: int) -> void:
 	_frags = frags
 	_flashes = flashes

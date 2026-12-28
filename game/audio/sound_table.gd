@@ -92,6 +92,9 @@ const WORLD := {
 		"cap": -1.0, "wobble": 0.08, "pitch": 0.86, "bus": "Blast", "rank": RANK_BLAST},
 	"bounce": {"file": "bounce", "count": 3, "db": -8.0, "unit": 5.0, "max": 40.0, "cap": -6.0,
 		"wobble": 0.08},
+	# 연막탄이 새는 소리. 따로 만든 소리가 없어 정유소의 증기 소리를 쓴다.
+	"smoke": {"file": "amb_steam", "count": 2, "db": -4.0, "unit": 8.0, "max": 45.0, "cap": -4.0,
+		"wobble": 0.05, "pitch": 0.8},
 	"near_miss": {"file": "near_miss", "count": 4, "db": -7.0, "unit": 4.0, "max": 40.0,
 		"cap": -7.0, "wobble": 0.05, "rank": RANK_BLAST},
 	"reload": {"file": "", "count": 0, "db": -9.0, "unit": 4.0, "max": 24.0, "cap": -8.0,

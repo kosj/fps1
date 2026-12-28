@@ -146,7 +146,7 @@ func test_blast_needs_a_clear_line_and_spares_the_team() -> String:
 	var ids := _ids(Authority.blast_hits(peers, 1, Vector3.ZERO))
 	if ids != [1, 2]:
 		return "expected the thrower and the enemy, got %s" % [ids]
-	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO, true, true))
+	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO, "airstrike", true))
 	if ids != [2, 3]:
 		return "spared thrower with friendly fire: got %s" % [ids]
 	(peers[2]["player"] as FakeBody).weapon.wall_z = -1.0

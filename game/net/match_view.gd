@@ -28,6 +28,7 @@ const Medals := preload("res://game/match/medals.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
+const SmokeField := preload("res://game/combat/smoke_field.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const HitEcho := preload("res://game/net/hit_echo.gd")
 const Effects := preload("res://game/fx/effects.gd")
@@ -46,6 +47,8 @@ var own_team := 0:
 	set(value):
 		own_team = value
 		Grenades.viewer_team = value
+## 피어 있는 연기(game/combat/smoke_field.gd). 그 너머의 적에게는 조준 보조가 붙지 않는다.
+var smoke: SmokeField
 ## 화면 주인의 경험치. 사람이 하는 경기에서만 있다(테스트 봇, 연습장, 서버는 null).
 var xp: XpTracker
 ## 참가자 이름(id -> 이름). 점수판 줄에서 배운다.
@@ -546,7 +549,9 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 func track_others(local, others: Dictionary, avatars: bool) -> void:
 	_update_death_cam(local, others, avatars)
 	if local.touch != null or local.input.assisted():
-		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team)
+		var eye: Vector3 = local.eye_position()
+		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team).filter(
+			func(at: Vector3) -> bool: return smoke == null or not smoke.blocks(eye, at))
 	var hud = local.hud
 	if hud == null or hud.minimap == null:
 		return
@@ -582,8 +587,13 @@ func show_streaks(parent: Node, hud, status: Array) -> void:
 	var gained := int(status[1]) & ~int(before[1])
 	for index in Killstreaks.KINDS.size():
 		if (gained & (1 << index)) != 0:
-			hud.show_notice(hud.streaks.ready_text(index))
-			hud.streaks.cue("ready")
+			var text: String = hud.streaks.ready_text(Killstreaks.KINDS[index])
+			if not text.is_empty():
+				hud.show_notice(text)
+				hud.streaks.cue("ready")
+	if status.size() > 7 and int(status[7]) > int(before[7]):
+		hud.show_notice("RESUPPLIED  ·  ARMOR, AMMO AND GRENADES")
+		hud.streaks.cue("tag")
 	# 효과가 새로 켜지거나 늘어난 것(1초 넘게 오른 것)만 알린다.
 	var now := Time.get_ticks_msec()
 	for event: Array in STREAK_EVENTS:
@@ -610,7 +620,8 @@ func _show_strikes(parent: Node, hud, rows: Array, first: bool) -> void:
 			fx.setup(row[2], float(row[3]))
 			parent.add_child(fx)
 		if not first:
-			hud.show_notice("AIRSTRIKE INBOUND" if ally else "ENEMY AIRSTRIKE INBOUND")
+			var what := "CARPET BOMBING" if (row[2] as Array).size() > Killstreaks.BOMBS else "AIRSTRIKE"
+			hud.show_notice("%s INBOUND" % (what if ally else "ENEMY " + what))
 			hud.streaks.cue("uav" if ally else "alarm")
 	hud.minimap.set_strikes(marks)
 

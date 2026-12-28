@@ -334,7 +334,7 @@ func _fill_hud() -> void:
 		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
 	hud.call("show_hit", true, false)
 	hud.call("flash_damage")
-	hud.call("set_damage_marks", [[0.8, 1.0]])
+	hud.get("crosshair").set("damage_marks", [[0.8, 1.0]])
 
 
 ## 상대 카운터 UAV에 미니맵이 막힌 모습. 다음 캡처 전에 되돌린다.

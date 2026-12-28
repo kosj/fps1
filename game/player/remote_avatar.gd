@@ -4,7 +4,7 @@ extends Node3D
 ## tools/asset_pipeline/merge_character.py로 합치고 dress_soldier.py로 다시 입힌 것이다. 그 위에 겨눈 높이로
 ## 상체를 숙이고 젖히기와 움찔하기(body_motion.gd), 두 손으로 총을 쥐고 장전하기(gun_hold.gd), 뛰고 떨어지고
 ## 미끄러지기(move_clips.gd), 맞은 쪽에 따라 다르게 쓰러지기(death_clips.gd)를 더한다.
-## 소리는 remote_audio.gd가 내고, 군복의 팀 색과 장비, 저사양 그림자는 avatar_look.gd가 맡는다.
+## 저격 조준경의 반짝임은 scope_glint.gd, 소리는 remote_audio.gd가 내고, 군복의 팀 색과 장비, 저사양 그림자는 avatar_look.gd가 맡는다.
 
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
@@ -17,6 +17,7 @@ const DeathClips := preload("res://game/player/death_clips.gd")
 const MoveClips := preload("res://game/player/move_clips.gd")
 const GunHold := preload("res://game/player/gun_hold.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
+const ScopeGlint := preload("res://game/fx/scope_glint.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const GunModels := preload("res://game/weapons/gun_models.gd")
@@ -94,6 +95,8 @@ var _data: WeaponData
 var _weapon_code := -1
 var _flash: Node3D
 var _flash_left := 0.0
+## 조준경이 다음에 반짝일 때까지(초).
+var _glint_wait := 0.0
 ## 이번에 쏜 탄이 닿은 곳: [자리, 벽의 방향(벽이 아니면 0)]. 판정한 쪽이 넣어 준다(add_shot_end).
 var _shot_ends: Array = []
 var _shots := 0
@@ -153,6 +156,10 @@ func _process(delta: float) -> void:
 		_hold.aiming = aiming
 		_hold.running = local.z < -SPRINT_SPEED and not low and not _airborne
 		_hold.advance(delta)
+	if aiming and _data != null and _data.hide_when_aimed:
+		var look := _look_direction()
+		var at := now + Vector3.UP * (LOW_EYE_HEIGHT if low else EYE_HEIGHT) + look * 0.5
+		_glint_wait = ScopeGlint.shine(self, at, look, _glint_wait - delta)
 	_audio.moved(velocity, low, delta)
 
 

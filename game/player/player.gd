@@ -8,7 +8,7 @@ extends CharacterBody3D
 
 signal health_changed(health: float)
 ## 수류탄을 던졌을 때. 판정 권한이 있는 쪽(서버, 로컬 대전)만 받아서 실제로 만든다.
-## kind는 "frag"(수류탄) 또는 "flash"(섬광탄), cooked는 손에서 탄 신관(초).
+## kind는 game/match/field_kit.gd의 LETHALS나 TACTICALS, cooked는 손에서 탄 신관(초).
 signal grenade_thrown(origin: Vector3, direction: Vector3, kind: String, cooked: float)
 ## 근접 공격을 휘둘렀을 때. 맞았는지는 판정 권한이 있는 쪽이 정한다.
 signal melee_swung(origin: Vector3, direction: Vector3)
@@ -29,11 +29,15 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const FieldKit := preload("res://game/match/field_kit.gd")
+const Killstreaks := preload("res://game/match/killstreaks.gd")
 ## 예측 보정으로 생긴 위치 차이를 화면에서 풀어 주는 속도와, 보간하지 않고 바로 옮기는 거리.
 const CORRECTION_SMOOTHING := 12.0
 ## 근접 공격 사이의 간격과, 그중 총을 쏠 수 없는 앞부분(초).
 const MELEE_COOLDOWN := 0.9
 const MELEE_BUSY := 0.45
+## 빗나간 근접 공격은 이만큼(초) 총을 못 쏜다. 맞으면 MELEE_BUSY로 줄어든다.
+const MELEE_WHIFF := 0.8
 ## 근접 공격을 누른 뒤 실제로 닿기까지의 시간(초)과, 그동안 앞으로 내딛는 속도(m/s)와 시간(초).
 const MELEE_WINDUP := 0.1
 const LUNGE_SPEED := 4.0
@@ -94,16 +98,20 @@ var hip_fov := BASE_FOV:
 var weapon: WeaponController
 ## 주무기 번호(game/weapons/armory.gd). 무기 칸 0은 이 총, 1은 권총이다.
 var primary := Armory.DEFAULT_PRIMARY
-## 주무기의 부착물(빌드 코드)과, 주무기와 합친 로드아웃 코드(game/weapons/attachments.gd).
+## 주무기의 부착물(빌드 코드)과, 주무기와 장비까지 합친 로드아웃 코드(game/weapons/attachments.gd).
 var build := 0
 var loadout_code := Armory.DEFAULT_PRIMARY
-## 남은 수류탄. 클라이언트에서는 서버가 알려 주는 값으로 맞춘다.
+## 고른 장비(game/match/field_kit.gd): 던지는 것 둘과, 킬스트릭 버튼 1, 2, 3이 부르는 것.
+var lethal: String = FieldKit.LETHALS[0]
+var tactical: String = FieldKit.TACTICALS[0]
+var streak_kinds: Array = Killstreaks.DEFAULT
+## 남은 살상 장비(수류탄이나 점착 폭탄). 클라이언트에서는 서버가 알려 주는 값으로 맞춘다.
 var grenades := 2:
 	set(value):
 		grenades = value
 		if hud != null:
 			hud.set_grenades(grenades, flashes)
-## 남은 섬광탄.
+## 남은 전술 장비(섬광탄이나 연막탄).
 var flashes := 1:
 	set(value):
 		flashes = value
@@ -117,6 +125,9 @@ var frags_per_life := 2
 var flashes_per_life := 1
 ## 다음 근접 공격까지 남은 시간(초).
 var melee_cooldown := 0.0
+## 휘두른 뒤 총을 다시 쥐기까지(초). 휘두를 때 MELEE_WHIFF가 되고, 맞으면 판정한 쪽(session_combat.gd)과
+## 맞았다는 소식을 받은 화면이 MELEE_BUSY로 줄인다.
+var melee_busy := MELEE_BUSY
 var view_model: ViewModel
 var hud: Hud
 ## 터치 조작. 터치 기기에서만 만들어진다.
@@ -127,8 +138,10 @@ var assist_targets: Array = []
 var input := InputReader.new()
 ## 누른 킬스트릭 칸(1, 2, 3). 판정 쪽(game/match/killstreaks.gd)이 읽고 0으로 되돌린다.
 var streak_request := 0
-## 정밀 공습 버튼을 누르고 있는지. 누르는 동안 떨어질 자리를 보여 주고, 놓으면 부른다.
-var aiming_strike := false
+## 겨눈 채 달리기 단추를 눌러 숨을 참고 있는지(저격총, game/weapons/sway.gd).
+var holds_breath := false
+## 누르고 있는 공습 버튼의 종류("airstrike", "carpet"). 누르는 동안 떨어질 자리를 보여 주고, 놓으면 부른다.
+var aiming_strike := ""
 ## 총격과 폭발의 화면 연출(로컬 플레이어만).
 var feedback: PlayerFeedback
 
@@ -260,11 +273,15 @@ func is_low() -> bool:
 ## 달리기와 난간 넘기 중에는 조준과 발사를 막는다.
 ## 수류탄을 던지는 동안에도 막는다.
 func blocks_weapon() -> bool:
-	var swinging := melee_cooldown > MELEE_COOLDOWN - MELEE_BUSY or _throw.busy()
-	return _sprinting or move_state == MoveState.MANTLING or not alive or swinging
+	return _sprinting or move_state == MoveState.MANTLING or not alive or _swings() or _throw.busy()
 
 
-## 수류탄(G), 섬광탄(F), 근접 공격(V). 예측을 다시 돌릴 때는 부르지 않는다(한 번만 일어나야 한다).
+## 근접 공격에서 손이 아직 돌아오지 않았는지.
+func _swings() -> bool:
+	return melee_cooldown > MELEE_COOLDOWN - melee_busy
+
+
+## 살상 장비(G), 전술 장비(F), 근접 공격(V), 킬스트릭(3, 4, 5). 예측을 다시 돌릴 때는 부르지 않는다(한 번만 일어나야 한다).
 ## 수류탄은 누르면 팔을 젖히고, 놓으면 그때의 시선 방향으로 나간다(game/combat/grenade_throw.gd).
 func _use_equipment(cmd: InputCmd, pressed: int, let_go: int, delta: float) -> void:
 	melee_cooldown = maxf(melee_cooldown - delta, 0.0)
@@ -274,35 +291,43 @@ func _use_equipment(cmd: InputCmd, pressed: int, let_go: int, delta: float) -> v
 		if _melee_hit_left <= 0.0:
 			melee_swung.emit(eye_position(), aim)
 	_tick_throw(cmd, aim, delta)
-	aiming_strike = cmd.has(InputCmd.STREAK_3)
+	_tick_streak_keys(cmd, pressed, let_go)
 	if move_state == MoveState.MANTLING or not alive:
 		return
-	var hand_free := not _throw.busy() and melee_cooldown <= MELEE_COOLDOWN - MELEE_BUSY
+	var hand_free := not _throw.busy() and not _swings()
 	if hand_free and (pressed & InputCmd.GRENADE) != 0 and grenades > 0:
 		grenades -= 1 if grenades < ENDLESS else 0
-		_start_throw("frag")
+		_start_throw(lethal)
 	elif hand_free and (pressed & InputCmd.TACTICAL) != 0 and flashes > 0:
 		flashes -= 1 if flashes < ENDLESS else 0
-		_start_throw("flash")
-	if (pressed & InputCmd.STREAK_1) != 0:
-		streak_request = 1
-	elif (pressed & InputCmd.STREAK_2) != 0:
-		streak_request = 2
-	elif (let_go & InputCmd.STREAK_3) != 0:
-		streak_request = 3
+		_start_throw(tactical)
 	# 칼을 들고 있으면 발사 버튼도 근접 공격이다.
 	var swing := InputCmd.MELEE | (InputCmd.FIRE if weapon.data.blade else 0)
 	if (pressed & swing) != 0 and melee_cooldown <= 0.0 and not _throw.busy():
 		melee_cooldown = MELEE_COOLDOWN
+		melee_busy = MELEE_WHIFF
 		_melee_hit_left = MELEE_WINDUP
 		if view_model != null:
 			view_model.play_melee()
 			_play("swing")
 
 
+## 킬스트릭 버튼. 누르면 바로 쓰고, 공습은 누르고 있는 동안 자리를 보여 주다가 놓을 때 부른다.
+func _tick_streak_keys(cmd: InputCmd, pressed: int, let_go: int) -> void:
+	aiming_strike = ""
+	for index in mini(streak_kinds.size(), InputCmd.STREAKS.size()):
+		var button: int = InputCmd.STREAKS[index]
+		var strike: bool = streak_kinds[index] in Killstreaks.STRIKES
+		if strike and cmd.has(button):
+			aiming_strike = streak_kinds[index]
+		if ((let_go if strike else pressed) & button) != 0 and move_state != MoveState.MANTLING:
+			streak_request = index + 1
+
+
 func _tick_throw(cmd: InputCmd, aim: Vector3, delta: float) -> void:
 	var seconds := floori(_throw.cooked)
-	var held := cmd.has(InputCmd.GRENADE if _throw.kind == "frag" else InputCmd.TACTICAL)
+	var deadly: bool = _throw.kind in FieldKit.LETHALS
+	var held := cmd.has(InputCmd.GRENADE if deadly else InputCmd.TACTICAL)
 	var released := _throw.tick(delta, held)
 	if not released.is_empty():
 		grenade_thrown.emit(eye_position(), aim, released, _throw.cooked)
@@ -391,7 +416,7 @@ func simulate(cmd: InputCmd, delta: float, replay: bool = false) -> void:
 		_sprinting = false
 		_throw.cancel()
 		_melee_hit_left = 0.0
-		aiming_strike = false
+		aiming_strike = ""
 		return
 	_tick_pace(cmd, pressed, delta)
 	match move_state:
@@ -443,19 +468,29 @@ func restore_state(state: Array) -> void:
 	global_position = state[0]
 
 
-## 주무기와 부착물을 바꾼다(권총은 늘 함께 든다). code는 로드아웃 코드(주무기 번호만 줘도 된다).
-## 같은 총, 같은 부착물이면 아무것도 하지 않는다.
+## 주무기와 부착물, 장비를 바꾼다(권총은 늘 함께 든다). code는 로드아웃 코드(주무기 번호만 줘도 된다).
+## 같은 총, 같은 부착물이면 총은 건드리지 않는다.
 func set_primary(code: int) -> void:
+	_take_kit(Armory.Attachments.kit_of(code))
 	var id := Armory.valid_main(Armory.Attachments.primary_of(code))
 	var parts := Armory.Attachments.allowed(Armory.WEAPONS[id], Armory.Attachments.build_of(code))
-	if id == primary and parts == build:
-		return
+	var changed := id != primary or parts != build
 	primary = id
 	build = parts
-	loadout_code = Armory.Attachments.pack(primary, build)
+	loadout_code = Armory.Attachments.pack(primary, build, Armory.Attachments.kit_of(code))
+	if not changed:
+		return
 	_selected_slot = 0
 	if weapon != null and weapon.loadout.size() > 0:
 		weapon.set_loadout(Armory.loadout(primary, build))
+
+
+func _take_kit(kit: int) -> void:
+	lethal = FieldKit.lethal_of(kit)
+	tactical = FieldKit.tactical_of(kit)
+	streak_kinds = FieldKit.streaks_of(kit)
+	if hud != null:
+		hud.set_kit(lethal, tactical, streak_kinds)
 
 
 ## 서버가 알려 준 체력, 생존 여부, 주무기를 반영한다(탄은 net_client.gd가 입력 번호에 맞춰 맞춘다).
@@ -577,7 +612,9 @@ func _process(delta: float) -> void:
 	_shown_aim = move_toward(_shown_aim, weapon.aim_blend, delta / maxf(weapon.data.ads_time, 0.01))
 	var aim := _shown_aim
 	view_model.aim_blend = aim
-	view_model.sprint_target = 1.0 if _sprinting else 0.0
+	# 헛친 뒤에는 손이 돌아올 때까지 총이 반쯤 내려가 있다.
+	var recovers := _swings() and melee_cooldown < MELEE_COOLDOWN - MELEE_BUSY
+	view_model.sprint_target = 1.0 if _sprinting else (0.45 if recovers else 0.0)
 	view_model.move_speed = horizontal_speed()
 	view_model.on_floor = is_on_floor() and move_state == MoveState.NORMAL
 	view_model.visible = alive
@@ -608,7 +645,7 @@ func _process(delta: float) -> void:
 		var left := float(source[1]) / DAMAGE_MARK_TIME
 		marks.append([atan2(offset.x, -offset.z) + rotation.y, left, source[2]])
 	_damage_sources = _damage_sources.filter(func(item: Array) -> bool: return float(item[1]) > 0.0)
-	hud.set_damage_marks(marks)
+	hud.crosshair.damage_marks = marks
 
 	var scope := smoothstep(0.8, 1.0, aim) if weapon.data.hide_when_aimed else 0.0
 	hud.set_crosshair(weapon.current_spread_deg(), aim, _camera.fov, scope)
@@ -663,6 +700,7 @@ func _held_weapon(cmd: InputCmd) -> Resource:
 func _tick_pace(cmd: InputCmd, pressed: int, delta: float) -> void:
 	var held := _held_weapon(cmd)
 	var aiming: bool = cmd.has(InputCmd.AIM) and not held.blade
+	holds_breath = aiming and cmd.has(InputCmd.SPRINT)
 	_aim_slow = move_toward(_aim_slow, float(aiming), delta / maxf(held.ads_time, 0.01))
 	_lunge_left = maxf(_lunge_left - delta, 0.0)
 	var swing := InputCmd.MELEE | (InputCmd.FIRE if held.blade else 0)

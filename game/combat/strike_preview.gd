@@ -1,6 +1,6 @@
 extends Node3D
-## 정밀 공습 미리보기: 킬스트릭 버튼을 누르고 있는 동안 폭탄 다섯 발이 떨어질 자리를 바닥에 고리로
-## 보여 준다. 자리 계산은 실제 공습과 같은 함수(killstreaks.gd의 strike_points)를 쓴다.
+## 공습 미리보기: 킬스트릭 버튼을 누르고 있는 동안 폭탄(정밀 공습 다섯, 융단 폭격 열둘)이 떨어질 자리를
+## 바닥에 고리로 보여 준다. 자리 계산은 실제 공습과 같은 함수(killstreaks.gd의 strike_points)를 쓴다.
 
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const RING_RADIUS := 2.3
@@ -33,15 +33,16 @@ func _ready() -> void:
 	_rings.multimesh = MultiMesh.new()
 	_rings.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_rings.multimesh.mesh = ring
-	_rings.multimesh.instance_count = Killstreaks.BOMBS
+	_rings.multimesh.instance_count = Killstreaks.CARPET_BOMBS * Killstreaks.CARPET_ROWS
 	_rings.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_rings)
 	visible = false
 
 
 ## origin에서 aim 방향으로 부르면 떨어질 자리를 다시 계산해 그린다.
-func aim_at(origin: Vector3, aim: Vector3) -> void:
-	points = Killstreaks.strike_points(origin, aim, aim, _ray)
+func aim_at(origin: Vector3, aim: Vector3, carpet := false) -> void:
+	points = Killstreaks.strike_points(origin, aim, aim, _ray, carpet)
+	_rings.multimesh.visible_instance_count = points.size()
 	for index in points.size():
 		var at: Vector3 = points[index]
 		# 납작하게 눌러 바닥에 붙은 고리로.

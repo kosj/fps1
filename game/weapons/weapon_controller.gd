@@ -111,6 +111,13 @@ func grant_round() -> void:
 	ammo_changed.emit(state.ammo, data.magazine_size)
 
 
+## 모든 무기의 탄창을 채운다(보급 킬스트릭). 하던 재장전은 화면과 어긋나지 않게 끝까지 한다.
+func fill_magazines() -> void:
+	for made: WeaponState in _states:
+		made.ammo = maxi(made.ammo, made.data.magazine_size)
+	ammo_changed.emit(state.ammo, data.magazine_size)
+
+
 ## 서버와 어긋난 만큼 탄을 고친다(Prediction.reconcile_kit). 이미 탄창을 다 채운 재장전은 그대로 둔다.
 func shift_ammo(by: int) -> void:
 	state.ammo = maxi(state.ammo + by, 0)

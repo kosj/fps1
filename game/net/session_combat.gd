@@ -7,6 +7,7 @@ const Authority := preload("res://game/net/authority.gd")
 const Assists := preload("res://game/match/assists.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
+const Vitals := preload("res://game/match/vitals.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 ## 피해가 온 자리를 따로 주지 않으면(총, 근접) 쏜 사람의 자리로 본다.
@@ -19,6 +20,9 @@ var lag_comp := true
 var armed := true
 
 var _session: Node
+var _grenades: Grenades
+## 마지막으로 던진 것의 번호.
+var _thrown := 0
 ## 지금 쏘는 한 번에 맞은 사람들: id -> [피해 합, 헤드샷, 맞은 자리]. 산탄 여러 알을 한 번으로 묶는다.
 var _shot_hits := {}
 
@@ -33,6 +37,26 @@ func attach(player, id: int) -> void:
 	player.weapon.shot_resolved.connect(_on_shot_resolved.bind(id))
 	player.grenade_thrown.connect(_on_grenade_thrown.bind(id))
 	player.melee_swung.connect(_on_melee.bind(id))
+
+
+## 던진 것들을 지켜본다. 사람에게 붙는 것과 연기의 자리는 여기서만 정하고 모두에게 알린다.
+## 접속한 쪽에서는 참가자 목록이 비어 있어 아무도 붙들지 않는다.
+func watch(grenades: Grenades) -> void:
+	_grenades = grenades
+	grenades.bodies = _standing
+	grenades.stuck.connect(func(number: int, id: int, offset: Vector3) -> void:
+		_session.tell_all(&"_rpc_stuck", [number, id, offset]))
+
+
+## 점착 폭탄이 붙을 수 있는 사람: [[id, 발 위치, 낮은 자세인지, 팀], ...].
+func _standing() -> Array:
+	var found: Array = []
+	var peers: Dictionary = _session.peers()
+	for id: int in peers:
+		var player = peers[id]["player"]
+		if player.alive and float(peers[id]["protected"]) <= 0.0:
+			found.append([id, player.global_position, player.is_low(), int(peers[id]["team"])])
+	return found
 
 
 ## 탄 판정. 쏜 사람이 화면에서 보던 시점(view_tick)으로 상대 위치를 되감아 맞았는지 계산한다.
@@ -99,7 +123,7 @@ func _show_shot(
 
 
 ## 피해를 주고, 죽으면 점수와 킬 알림까지 처리한다. 총과 수류탄이 함께 쓴다.
-## cause는 총이면 비우고, 그 밖에는 "frag", "airstrike", "melee"(사망 카드에 보인다).
+## cause는 총이면 비우고, 그 밖에는 "frag", "sticky", "airstrike", "melee"(사망 카드에 보인다).
 ## source는 피해가 온 자리다. 폭발은 터진 자리를 줘서 피격 표시와 쓰러지는 쪽이 폭발을 가리키게 한다.
 func apply_damage(
 	shooter_id: int, target_id: int, amount: float, headshot: bool, at: Vector3, cause := "",
@@ -143,10 +167,15 @@ func check_fall(id: int, entry: Dictionary) -> void:
 		apply_damage(id, id, 100000.0, false, player.global_position, "fall")
 
 
-## 폭발. 수류탄과 공습은 피해를, 섬광탄은 눈부심을 준다.
+## 폭발. 수류탄과 점착 폭탄, 공습은 피해를, 섬광탄은 눈부심을, 연막탄은 연기를 준다.
 func explode(owner_id: int, at: Vector3, kind: String) -> void:
 	var peers: Dictionary = _session.peers()
 	if not peers.has(owner_id):
+		return
+	if kind == "smoke":
+		at = _grenades.roomiest(at)
+		_grenades.add_smoke(at)
+		_session.tell_all(&"_rpc_smoke", [[[at, 0.0]]])
 		return
 	var friendly: bool = _session.rules().custom.friendly_fire()
 	if kind == "flash":
@@ -154,7 +183,7 @@ func explode(owner_id: int, at: Vector3, kind: String) -> void:
 			_session.stats["flashed"] += 1
 			_blind(peers[hit[0]], hit[0], hit[1])
 		return
-	for hit: Array in Authority.blast_hits(peers, owner_id, at, kind == "airstrike", friendly):
+	for hit: Array in Authority.blast_hits(peers, owner_id, at, kind, friendly):
 		# 앞의 피해로 이미 쓰러진 사람은 건너뛴다.
 		if peers[hit[0]]["player"].alive:
 			_session.stats["blast_hits"] += 1
@@ -205,24 +234,29 @@ func _drain(entry: Dictionary, target_entry: Dictionary, amount: float) -> void:
 	var player = entry["player"]
 	if share > 0.0 and player.alive and int(entry["team"]) != int(target_entry["team"]):
 		var gained := minf(amount, 100.0) * share
-		player.health = minf(player.health + gained, Authority.max_health(entry))
+		player.health = Vitals.heal(player.health, gained, Authority.max_health(entry))
 
 
 func _reward(entry: Dictionary, custom) -> void:
 	var player = entry["player"]
 	if not player.alive:
 		return
-	player.health = minf(player.health + float(custom.value("heal")), Authority.max_health(entry))
+	player.health = Vitals.heal(
+		player.health, float(custom.value("heal")), Authority.max_health(entry))
 	if str(custom.value("ammo")) == "one":
 		player.weapon.grant_round()
 
 
-## 수류탄과 섬광탄: 던진 사실을 모두에게 알린다. 터지면 explode로 온다.
+## 던지는 장비: 던진 사실을 모두에게 알린다. 터지면 explode로 온다.
 func _on_grenade_thrown(
 	origin: Vector3, direction: Vector3, kind: String, cooked: float, id: int
 ) -> void:
 	_session.stats["grenades"] += 1
-	_session.throw_grenade(id, origin, direction, kind, cooked)
+	_thrown += 1
+	var team := int(_session.peers()[id]["team"])
+	var item := [id, origin, direction, kind, cooked, team, _thrown]
+	_grenades.callv("throw", item)
+	_session.tell_all(&"_rpc_grenade", [item])
 
 
 func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
@@ -233,6 +267,8 @@ func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
 		_session.rules().custom.friendly_fire(), _rewind_tick())
 	if not hit.is_empty():
 		_session.stats["melee_hits"] += 1
+		var player = peers[id]["player"]
+		player.melee_busy = player.MELEE_BUSY
 		# 체력이 늘어난 규칙에서도 한 번에 쓰러뜨린다(저거넛은 제외).
 		var amount := maxf(Authority.MELEE_DAMAGE, _session.rules().custom.max_health())
 		apply_damage(id, hit[0], amount, false, hit[1], "melee")
