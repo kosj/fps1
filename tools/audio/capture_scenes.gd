@@ -24,7 +24,7 @@ const FAR_SHOOTERS := [
 	Vector3(8.0, 1.3, -23.0), Vector3(-14.0, 1.3, -29.0), Vector3(20.0, 1.3, -33.0)]
 ## 상황 묶음의 이름. run()에 일부만 넘길 수 있다.
 const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "reloads", "world",
-	"interface", "voices", "duck", "beds", "crowd", "fight", "small"]
+	"interface", "voices", "duck", "beds", "crowd", "fight", "small", "menu"]
 
 
 ## 내 몸 대신 서 있는 것. player_audio.gd가 보는 값만 있다.
@@ -506,6 +506,15 @@ func _small() -> void:
 	for index in 2:
 		await _grab("small_fight_%d" % (index + 1), _loud_part, 4.0)
 	Mixer.set_small_speakers(false)
+
+
+## 시작 화면 음악. 다 커진 뒤부터 잰다. 경기보다 작으면 게임이 고장 난 것처럼 들린다.
+func _menu() -> void:
+	var music: Node = load("res://game/audio/menu_music.gd").new()
+	_scene.add_child(music)
+	await _wait(3.0)
+	await _grab("menu_music", func() -> void: pass, 24.0)
+	music.queue_free()
 
 
 func _loud_part() -> void:

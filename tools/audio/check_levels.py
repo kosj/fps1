@@ -20,7 +20,7 @@ import numpy as np
 from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).parent))
-from make_world import RATE, loudness, read  # noqa: E402
+from make_world import RATE, loudness, read, weigh  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2] / "game" / "audio"
 PEAK_LIMIT = -1.0
@@ -107,8 +107,10 @@ HEARD = {
     "bomb_beep_10": -28.8, "sticky_5": -31.5,
     # 싸움과 아나운서, 작은 스피커 모드
     "medal_super": -29.7, "over_voice_1": -15.4, "over_own": -18.8, "under_own": -24.1,
-    "small_step_10": -36.5, "small_own_auto_rifle": -23.0, "small_explosion_8": -21.2, "small_heart": -25.0,
-    "small_fight_1": -16.7, "small_fight_2": -17.4,
+    "small_step_10": -34.9, "small_own_auto_rifle": -21.1, "small_explosion_8": -19.2, "small_heart": -23.0,
+    "small_fight_1": -15.1, "small_fight_2": -15.2,
+    # 시작 화면의 음악
+    "menu_music": -21.0,
     # 배경음
     "ambience_desert": -47.8, "ambience_harbor": -45.3, "ambience_refinery": -48.8, "ambience_wind": -47.5,
     "ambience_yard": -45.7,
@@ -116,6 +118,9 @@ HEARD = {
     "fight_1": -15.2, "fight_2": -15.0, "fight_3": -15.2, "fight_4": -15.2, "fight_5": -15.2,
     "fight_6": -15.2, "fight_7": -13.8, "fight_8": -13.8,
 }
+# 녹음 전체의 평균 음량(BS.1770, LUFS)의 (가장 작은, 가장 큰) 값. 순간의 크기가 아니라 계속 듣는 크기다.
+# 작은 스피커 모드의 싸움은 휴대 기기에 권하는 -18(소니 ASWG-R001), 시작 화면의 음악은 경기와 이어지는 -23.
+WHOLE = {"fight_": (-19.0, -17.0), "small_fight_": (-19.0, -16.8), "menu_music": (-24.5, -21.5)}
 # HEARD에서 벗어나도 되는 크기(dB). 되풀이해 녹음하면 1 dB 안에서 같다. 한 발만 쏘는 총소리는 변형과 세기를
 # 흔들어서, 싸움은 겹치는 때가 달라서 조금 더 흔들린다. 브라우저는 넘침을 누르는 압축기를 지나고, 바쁜 기계에서는
 # 연사의 박자가 밀린다.
@@ -169,6 +174,19 @@ RAISED = (1.3, 2.7)
 
 def decibels(value):
     return 20 * np.log10(np.maximum(value, 1e-9))
+
+
+def whole(x):
+    """BS.1770의 평균 음량(LUFS): 아주 조용한 곳과, 평균보다 10 dB 넘게 작은 곳은 빼고 잰다."""
+    power = (weigh(x)[:len(x)] ** 2).sum(axis=1)
+    total = np.cumsum(np.concatenate([[0.0], power]))
+    width, step = RATE * 2 // 5, RATE // 10
+    blocks = (total[width::step] - total[:-width:step]) / width
+    blocks = blocks[blocks > 10 ** (-69.309 / 10)]
+    if len(blocks) == 0:
+        return -99.0
+    blocks = blocks[blocks > blocks.mean() / 10]
+    return float(-0.691 + 10 * np.log10(blocks.mean()))
 
 
 def true_peak(x):
@@ -474,6 +492,17 @@ def check_contrast(sounds, problems):
                 problems.append("%s sounds like explosion_8 (%.1f dB)" % (name, apart))
 
 
+def check_whole(sounds, problems, drift):
+    """계속 듣는 크기(WHOLE)."""
+    for name, (low, high) in WHOLE.items():
+        for key in sorted(sounds):
+            if key.startswith(name):
+                level = whole(sounds[key])
+                print("%-24s %.1f LUFS over the whole recording" % (key, level))
+                if not low - drift <= level <= high + drift:
+                    problems.append("%s: %.1f LUFS on the whole, wanted %.1f to %.1f" % (key, level, low, high))
+
+
 def check_small(sounds, problems):
     """작은 스피커·밤 모드(mixer.gd의 SMALL)."""
     steps = ("small_own_auto_rifle", "small_step_10", "own_auto_rifle", "step_10")
@@ -572,6 +601,7 @@ def check_captures(folder):
         for near, far in zip(row, row[1:]):
             if levels[far] >= levels[near]:
                 problems.append("%s is not quieter than %s" % (far, near))
+    check_whole(sounds, problems, DRIFT_WEB if web else 0.0)
     check_reloads(sounds, facts, problems)
     check_contrast(sounds, problems)
     check_mix(sounds, facts, problems, web)
