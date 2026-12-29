@@ -32,6 +32,7 @@ const MODES := [
 	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to %d", "Moving zone to %d"],
 	["ffa", "FREE-FOR-ALL", "person-rifle", "No teams. First to %d kills", "No teams, %d kills"],
 	["gun", "GUN GAME", "ranking-star", "Every kill, a new weapon. %d tiers", "%d weapon tiers"],
+	["bomb", "SEARCH & DESTROY", "bomb", "Plant or defuse. First to %d rounds", "Bomb, %d rounds"],
 ]
 ## 규칙이 따로 필요한 방식. 칸이 낮아 짧은 설명만 있다.
 const MORE := [

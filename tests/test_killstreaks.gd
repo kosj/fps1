@@ -1,6 +1,9 @@
 extends RefCounted
 ## 킬스트릭: 연속 킬로 얻고, 죽어도 남고, 쓰면 팀 효과가 30초 돈다.
 
+const BotMemory := preload("res://game/bots/bot_memory.gd")
+const BotSkill := preload("res://game/bots/bot_skill.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 
@@ -180,6 +183,47 @@ func test_airstrike_needs_a_target_and_spares_the_streak_otherwise() -> String:
 	if not Killstreaks.ready_list(me).has("airstrike") or not streaks.strikes.is_empty():
 		return "a failed airstrike should keep the streak"
 	return ""
+
+
+func test_bots_do_not_stack_uavs() -> String:
+	var streaks := Killstreaks.new()
+	var first := _entry(1, "bot")
+	var second := _entry(1, "bot")
+	var victim := _entry(0)
+	var peers := {1: first, 2: second, 3: victim}
+	for kill in 3:
+		streaks.on_kill(first, victim)
+		streaks.on_kill(second, victim)
+	streaks.tick(peers, 0.0)
+	if not Killstreaks.ready_list(second).has("uav") or Killstreaks.ready_list(first).has("uav"):
+		return "the second UAV should wait while the first is up"
+	streaks.tick(peers, Killstreaks.DURATION + 0.1)
+	return "" if Killstreaks.ready_list(second).is_empty() else "then it should go up"
+
+
+## 봇의 공습은 방금 본 적에게만 간다. 여럿이 모인 곳을 고른다.
+func test_bots_call_strikes_only_on_enemies_they_have_seen() -> String:
+	var rng := RandomNumberGenerator.new()
+	var skill := BotSkill.new()
+	skill.setup("normal")
+	var memory := BotMemory.new(rng, skill)
+	if memory.strike_spot() != Vector3.INF:
+		return "a bot that saw nobody has no target"
+	var view := BotView.new()
+	view.delta = 0.1
+	var pair := Vector3(12.0, 0.0, -14.0)
+	view.enemies = [[1, Vector3(-9.0, 0.0, -9.0), Vector3.ZERO, 1.2, true, true, false, false],
+		[2, pair, Vector3.ZERO, 1.2, true, true, false, false],
+		[3, pair + Vector3(4.0, 0.0, 0.0), Vector3.ZERO, 1.2, true, true, false, false]]
+	for step in 20:
+		view.now += view.delta
+		memory.update(view)
+	if memory.strike_spot().distance_to(pair) > 5.0:
+		return "the strike should go to the pair, not %s" % memory.strike_spot()
+	view.enemies = []
+	view.now += BotMemory.STRIKE_MEMORY + 0.5
+	memory.update(view)
+	return "" if memory.strike_spot() == Vector3.INF else "an old sighting is not a target"
 
 
 func test_bots_save_counter_uav_for_an_enemy_uav() -> String:

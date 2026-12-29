@@ -12,6 +12,9 @@ const FAR_SIGHT := 50.0
 ## 사라진 적을 잊는 시간(초)과, 이보다 짧게 가려졌으면 다시 봐도 반응 시간이 들지 않는 시간.
 const FORGET_TIME := 9.0
 const BLINK_TIME := 0.5
+## 공습을 부를 때 쓰는 기억의 길이(초)와, 함께 맞는다고 치는 거리(m).
+const STRIKE_MEMORY := 3.0
+const STRIKE_CROWD := 9.0
 
 ## 알고 있는 적: id -> 기록(_blank의 이름표들).
 var known := {}
@@ -22,6 +25,7 @@ var hint_level := 0
 
 var _rng: RandomNumberGenerator
 var _skill: BotSkill
+var _now := 0.0
 ## 마지막으로 나를 맞힌 사람과 그 시각.
 var _attacker := 0
 var _attacked_at := -100.0
@@ -45,6 +49,7 @@ func drop_hint() -> void:
 
 ## 이번 틱의 시야와 소리, 맞은 방향을 기억에 더한다.
 func update(view: BotView) -> void:
+	_now = view.now
 	for id: int in known:
 		known[id]["visible"] = false
 	for row: Array in view.enemies:
@@ -99,6 +104,25 @@ func guess(id: int, now: float) -> Vector3:
 	var record: Dictionary = known[id]
 	var gone := minf(now - float(record["seen_at"]), 0.7)
 	return (record["feet"] as Vector3) + (record["velocity"] as Vector3) * gone
+
+
+## 공습을 부를 만한 곳: 방금(STRIKE_MEMORY초 안에) 본 적 가운데 둘레에 아는 적이 가장 많은 자리.
+## 아는 적이 없으면 INF.
+func strike_spot() -> Vector3:
+	var best := Vector3.INF
+	var most := 0
+	for id: int in known:
+		var record: Dictionary = known[id]
+		if not record["met"] or _now - float(record["seen_at"]) > STRIKE_MEMORY:
+			continue
+		var crowd := 0
+		for other: int in known:
+			var gap: float = record["feet"].distance_to(known[other]["feet"])
+			crowd += int(known[other]["met"] and gap < STRIKE_CROWD)
+		if crowd > most:
+			most = crowd
+			best = record["feet"]
+	return best
 
 
 ## 죽인 적이나 죽은 적은 잊는다.

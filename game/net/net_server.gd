@@ -13,6 +13,7 @@ const MatchStatus := preload("res://game/net/match_status.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const SmokeField := preload("res://game/combat/smoke_field.gd")
 const ServerLoad := preload("res://game/net/server_load.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
 const FAREWELL := 0.5
@@ -45,6 +46,7 @@ func listen(port: int) -> bool:
 		return false
 	_door.seats = clampi(int(LaunchArgs.parse().get("max-people", str(ServerDoor.MAX_HUMANS))),
 		1, ServerDoor.MAX_HUMANS)
+	_session.flow.next.hosted = LaunchArgs.parse().has("room")
 	var multiplayer := _session.multiplayer as SceneMultiplayer
 	# 접속한 사람끼리 서버를 거쳐 직접 주고받지 못하게 한다.
 	multiplayer.server_relay = false
@@ -85,7 +87,7 @@ func rests() -> bool:
 
 
 ## 첫 인사. 버전이 맞고 자리가 있으면 판에 넣는다.
-func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
+func welcome(id: int, version: int, wanted_name: String, loadout: int, badge: int) -> void:
 	if _door.is_leaving(id):
 		return
 	var refusal := _door.hello(id, version, Protocol.VERSION, _humans().size())
@@ -98,6 +100,7 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int) -> void:
 	entry["joined"] = _now()
 	entry["link"] = PeerLink.new(_session.tick_number())
 	Names.rename(peers, id, wanted_name)
+	entry["badge"] = CallingCard.clean(badge)
 	Authority.choose_primary(entry, loadout, _session.rules())
 	send_map(id, _session.map_name())
 	_send_smoke(id)
@@ -147,6 +150,13 @@ func take_loadout(id: int, code: int, now: float) -> void:
 		Authority.choose_primary(entry, code, _session.rules())
 
 
+## 레벨이 올랐거나 칭호를 바꾼 사람이 다시 알린다.
+func take_badge(id: int, badge: int, now: float) -> void:
+	var entry: Dictionary = _session.peers().get(id, {})
+	if not entry.is_empty() and ServerDoor.may_ask(entry, "badge", now):
+		entry["badge"] = CallingCard.clean(badge)
+
+
 ## 다음 판 투표. 후보에 없는 번호는 next_vote.gd가 버린다.
 func take_vote(id: int, choice: int) -> void:
 	var entry: Dictionary = _session.peers().get(id, {})
@@ -156,12 +166,16 @@ func take_vote(id: int, choice: int) -> void:
 	next.vote.cast(entry, choice, next.proposal.rules != null)
 
 
-## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다.
+## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다. 방의 주인이 정했으면
+## 지금 판을 끝내고 바로 그 규칙으로 넘어간다.
 func take_proposal(id: int, code: String) -> void:
 	var entry: Dictionary = _session.peers().get(id, {})
 	if entry.is_empty() or not ServerDoor.may_ask(entry, "propose", _now()):
 		return
-	_session.flow.next.propose(_session.peers(), id, code, _now())
+	var next = _session.flow.next
+	next.propose(_session.peers(), id, code, _now())
+	if next.hosted and next.proposal.rules != null:
+		_session.flow.cut_short()
 	print("peer %d proposed rules: %s" % [id, "accepted" if str(entry["told"]).is_empty()
 		else str(entry["told"])])
 

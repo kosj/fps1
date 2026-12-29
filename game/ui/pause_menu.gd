@@ -442,9 +442,10 @@ func section() -> Control:
 	return _content.get_child(0) if _content != null and _content.get_child_count() > 0 else null
 
 
-## 규칙 하나로 켜 둔 커스텀 서버에서는 제안할 것이 없다(제안으로 하는 판은 보인다).
+## 규칙 하나로 켜 둔 커스텀 서버에서는 제안할 것이 없다(제안으로 하는 판과 친구끼리 쓰는 방은 보인다).
 func _may_propose() -> bool:
-	return propose.is_valid() and (_rules() == null or _next_state().has("special"))
+	return propose.is_valid() and (_rules() == null or _next_state().has("special")
+		or _next_state().has("host"))
 
 
 func _next_state() -> Dictionary:

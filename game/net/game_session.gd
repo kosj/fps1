@@ -8,28 +8,7 @@ extends Node
 ##
 ## 서버는 탄 판정 때 쏜 사람이 화면에서 보던 시점으로 상대 위치를 되감는다(지연 보상).
 ##
-## 명령줄 인자(godot ... -- 뒤에 붙인다):
-##   --range                     사격 연습장
-##   --mode=tdm|dom|kc|hp|ffa|gun|rotate 방식: 팀 데스매치(기본), 점령전, 킬 컨펌드, 하드포인트,
-##                               개인전, 건 게임, 돌아가며
-##   --rules=<코드>              커스텀 게임 규칙(메뉴의 CUSTOM에서 만든 공유 코드). --mode와 --bots를 대신한다
-##   --difficulty=easy|normal|hard|veteran 봇 난이도
-##   --bots=5                    봇 수(로컬 대전 기본 5, 서버 기본 0)
-##   --seed=<n>                  난수 씨앗을 정한다. --fixed-fps와 함께면 같은 경기가 되풀이된다
-##   --spectate                  로컬 대전을 사람 없이 봇끼리만 진행(자동 테스트)
-##   --server --port=7777        서버로 실행
-##   --connect=127.0.0.1:7777    서버에 접속 (wss://host/path 형식도 가능, 웹은 주소창에 ?connect=...)
-##   --map=res://...tscn         맵 지정
-##   --bot=strafer|shooter|runner 사람 대신 봇이 조작(자동 테스트)
-##   --vote=1 --propose=<코드>   그 봇이 다음 판 투표에서 고를 번호와, 제안할 규칙 코드(자동 테스트)
-##   --net-delay-ms=50           나쁜 회선 흉내(자동 테스트). 흔들림과 막힘은 game/net/test_line.gd
-##   --no-lagcomp                지연 보상 끄기(비교 테스트)
-##   --protocol=1                다른 버전인 척 접속한다(자동 테스트)
-##   --speedhack                 입력을 두 배로 보낸다(서버가 막는지 보는 자동 테스트)
-##   --match-seconds=90          한 판의 시간(자동 테스트)
-##   --perf                      5초마다 프레임 시간과 통신량을 찍는다(웹은 ?perf=1)
-##   --exit-after=10             N초 뒤 통계를 출력하고 종료. --crash도 주면 인사 없이 죽는다(자동 테스트)
-##   --expect-...                종료 시 검증할 조건(자동 테스트)
+## 명령줄 인자는 game/core/launch_args.gd에 적어 두었다.
 
 enum Mode { RANGE, LOCAL_MATCH, SERVER, CLIENT }
 
@@ -52,6 +31,7 @@ const NetServer := preload("res://game/net/net_server.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Progression := preload("res://game/core/progression.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
@@ -70,10 +50,6 @@ const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const PerfLog := preload("res://game/core/perf_log.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
-## 이 인자가 하나라도 있으면 메뉴 없이 바로 시작한다(서버, 자동 테스트, 웹 주소창 접속).
-const DIRECT_START_ARGS := [
-	"server", "connect", "range", "spectate", "bots", "bot", "exit-after", "rules",
-]
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
 const DEFAULT_MAP_NAME := "depot"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
@@ -128,6 +104,8 @@ var stats := {
 	"zone_captures": 0,
 	"tags_confirmed": 0,
 	"hill_time": 0,
+	"plants": 0,
+	"defuses": 0,
 }
 ## 판과 판 사이의 흐름(match_flow.gd). 점수와 봇의 수도 거기 있다.
 var flow: MatchFlow
@@ -162,6 +140,8 @@ var _client: NetClient
 var _server: NetServer
 ## 지난번에 화면에 그린 상태(혼자 하는 경기).
 var _shown: Array = []
+## 서버에 마지막으로 알린 내 레벨, 칭호, 명함.
+var _badge := 0
 ## 경기 방식별 규칙(팀 데스매치, 점령전, 킬 컨펌드). 판정 권한이 있는 쪽이 갱신한다.
 var _rules := MatchRules.new()
 var _view := MatchView.new()
@@ -213,9 +193,7 @@ func _ready() -> void:
 		_bot = ScriptBot.new(str(_args["bot"]))
 		_bot.wants_vote = int(_args.get("vote", "-1"))
 		_bot.wants_rules = str(_args.get("propose", ""))
-	var direct := OS.has_feature("dedicated_server")
-	for key: String in DIRECT_START_ARGS:
-		direct = direct or _args.has(key)
+	var direct := LaunchArgs.starts_at_once(_args)
 	# 메뉴는 배경을 따로 그리므로 가벼운 맵만 깔아 둔다. 서버에 접속할 때도 맵은 서버가 알려 준다.
 	# 웹에서 아직 받지 않은 맵도 깔지 않는다. 바로 시작하는 주소(?map=harbor&bots=5)는 받은 뒤에 바꾼다.
 	var bare := not _args.has("map") and (not direct or _args.has("range"))
@@ -395,6 +373,7 @@ func _start_local(map_name: String, game_mode: String, bots: int) -> void:
 	mode = Mode.LOCAL_MATCH
 	_set_game_mode(game_mode)
 	_local = add_participant(LOCAL_ID, "local")["player"]
+	_peers[LOCAL_ID]["badge"] = CallingCard.mine()
 	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
 	_start_xp()
 	flow.add_bots(bots)
@@ -548,12 +527,12 @@ func _start_server(port: int) -> void:
 		get_tree().quit(1)
 
 
-## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃]. 이것을 받아야 판에 넣는다.
+## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃, 명함(calling_card.gd)]. 이것을 받아야 판에 넣는다.
 ## 이름이 가장 앞이라 RPC 번호가 늘 0이다(고도는 이름순으로 번호를 매긴다). 그래서 다른 버전끼리도 통한다.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_0_hello(version: int, wanted_name: String, loadout: int) -> void:
+func _rpc_0_hello(version: int, wanted_name: String, loadout: int, badge := 0) -> void:
 	if _server != null:
-		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout)
+		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout, badge)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -700,6 +679,8 @@ func _start_new_match() -> void:
 	if changed:
 		_use_rules(plan["rules"])
 	flow.open_match(_map, plan["mode"], changed)
+	if mode == Mode.LOCAL_MATCH and _peers.has(LOCAL_ID):
+		_peers[LOCAL_ID]["badge"] = CallingCard.mine()
 	if _server != null:
 		_server.announce_match(plan["map"])
 
@@ -817,8 +798,10 @@ func _on_connected() -> void:
 	stats["connected"] = true
 	_local = _spawn_player(true, 0)
 	_local.weapon.resolve_shot = _client_resolve_shot
+	_badge = CallingCard.mine()
 	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
-		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary())
+		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
+		_badge)
 	_start_xp()
 	print("connected as peer %d" % multiplayer.get_unique_id())
 
@@ -909,6 +892,13 @@ func _rpc_loadout(id: int) -> void:
 		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
 
 
+## 레벨, 칭호, 명함이 바뀌었으면 새 판을 시작할 때 다시 알린다.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_badge(badge: int) -> void:
+	if _server != null:
+		_server.take_badge(multiplayer.get_remote_sender_id(), badge, _elapsed)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_vote(choice: int) -> void:
 	if _server != null:
@@ -958,6 +948,9 @@ func _rpc_map(map_name: String) -> void:
 	var parts := CustomCode.split_map(map_name)
 	_use_rules(parts[1])
 	_change_map(parts[0])
+	if _badge != CallingCard.mine():
+		_badge = CallingCard.mine()
+		_rpc_badge.rpc_id(1, _badge)
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -98,6 +98,7 @@ var _touch: Control
 ## 이름 -> 노드. hud_layout.gd가 자리를 정한다.
 var _parts := {}
 var _dead := false
+var _watching := false
 var _hardcore := false
 var _solo_board := false
 var _frags := 2
@@ -241,6 +242,7 @@ func set_health(health: float, max_health: float) -> void:
 ## 커스텀 규칙이 바꾸는 표시.
 ## - "hardcore": 조준선, 탄약, 체력, 미니맵, 킬스트릭 칸을 감춘다(히트마커와 점수판은 남긴다).
 ## - "out": 목숨을 다 썼으면 사망 카드가 남은 초 대신 ELIMINATED를 보인다.
+## - "watching": 우리 편을 관전하는 중이다(spectate_bar.gd). 사망 카드와 내 체력·탄약을 감춘다.
 ## - "solo": 개인전 점수판. 팀을 나누지 않고 한 줄로 순위를 매긴다.
 func set_rule(rule: String, on: bool) -> void:
 	match rule:
@@ -251,6 +253,9 @@ func set_rule(rule: String, on: bool) -> void:
 			streaks.visible = not on and not streaks.touch_mode
 		"out":
 			_death.out = on
+		"watching":
+			_watching = on
+			_death.visible = _dead and not on
 		"solo":
 			_solo_board = on
 			if _scoreboard != null:
@@ -266,20 +271,23 @@ func set_match_score(
 
 
 ## 죽었을 때의 카드. killer가 비어 있으면 남은 초만 보인다.
-## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색.
-func set_death(dead: bool, killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
+## info는 사망 정보(Authority.death_info, 없으면 이름만), color는 죽인 사람의 팀 색, badge는 그 사람의
+## 레벨과 칭호와 명함(calling_card.gd, 봇은 0).
+func set_death(
+	dead: bool, killer: String, info: Array = [], color := UiStyle.enemy(), badge := 0
+) -> void:
 	_dead = dead
-	_death.visible = dead
+	_death.visible = dead and not _watching
 	# 죽어 있는 동안은 조준선을 지운다(데스캠이 죽인 사람을 가운데에 비춘다).
 	_crosshair.visible = not dead
 	if dead:
 		# 낮은 화면에서 점수판을 함께 열면 남은 초만 남긴다.
 		_death.brief = _is_board_open() and UiScreen.is_short(UiScreen.view(self))
-		_death.show_killer(killer, info, color)
+		_death.show_killer(killer, info, color, badge)
 
 
 ## 판 결과. outcome이 비어 있으면 숨긴다(victory, defeat, draw).
-## podium은 상위 3명([[이름, 아군인지, 점수, 킬, 데스, 나인지], ...]). 비어 있으면 없다.
+## podium은 상위 3명([[이름, 아군인지, 점수, 킬, 데스, 나인지, 명함], ...]). 비어 있으면 없다.
 func set_result(outcome: String, mine: int, theirs: int, podium: Array = []) -> void:
 	if outcome.is_empty():
 		wants_next = false
@@ -308,7 +316,7 @@ func follow(info: Dictionary) -> void:
 		_notices.push(line)
 
 
-## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표]. 내 팀이 왼쪽에 온다.
+## 점수판. lines는 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움, 명함]. 내 팀이 왼쪽에 온다.
 ## objective는 목표 칸 머리글(CAPS, TAGS, TIME). 팀 데스매치는 비워 칸을 없앤다.
 ## 판이 끝났으면 결과 화면 안의 점수판에 싣는다.
 func set_scoreboard(shown: bool, lines: Array, own_team: int, objective := "") -> void:
@@ -439,7 +447,7 @@ func _uncover() -> void:
 	_notices.muted = board or _dead
 	banner.modulate.a = 0.0 if board else 1.0
 	streaks.modulate.a = 0.0 if board or counting or _dead else 1.0
-	_health.modulate.a = 0.0 if low or small and _dead else 1.0
+	_health.modulate.a = 0.0 if low or small and _dead or _watching else 1.0
 	_ammo.modulate.a = _health.modulate.a
 	_fps.modulate.a = _health.modulate.a
 	_crosshair.hide_lines = _hardcore or counting

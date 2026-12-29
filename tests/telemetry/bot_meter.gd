@@ -78,9 +78,9 @@ class MeteredGraph:
 	extends "res://game/bots/nav_graph.gd"
 	var meter: RefCounted
 
-	func path(from: Vector3, to: Vector3, who: int = 0) -> Array:
+	func path(from: Vector3, to: Vector3, who: int = 0, quiet := false) -> Array:
 		var started := Time.get_ticks_usec()
-		var route := super(from, to, who)
+		var route := super(from, to, who, quiet)
 		meter.paths += 1
 		meter.add("path", started)
 		return route

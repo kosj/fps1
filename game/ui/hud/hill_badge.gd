@@ -69,8 +69,8 @@ func _draw() -> void:
 	# 남은 시간 막대: 글자 칸 바로 아래.
 	draw_rect(Rect2(0.0, BOX + 1.0, BOX * _fraction, 3.0), UiStyle.ACCENT)
 	var bold := UiStyle.FONT_BOLD
-	var letter_size := int(BOX * 0.6)
 	var shown := _letter if not _letter.is_empty() else "?"
+	var letter_size := int(BOX * (0.6 if shown.length() < 2 else 0.42))
 	var width := bold.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, letter_size).x
 	var at := Vector2((BOX - width) * 0.5, (BOX + letter_size * 0.72) * 0.5)
 	draw_string_outline(bold, at, shown, HORIZONTAL_ALIGNMENT_LEFT, -1, letter_size, 3,

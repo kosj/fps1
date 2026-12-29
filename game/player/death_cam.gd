@@ -3,7 +3,8 @@ extends Camera3D
 ## 리스폰할 때까지(Protocol.RESPAWN_TIME) 그 사람을 따라가며 당겨 본다.
 ## TF2의 데스캠(죽인 사람을 당겨 비추고 이름과 남은 체력을 보인다)과
 ## Battlefield V의 킬러 카메라(죽인 사람을 따라가며 당겨 보고, 이름을 월드에 띄운다)를 따랐다.
-## 벽 뒤에 있어도 보이게 머리 위에 해골과 이름을 깊이 검사 없이 띄운다.
+## 벽 뒤에 있어도 보이게 머리 위에 해골과 이름을 띄우지만 MARK_TIME초뿐이다. 그 뒤로는 벽 뒤로 간 사람을
+## 따라가지도 않는다: 오래 죽어 있는 사람이 적이 있는 곳을 계속 알 수 있으면 안 된다.
 ## 앞을 지나는 다른 병사의 다리가 화면을 채우면 그 병사를 지나쳐 앞으로(막혔으면 옆으로) 비켜선다.
 ## 아래 static 함수는 계산만 하므로 테스트에서 바로 부른다.
 
@@ -40,6 +41,8 @@ const MAX_SHIFT := 4.5
 const WALL_GAP := 0.35
 const KEEP_AWAY := 2.0
 const SHIFT_RATE := 9.0
+## 벽을 뚫고 보이는 이름표와 따라 보기가 이어지는 시간(초).
+const MARK_TIME := 3.0
 const WORLD_MASK := 1
 
 ## 죽고 나서 지난 시간(초).
@@ -162,7 +165,10 @@ func _process(delta: float) -> void:
 	elapsed += delta
 	# 죽인 사람이 나갔거나(아바타가 사라짐) 하면 마지막으로 본 자리를 계속 본다.
 	if is_instance_valid(_target) and (not _target is Node or (_target as Node).is_inside_tree()):
-		_aim = _target_point()
+		var to := _target_point()
+		if elapsed < MARK_TIME or not _is_hidden(to):
+			_aim = to
+	_mark.visible = elapsed < MARK_TIME
 	var drop := ramp(elapsed, 0.0, DROP_TIME)
 	var position_now := drop_position(_start_position, _feet, drop)
 	_step_aside(position_now)
@@ -212,6 +218,14 @@ func _target_point() -> Vector3:
 	elif _target.get("low") != null:
 		low = bool(_target.get("low"))
 	return aim_point(_target.global_position, low)
+
+
+## 카메라와 이 점 사이를 벽이 가리는지.
+func _is_hidden(to: Vector3) -> bool:
+	if not is_inside_tree():
+		return false
+	var query := PhysicsRayQueryParameters3D.create(global_position, to, WORLD_MASK)
+	return not get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _place_markers() -> void:

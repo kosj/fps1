@@ -29,6 +29,7 @@ list() {
       echo "smoke|300|$sim res://tests/smoke/smoke.tscn"
       echo "combat|300|$sim res://tests/smoke/combat_smoke.tscn"
       echo "range|300|$sim res://tests/smoke/range_smoke.tscn"
+      echo "watch|300|$sim res://tests/smoke/watch_smoke.tscn"
       echo "menu|300|$sim res://tests/smoke/menu_smoke.tscn"
       echo "custom-menu|300|$sim res://tests/smoke/custom_smoke.tscn" ;;
     ui)
@@ -49,6 +50,8 @@ list() {
       # 60초에는 줍는 수가 두셋을 오가 여덟 번에 한 번쯤 모자랐다. 두 배로 돌리고 기준은 그대로 둔다.
       echo "bots-kc|300|$bots --mode=kc --exit-after=120 --expect-kills=3 --expect-tags=3"
       echo "bots-hp|300|$bots --mode=hp --exit-after=90 --expect-kills=3 --expect-hill-time=8"
+      # 폭탄전: 봇이 자리로 모여 폭탄을 놓고, 막는 쪽이 해체하러 온다. 라운드 셋이 지나는 시간이다.
+      echo "bots-bomb|600|$bots --mode=bomb --map=compound --exit-after=240 --expect-kills=8 --expect-plants=1"
       # 모두가 적인 방식(커스텀 게임이 아니라 PLAY와 공개 서버의 규칙으로).
       echo "bots-ffa|300|$bots --mode=ffa --exit-after=90 --expect-kills=8"
       echo "bots-gun|300|$bots --mode=gun --exit-after=90 --expect-kills=8"
@@ -67,13 +70,15 @@ list() {
       echo "custom-ffa|300|$bots --rules=A4C4F6Y --exit-after=90 --expect-kills=8"
       echo "custom-gun-game|300|$bots --rules=A5B1F6I1W0X0Y0O --exit-after=90 --expect-kills=8"
       # 이 둘은 판이 끝나기까지 본다: 남은 봇끼리 마주 보고만 있으면 킬은 충분해도 판이 끝나지 않는다.
-      echo "custom-survival|300|$bots --rules=A6B2D5F7J3L4M3N1O --exit-after=400 --expect-kills=8 --expect-matches=1"
+      echo "custom-survival|600|$bots --rules=A6B2D5F7J4L4M3N113G --exit-after=600 --expect-kills=8 --expect-matches=1"
+      # 생존의 마지막 세 물결(중화기, 양쪽 공격, 저거넛 둘): 봇 셋이 쉬움에 목숨 열로 여덟째부터 끝까지 싸운다.
+      echo "custom-survival-late|600|$sim res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --rules=A6B2D5F7G0J5L4M3N113J --seed=1 --time=600 --one-match --wave=8 --expect-wave=10"
       echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=330 --expect-matches=1"
       echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
-      for variant in lagcomp nolagcomp prediction rough rejoin door custom map gear vote; do
+      for variant in lagcomp nolagcomp prediction rough rejoin door custom map gear vote room; do
         port=$((port + 1))
         echo "net-$variant|240|env PORT=$port tests/net/run_net_test.sh $variant"
       done ;;

@@ -42,6 +42,8 @@ const COVER_TIME := 7.0
 ## 터질 곳에서 이만큼(m) 벗어난다.
 const BLAST_ROOM := 8.0
 const LOOK_UP := Vector3(0.0, 1.4, 0.0)
+## 폭탄을 놓거나 해체할 자리에 이만큼(m) 다가서면 멈춘다.
+const USE_REACH := 1.1
 ## 누른 순간에 한 번만 일어나야 하는 버튼.
 const TAPS := InputCmd.RELOAD | InputCmd.MELEE | InputCmd.GRENADE | InputCmd.TACTICAL
 ## 숨을 곳을 못 찾았으면 이만큼 뒤에 다시 찾는다(초).
@@ -107,6 +109,8 @@ var _spared := Vector3.INF
 var _gaze := Vector3.INF
 var _gaze_left := 0.0
 var _via_done := false
+## 지금 폭탄을 놓거나 해체하느라 장전 키를 누르고 있는지.
+var _working := false
 
 
 func _init(p_seed: int = 1, start_yaw: float = 0.0) -> void:
@@ -168,6 +172,7 @@ func make_cmd(view: BotView) -> InputCmd:
 	var cmd := InputCmd.new()
 	_cmd = cmd
 	_eyes_on = false
+	_working = false
 	_sense = WeaponSense.of(view.weapon)
 	memory.update(view)
 	if view.hurt_from != Vector3.INF:
@@ -195,7 +200,7 @@ func make_cmd(view: BotView) -> InputCmd:
 ## 다음 판단까지 손과 눈만 움직인다. feet와 velocity는 싸우는 적의 지금 자리와 속도(죽었으면 INF).
 func follow(view: BotView, feet: Vector3, velocity: Vector3) -> InputCmd:
 	var cmd := _cmd
-	cmd.buttons &= ~TAPS
+	cmd.buttons &= ~(TAPS & ~InputCmd.RELOAD) if _working else ~TAPS
 	if _arm.throwing(view, aim, cmd):
 		cmd.buttons &= ~InputCmd.FIRE
 	elif _eyes_on:
@@ -307,6 +312,9 @@ func _face(view: BotView, record: Dictionary) -> void:
 	_aim_half = 0.16 if head else WeaponSense.BODY_HALF
 	if head and _aim_height > 0.6:
 		_aim_height = HEAD_HEIGHT if _aim_height > 0.9 else LOW_HEAD_HEIGHT
+	var steady := view.aimed > 0.9 or _sense.style == WeaponSense.Style.SCATTER
+	aim.zoom = _sense.zoom if steady else 1.0
+	aim.hold = _sense.hold if steady else 1.0
 	_calm = 1.0 - clampf(Vector2(view.velocity.x, view.velocity.z).length() / 7.5, 0.0, 1.0)
 	_eyes_on = true
 	_track(view, record)
@@ -330,7 +338,9 @@ func _strike(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) 
 	if cmd.has(InputCmd.SPRINT) or not acts or not steady or distance > _sense.reach:
 		_trigger.release()
 		return
-	if _trigger.pull(view.hand, _sense, distance, aim.is_on(distance, _aim_half), view.ready):
+	var scatter := _sense.style == WeaponSense.Style.SCATTER
+	var on_target := aim.is_on(distance, WeaponSense.SCATTER_HALF if scatter else _aim_half, scatter)
+	if _trigger.pull(view.hand, _sense, distance, on_target, view.ready):
 		cmd.buttons |= InputCmd.FIRE
 		_last_shot_at = view.now
 
@@ -345,7 +355,7 @@ func _uses_blade(view: BotView) -> bool:
 func _rushes(view: BotView, record: Dictionary, distance: float) -> bool:
 	if distance > RUSH_DISTANCE or bool(record["blade"]):
 		return false
-	if view.order == BotView.Order.HOLD and distance > view.leash + 1.0:
+	if view.holds() and distance > view.leash + 1.0:
 		return false
 	return view.ammo <= 0 or view.reloading or _sense.style == WeaponSense.Style.SCOPE \
 		or not bool(record["facing"]) and skill.courage > 0.4
@@ -359,7 +369,7 @@ func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 		cmd.move.y = 1.0
 		return
 	var goal := feet
-	if distance > 9.0 and bool(record["facing"]):
+	if distance > maxf(9.0, _sense.charge) and bool(record["facing"]):
 		goal = _flank_toward(view, feet)
 	legs.go(cmd, view, goal, aim.yaw, true)
 	if goal != feet and legs.heading != Vector3.ZERO:
@@ -374,13 +384,13 @@ func _close_in(cmd: InputCmd, view: BotView, record: Dictionary, distance: float
 ## 거리에 맞춰 움직인다: 멀면 다가가고, 가까우면 물러나고, 알맞으면 좌우로 피한다.
 func _footwork(cmd: InputCmd, view: BotView, record: Dictionary, distance: float) -> void:
 	var feet: Vector3 = record["feet"]
-	var held := view.order == BotView.Order.HOLD and view.leash > 0.0
+	var held := view.holds() and view.leash > 0.0
 	if held and BotLegs.flat(view.feet, view.spot) > view.leash:
 		# 시선은 적에게 둔 채 몸만 지킬 자리로 옮긴다.
 		legs.go(cmd, view, view.spot, aim.yaw, false)
 		return
 	var planted := _crouches or _sense.holds_angles()
-	if not held and _sense.wants_close() and distance > _sense.swap:
+	if not held and _sense.wants_close() and distance > _sense.pounce:
 		_close_in(cmd, view, record, distance)
 		return
 	if not held and distance > _closing_range(view) and not planted:
@@ -525,7 +535,7 @@ func _start_hunt(view: BotView, there: Vector3, time: float) -> void:
 
 ## 지키는 자리에서 벗어나는 곳인지.
 func _may_leave(view: BotView, there: Vector3) -> bool:
-	if view.order in [BotView.Order.HOLD, BotView.Order.ESCORT] and view.leash > 0.0:
+	if (view.holds() or view.order == BotView.Order.ESCORT) and view.leash > 0.0:
 		return BotLegs.flat(there, view.spot) < view.leash
 	return true
 
@@ -592,18 +602,19 @@ func _should_hide(view: BotView) -> bool:
 		return false
 	var distance := view.feet.distance_to(threat)
 	var brave := lerpf(0.52, 0.24, skill.courage)
-	var hurt := _would_hide and view.health < brave and distance > 5.0
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	# 산탄이 통하는 거리에서는 등을 돌리는 것보다 쏘는 것이 낫다.
+	var hurt := _would_hide and view.health < brave and distance > maxf(5.0, main.swap)
 	var empty := view.reloading and target != 0 and distance > 9.0 and _would_hide \
 		and view.primary_ammo == 0
 	# 산탄총으로 먼 적과 마주 보면 맞서지 않고 모퉁이로 물러나 다가오기를 기다린다.
-	var main: WeaponSense = WeaponSense.of(view.primary)
-	var outranged: bool = main.wants_close() and target != 0 and distance > main.swap \
+	var outranged: bool = main.wants_close() and target != 0 and distance > main.charge \
 		and view.now > _ambush_next and bool(memory.known[target]["facing"])
 	if not hurt and not empty and not outranged:
 		return false
 	if outranged and not hurt:
-		_ambush_until = view.now + 1.2 + 2.5 * skill.patience
-		_ambush_next = _ambush_until + 4.0
+		_ambush_until = view.now + 2.0 + 3.0 * skill.patience
+		_ambush_next = _ambush_until + 2.0
 	_would_hide = _would_hide and not hurt and not empty
 	var spot := view.cover.find(view.feet, threat, COVER_REACH, view.sees)
 	if spot.is_empty():
@@ -616,12 +627,14 @@ func _should_hide(view: BotView) -> bool:
 	return true
 
 
-## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에 왔으면 나온다.
+## 숨어 있는 동안: 회복하고 장전했거나, 적이 코앞에(산탄총이면 산탄이 통하는 거리에) 왔으면 나온다.
 func _stay_hidden(view: BotView) -> bool:
+	var main: WeaponSense = WeaponSense.of(view.primary)
+	var arm := maxf(6.0, main.swap if view.primary_ammo > 0 and not view.reloading else 0.0)
 	var healed := view.health > 0.85 and not view.reloading and view.primary_ammo > 0 \
 		and view.now > _ambush_until
 	var found := target != 0 and (BotLegs.flat(view.feet, _cover_spot) < 1.6 \
-		or view.feet.distance_to(memory.known[target]["feet"]) < 6.0)
+		or view.feet.distance_to(memory.known[target]["feet"]) < arm)
 	if healed or found:
 		_cover_until = -1.0
 		return false
@@ -707,8 +720,11 @@ func _evade(cmd: InputCmd, view: BotView) -> void:
 
 
 func _follow_order(cmd: InputCmd, view: BotView) -> void:
-	var holds := view.order in [BotView.Order.HOLD, BotView.Order.ESCORT]
+	var holds := view.holds() or view.order == BotView.Order.ESCORT
 	var goal := view.spot
+	if view.order == BotView.Order.USE and BotLegs.flat(view.feet, goal) < USE_REACH:
+		_work(cmd, view)
+		return
 	if view.via != Vector3.INF and not _via_done:
 		_via_done = BotLegs.flat(view.feet, view.via) < 4.0
 		goal = view.via if not _via_done else goal
@@ -731,6 +747,15 @@ func _follow_order(cmd: InputCmd, view: BotView) -> void:
 		_look_ahead(view)
 	else:
 		_scan(view, legs.heading)
+
+
+## 폭탄을 놓거나 해체한다: 웅크리고 멈춰 서서 장전 키를 누르고 있는다. 눈은 길목을 본다.
+func _work(cmd: InputCmd, view: BotView) -> void:
+	legs.heading = Vector3.ZERO
+	done = true
+	_working = true
+	_scan(view, Vector3.ZERO)
+	cmd.buttons |= InputCmd.RELOAD | InputCmd.CROUCH
 
 
 ## 자리를 지키며 들어올 길목을 번갈아 본다. 멀리 보는 총은 겨눈 채로 기다린다.
@@ -808,16 +833,18 @@ func _best_slot(view: BotView, distance: float) -> int:
 	if view.primary_ammo <= 0 and distance < 16.0:
 		return 1
 	if main.swap > 0.0:
-		# 산탄이 흩어지는 거리에서, 돌아가거나 숨을 길이 없으면 권총으로 쏘며 다가간다. 꺼내는 거리와
+		# 달려들기에도 먼 거리에서, 돌아가거나 숨을 길이 없으면 권총으로 쏘며 다가간다. 꺼내는 거리와
 		# 넣는 거리를 다르게 두어 자꾸 바꾸지 않는다.
 		var stuck := view.order == BotView.Order.HOLD or _no_flank or view.now < _hide_wait
-		return 1 if distance > main.swap * (0.72 if view.slot == 1 else 1.0) and stuck else 0
+		return 1 if distance > main.charge * (0.8 if view.slot == 1 else 1.0) and stuck else 0
 	return 0
 
 
 ## 눌러야 하는 순간이 중요한 버튼(장전, 근접, 던지기)은 한 틱 누르고 한 틱 뗀다.
 func _tap_buttons(cmd: InputCmd) -> void:
 	for button: int in [InputCmd.RELOAD, InputCmd.MELEE]:
+		if _working and button == InputCmd.RELOAD:
+			continue
 		if cmd.has(button) and (_last_press & button) != 0:
 			cmd.buttons &= ~button
 	_last_press = cmd.buttons

@@ -27,10 +27,15 @@ const STAY_LOW_COST := 1.3
 const COST_SCALE := 1.0 / CLIMB_COST
 ## 목적지가 이 칸(m) 안에서 움직이는 동안은 같은 취향으로 길을 찾는다.
 const GOAL_CELL := 8.0
+## 눈에 띄지 않는 길(quiet)의 취향 수와, 보통만큼 트인 지점을 이만큼 더 먼 것으로 치는 배수.
+const QUIET_TASTES := 4
+const QUIET_COST := 1.6
 
-## 취향마다 하나씩.
+## 취향마다 하나씩. 뒤의 것은 멀리서 보이는 지점을 돌아가는 길(hush를 부른 뒤에만 있다).
 var _graphs: Array[AStar3D] = []
+var _quiet: Array[AStar3D] = []
 var _points: Array = []
+var _links: Dictionary = {}
 var _query := PhysicsRayQueryParameters3D.new()
 ## 맵의 물리 세계. 있으면 벽 너머의 지점에서 출발하지 않는다(테스트처럼 없으면 가장 가까운 지점).
 var _world: World3D
@@ -39,36 +44,63 @@ var _world: World3D
 ## graph는 {"points": 지점 목록, "edges": 연결된 지점 번호 쌍 목록, "drops": 한쪽 길 [위, 아래] 목록}.
 func _init(graph: Dictionary, world: World3D = null) -> void:
 	_world = world
+	_links = graph
 	_points = graph["points"]
 	_query.collision_mask = WALK_MASK
 	var rng := RandomNumberGenerator.new()
 	for taste in TASTES:
 		rng.seed = taste * 7919 + 1
 		var high_cost := CLIMB_COST if taste < CLIMBERS else STAY_LOW_COST
-		var astar := AStar3D.new()
+		var costs := PackedFloat32Array()
 		for index in _points.size():
 			var cost := 1.0 + rng.randf() * ROUTE_VARIETY
 			if (_points[index] as Vector3).y > HIGH_GROUND:
 				cost *= high_cost
-			astar.add_point(index, _points[index], cost * COST_SCALE)
-		for edge: Array in graph["edges"]:
-			astar.connect_points(edge[0], edge[1])
-		for drop: Array in graph.get("drops", []):
-			astar.connect_points(drop[0], drop[1], false)
-		_graphs.append(astar)
+			costs.append(cost * COST_SCALE)
+		_graphs.append(_connect(costs))
+
+
+## 지점마다 멀리서 얼마나 보이는지(exposure)를 받아, 눈에 띄지 않는 길을 만든다. 산탄총이나 기관단총처럼 붙어야
+## 이기는 무기가 쓴다. 엄폐물 목록이 다 만들어진 뒤 한 번 부른다.
+func hush(exposure: PackedFloat32Array) -> void:
+	var usual := 0.0
+	for value in exposure:
+		usual += value / maxf(exposure.size(), 1.0)
+	var rng := RandomNumberGenerator.new()
+	_quiet.clear()
+	for taste in QUIET_TASTES:
+		rng.seed = taste * 104729 + 3
+		var costs := PackedFloat32Array()
+		for index in _points.size():
+			costs.append(1.0 + rng.randf() * ROUTE_VARIETY * 0.5
+				+ QUIET_COST * exposure[index] / maxf(usual, 1.0))
+		_quiet.append(_connect(costs))
+
+
+func _connect(costs: PackedFloat32Array) -> AStar3D:
+	var astar := AStar3D.new()
+	for index in _points.size():
+		astar.add_point(index, _points[index], costs[index])
+	for edge: Array in _links["edges"]:
+		astar.connect_points(edge[0], edge[1])
+	for drop: Array in _links.get("drops", []):
+		astar.connect_points(drop[0], drop[1], false)
+	return astar
 
 
 func point_count() -> int:
 	return _points.size()
 
 
-## from에서 to까지 차례로 거쳐 갈 지점들. 마지막 항목은 항상 to다. who는 길을 찾는 봇의 번호(길 취향).
-func path(from: Vector3, to: Vector3, who: int = 0) -> Array:
+## from에서 to까지 차례로 거쳐 갈 지점들. 마지막 항목은 항상 to다. who는 길을 찾는 봇의 번호(길 취향),
+## quiet면 돌아가더라도 멀리서 보이지 않는 길을 고른다.
+func path(from: Vector3, to: Vector3, who: int = 0, quiet := false) -> Array:
 	var route: Array = []
 	if not _points.is_empty():
 		var start := _start_point(from)
 		var goal: int = nearest(to, 1)[0]
-		for point: Vector3 in _graphs[_taste(who, to)].get_point_path(start, goal):
+		var graphs := _quiet if quiet and not _quiet.is_empty() else _graphs
+		for point: Vector3 in graphs[_taste(who, to) % graphs.size()].get_point_path(start, goal):
 			route.append(point)
 	# 첫 지점이 진행 방향의 뒤쪽이면(다음 지점이 이미 더 가까우면) 되돌아가지 않고 건너뛴다.
 	if route.size() >= 2:

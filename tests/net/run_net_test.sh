@@ -11,6 +11,7 @@
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
 #   gear        고른 장비(점착 폭탄, 연막탄)를 서버가 던지고, 연기는 늦게 들어온 사람에게도 보인다
 #   vote        규칙을 제안하고 둘 다 준비를 누르면 다음 한 판만 그 규칙으로 한다
+#   room        친구끼리 쓰는 방: 먼저 온 사람의 규칙은 투표 없이 바로 새 판이 되고, 다른 사람의 것은 버린다
 #   soak        열두 명이 나쁜 회선으로 2분을 겨룬다: 보정, 낡은 화면, 서버의 틱 시간에 한도가 있다
 set -u
 GODOT="${GODOT:-godot}"
@@ -144,6 +145,30 @@ vote)
       modes=$(grep -o "^mode: .*" "$OUT/$name.log" | cut -c7- | tr '\n' ' ')
       echo "$name played: $modes"
       [ "$modes" = "tdm ffa kc " ] || problem "$name should play tdm, ffa, kc"
+    done
+  }
+  finish ;;
+
+room)
+  # 첫 판(tdm)은 주인이 개인전 규칙을 고른 순간에 끝나고, 그 뒤로는 개인전만 이어진다. 나중에 온 사람도
+  # 규칙(건 게임)을 내지만 받아 주지 않는다. 판이 3분이라 끊지 않으면 둘째 판이 오지 않는다. 주인은 끝까지 남는다:
+  # 나가면 다음 사람이 주인이 되어 그 규칙을 받아 준다.
+  LIMIT=240
+  server --room --no-countdown --no-overtime --map=depot --mode=rotate --bots=3 --match-seconds=180 \
+    --exit-after=125 --expect-matches=1
+  client first --bot=runner --propose="${RULES:-A4C4F6Y}" --exit-after=115
+  # 먼저 들어온 사람이 주인이다. 함께 띄우면 느린 컴퓨터에서 둘째가 먼저 닿기도 한다.
+  for _ in $(seq 100); do grep -q " joined " "$OUT/server.log" && break; sleep 0.2; done
+  client second --bot=runner --propose="${OTHER:-A5B1F6I1W0X0Y0O}" --exit-after=66
+  verify() {
+    local modes name
+    grep -q "proposed rules: Only the host" "$OUT/server.log" || problem "a guest set the rules"
+    for name in first second; do
+      modes=$(grep -o "^mode: .*" "$OUT/$name.log" | cut -c7- | tr '\n' ' ')
+      echo "$name played: $modes"
+      # 둘째는 느린 컴퓨터에서 개인전이 시작된 뒤에 들어올 수도 있다.
+      [ "$modes" = "tdm ffa " ] || [ "$name $modes" = "second ffa " ] \
+        || problem "$name should play tdm, then ffa"
     done
   }
   finish ;;

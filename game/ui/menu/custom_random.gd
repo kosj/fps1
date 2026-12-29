@@ -3,7 +3,8 @@ extends RefCounted
 ## 아무 규칙이나 뽑으면 놀 수 없는 판(칼만 드는데 헤드샷만 인정 등)이 되므로, 서로 어울리는 묶음에서 고른다.
 
 const CustomRules := preload("res://game/match/custom_rules.gd")
-const MODES := ["tdm", "tdm", "dom", "kc", "hp", "ffa", "ffa", "gun", "surv", "elim", "inf"]
+const MODES := ["tdm", "tdm", "dom", "kc", "hp", "ffa", "ffa", "gun", "surv", "elim", "inf",
+	"bomb"]
 ## 하나만 뽑는 변화 묶음. 각 항목은 규칙 이름 -> 값.
 const TWISTS := [
 	# 무기

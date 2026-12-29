@@ -4,7 +4,7 @@ extends RefCounted
 ## - 킬 100, 거점 점령 200(그 순간 거점 안에 있던 사람 모두), 군번줄 확인 75·거부 50,
 ##   하드포인트 위에서 점수를 얻은 시간 1초에 5, 도움은 준 피해에 따라 25~75(assists.gd).
 ## - 목표 칸: 점령전은 점령 수(CAPS), 킬 컨펌드는 주운 군번줄 수(TAGS), 하드포인트는 초(TIME),
-##   감염은 생존자로 버틴 초(ALIVE).
+##   감염은 생존자로 버틴 초(ALIVE), 폭탄전은 놓거나 해체한 폭탄 수(BOMBS, 점령과 같은 200점).
 ## 판이 바뀌면 모두 0부터 센다(reset).
 
 const Progression := preload("res://game/core/progression.gd")
@@ -13,19 +13,22 @@ const HILL_SCORE_PER_SECOND := 5
 const MATCH_STATS := [
 	"kills", "deaths", "captures", "confirms", "denies", "assists", "assist_xp",
 ]
-const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE"}
+const OBJECTIVE_TITLES := {"dom": "CAPS", "kc": "TAGS", "hp": "TIME", "inf": "ALIVE",
+	"bomb": "BOMBS"}
 ## 감염에서 생존자로 버틴 시간 1초의 점수.
 const HELD_SCORE_PER_SECOND := 4
 ## 결과 화면에 보여 줄 상위 인원.
 const PODIUM_SIZE := 3
 
-## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수, 핑].
+## 점수판 줄의 칸 번호: [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수, 핑,
+## 레벨과 칭호와 명함(calling_card.gd)].
 ## 핑은 접속한 사람의 왕복 지연(밀리초)이고, 봇과 혼자 하는 판에서는 -1이다.
 const ROW_SCORE := 6
 const ROW_OBJECTIVE := 7
 const ROW_ASSISTS := 8
 const ROW_ASSIST_XP := 9
 const ROW_PING := 10
+const ROW_BADGE := 11
 
 
 static func score_of(entry: Dictionary) -> int:
@@ -95,7 +98,11 @@ static func row_ping(row: Array) -> int:
 	return int(row[ROW_PING]) if row.size() > ROW_PING else -1
 
 
-## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지], ...]. 점수 0인 사람은 넣지 않는다.
+static func row_badge(row: Array) -> int:
+	return int(row[ROW_BADGE]) if row.size() > ROW_BADGE else 0
+
+
+## 결과 화면의 상위 인원: [[이름, 팀, 점수, 킬, 데스, 나인지, 명함], ...]. 점수 0인 사람은 넣지 않는다.
 ## rows는 점수판 줄, names는 id -> 이름(없으면 줄의 이름).
 static func podium(rows: Array, names: Dictionary, own_id: int) -> Array:
 	var sorted := rows.duplicate()
@@ -107,5 +114,5 @@ static func podium(rows: Array, names: Dictionary, own_id: int) -> Array:
 		var id := int(row[0])
 		var fallback := str(row[5]) if row.size() > 5 else "PLAYER %d" % id
 		top.append([str(names.get(id, fallback)), int(row[1]), row_score(row), int(row[2]),
-			int(row[3]), id == own_id])
+			int(row[3]), id == own_id, row_badge(row)])
 	return top

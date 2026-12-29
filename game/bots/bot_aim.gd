@@ -4,6 +4,7 @@ extends RefCounted
 ## - 움직이는 적은 lag만큼 늦게 보고, 그동안의 움직임은 적의 속도로 짐작한다(lead). 그래서 적이
 ##   갑자기 방향을 바꾸면 잠깐 엇나간다. 좌우로 피하는 사람이 이득을 보는 까닭이다.
 ## - 조준 오차는 느리게 떠돈다. 계속 겨누고 있으면 줄고, 시선을 크게 돌리거나 맞으면 다시 커진다.
+## - 총에 따라 손떨림의 크기(hold)와, 얼마나 잘 겨눠졌을 때 쏘는지(zoom)가 다르다(weapon_sense.gd).
 ## - 자기 총의 반동을 다 누르지 못해 길게 쏘면 조준이 올라간다.
 
 const BotSkill := preload("res://game/bots/bot_skill.gd")
@@ -15,6 +16,9 @@ const DRIFT := 6.0
 
 var yaw := 0.0
 var pitch := 0.0
+## 지금 든 총의 zoom과 hold(weapon_sense.gd).
+var zoom := 1.0
+var hold := 1.0
 ## 지금 겨누는 곳에서 실제 표적까지의 각도(rad).
 var off_target := PI
 
@@ -115,8 +119,12 @@ func line_up(wanted_yaw: float, wanted_pitch: float, delta: float) -> bool:
 
 
 ## 이 거리에서 몸(반폭 half)에 조준이 얹혔는지. 성급한 봇은 조금 벗어나도 쏜다.
-func is_on(distance: float, half: float) -> bool:
-	return off_target <= atan(half / maxf(distance, 0.5)) * _skill.slop + 0.012
+## strict면 봐주지 않는다(산탄은 한가운데에 겨눠야 다 맞는다).
+func is_on(distance: float, half: float, strict := false) -> bool:
+	if strict:
+		return off_target <= atan(half / maxf(distance, 0.5))
+	var slop := lerpf(1.0, _skill.slop, zoom)
+	return off_target <= atan(half / maxf(distance, 0.5)) * slop + 0.012 * zoom
 
 
 ## 눈에서 점을 보는 각도(yaw, pitch).
@@ -143,7 +151,7 @@ func _wander(calm: float, delta: float) -> void:
 	if _error_left <= 0.0:
 		_error_left = _rng.randf_range(0.2, 0.55)
 		var size := lerpf(_skill.error_start, _skill.error_min, _settled / _skill.settle)
-		size *= lerpf(1.45, 1.0, calm)
+		size *= lerpf(1.45, 1.0, calm) * hold
 		_error_goal = Vector2(
 			_rng.randf_range(-size, size), _rng.randf_range(-size, size) * 0.6)
 	_error = _error.lerp(_error_goal, clampf(DRIFT * delta, 0.0, 1.0))

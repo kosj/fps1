@@ -1,7 +1,7 @@
 extends RefCounted
 ## 봇 감독. 판정 권한이 있는 쪽(서버, 혼자 하는 경기)에 하나 있고, 모든 봇에게
 ## - 볼 수 있는 것과 들은 것을 알려 주고,
-## - 팀의 할 일을 나눠 주고(bot_orders.gd),
+## - 팀의 할 일을 나눠 주고(bot_orders.gd, 폭탄전은 bomb_orders.gd),
 ## - 이번 틱의 입력을 받아 온다(combat_bot.gd).
 ## 봇은 여기서 준 것만 안다. 벽 너머의 적 위치를 넘기지 않는다.
 ##
@@ -10,13 +10,14 @@ extends RefCounted
 ## 시야 광선에도 끝이 있다(SIGHT_RAYS). 다시 무거워지면 tests/telemetry/tick_cost가 잡아낸다.
 
 const InputCmd := preload("res://game/player/input_cmd.gd")
-const BotOrders := preload("res://game/bots/bot_orders.gd")
+const BombOrders := preload("res://game/bots/bomb_orders.gd")
 const BotSkill := preload("res://game/bots/bot_skill.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const CoverMap := preload("res://game/bots/cover_map.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const SmokeField := preload("res://game/combat/smoke_field.gd")
+const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const WORLD_MASK := 1
 ## 봇 하나가 둘러보고 판단하는 간격과, 그 사이에 손을 움직이는 간격(틱). 초당 10번과 30번.
 const BRAIN_TICKS := 6
@@ -55,12 +56,14 @@ const SWEEP_TICKS := 180
 
 var navigator: NavGraph
 var cover := CoverMap.new()
-var orders := BotOrders.new()
+var orders := BombOrders.new()
 var brain_ticks := BRAIN_TICKS
 
 ## 피어 있는 연기(game/combat/smoke_field.gd). 봇은 사람과 똑같이 그 너머를 보지 못한다.
 var smoke: SmokeField
 
+## 눈에 띄지 않는 길을 만들었는지(엄폐물이 다 만들어진 뒤 한 번).
+var _hushed := false
 var _tick := 0
 var _now := 0.0
 var _space: PhysicsDirectSpaceState3D
@@ -100,6 +103,7 @@ func use_map(map: Node3D) -> void:
 		_views[id].navigator = navigator
 		_views[id].cover = cover
 	_noises.clear()
+	_hushed = false
 	_build_from = _tick + 3
 
 
@@ -149,8 +153,11 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 	if _views.is_empty():
 		return
 	if _tick > _build_from:
-		for step in 1 if _busy else IDLE_BUILD_STEPS:
+		for step in 1 if _busy or cover.is_ready() else IDLE_BUILD_STEPS:
 			cover.build_step()
+		if navigator != null and cover.is_ready() and not _hushed:
+			_hushed = true
+			navigator.hush(cover.exposures())
 	_busy = false
 	_rays_left = SIGHT_RAYS
 	if _tick % brain_ticks == 0:
@@ -258,6 +265,7 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 	view.sticky = str(player.get("lethal")) == "sticky"
 	view.smokes = str(player.get("tactical")) == "smoke"
 	view.primary = weapon.loadout[0]
+	view.quiet = WeaponSense.of(view.primary).sneaks()
 	view.weapon = weapon.data
 	view.slot = weapon.slot
 	view.ammo = weapon.state.ammo

@@ -22,6 +22,7 @@ const OBJECTIVES := {
 	"surv": "Hold out together. Each wave is bigger than the last.",
 	"inf": "Stay alive until time runs out. Everyone caught joins the infected.",
 	"elim": "One life per round. The last team standing wins the round.",
+	"bomb": "One life per round. Attackers plant at A or B. Defenders stop them.",
 }
 ## 장치마다 다른 문구: [키보드·마우스와 패드에서 쓸 동작 이름들, 문구, 터치 문구].
 const LINES := {

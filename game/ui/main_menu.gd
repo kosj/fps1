@@ -398,7 +398,9 @@ func _body_of(key: String) -> Control:
 		"loadout":
 			return _loadout()
 		"career":
-			return CareerSection.new(_canvas, _room)
+			var career := CareerSection.new(_canvas, _room)
+			career.restored.connect(func() -> void: _build.call_deferred())
+			return career
 	var settings := SettingsSection.new(_canvas, _room)
 	settings.changed.connect(_on_setting_changed)
 	settings.touch_editor_requested.connect(func() -> void: add_child(TouchEditor.new()))

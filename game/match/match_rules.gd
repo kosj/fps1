@@ -2,11 +2,13 @@ extends RefCounted
 ## 경기 방식별 규칙을 한곳에 모은다.
 ## - 팀 데스매치(tdm): 킬마다 1점, 6명이면 45점, 10명부터 75점.
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 200점(game/match/domination.gd). 맵에 거점이 있어야 한다.
-## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 25점(game/match/dog_tags.gd).
+## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 25점, 10명이면 40점(game/match/dog_tags.gd).
 ## - 하드포인트(hp): 거점 하나만 열려 45초마다 옮기고, 혼자 잡은 팀이 초당 1점, 100점
 ##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
 ## - 개인전(ffa, 모두가 적이고 킬마다 1점, 8명이면 20점)과 건 게임(gun, game/match/gun_game.gd)은
 ##   한 사람이 한 팀이다(is_solo).
+## - 폭탄전(bomb): 라운드마다 목숨 하나. 한 팀은 두 자리 가운데 하나에 폭탄을 놓고 한 팀은 막는다. 4라운드
+##   (game/match/bomb_rules.gd). 맵에 거점이 있어야 한다.
 ## - 돌아가며(rotate): 공개 서버용. 판마다 방식이 바뀐다(rotation_mode). 맵도 판마다 바뀌므로
 ##   맵 수와 방식 수가 서로소가 아니면 맵 한 바퀴마다 한 칸씩 밀어, 맵마다 모든 방식을 하게 한다.
 ##   사람들이 투표로 다른 판을 고르면(next_vote.gd) 그 판만 그렇게 하고 차례는 그대로 간다.
@@ -23,6 +25,7 @@ const GunGame := preload("res://game/match/gun_game.gd")
 const Survival := preload("res://game/match/survival.gd")
 const Infection := preload("res://game/match/infection.gd")
 const Elimination := preload("res://game/match/elimination.gd")
+const BombRules := preload("res://game/match/bomb_rules.gd")
 const Playlist := preload("res://game/match/playlist.gd")
 const Authority := preload("res://game/net/authority.gd")
 ## 메뉴와 공개 서버의 방식(나머지는 커스텀 게임에서만 한다).
@@ -30,12 +33,13 @@ const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
 ## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
 const TDM_PER_PLAYER := 7.5
-const KC_PER_PLAYER := 4.5
+const KC_PER_PLAYER := 4.0
 const FFA_PER_PLAYER := 2.5
 ## 참가자 수와 상관없는 목표 점수(감염은 시간으로만 끝난다).
 const FIXED_LIMITS := {
 	"dom": Domination.SCORE_LIMIT, "hp": Hardpoint.SCORE_LIMIT,
 	"surv": Survival.DEFAULT_WAVES, "elim": Elimination.WIN_ROUNDS, "inf": 0,
+	"bomb": Elimination.WIN_ROUNDS,
 }
 const MIN_KILL_LIMIT := 20
 const MIN_SOLO_LIMIT := 10
@@ -45,7 +49,9 @@ const MAX_KILL_LIMIT := 75
 var custom := CustomRules.new()
 var survival: Survival
 var infection: Infection
+## 섬멸전과 폭탄전의 라운드. 폭탄전이면 bomb과 같은 것이다.
 var elimination: Elimination
+var bomb: BombRules
 var mode := "tdm"
 var domination: Domination
 var tags: DogTags
@@ -62,7 +68,7 @@ var hold_time := 0.0
 var _hill_before := 0.0
 
 
-## 방식을 정한다. 거점이 없는 맵에서 점령전을 고르면 팀 데스매치로 한다.
+## 방식을 정한다. 거점이 없는 맵에서 거점이 필요한 방식을 고르면 팀 데스매치로 한다.
 func setup(game_mode: String, map: Node) -> void:
 	if game_mode == "rotate":
 		rotating = true
@@ -77,6 +83,7 @@ func setup(game_mode: String, map: Node) -> void:
 	survival = null
 	infection = null
 	elimination = null
+	bomb = null
 	var zones: bool = map != null and map.has_method("capture_zones")
 	if game_mode == "dom" and zones:
 		mode = "dom"
@@ -84,6 +91,10 @@ func setup(game_mode: String, map: Node) -> void:
 	elif game_mode == "hp" and zones:
 		mode = "hp"
 		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
+	elif game_mode == "bomb" and zones:
+		mode = "bomb"
+		bomb = BombRules.new(map)
+		elimination = bomb
 	elif game_mode == "kc":
 		mode = "kc"
 		tags = DogTags.new()
@@ -150,6 +161,9 @@ func change_map(map: Node) -> void:
 		hardpoint = Hardpoint.new(Hardpoint.zones_of(map))
 		hardpoint.held_time = held
 		hardpoint.activations = activations
+	if bomb != null:
+		bomb = BombRules.new(map)
+		elimination = bomb
 
 
 static func score_limit_for(game_mode: String, count := 6) -> int:
@@ -194,7 +208,7 @@ func on_kill(
 			killer["primary"] = GunGame.code(tiers[0])
 			Authority.arm(killer)
 	elif tags != null:
-		tags.drop(at, int(victim["team"]))
+		tags.drop(at, int(victim["team"]), killer)
 
 
 ## 한 틱(판이 진행 중일 때만): 거점 점령과 군번줄 줍기. team_scores와 stats를 그 자리에서 고친다.
@@ -217,6 +231,7 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 		tags.tick(peers, delta, team_scores)
 		stats["tags_confirmed"] = tags.confirmed
 		stats["tags_denied"] = tags.denied
+		stats["tags_expired"] = tags.expired
 	if hardpoint != null:
 		hardpoint.pace = float(custom.value("capture"))
 		hardpoint.tick(peers, delta, team_scores)
@@ -225,14 +240,29 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 	if infection != null:
 		teams_changed = infection.tick(peers, delta, team_scores) or teams_changed
 		stats["infected"] = infection.turned
-	if elimination != null and elimination.tick(peers, delta, team_scores):
-		hold_time = Elimination.READY
+	if elimination != null:
+		_tick_round(peers, delta, team_scores, stats)
 	if survival != null:
 		if survival.tick(peers, delta):
 			stats["waves_cleared"] = int(stats.get("waves_cleared", 0)) + 1
 			_revive(peers)
 		team_scores[0] = survival.cleared
 		team_scores[1] = survival.remaining(peers)
+
+
+## 라운드로 하는 방식의 한 틱. 새 라운드면 모두를 잠깐 세워 둔다.
+func _tick_round(peers: Dictionary, delta: float, team_scores: Array, stats: Dictionary) -> void:
+	var before := [bomb.plants, bomb.defuses, bomb.blasts] if bomb != null else []
+	if bomb != null:
+		bomb.pace = float(custom.value("capture"))
+	if elimination.tick(peers, delta, team_scores):
+		hold_time = Elimination.READY
+	if bomb == null:
+		return
+	var after := [bomb.plants, bomb.defuses, bomb.blasts]
+	for index in after.size():
+		var key: String = ["plants", "defuses", "blasts"][index]
+		stats[key] = int(stats.get(key, 0)) + int(after[index]) - int(before[index])
 
 
 ## 수류탄이 다시 채워지는 규칙: 다 쓴 사람은 정한 시간마다 하나씩 돌려받는다.
@@ -256,7 +286,7 @@ func _refill(peers: Dictionary, delta: float) -> void:
 				player.flashes + 1, maxi(int(custom.value("flashes")), player.flashes))
 
 
-## 물결을 막으면 우리 편은 목숨을 하나씩 돌려받고(처음 수까지), 쓰러진 사람은 바로 돌아오고, 서 있던
+## 물결을 막으면 우리 편은 목숨을 하나씩(쉬움이면 둘씩) 돌려받고(처음 수까지), 쓰러진 사람은 바로 돌아오고, 서 있던
 ## 사람은 체력과 수류탄을 채운다.
 func _revive(peers: Dictionary) -> void:
 	for id: int in peers:
@@ -264,7 +294,8 @@ func _revive(peers: Dictionary) -> void:
 		if int(entry["team"]) != Survival.PLAYERS:
 			continue
 		if int(entry.get("lives", -1)) >= 0:
-			entry["lives"] = mini(int(entry["lives"]) + 1, maxi(custom.spare_lives(), 1))
+			entry["lives"] = mini(
+				int(entry["lives"]) + survival.lives_back(), maxi(custom.spare_lives(), 1))
 		if not entry["player"].alive:
 			entry["respawn"] = 0.0
 			continue
@@ -320,6 +351,11 @@ func respawn_delay() -> float:
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).
 func zone_state() -> Array:
 	return domination.state() if domination != null else []
+
+
+## 클라이언트에 보낼 폭탄 상태(폭탄전이 아니면 빈 목록).
+func bomb_status(entry: Dictionary, peers: Dictionary) -> Array:
+	return bomb.status_for(entry, peers) if bomb != null else []
 
 
 ## 클라이언트에 보낼 군번줄 상태(킬 컨펌드가 아니면 빈 목록).

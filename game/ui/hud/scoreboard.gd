@@ -2,10 +2,11 @@ extends PanelContainer
 ## 점수판: 왼쪽 내 팀, 오른쪽 적 팀. 팀마다 색 띠 머리글(이름과 경기 점수, 위의 점수 막대와 같은 수),
 ## 줄마다 이름·점수·킬·데스·도움과 방식별 목표 기록(점령 CAPS, 군번줄 TAGS, 하드포인트 TIME).
 ## 접속한 사람이 있는 판에서는 끝에 핑(왕복 지연, 밀리초)이 붙는다. 봇의 핑은 없다.
-## 점수가 높은 순이다. 내 줄은 밝은 띠, 봇은 이름 뒤에 작은 로봇 표시.
+## 점수가 높은 순이다. 내 줄은 밝은 띠, 봇은 이름 뒤에 작은 로봇 표시, 사람은 이름 앞에 레벨과 밑에 칭호.
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
 const COLUMN_WIDTH := 306.0
@@ -20,6 +21,8 @@ const PING_WARN := 120
 const PING_BAD := 200
 const NUMBER_WIDTH := 24.0
 const PING_AT := 9
+const BADGE_AT := 10
+const LEVEL_WIDTH := 20.0
 
 var compact := false
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
@@ -50,7 +53,7 @@ func _init() -> void:
 		_columns.append(column)
 
 
-## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움, 핑]. 점수와 목표가 없으면
+## lines의 각 항목은 [팀, 이름, 킬, 데스, 나인지, 봇인지, 점수, 목표, 도움, 핑, 명함]. 점수와 목표가 없으면
 ## (예전 서버) 킬로 점수를 셈한다. objective는 목표 칸 머리글이고 비어 있으면 칸이 없다.
 func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	var content_hash := [lines, own_team, compact, objective, solo, room, totals].hash()
@@ -98,7 +101,30 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 				cells.append(_objective_text(line, objective))
 			if pings:
 				cells.append(str(ping_of(line)) if ping_of(line) >= 0 else "")
-			column.add_child(_row(cells, widths, line, index))
+			var row := _row(cells, widths, line, index)
+			column.add_child(row)
+			_add_badge(row.get_child(0), CallingCard.unpack(_badge_of(line)))
+
+
+## 사람의 줄: 이름 앞에 레벨, 이름 밑에 칭호(낮은 화면에서는 레벨만).
+func _add_badge(row: HBoxContainer, badge: Dictionary) -> void:
+	if int(badge["level"]) == 0:
+		return
+	var level := UiStyle.label(str(badge["level"]), UiStyle.SIZE_XS, UiStyle.ACCENT, UiStyle.FONT_BOLD)
+	level.custom_minimum_size.x = LEVEL_WIDTH
+	level.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var name_label := row.get_child(0)
+	row.add_child(level)
+	row.move_child(level, 0)
+	if compact or str(badge["title"]).is_empty():
+		return
+	var who := UiStyle.column(-4)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.remove_child(name_label)
+	who.add_child(name_label)
+	who.add_child(UiStyle.caption(badge["title"], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
+	row.add_child(who)
+	row.move_child(who, 1)
 
 
 ## 머리글에 쓸 수(side 0은 내 팀). 경기 점수를 모르면 -1(쓰지 않는다).
@@ -128,6 +154,10 @@ static func _score(line: Array) -> int:
 ## 줄의 핑(밀리초). 봇이거나 모르면 -1.
 static func ping_of(line: Array) -> int:
 	return int(line[PING_AT]) if line.size() > PING_AT else -1
+
+
+static func _badge_of(line: Array) -> int:
+	return int(line[BADGE_AT]) if line.size() > BADGE_AT else 0
 
 
 ## 목표 칸 글자. 하드포인트 시간은 1:05처럼 분과 초로.

@@ -237,6 +237,8 @@ static func extra_status(
 		extra["respawn"] = snappedf(maxf(float(entry["respawn"]), 0.0), 0.1)
 	if rules.elimination != null:
 		extra["round"] = rules.elimination.status()
+		if rules.bomb != null:
+			extra["bomb"] = rules.bomb_status(entry, peers)
 		if not entry["player"].alive:
 			extra["lives"] = 0
 		return extra

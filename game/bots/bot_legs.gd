@@ -97,7 +97,7 @@ func _next_point(view: BotView, goal: Vector3) -> Vector3:
 	_age += view.delta
 	var drift := maxf(view.feet.distance_to(goal) * GOAL_DRIFT, GOAL_DRIFT_MIN)
 	if _path.is_empty() or _goal.distance_to(goal) > drift or _age > REPATH_TIME:
-		_path = view.navigator.call("path", view.feet, goal, _taste)
+		_path = view.navigator.call("path", view.feet, goal, _taste, view.quiet)
 		_goal = goal
 		_age = 0.0
 	while _path.size() > 1 and flat(view.feet, _path[0]) < NODE_RADIUS \

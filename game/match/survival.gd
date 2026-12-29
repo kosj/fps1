@@ -2,10 +2,12 @@ extends RefCounted
 ## 생존(협동). 사람과 아군 봇(0팀)이 물결처럼 몰려오는 적 봇(1팀)을 막는다.
 ## Call of Duty: Modern Warfare 3의 서바이벌처럼 물결을 정리하면 잠깐 쉬고 더 센 물결이 온다.
 ## - 물결마다 성격이 다르다(WAVES): 정찰, 돌격, 저격수, 저거넛, 척탄병, 칼잡이, 중화기, 양쪽 공격,
-##   그리고 저거넛 둘이 이끄는 마지막 물결. 열 물결이 넘으면 셋째부터 되풀이하며 수가 더 는다.
-## - 적의 수는 지키는 사람 수에 맞추고, 한 번에 싸우는 수는 적 봇 수까지다.
+##   그리고 저거넛이 처음과 중간에 하나씩 오는 마지막 물결. 열 물결이 넘으면 셋째부터 되풀이하며 수가 더 는다.
+## - 적의 수와 한 번에 서 있는 수는 지키는 사람 수에 맞춘다(적 봇 수를 넘지는 못한다). 앞 물결은 넷씩,
+##   끝의 물결은 여섯씩 온다: 처음부터 여덟이 몰려오면 셋이서는 셋째 물결도 넘기지 못했다.
 ## - 물결이 갈수록 봇이 똑똑해진다(쉬움 -> 보통 -> 어려움 -> 베테랑). 고른 봇 난이도(level)는 이 차례를
-##   통째로 밀어, 쉬움이면 한 단계 늦게, 어려움이면 한 단계 먼저 온다(SHIFT).
+##   통째로 밀어, 어려움이면 한 단계 먼저 오고 쉬움이면 열째 물결까지 쉬움이다(SHIFT).
+##   쉬움의 적은 체력도 적다(FRAIL).
 ## - 쉬는 동안 쓰러진 우리 편이 돌아오고 체력과 수류탄이 채워진다.
 ## - 사람이 모두 목숨을 다 쓰면 지고, 정한 수의 물결을 막으면 이긴다.
 ## 점수판의 왼쪽은 막은 물결, 오른쪽은 남은 적이다. 노드와 무관한 계산이라 단위 테스트할 수 있다.
@@ -16,19 +18,20 @@ const DEFAULT_WAVES := 10
 const FIRST_BREAK := 6.0
 const BREAK_TIME := 10.0
 ## 적이 차례로 들어오는 간격(초).
-const ENTRY_GAP := 0.7
-## 물결: [화면 이름, 지키는 사람이 셋일 때의 적 수, 먼저 들어오는 저거넛 수, 번갈아 나오는 병과].
+const ENTRY_GAP := 1.0
+## 물결: [화면 이름, 지키는 사람이 셋일 때의 적 수, 먼저 들어오는 저거넛 수, 번갈아 나오는 병과,
+## 지키는 사람이 셋일 때 한 번에 서 있는 적의 수].
 const WAVES := [
-	["SCOUTS", 5, 0, ["scout"]],
-	["ASSAULT SQUAD", 7, 0, ["soldier", "soldier", "runner"]],
-	["RUSH", 10, 0, ["runner"]],
-	["MARKSMEN", 9, 0, ["marksman", "soldier", "soldier"]],
-	["JUGGERNAUT", 10, 1, ["soldier", "runner"]],
-	["GRENADIERS", 12, 0, ["grenadier", "soldier"]],
-	["BLADES", 16, 0, ["blade"]],
-	["HEAVY GUNNERS", 13, 0, ["heavy", "marksman", "soldier"]],
-	["PINCER ATTACK", 18, 0, ["runner", "grenadier", "marksman", "blade"]],
-	["FINAL ASSAULT", 20, 2, ["heavy", "runner", "grenadier", "blade", "soldier"]],
+	["SCOUTS", 5, 0, ["scout"], 4],
+	["ASSAULT SQUAD", 7, 0, ["soldier", "soldier", "runner"], 4],
+	["RUSH", 8, 0, ["runner"], 4],
+	["MARKSMEN", 8, 0, ["marksman", "soldier", "soldier"], 4],
+	["JUGGERNAUT", 8, 1, ["soldier", "runner"], 4],
+	["GRENADIERS", 10, 0, ["grenadier", "soldier"], 5],
+	["BLADES", 14, 0, ["blade"], 7],
+	["HEAVY GUNNERS", 11, 0, ["heavy", "marksman", "soldier"], 5],
+	["PINCER ATTACK", 15, 0, ["runner", "grenadier", "marksman", "blade"], 6],
+	["FINAL ASSAULT", 14, 2, ["heavy", "runner", "grenadier", "blade", "soldier"], 6],
 ]
 ## 열 물결이 넘으면 이 물결부터 되풀이하고, 한 바퀴마다 이만큼 더 나온다.
 const LOOP_FROM := 3
@@ -43,14 +46,16 @@ const KINDS := {
 	"grenadier": {"guns": [[1, 0], [0, 0]], "speed": 1.0, "health": 1.0, "throws": 2.5, "frags": 4},
 	"blade": {"guns": [[5, 0]], "speed": 1.3, "health": 0.6},
 	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2},
-	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 6.5},
+	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 5.5},
 }
 ## 병과의 체력 배율이 곱해지는 값. 규칙의 체력(health)은 지키는 쪽에만 쓴다: 셋이서 여럿을 막는다.
 const ENEMY_HEALTH := 100.0
+## 쉬움을 고르면 적의 체력에 이만큼을 곱한다.
+const FRAIL := 0.65
 const PLAYERS := 0
 const ENEMIES := 1
 const LEVELS := ["easy", "normal", "hard", "veteran"]
-const SHIFT := {"easy": -1, "normal": 0, "hard": 1, "veteran": 2}
+const SHIFT := {"easy": -2, "normal": 0, "hard": 1, "veteran": 2}
 ## 섞기를 고르면 들어오는 차례대로 이렇게 민다.
 const MIXED_SHIFT := [0, -1, 1, 0, 2]
 
@@ -64,8 +69,14 @@ var cleared := 0
 var break_left := FIRST_BREAK
 ## 이번 물결에서 아직 들어오지 않은 적.
 var waiting := 0
+## 이번 물결의 저거넛 수와 들어온 수. 적이 _boss_every만큼 들어올 때마다 하나씩 온다.
 var _bosses := 0
+var _bosses_in := 0
+var _boss_every := 1
 var _entered := 0
+## 지금 서 있는 적과, 이번 물결에서 한 번에 서 있을 수 있는 수.
+var _standing := 0
+var _together := 0
 var _entry_left := 0.0
 
 
@@ -82,7 +93,16 @@ static func plan(number: int) -> Array:
 
 ## 물결의 적 수. 지키는 사람이 많으면 더, 혼자면 덜 나온다.
 static func wave_size(number: int, defenders := 3) -> int:
-	return maxi(roundi(int(plan(number)[1]) * clampf(0.55 + 0.15 * defenders, 0.7, 1.6)), 4)
+	return maxi(roundi(int(plan(number)[1]) * _share(defenders)), 4)
+
+
+## 한 번에 서 있는 적의 수.
+static func together(number: int, defenders := 3) -> int:
+	return maxi(roundi(int(plan(number)[4]) * _share(defenders)), 3)
+
+
+static func _share(defenders: int) -> float:
+	return clampf(0.55 + 0.15 * defenders, 0.7, 1.6)
 
 
 static func is_boss_wave(number: int) -> bool:
@@ -93,7 +113,7 @@ static func is_boss_wave(number: int) -> bool:
 static func difficulty_for(number: int, chosen := "normal", turn := 0) -> String:
 	var step := 3
 	if number <= 10:
-		step = 0 if number <= 3 else (1 if number <= 6 else 2)
+		step = 0 if number <= 5 else (1 if number <= 9 else 2)
 	var shift: int = SHIFT[chosen] if SHIFT.has(chosen) \
 		else MIXED_SHIFT[posmod(turn, MIXED_SHIFT.size())]
 	return LEVELS[clampi(step + shift, 0, LEVELS.size() - 1)]
@@ -101,6 +121,11 @@ static func difficulty_for(number: int, chosen := "normal", turn := 0) -> String
 
 func _init(chosen := "normal") -> void:
 	level = chosen
+
+
+## 물결을 막을 때마다 돌려받는 목숨 수.
+func lives_back() -> int:
+	return 2 if level == "easy" else 1
 
 
 func fighting() -> bool:
@@ -128,7 +153,8 @@ func tick(peers: Dictionary, delta: float) -> bool:
 			_open(peers)
 		return false
 	_entry_left = maxf(_entry_left - delta, 0.0)
-	if remaining(peers) > 0:
+	_standing = remaining(peers) - waiting
+	if _standing + waiting > 0:
 		return false
 	cleared = wave
 	wave += 1
@@ -142,8 +168,12 @@ func _open(peers: Dictionary) -> void:
 	for id: int in peers:
 		defenders += 1 if int(peers[id]["team"]) == PLAYERS else 0
 	waiting = wave_size(wave, defenders)
+	_together = together(wave, defenders)
+	_standing = 0
 	_bosses = int(plan(wave)[2])
+	_boss_every = ceili(float(waiting) / maxi(_bosses, 1))
 	_entered = 0
+	_bosses_in = 0
 	_entry_left = 0.0
 
 
@@ -158,12 +188,16 @@ func remaining(peers: Dictionary) -> int:
 
 ## 적 봇이 지금 들어와도 되는지. 되면 이번 물결의 몫을 하나 쓰고, 병과에 맞춰 무장시킨다.
 func admit(entry: Dictionary) -> bool:
-	if not fighting() or waiting <= 0 or _entry_left > 0.0:
+	if not fighting() or waiting <= 0 or _entry_left > 0.0 or _standing >= _together:
 		return false
 	waiting -= 1
+	_standing += 1
 	_entry_left = ENTRY_GAP
 	var kinds: Array = plan(wave)[3]
-	var kind: String = "boss" if _entered < _bosses else kinds[(_entered - _bosses) % kinds.size()]
+	var kind: String = kinds[(_entered - _bosses_in) % kinds.size()]
+	if _bosses_in < _bosses and _entered >= _bosses_in * _boss_every:
+		kind = "boss"
+		_bosses_in += 1
 	_arm(entry, kind)
 	_entered += 1
 	return true
@@ -177,7 +211,7 @@ func _arm(entry: Dictionary, kind: String) -> void:
 		entry["base_frags"] = player.frags_per_life
 	entry["boss"] = kind == "boss"
 	entry["primary"] = _gun(values["guns"], int(entry.get("wanted", entry["primary"])))
-	entry["max_health"] = ENEMY_HEALTH * float(values["health"])
+	entry["max_health"] = ENEMY_HEALTH * float(values["health"]) * (FRAIL if level == "easy" else 1.0)
 	player.speed_scale = float(entry["base_speed"]) * float(values["speed"])
 	player.frags_per_life = int(values.get("frags", entry["base_frags"]))
 	if entry["bot"] == null:
