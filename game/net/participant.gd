@@ -3,8 +3,9 @@ extends RefCounted
 ## (Dictionary[int, Participant]. 접속한 쪽의 다른 사람들은 RemoteAvatar다). 만드는 곳은 Authority.new_entry.
 ##
 ## 칸은 모두 여기에 적는다. 전에는 사전이라 쓰는 곳마다 칸을 더했고, 이름을 잘못 적으면 그 줄이 돌 때에야 알았다.
-## 이제는 project.godot의 unsafe_property_access가 스크립트를 읽을 때 알려 준다. seats.gd와 match_score.gd는
-## 칸의 이름을 목록으로 적어 다루므로, 이름을 바꾸면 거기도 고친다(tests/test_seats.gd가 확인한다).
+## 이제는 편집기가 칸을 알고, unsafe_property_access 경고를 켜면 스크립트를 읽을 때 걸린다(기본은 꺼져 있고, 이 기록과
+## 관계없는 곳에 걸리는 줄이 남아 project.godot에서 켜지 않았다). seats.gd와 match_score.gd는 칸의 이름을 목록으로
+## 적어 다루므로, 이름을 바꾸면 거기도 고친다(tests/test_seats.gd가 확인한다).
 
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const PeerLink := preload("res://game/net/peer_link.gd")

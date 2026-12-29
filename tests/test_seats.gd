@@ -17,7 +17,7 @@ func test_a_dropped_player_gets_the_same_match_back() -> String:
 	if not seats.hold(7, before, 4, 12, 100.0):
 		return "the seat was not kept"
 	# 맡긴 뒤에 옛 기록이 바뀌어도 영향이 없다.
-	before["streaks"].clear()
+	before.streaks.clear()
 	var after := _entry({"kills": 0, "deaths": 0})
 	var kept := seats.claim(token, 130.0)
 	if not Seats.give_back(after, kept, 4):
@@ -28,6 +28,15 @@ func test_a_dropped_player_gets_the_same_match_back() -> String:
 	if int(kept["team"]) != 1 or int(kept["score"]) != 12:
 		return "team and score came back as %s" % kept
 	return "" if seats.claim(token, 131.0).is_empty() else "one ticket opened two seats"
+
+
+## 목록의 이름이 틀리면 get()과 set()은 조용히 지나간다.
+func test_the_kept_fields_exist() -> String:
+	var entry := Participant.new()
+	for key: String in Seats.MatchScore.MATCH_STATS + Seats.SAME_MATCH + Seats.ALWAYS:
+		if entry.get(key) == null:
+			return "a participant has no field called %s" % key
+	return ""
 
 
 func test_a_ticket_runs_out() -> String:
