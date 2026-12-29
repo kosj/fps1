@@ -9,7 +9,7 @@ extends "res://maps/arena_base.gd"
 ## - 가운데: 배수로. 진영 앞에서 거점 B까지 몸을 숨기고 간다. 땅 위의 마당은 그 옆으로 트여 있다.
 ## - 오른쪽: 펌프실을 지나는 근접전. 북쪽 문으로 나가면 동쪽 마당의 거점 A이고, 그 너머가 상대 탱크 마당이다.
 ## 높이가 셋이다: 배수로 바닥(-1.8 m), 땅, 그리고 조종실과 옥상, 배관 다리, 배관 길이 이어진 3.2 m.
-## - 오르는 길은 반쪽마다 셋: 옥상 바깥 계단, 배관 길 남쪽 계단, 증류탑 옆 계단.
+## - 오르는 길은 반쪽마다 넷: 옥상 바깥 계단, 거점 A 옆 계단, 배관 길 남쪽 계단, 증류탑 옆 계단.
 ## - 거점 B로 내려가는 길은 반쪽마다 셋: 배수로, 남쪽 비탈, 서쪽 비탈. 다리에서 뛰어내릴 수도 있다.
 ## - 맞서는 자리: 조종실 창과 배관 길이 가운데를 사이에 두고 마주 본다. 다리에서는 배수로가 내려다보인다.
 ## 생존에서 지키기 좋은 곳은 조종실과 옥상이다.
@@ -67,7 +67,7 @@ const HALF_OBJECTS := [
 	[Vector3(-33.0, 2.6, 41.0), Vector3(12.0, 5.2, 12.0), WALL, 45.0],
 	# 탱크 마당과 그 북쪽
 	[Vector3(-24.6, 1.25, 8.0), Vector3(3.0, 2.5, 1.5), CONTAINER, -16.0],
-	[Vector3(-19.4, 0.6, 9.4), Vector3(2.0, 1.2, 2.0), "crate", 24.0],
+	[Vector3(-17.4, 0.6, 7.8), Vector3(2.0, 1.2, 2.0), "crate", 24.0],
 	[Vector3(-22.6, 0.5, 14.2), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(-29.8, 1.25, 4.4), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	[Vector3(-18.6, 1.3, 2.4), Vector3(2.6, 2.6, 1.6), PUMP],
@@ -105,7 +105,7 @@ const HALF_OBJECTS := [
 	[Vector3(24.4, 0.5, 10.4), Vector3(1.4, 1.0, 1.4), "barrels"],
 	# 옥상(x 19 ~ 27)의 난간 벽. 남쪽은 키보다 높아 진영을 내려다볼 수 없다.
 	[Vector3(23.1, FLOOR + 1.4, 22.0), Vector3(8.0, 2.8, 0.3), WALL],
-	[Vector3(23.1, FLOOR + 0.5, 8.0), Vector3(8.0, 1.0, 0.3), WALL],
+	[Vector3(22.1, FLOOR + 0.5, 8.0), Vector3(6.0, 1.0, 0.3), WALL],
 	[Vector3(27.0, FLOOR + 0.5, 9.8), Vector3(0.3, 1.0, 3.8), WALL],
 	[Vector3(27.0, FLOOR + 0.5, 18.0), Vector3(0.3, 1.0, 8.0), WALL],
 	[Vector3(23.0, FLOOR + 0.55, 12.4), Vector3(2.4, 1.1, 1.2), PUMP],
@@ -123,7 +123,7 @@ const HALF_OBJECTS := [
 	[Vector3(29.6, 1.6, 9.4), Vector3(4.8, 3.2, 1.6), PUMP],
 	[Vector3(29.2, 0.6, 25.0), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(20.4, 0.6, 5.0), Vector3(3.0, 1.2, 1.2), "crate"],
-	[Vector3(26.2, 1.25, 3.4), Vector3(3.0, 2.5, 1.5), CONTAINER, -20.0],
+	[Vector3(28.4, 1.25, 1.6), Vector3(3.0, 2.5, 1.5), CONTAINER, -20.0],
 	[Vector3(17.6, 1.25, 25.6), Vector3(3.0, 2.5, 1.5), CONTAINER],
 	# 가운데 다리: 양옆을 번갈아 가리는 허리 높이 철판과, 서도 가려지는 배전함
 	[Vector3(4.2, FLOOR + 0.55, 1.02), Vector3(2.6, 1.1, 0.12), DECK],
@@ -152,6 +152,8 @@ const HALF_ROUNDS := [
 ]
 const HALF_RAMPS := [
 	[Vector3(28.2, 0.0, 19.4), Vector3(28.2, FLOOR, 13.9), 2.0, DECK, "steps"],
+	# 거점 A 옆에서 옥상으로 곧장: 옥상이 막다른 길 끝의 자리가 아니라 거점을 치고 지키는 길이 된다.
+	[Vector3(26.1, 0.0, 2.3), Vector3(26.1, FLOOR, 7.8), 2.0, DECK, "steps"],
 	[Vector3(-14.0, 0.0, 23.4), Vector3(-14.0, FLOOR, 18.0), 2.2, DECK, "steps"],
 	[Vector3(7.4, 0.0, 3.6), Vector3(12.8, FLOOR, 3.6), 1.8, DECK, "steps"],
 	# 배수로로 내려가는 비탈: 남쪽 끝, 서쪽 마당에서 거점 B로, 가운데 마당에서 거점 B로, 가운데 마당에서 배수로로
@@ -232,6 +234,8 @@ const HALF_SPAWNS := [
 const HOME_ZONE := Vector3(23.0, 0.0, 5.4)
 const EAST_HILL := Vector3(21.0, 0.0, 1.6)
 const BASIN := Vector3(0.0, DITCH, 0.0)
+## 폭탄전: 탱크 마당의 배관 길 옆, 펌프실의 북쪽 문 안. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-17.4, 0.0, 5.2), Vector3(17.0, 0.0, 9.8)]
 ## 하드포인트: 증류탑 밑의 배수로, 남쪽 탱크 마당, 북쪽 탱크 마당, 서쪽 마당, 동쪽 마당.
 const HILLS := [
 	BASIN, Vector3(-22.0, 0.0, 11.0), Vector3(22.0, 0.0, -11.0), Vector3(-21.0, 0.0, -1.6),
@@ -267,6 +271,8 @@ func _init() -> void:
 	home_zone = HOME_ZONE
 	center_zone = BASIN
 	hills = HILLS
+	bomb_sites = BOMB_SITES
+	byways = ["S TERRACE", "S TANKS", "S PUMP YARD"]
 	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
 	center_nodes = CENTER_NODES + Nav.CENTER

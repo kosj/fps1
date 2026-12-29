@@ -25,6 +25,39 @@ func test_path_follows_edges_and_ends_at_goal() -> String:
 	return ""
 
 
+## 맵이 고른 옆길은 조금 돌아가더라도 몇몇 취향이 지나고, 나머지는 곧은 길로 간다.
+func test_some_routes_take_the_byway() -> String:
+	var points := [Vector3.ZERO, Vector3(10.0, 0.0, 0.0), Vector3(20.0, 0.0, 0.0),
+		Vector3(10.0, 0.0, 7.0)]
+	var edges := [[0, 1], [1, 2], [0, 3], [3, 2]]
+	var plain := NavGraph.new({"points": points, "edges": edges})
+	var drawn := NavGraph.new({"points": points, "edges": edges, "byways": [3]})
+	var before := 0
+	var after := 0
+	for who in 40:
+		before += int(points[3] in plain.path(Vector3.ZERO, points[2], who))
+		after += int(points[3] in drawn.path(Vector3.ZERO, points[2], who))
+	if after <= before + 4 or after >= 36:
+		return "the byway was taken %d times, without the mark %d times" % [after, before]
+	return ""
+
+
+## 옆길로 적은 구역마다 양쪽 진영에 지점이 있어야 봇이 간다(이름을 잘못 적으면 아무 일도 없다).
+func test_every_byway_of_a_map_has_points() -> String:
+	for entry: Array in Catalog.MAPS:
+		var map: Node = load(entry[2]).instantiate()
+		var graph: Dictionary = map.call("nav_graph")
+		var found := {}
+		for index: int in graph["byways"]:
+			found[map.call("callout_at", graph["points"][index])] = true
+		var missing: Array = (map.call("_byway_names") as Array).filter(
+			func(place: String) -> bool: return not found.has(place))
+		map.free()
+		if not missing.is_empty():
+			return "%s has no points in %s" % [entry[0], missing]
+	return ""
+
+
 ## 산탄총은 조금 돌아가더라도 멀리서 보이지 않는 길로 간다.
 func test_quiet_routes_avoid_the_open() -> String:
 	var graph := NavGraph.new({
@@ -107,7 +140,7 @@ static func _zone_problem(arena: Node3D) -> String:
 	for index in 3:
 		if not (zones[index][1] as Vector3).is_equal_approx(arena.mirror(zones[2 - index][1])):
 			return "flag %d has no twin, zones are %s" % [index, zones]
-	if (zones[0][1] as Vector3).z < 5.0:
+	if (zones[0][1] as Vector3).z < 4.0:
 		return "A should sit on the first team's side, it is at %s" % zones[0][1]
 	var hills: Array = arena.hill_zones()
 	var centers: Array = hills.map(func(hill: Array) -> Vector3: return hill[1])

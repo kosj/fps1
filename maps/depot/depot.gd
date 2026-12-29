@@ -79,7 +79,7 @@ const HALF_OBJECTS := [
 	[Vector3(-24.5, 1.05, 6.5), Vector3(3.0, 0.3, 7.0), "planks"],
 	[Vector3(-24.5, 0.45, 6.5), Vector3(3.0, 0.9, 7.0), BOGIE],
 	[Vector3(-17.2, 0.6, 14.6), Vector3(2.0, 1.2, 2.0), "crate", 24.0],
-	[Vector3(-20.6, 0.5, 9.4), Vector3(1.4, 1.0, 1.4), "barrels"],
+	[Vector3(-20.6, 0.6, 9.4), Vector3(2.0, 1.2, 2.0), "crate", -14.0],
 	[Vector3(-16.4, 1.25, 7.6), Vector3(3.0, 2.5, 1.5), CONTAINER, 18.0],
 	[Vector3(-16.0, 1.25, 21.5), Vector3(3.0, 2.5, 1.5), CONTAINER, -22.0],
 	[Vector3(-27.6, 0.5, 9.0), Vector3(3.0, 1.0, 0.6), "barrier"],
@@ -106,7 +106,7 @@ const HALF_OBJECTS := [
 	[Vector3(21.8, 0.6, 18.2), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(15.4, 0.6, 19.6), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(20.4, 1.25, 22.8), Vector3(3.0, 2.5, 1.5), CONTAINER],
-	[Vector3(22.0, 0.5, 12.2), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(20.4, 0.6, 12.4), Vector3(3.0, 1.2, 1.2), "crate"],
 	# 중이층: 북쪽 갑판과 동쪽 갑판, 그 위의 짐
 	[Vector3(21.0, FLOOR - 0.125, 8.3), Vector3(17.6, 0.25, 4.2), DECK],
 	[Vector3(27.2, FLOOR - 0.125, 14.5), Vector3(5.2, 0.25, 8.2), DECK],
@@ -211,13 +211,17 @@ const HALF_SPAWNS := [
 	[Vector3(23.4, 0.1, 28.4), 0.0, 2],
 	[Vector3(28.0, 0.1, 29.0), 0.0, 2],
 ]
-## 거점 A는 창고 안이다: 상대 창고(C)로 가는 길은 우리 야적장을 지나므로 양쪽 옆이 모두 쓰인다.
-const HOME_ZONE := Vector3(20.0, 0.0, 15.5)
+## 거점 A는 창고 안의 북쪽 셔터 앞이다: 상대는 야적장에서 셔터로, 우리는 남쪽 문과 사무실에서 온다. 중이층의
+## 동쪽 갑판이 거점을, 북쪽 창이 셔터로 오는 길을 내려다본다. 창고 한가운데(z 15.5)는 상대에게서 너무 멀어
+## 싸움이 거점 B에만 몰렸다.
+const HOME_ZONE := Vector3(18.4, 0.0, 9.0)
 ## 하드포인트: 갠트리, 남쪽 야적장, 북쪽 야적장, 북쪽 창고, 남쪽 창고(가운데 쪽 문 앞, 중이층 밑).
 const HILLS := [
 	Vector3.ZERO, Vector3(-19.0, 0.0, 12.0), Vector3(19.0, 0.0, -12.0), Vector3(-18.4, 0.0, -9.0),
-	Vector3(18.4, 0.0, 9.0),
+	HOME_ZONE,
 ]
+## 폭탄전: 철길 야적장의 평판화차 옆, 창고의 북쪽 셔터 안. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-21.0, 0.0, 7.6), Vector3(18.0, 0.0, 8.0)]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
@@ -244,6 +248,8 @@ func _init() -> void:
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
+	bomb_sites = BOMB_SITES
+	byways = ["S MEZZANINE"]
 	half_nodes = HALF_NODES + Nav.POINTS
 	center_nodes = CENTER_NODES + Nav.CENTER
 	links = Nav.LINKS
@@ -283,6 +289,7 @@ static func _warehouse() -> Array:
 	]))
 	boxes.append_array(Walls.wall("x", HOUSE_NORTH, HOUSE_WEST, 30.0, y, SHEET, [
 		[14.4, 16.6, FLOOR + 1.0, FLOOR + 2.2], [17.0, 21.0, 0.0, 2.7],
+		[18.2, 21.2, FLOOR + 1.0, FLOOR + 2.1],
 		[22.5, 24.7, FLOOR, FLOOR + 2.4], [26.4, 28.8, 0.0, 2.4],
 	]))
 	boxes.append_array(Walls.wall("x", HOUSE_SOUTH, HOUSE_WEST, 30.0, y, SHEET, [

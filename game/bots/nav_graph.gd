@@ -25,6 +25,8 @@ const CLIMB_COST := 0.5
 const STAY_LOW_COST := 1.3
 ## 모든 비용에 곱한다. A*의 남은 거리 추정이 실제 비용보다 커지면(비용 1 미만) 싼 길을 놓친다.
 const COST_SCALE := 1.0 / CLIMB_COST
+## 이만큼마다 한 취향은 맵이 고른 옆길(byways)을 일부러 지나간다: 그 지점을 높은 길만큼 싸게 친다.
+const ASIDE_EVERY := 2
 ## 목적지가 이 칸(m) 안에서 움직이는 동안은 같은 취향으로 길을 찾는다.
 const GOAL_CELL := 8.0
 ## 눈에 띄지 않는 길(quiet)의 취향 수와, 보통만큼 트인 지점을 이만큼 더 먼 것으로 치는 배수.
@@ -41,7 +43,8 @@ var _query := PhysicsRayQueryParameters3D.new()
 var _world: World3D
 
 
-## graph는 {"points": 지점 목록, "edges": 연결된 지점 번호 쌍 목록, "drops": 한쪽 길 [위, 아래] 목록}.
+## graph는 {"points": 지점 목록, "edges": 연결된 지점 번호 쌍 목록, "drops": 한쪽 길 [위, 아래] 목록,
+## "byways": 옆길의 지점 번호 목록(없어도 된다)}.
 func _init(graph: Dictionary, world: World3D = null) -> void:
 	_world = world
 	_links = graph
@@ -57,6 +60,9 @@ func _init(graph: Dictionary, world: World3D = null) -> void:
 			if (_points[index] as Vector3).y > HIGH_GROUND:
 				cost *= high_cost
 			costs.append(cost * COST_SCALE)
+		if taste % ASIDE_EVERY == 0:
+			for index: int in graph.get("byways", []):
+				costs[index] = 1.0
 		_graphs.append(_connect(costs))
 
 
