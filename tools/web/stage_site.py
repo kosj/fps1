@@ -41,7 +41,7 @@ KEEP = 3
 BACKDROP = Path("game/ui/maps/backdrop.jpg")
 # 압축해서 보내는 크기의 한도: 첫 화면까지, 맵 하나, 첫 화면부터 첫 경기까지(시작 + 병사와 총 + 가장 큰 맵),
 # 뒤에서 받는 것.
-BUDGET_MB = {"boot": 14.5, "map": 14.0, "first match": 34.0, "later": 14.0}
+BUDGET_MB = {"boot": 14.5, "map": 14.0, "first match": 36.0, "later": 14.0}
 # 페이지는 시작 팩을 <이름>.pck로 미리 받아 두고, 엔진이 시작하기 전까지 기다린다. 맵 팩은 게임이
 # window.fps1.fetch로 부탁할 때, 나머지는 background가 하나씩 받는다(game/core/asset_pack.gd). print는 서버와 견주는
 # 내용 지문이다(game/net/content_print.gd). lightest는 받을 것이 가장 적은 맵: 처음 온 사람에게 먼저 고른다.

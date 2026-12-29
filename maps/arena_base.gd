@@ -45,6 +45,7 @@ var center_boxes: Array = []
 ## 둥근 구조물(탱크, 탑): [바닥 중심, 반지름, 높이, 재질 종류, (선택) 돌린 짝의 종류].
 var half_rounds: Array = []
 ## 걸어 오르는 계단과 비탈: [낮은 끝 가운데, 높은 끝 가운데, 너비, 재질 종류, "steps" 또는 "slope"].
+## 종류가 _unseen으로 끝나면 충돌만 있다(Outpost의 눈 비탈).
 var half_ramps: Array = []
 ## 난간: [시작, 끝](바닥판 높이의 점). 사람만 막고 총알과 시야는 지나간다.
 var half_rails: Array = []
@@ -365,7 +366,8 @@ func _show_round(base: Vector3, radius: float, height: float, kind: String) -> v
 
 ## 계단 또는 비탈. 충돌은 매끈한 비탈 하나라 걸릴 턱이 없고, 모양만 계단이다.
 func add_ramp(low: Vector3, high: Vector3, width: float, kind: String, style: String) -> void:
-	layout_boxes.append_array(Kit.add_ramp(self, low, high, width, Surfaces.material(kind), style))
+	var look: Material = null if kind.ends_with(UNSEEN) else Surfaces.material(kind)
+	layout_boxes.append_array(Kit.add_ramp(self, low, high, width, look, style))
 
 
 ## 경기장 밖 건물(보이기만 하고 충돌은 없다). 각 항목은 [중심, 크기].

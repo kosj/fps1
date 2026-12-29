@@ -4,9 +4,13 @@
 좌표: 총구가 +Y, 위가 +Z, 폭이 X (GLB로 내보내면 Godot에서 총구가 -Z, 위가 +Y).
 원점은 방아쇠 위 총열 축 근처. 부품은 몸통(body), 탄창(mag), 움직이는 부품(action)으로 나눈다.
 
-표면은 총 한 자루당 텍스처 세 장이다: 색, AO·러프니스·메탈릭, 노멀. 블렌더는 자리·모서리·가림 같은 지도와
+표면은 총 한 자루당 텍스처 세 장이다: 색, AO·러프니스·메탈릭, 노멀. 블렌더는 자리·법선·모서리·가림 같은 지도와
 모서리를 1~2 mm 둥글린 노멀(Bevel 셰이더)만 굽고, 색과 결과 각인은 gun_paint.py가 그 위에 칠한다.
-재질의 이름과 색도 gun_paint.py의 LOOK에 있다.
+재질의 이름과 색도 gun_paint.py의 LOOK에 있다. 나사 구멍, 이음선, 미끄럼 홈 같은 잔 모양은 stamp()로 적어 두면
+삼각형 없이 노멀과 색에 찍힌다(gun_stamps.py). 스치는 자리와 그을음은 zone()으로 적는다.
+
+펼칠 때는 눈에 가까운 면일수록 텍스처를 크게 준다(_weights): 정조준하면 눈앞에 오는 리시버 뒤와 레일, 개머리판
+위가 멀리 있는 총열보다 서너 배 촘촘하다. 다른 부품에 완전히 묻힌 면은 지운다(_drop_buried).
 """
 import json
 import math
@@ -15,7 +19,9 @@ import os
 import bpy  # bmesh, mathutils보다 먼저 읽어야 한다(파이썬 모듈 bpy)
 import bmesh
 import numpy as np
+from bpy_extras import mesh_utils
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 import gun_paint
 
@@ -46,6 +52,21 @@ class Gun:
         self.cutters = []
         self.hinges = {}
         self.labels = []
+        # 칠하기에 넘기는 것(gun_paint.paint): 찍을 모양, 닳음·그을음 자리, 총마다 다른 재질의 색, 나뭇결.
+        self.stamps = []
+        self.zones = []
+        self.looks = {}
+        self.grain = {}
+        # 눈의 자리(정조준, 허리에서)와 그만큼의 무게: 가까운 면에 텍스처를 크게 준다.
+        self.eyes = [((0.0, -0.2, 0.0825), 1.6), ((-0.17, -0.3, 0.17), 1.0)]
+
+    def stamp(self, kind, side, at, **spec):
+        """면에 작은 모양을 찍는다(gun_stamps.py의 KINDS). at은 그 면의 좌표, plane은 면의 높이."""
+        self.stamps.append({"kind": kind, "side": side, "at": list(at), **spec})
+
+    def zone(self, kind, at, r, k=1.0):
+        """닳음(rub), 그을음(soot), 열(heat)의 자리. at의 None인 축은 재지 않는다."""
+        self.zones.append({"kind": kind, "at": list(at), "r": r, "k": k})
 
     def _finish(self, bm, mat, group, bevel, smooth=False, segments=0):
         mesh = bpy.data.meshes.new("part")
@@ -167,21 +188,47 @@ class Gun:
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
         return self._finish(bm, mat, group, bevel, smooth=smooth)
 
-    def screw(self, y, z, x, radius=0.0028, axis="x", mat="steel", group="body", slot=True):
-        """옆면의 나사·핀 머리(돔). x는 면의 위치(+면 바깥쪽으로 솟는다). 홈은 노멀 맵 대신 작은 홈 상자."""
+    def loft(self, stations, mat, group="body", seg=20, bevel=0.0, x=0.0, smooth=True):
+        """둥근 단면을 차례로 이은 몸통(손잡이, 개머리판, 나무 덮개). 칸마다 (한쪽 끝 (y, z), 다른 쪽 끝 (y, z),
+        폭의 절반, 네모진 정도[, 쏠림]): 두 끝을 지름으로 하는 초타원이다. 네모진 정도 2는 타원, 4는 둥근 네모.
+        쏠림이 +면 첫째 끝 쪽이 도톰하다. 양 끝은 막는다."""
+        bm = bmesh.new()
+        rings = []
+        for first, second, half, power, *rest in stations:
+            lean = rest[0] if rest else 0.0
+            cy, cz = (first[0] + second[0]) / 2, (first[1] + second[1]) / 2
+            uy, uz = (first[0] - second[0]) / 2, (first[1] - second[1]) / 2
+            ring = []
+            for i in range(seg):
+                t = 2.0 * math.pi * i / seg
+                c, s = math.cos(t), math.sin(t)
+                u = math.copysign(abs(c) ** (2.0 / power), c)
+                v = math.copysign(abs(s) ** (2.0 / power), s) * (1.0 + lean * u)
+                ring.append(bm.verts.new((x + v * half, cy + u * uy, cz + u * uz)))
+            rings.append(ring)
+        bm.faces.new(rings[0])
+        bm.faces.new(list(reversed(rings[-1])))
+        for a, b in zip(rings, rings[1:]):
+            for i in range(seg):
+                j = (i + 1) % seg
+                bm.faces.new((a[j], a[i], b[i], b[j]))
+        return self._finish(bm, mat, group, bevel, smooth=smooth)
+
+    def screw(self, y, z, x, radius=0.0028, axis="x", mat="steel", group="body", slot=True,
+              drive="hex", worn=0.4):
+        """옆면의 나사(slot)나 핀 머리. x는 면의 위치(+면 바깥쪽으로 솟는다). 머리는 낮은 원판이고, 육각 구멍이나
+        송곳 자국은 노멀 맵에 찍는다."""
         out = 1.0 if x >= 0 else -1.0
-        pts = [(0.0, radius), (0.0007, radius), (0.0013, radius * 0.75), (0.0017, 0.0)]
+        pts = [(0.0, radius), (0.0008, radius), (0.0012, radius * 0.86), (0.0012, 0.0)]
         if axis == "x":
             head = self.lathe([(x + out * p, r) for p, r in pts], mat, group, seg=12, axis="x",
                               center=(0.0, y, z))
-        else:
-            head = self.lathe([(z + p, r) for p, r in pts], mat, group, seg=12, axis="y",
-                              center=(x, y, 0.0))
-        if slot and axis == "x":
-            cutter = self.cutter_box(y - radius, y + radius, z - 0.00035, z + 0.00035,
-                                     x + out * 0.0011, x + out * 0.003)
-            self.cut(head, [cutter])
-        return head
+            self.stamp("screw" if slot else "pin", "r" if out > 0 else "l", (y, z), r=radius * 0.90,
+                       plane=x + out * 0.0012, drive=drive, worn=worn, tolerance=0.0009,
+                       turn=(y * 97.0 + z * 53.0) % 1.0)
+            return head
+        return self.lathe([(z + p, r) for p, r in pts], mat, group, seg=12, axis="y",
+                          center=(x, y, 0.0))
 
     def label(self, text, y, z, x, width, height, ink="etch", mat="metal", group="body", bold=False):
         """옆면에 각인을 찍는다: 면(x, 부호가 어느 쪽인지)에서 0.15 mm 뜬 얇은 판이고, 글자는 gun_paint.py가
@@ -224,6 +271,18 @@ class Gun:
         for v in bm.verts:
             v.co = Vector((x0 if v.co.x < 0 else x1, y0 if v.co.y < 0 else y1,
                            z0 if v.co.z < 0 else z1))
+        return self._cutter(bm)
+
+    def cutter_poly(self, pts, x0, x1):
+        """옆모습 다각형 (y, z)을 x0에서 x1까지 돌출한 자르개(비스듬히 깎을 때)."""
+        bm = bmesh.new()
+        a = [bm.verts.new((x0, y, z)) for y, z in pts]
+        b = [bm.verts.new((x1, y, z)) for y, z in pts]
+        bm.faces.new(a)
+        bm.faces.new(list(reversed(b)))
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            bm.faces.new((a[j], a[i], b[i], b[j]))
         return self._cutter(bm)
 
     def cutter_slot(self, y0, y1, z, half_height, x0, x1, seg=8, axis="x"):
@@ -279,26 +338,76 @@ class Gun:
                 bpy.ops.object.modifier_move_to_index(modifier=mod.name, index=0)
         return obj
 
-    def rail(self, y0, y1, z, width=0.021, mat="metal", group="body"):
-        """피카티니 레일: 비스듬한 옆면의 바닥(단면 돌출) 위에 이빨을 10 mm 간격으로 늘어놓는다.
-        윗면은 z + 0.0085."""
-        half = width / 2
-        base = self.prism(y0, y1, [(-half * 0.7, z), (half * 0.7, z), (half * 0.7, z + 0.0015),
-                                   (half, z + 0.003), (half * 0.86, z + 0.0045),
-                                   (-half * 0.86, z + 0.0045), (-half, z + 0.003),
-                                   (-half * 0.7, z + 0.0015)], mat, group, bevel=0.0)
-        base["tone"] = 0.0
-        y = y0 + 0.003
-        while y + 0.0055 < y1:
-            tooth = self.prism(y, y + 0.0048, [(-half, z + 0.0045), (half, z + 0.0045),
-                                               (half * 0.93, z + 0.0085),
-                                               (-half * 0.93, z + 0.0085)],
-                               mat, group, bevel=0.0006, segments=1)
-            tooth["tone"] = 0.0
+    def plan(self, pts, z0, z1, mat, group="body", bevel=0.0012, segments=0):
+        """위에서 본 다각형 [(x, y), ...]을 z0에서 z1까지 돌출한다(장전 손잡이 같은 납작한 부품)."""
+        bm = bmesh.new()
+        a = [bm.verts.new((x, y, z0)) for x, y in pts]
+        b = [bm.verts.new((x, y, z1)) for x, y in pts]
+        bm.faces.new(list(reversed(a)))
+        bm.faces.new(b)
+        for i in range(len(pts)):
+            j = (i + 1) % len(pts)
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+        return self._finish(bm, mat, group, bevel, segments=segments)
+
+    def rail(self, y0, y1, z, width=0.0212, mat="metal", group="body"):
+        """피카티니 레일(MIL-STD-1913의 단면): 옆이 45도로 나왔다 들어가고, 폭 5.2 mm 깊이 3 mm의 홈이 10 mm
+        간격으로 지난다. 윗면은 z + 0.0085."""
+        half, neck, top = width / 2, width / 2 - 0.00274, z + 0.0085
+        base = self.prism(y0, y1, [(-neck, z), (neck, z), (neck, z + 0.0028), (half, z + 0.0055),
+                                   (-half, z + 0.0055), (-neck, z + 0.0028)], mat, group, bevel=0.0)
+        base["tone"] = 0.35
+        y = y0 + 0.0002
+        while y + 0.0046 < y1:
+            tooth = self.prism(y, y + 0.0048, [(-half, z + 0.0054), (half, z + 0.0054), (half, z + 0.0059),
+                                               (neck, top), (-neck, top), (-half, z + 0.0059)],
+                               mat, group, bevel=0.0005, segments=1)
+            tooth["tone"] = 0.5
             y += 0.01
+        # 끼웠다 뺀 자국: 이빨의 윗모서리가 고르게 닳는다.
+        self.zone("rub", (0.0, None, top + 0.0005), 0.0125, 0.50)
+
+    def _drop_buried(self, objs):
+        """같은 그룹의 다른 부품 속에 완전히 묻힌 면을 지운다. 삼각형과 텍스처를 보이는 면에 쓴다."""
+        bpy.context.view_layer.update()
+        solids = []
+        for obj in objs:
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            bm.transform(obj.matrix_world)
+            closed = all(edge.is_manifold for edge in bm.edges) and len(bm.faces) > 3
+            if closed and not obj.get("label"):
+                points = [v.co for v in bm.verts]
+                low = Vector((min(p[i] for p in points) for i in range(3)))
+                high = Vector((max(p[i] for p in points) for i in range(3)))
+                solids.append((obj, BVHTree.FromBMesh(bm), low, high))
+            bm.free()
+        gone = 0
+        for obj in objs:
+            if obj.get("label"):
+                continue
+            others = [solid for solid in solids if solid[0] is not obj]
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            turn = obj.matrix_world.to_3x3()
+            dead = []
+            for face in bm.faces:
+                middle, out = obj.matrix_world @ face.calc_center_median(), (turn @ face.normal).normalized()
+                spots = [middle] + [middle.lerp(obj.matrix_world @ v.co, 0.93) for v in face.verts]
+                spots += [spots[1 + i].lerp(spots[1 + (i + 1) % len(face.verts)], 0.5)
+                          for i in range(len(face.verts))]
+                if all(_inside(spot + out * 0.00025, others) for spot in spots):
+                    dead.append(face)
+            gone += len(dead)
+            if len(dead) < len(bm.faces):
+                bmesh.ops.delete(bm, geom=dead, context="FACES")
+                bm.to_mesh(obj.data)
+            bm.free()
+        return gone
 
     def build(self):
         result = {}
+        gone = 0
         for group, objs in self.parts.items():
             if not objs:
                 continue
@@ -322,6 +431,7 @@ class Gun:
                 layer.data.foreach_set("color", tag * len(obj.data.loops))
                 angle = math.radians(60 if obj["smooth"] else 32)
                 bpy.ops.object.shade_smooth_by_angle(angle=angle)
+            gone += self._drop_buried(objs)
             bpy.ops.object.select_all(action="DESELECT")
             for obj in objs:
                 obj.select_set(True)
@@ -343,7 +453,10 @@ class Gun:
             bpy.data.objects.remove(cutter)
         self.cutters = []
         root = bpy.data.objects.new(self.name, None)
-        root["labels"] = json.dumps(self.labels)
+        root["paint"] = json.dumps({"labels": self.labels, "stamps": self.stamps, "zones": self.zones,
+                                    "looks": self.looks, "grain": self.grain})
+        root["eyes"] = json.dumps(self.eyes)
+        print("BURIED", self.name, gone, flush=True)
         bpy.context.scene.collection.objects.link(root)
         for obj in result.values():
             obj.parent = root
@@ -365,6 +478,28 @@ EDGE_ROUND = 0.0013
 EDGE_WORN = 0.0024
 ## 각인과 조준점의 UV를 이만큼 크게 잡는다.
 FINE = {"label": 2.6, "glow": 3.0}
+
+
+def _inside(point, solids):
+    """점이 어느 부품 속에 있는지: 두 방향으로 쏜 광선이 모두 홀수 번 만나면 속이다."""
+    for _obj, tree, low, high in solids:
+        if not all(low[i] < point[i] < high[i] for i in range(3)):
+            continue
+        odd = True
+        for way in (Vector((0.31, 0.87, 0.38)).normalized(), Vector((-0.52, -0.33, 0.79)).normalized()):
+            start, hits = point.copy(), 0
+            while hits < 64:
+                found = tree.ray_cast(start, way)
+                if found[0] is None:
+                    break
+                hits += 1
+                start = found[0] + way * 1e-5
+            if hits % 2 == 0:
+                odd = False
+                break
+        if odd:
+            return True
+    return False
 
 
 def _tone(obj, mat):
@@ -412,31 +547,69 @@ def texture(root, name, work):
     """부품 전체를 한 UV에 펼치고, 구운 지도 위에 재질을 칠해(gun_paint.py) 재질 하나로 바꾼다.
     구운 지도는 work에 남긴다. 거기서 다시 칠하기만 하려면 repaint()를 쓴다."""
     meshes = [o for o in root.children if o.type == "MESH"]
-    _unwrap(meshes)
+    _unwrap(meshes, json.loads(root["eyes"]))
     _densities(meshes)
     maps = _bake(meshes, name)
-    np.savez(os.path.join(work, name + "_maps.npz"), **maps)
-    with open(os.path.join(work, name + "_labels.json"), "w", encoding="utf-8") as file:
-        json.dump(root["labels"], file)
+    _keep(os.path.join(work, name + "_maps.npz"), maps)
+    with open(os.path.join(work, name + "_paint.json"), "w", encoding="utf-8") as file:
+        file.write(root["paint"])
     for obj in meshes:
         obj.data.materials.clear()
         for layer in ("tag", "density"):
             obj.data.attributes.remove(obj.data.attributes[layer])
     gather(root)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(work, name + ".blend"))
-    dress(meshes, name, maps, json.loads(root["labels"]))
+    dress(meshes, name, maps, json.loads(root["paint"]))
 
 
-def repaint(name, work):
-    """앞서 구운 지도로 색만 다시 칠한다(몇 초). 총의 뿌리를 돌려준다."""
+def _keep(path, maps):
+    """구운 지도를 눌러 담는다(한 자루에 수십 MB). 자리는 0.1 mm까지 있어야 해서 32비트로, 나머지는 16비트로 둔다."""
+    wide = {"edge": 1, "shade": 1}
+    out = {kind: data.astype(np.float32 if kind in ("place", "texels") else np.float16)[..., :wide.get(kind, 4)]
+           if data.ndim == 3 else data.astype(np.float32) for kind, data in maps.items()}
+    np.savez_compressed(path, **out)
+
+
+def _kept(path):
+    return {kind: data.astype(np.float32) for kind, data in np.load(path).items()}
+
+
+def repaint(name, work, fresh=None):
+    """앞서 구운 지도로 색만 다시 칠한다(몇 초). 총의 뿌리를 돌려준다. fresh는 새로 지은 총의 칠할 거리."""
     bpy.ops.wm.open_mainfile(filepath=os.path.join(work, name + ".blend"))
     root = bpy.data.objects[name]
-    maps = dict(np.load(os.path.join(work, name + "_maps.npz")))
-    dress([o for o in root.children if o.type == "MESH"], name, maps, json.loads(root["labels"]))
+    maps = _kept(os.path.join(work, name + "_maps.npz"))
+    # 찍을 모양과 닳는 자리는 지금의 코드에서 다시 읽는다(모델을 새로 짓지 않고 표면만 고칠 수 있다).
+    with open(os.path.join(work, name + "_paint.json"), encoding="utf-8") as file:
+        spec = json.load(file)
+    dress([o for o in root.children if o.type == "MESH"], name, maps, fresh or spec)
     return root
 
 
-def _unwrap(meshes):
+def _weights(obj, eyes):
+    """UV 조각마다 텍스처를 얼마나 크게 줄지: 눈에서 가깝고 눈을 마주 보는 면일수록 크다."""
+    mesh = obj.data
+    turn = obj.matrix_world
+    shift = Vector(obj.get("offset", (0.0, 0.0, 0.0)))
+    out = []
+    for island in mesh_utils.mesh_linked_uv_islands(mesh):
+        area = sum(mesh.polygons[i].area for i in island) or 1e-12
+        best = 0.0
+        for index in island:
+            poly = mesh.polygons[index]
+            middle = turn @ poly.center - shift
+            value = 0.0
+            for eye, gain in eyes:
+                way = Vector(eye) - middle
+                away = max(way.length, 0.10)
+                facing = max(poly.normal.dot(way) / max(way.length, 1e-6), 0.0)
+                value = max(value, gain * (0.30 + 0.70 * facing) / away)
+            best += value * poly.area
+        out.append((island, best / area))
+    return out
+
+
+def _unwrap(meshes, eyes):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in meshes:
         obj.select_set(True)
@@ -445,6 +618,14 @@ def _unwrap(meshes):
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.003)
     bpy.ops.object.mode_set(mode="OBJECT")
+    for obj in meshes:
+        uv = obj.data.uv_layers.active.data
+        for island, weight in _weights(obj, eyes):
+            grow = min(max((weight / 2.6) ** 0.62, 0.62), 1.75)
+            loops = [i for index in island for i in obj.data.polygons[index].loop_indices]
+            middle = sum((uv[i].uv for i in loops), Vector((0, 0))) / len(loops)
+            for i in loops:
+                uv[i].uv = middle + (uv[i].uv - middle) * grow
     glowing = [gun_paint.NAMES.index(kind) for kind in gun_paint.GLOWING]
     for obj in meshes:
         tags = _face_values(obj, "tag")
@@ -513,7 +694,7 @@ def _bake(meshes, name):
     density.attribute_name = "density"
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
     ao.inputs["Distance"].default_value = 0.025
-    ao.samples = 10
+    ao.samples = 14
     # 모서리: 둥글린 노멀과 실제 노멀이 어긋나는 곳. (Pointiness는 면이 큰 모델에서 면 전체를 모서리로 잡는다.)
     rounded = nt.nodes.new("ShaderNodeBevel")
     rounded.samples = 8
@@ -536,9 +717,10 @@ def _bake(meshes, name):
         obj.data.materials.append(mat)
         obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
     maps = {}
-    plan = (("place", geometry.outputs["Position"], 1), ("tag", tag.outputs["Color"], 1),
-            ("texels", density.outputs["Fac"], 1), ("edge", edge.outputs[0], 2),
-            ("shade", ao.outputs["AO"], 2), ("normal", None, 4))
+    plan = (("place", geometry.outputs["Position"], 1), ("facing", geometry.outputs["Normal"], 1),
+            ("tag", tag.outputs["Color"], 1),
+            ("texels", density.outputs["Fac"], 1), ("edge", edge.outputs[0], 1),
+            ("shade", ao.outputs["AO"], 1), ("normal", None, 2))
     for kind, socket, samples in plan:
         image = bpy.data.images.new(f"{name}_{kind}", BIG, BIG, alpha=True, float_buffer=True)
         image.colorspace_settings.name = "Non-Color"
@@ -571,9 +753,9 @@ def _bake(meshes, name):
     return maps
 
 
-def dress(meshes, name, maps, labels):
+def dress(meshes, name, maps, spec):
     """칠한 그림 세 장으로 재질을 만들어 모든 부품에 입힌다."""
-    pictures = gun_paint.paint(maps, labels, OUTPUT)
+    pictures = gun_paint.paint(maps, spec, OUTPUT)
     images = {}
     for mode, picture in pictures.items():
         image = bpy.data.images.new(f"{name}_{mode}", OUTPUT, OUTPUT, alpha=False)
@@ -605,6 +787,34 @@ def dress(meshes, name, maps, labels):
         obj.data.materials.clear()
         obj.data.materials.append(final)
         obj.data.polygons.foreach_set("material_index", [0] * len(obj.data.polygons))
+
+
+def triangles(root):
+    total = 0
+    for obj in root.children:
+        if obj.type == "MESH":
+            obj.data.calc_loop_triangles()
+            total += len(obj.data.loop_triangles)
+    return total
+
+
+def slim(root, limit=24000):
+    """삼각형이 한도를 넘으면 가장 큰 부품에서 티 나지 않는 변(구멍을 뚫으며 생긴 납작한 조각)부터 합친다."""
+    over = triangles(root) - limit
+    if over <= 0:
+        return
+    body = max((o for o in root.children if o.type == "MESH"), key=lambda o: len(o.data.loop_triangles))
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    less = body.modifiers.new("less", "DECIMATE")
+    less.ratio = 1.0 - (over + 60) / len(body.data.loop_triangles)
+    bpy.ops.object.modifier_apply(modifier=less.name)
+    weigh = body.modifiers.new("weighted", "WEIGHTED_NORMAL")
+    weigh.keep_sharp = True
+    bpy.ops.object.modifier_apply(modifier=weigh.name)
+    print("SLIM", root.name, over, "->", triangles(root))
 
 
 def icon(root, path):

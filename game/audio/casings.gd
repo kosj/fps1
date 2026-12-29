@@ -24,9 +24,10 @@ var _since := 0.0
 
 
 ## 한 발 쐈다. wait는 탄피가 나오기까지의 시간(초): 펌프와 노리쇠를 손으로 넘기는 총은 넘길 때 나온다.
-func fired(wait := 0.0) -> void:
+## fall을 주면 화면에 보이는 탄피가 바닥에 닿는 때이고, 음수면 어림한다.
+func fired(wait := 0.0, fall := -1.0) -> void:
 	_since = 0.0
-	var at := wait + FALL + randf_range(-JITTER, JITTER)
+	var at := fall if fall >= 0.0 else wait + FALL + randf_range(-JITTER, JITTER)
 	if _left.size() == MOST:
 		_left.remove_at(0)
 	if _left.is_empty() or at - _left[-1] >= GAP:

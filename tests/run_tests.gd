@@ -42,6 +42,8 @@ const SUITES := {
 	"din": preload("res://tests/test_din.gd"),
 	"callouts": preload("res://tests/test_callouts.gd"),
 	"casings": preload("res://tests/test_casings.gd"),
+	"recoil": preload("res://tests/test_recoil.gd"),
+	"gun_poses": preload("res://tests/test_gun_poses.gd"),
 	"soldier_voice": preload("res://tests/test_soldier_voice.gd"),
 	"audio": preload("res://tests/test_audio.gd"),
 	"custom": preload("res://tests/test_custom.gd"),
@@ -55,6 +57,7 @@ const SUITES := {
 	"shape_batch": preload("res://tests/test_shape_batch.gd"),
 	"map_merge": preload("res://tests/test_map_merge.gd"),
 	"sight": preload("res://tests/test_sight.gd"),
+	"gun_hold": preload("res://tests/test_gun_hold.gd"),
 	"content_print": preload("res://tests/test_content_print.gd"),
 	"peer_link": preload("res://tests/test_peer_link.gd"),
 	"governor": preload("res://tests/test_governor.gd"),
@@ -64,9 +67,13 @@ const SUITES := {
 	"prediction": preload("res://tests/test_prediction.gd"),
 	"look": preload("res://tests/test_look.gd"),
 	"layout": preload("res://tests/test_layout.gd"),
+	"covers": preload("res://tests/test_covers.gd"),
 	"spawns": preload("res://tests/test_spawns.gd"),
 	"gun_motion": preload("res://tests/test_gun_motion.gd"),
+	"fx": preload("res://tests/test_fx.gd"),
 	"soldier": preload("res://tests/test_soldier.gd"),
+	"falls": preload("res://tests/test_falls.gd"),
+	"gait": preload("res://tests/test_gait.gd"),
 }
 
 

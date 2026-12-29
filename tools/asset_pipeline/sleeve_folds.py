@@ -70,8 +70,8 @@ def folds():
         row += 1
     # 주름 사이를 비스듬히 잇는 잔주름과 천의 울퉁불퉁함.
     fine = 1.0 - np.abs(noise((22, 7), 31, 2)) * 2.4
-    height = height + 0.0007 * np.clip(fine, 0.0, 1.0) ** 2 * (0.6 + 0.4 * noise((5, 3), 8))
+    height = height + 0.0010 * np.clip(fine, 0.0, 1.0) ** 2 * (0.6 + 0.4 * noise((5, 3), 8))
     height = height + 0.0011 * noise((6, 3), 41, 2)
     # 소매 끝단에 물려 들어가는 곳은 납작하다.
     hold = np.clip((np.arange(LONG) + 0.5) / LONG * LENGTH / 0.010, 0.0, 1.0)
-    return 1.25 * ndimage.gaussian_filter(height, 1.2, mode=("wrap", "nearest")) * hold
+    return 1.6 * ndimage.gaussian_filter(height, 1.2, mode=("wrap", "nearest")) * hold

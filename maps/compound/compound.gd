@@ -215,6 +215,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]
 const CENTER_NODES := [Vector3.ZERO]
 
+## 한 번 튕긴 햇빛의 색과 세기: 모래와 흙벽에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.80, 0.66, 0.50)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -240,6 +242,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "desert"
 	# 해 질 녘 구름 하늘. 사진 속 해는 지평선 가까이 있지만 그림자가 너무 길지 않게 조명은 26도에서 비춘다.
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun, SUN_ELEVATION)
@@ -247,8 +250,9 @@ func _ready() -> void:
 	($Floor/Mesh as MeshInstance3D).material_override = Surfaces.material("ground")
 	build_arena(ARENA, BOUNDARY_HEIGHT, BRICK)
 	add_buildings(BACKDROP, "plaster_far")
-	var village := {"house": 34, "mast": 4, "palm": 30, "scrub": 60}
+	var village := {"house": 28, "mast": 4, "palm": 42, "scrub": 44}
 	Outskirts.add(self, village, ARENA * 0.5, 160.0, BACKDROP)
+	Dressing.add_far_view(self, "compound")
 	# 지붕 아래가 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(-5.0, 2.6, 0.0), Vector3(11.4, 2.6, 14.5)]:
 		for spot: Vector3 in [at, mirror(at)]:

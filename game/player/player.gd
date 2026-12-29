@@ -638,7 +638,8 @@ func _process(delta: float) -> void:
 	var aim := _shown_aim
 	view_model.aim_blend = aim
 	# 헛친 뒤에는 손이 돌아올 때까지 총이 반쯤 내려가 있다.
-	var recovers := _swings() and melee_cooldown < MELEE_COOLDOWN - MELEE_BUSY
+	var recovers := _swings() and melee_busy > MELEE_BUSY \
+		and melee_cooldown < MELEE_COOLDOWN - ViewModel.WHIFF_LOWER
 	view_model.sprint_target = 1.0 if _sprinting else (0.45 if recovers else 0.0)
 	view_model.move_speed = horizontal_speed()
 	view_model.on_floor = is_on_floor() and move_state == MoveState.NORMAL
@@ -838,6 +839,7 @@ func _update_footsteps(delta: float) -> void:
 	if _step_distance >= FOOTSTEP_DISTANCE:
 		_step_distance = 0.0
 		_play("step")
+		view_model.step()
 
 
 ## 미끄러지기·난간 넘기를 시작할 때와 땅에 내려설 때 소리를 낸다(예측을 다시 돌릴 때는 안 부른다).
@@ -873,6 +875,8 @@ func _build_view() -> void:
 	weapon.fired.connect(_on_fired)
 	weapon.hit_confirmed.connect(show_hit)
 	weapon.ammo_changed.connect(hud.set_ammo)
+	weapon.ammo_changed.connect(view_model.set_ammo)
+	view_model.action_moved.connect(_audio.action_moved)
 	weapon.reload_started.connect(_on_reload_started)
 	weapon.reload_finished.connect(_on_reload_finished)
 	weapon.reload_stopped.connect(_on_reload_stopped)
@@ -888,7 +892,7 @@ func _play(key: String, volume_offset_db := 0.0, pitch := 1.0) -> void:
 
 func _on_fired(kick_deg: Vector2) -> void:
 	view_model.kick(kick_deg)
-	_audio.shot(weapon.data)
+	_audio.shot(weapon.data, view_model.casing_fall())
 
 
 func _on_weapon_changed(data: Resource) -> void:

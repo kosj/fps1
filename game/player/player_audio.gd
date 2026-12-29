@@ -195,7 +195,8 @@ func set_weapon(data: Resource) -> void:
 			_make(WorldSound.stream(Table.shot_path(name, index)), _shot_db, 2, &"Own"))
 
 
-func shot(data: Resource) -> void:
+## fall은 쏜 뒤 탄피가 바닥에 닿기까지(초). 화면의 탄피가 튀는 때에 소리가 난다. 음수면 어림한다.
+func shot(data: Resource, fall := -1.0) -> void:
 	if _shots.is_empty():
 		return
 	# 산탄을 넣다가 쏘면 재장전이 끊긴다.
@@ -216,7 +217,16 @@ func shot(data: Resource) -> void:
 	var cycle := data.get("cycle_sound") as AudioStream
 	if cycle != null:
 		_later(CYCLE_DELAY, cycle)
-	_casings.fired(CYCLE_DELAY if cycle != null else 0.0)
+	_casings.fired(CYCLE_DELAY if cycle != null else 0.0, fall)
+
+
+## 처음 꺼낸 총의 노리쇠를 당기고(back) 놓는 소리. 그 총에 없는 소리면 내지 않는다.
+func action_moved(back: bool) -> void:
+	var gear: Dictionary = Table.GEAR.get(_gun, {})
+	for cue: String in ["rack", "pump", "open"] if back else ["slam", "close"]:
+		if gear.has(cue):
+			_reload_sound(WorldSound.stream(Table.path(gear[cue][0], 1, 0)))
+			return
 
 
 ## duration초짜리 재장전을 시작한다. empty는 탄창을 다 비운 채 시작했는지(노리쇠도 당긴다).

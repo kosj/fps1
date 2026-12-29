@@ -38,7 +38,7 @@ const HALF := [
 	["power_box", Vector3(7.2, 0.0, 39.75), 180.0],
 	["wall_pipes", Vector3(8.6, 0.0, 39.98), 180.0],
 	["wall_pipes", Vector3(-19.4, 0.0, 39.98), 180.0],
-	["crates_small", Vector3(-17.6, 0.0, 39.98), 180.0],
+	["yard/ammo_pile", Vector3(-17.4, 0.0, 39.98), 180.0],
 	["gas_bottles", Vector3(21.6, 0.0, 39.7), 180.0],
 	["hose_box", Vector3(17.4, 1.25, 39.98), 180.0],
 	["boards_lean", Vector3(-29.98, 0.0, 34.4), 90.0],
@@ -52,10 +52,10 @@ const HALF := [
 	["wall_lamp", Vector3(-29.98, 2.9, 5.0), 90.0],
 	# 컨테이너 위(손이 닿지 않는다)
 	["cable_reel", Vector3(-14.4, 2.6, 34.4), 20.0],
-	["tarp_pile", Vector3(2.0, 2.6, 34.6), 4.0, SAND],
+	["yard/tarp_load", Vector3(2.0, 2.6, 34.6), 4.0, SAND],
 	["pallet_stack", Vector3(5.0, 2.5, 21.2), 94.0],
 	["pipe_stack", Vector3(-11.0, 5.0, 14.5), 90.0],
-	["tarp_pile", Vector3(-11.0, 5.0, 21.6), 90.0, GREEN],
+	["yard/tarp_load", Vector3(-11.0, 5.0, 21.6), 90.0, GREEN],
 	["cartons", Vector3(-4.6, 2.5, 8.1), 32.0],
 	["ladder", Vector3(-21.98, 0.0, 38.4), 90.0],
 	# 철길 야적장
@@ -77,7 +77,7 @@ const HALF := [
 	["wall_lamp", Vector3(21.4, 2.7, 33.22), 0.0],
 	["pallet_lean", Vector3(27.4, 0.0, 33.24), 0.0],
 	["gas_bottles", Vector3(18.36, 0.0, 31.6), -90.0],
-	["crates_small", Vector3(23.6, 0.0, 26.24), 0.0],
+	["yard/rubble_heap", Vector3(23.4, 0.0, 26.24), 0.0],
 	["hose_box", Vector3(29.94, 1.25, 28.6), -90.0, Color(0.95, 0.5, 0.45)],
 	# 창고 안
 	["hose_box", Vector3(29.55, 1.25, 16.4), -90.0, Color(0.95, 0.5, 0.45)],

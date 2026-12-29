@@ -106,7 +106,7 @@ static func add_ramp(
 		for step in count:
 			boxes.append(_slice(low, run, along, width, rise, step, count))
 		add_box_batch(parent, boxes, material)
-	else:
+	elif material != null:
 		_add_wedge(parent, low, high, foot, side, material)
 	var slices: Array = []
 	for step in RAMP_SLICES:

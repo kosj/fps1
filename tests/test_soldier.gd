@@ -13,8 +13,8 @@ const Armory := preload("res://game/weapons/armory.gd")
 const TICK := 1.0 / 60.0
 const KNIFE := 5
 const PISTOL := 4
-const CLIPS := ["idle", "run_f", "run_l", "crouch_idle", "crouch_walk", "move/jump", "move/fall",
-	"move/slide"]
+const CLIPS := ["idle", "run_f", "run_l", "crouch_idle", "low_f", "low_l", "walk_f", "walk_b",
+	"sprint", "move/jump", "move/fall", "move/slide"]
 
 
 ## 동작 하나의 한 순간을 뼈대에 얹고, 그 위에 총을 쥐게 한다.
@@ -176,7 +176,8 @@ func test_a_gun_swapped_at_death_falls_from_the_hands() -> String:
 	_hold_at(avatar, "idle", 0.0)
 	avatar.set_weapon(PISTOL)
 	avatar._fall()
-	var from: float = avatar._gun_from.origin.y
+	avatar._lie(TICK)
+	var from: float = avatar._rifle.position.y
 	avatar.free()
 	return "" if from > 0.9 else "the new gun falls from %.2f m" % from
 
@@ -216,7 +217,9 @@ func test_sliding_starts_fast_and_does_not_flicker() -> String:
 ## 색을 못 가려도 편을 알 수 있다: 갑옷과 얼굴 가리개는 적만, 둥근 챙은 아군만 찬다. 왼손은 언제나 한 가지
 ## 모양만 보인다.
 func test_the_outline_tells_the_side() -> String:
-	var foe := (1 << AvatarLook.Part.ARMOR) | (1 << AvatarLook.Part.ENEMY)
+	var foe := (1 << AvatarLook.Part.ARMOR) | (1 << AvatarLook.Part.ENEMY) \
+		| (1 << AvatarLook.Part.HELMET)
+	var on_helmet := 1 << AvatarLook.Part.NIGHT_VISION
 	var friend := 1 << AvatarLook.Part.ALLY
 	var hands := (1 << AvatarLook.Part.LEFT_SUPPORT) | (1 << AvatarLook.Part.LEFT_WRAP)
 	for kit in AvatarLook.KITS.size():
@@ -225,8 +228,10 @@ func test_the_outline_tells_the_side() -> String:
 			var ally := AvatarLook.part_mask(wrapped, false, kit)
 			if enemy & (foe | friend) != foe or ally & (foe | friend) != friend:
 				return "kit %d: the outline does not mark the side" % kit
-			if enemy & ~foe != ally & ~friend:
+			if enemy & ~(foe | on_helmet) != ally & ~friend:
 				return "kit %d: the extra gear depends on the side" % kit
+			if ally & on_helmet:
+				return "kit %d: night vision hangs on a cloth hat" % kit
 			var shown := ally & hands
 			if shown == 0 or shown == hands or not ally & 1:
 				return "kit %d shows the wrong hands" % kit

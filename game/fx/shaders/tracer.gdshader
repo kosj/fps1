@@ -27,7 +27,7 @@ void vertex() {
 		vec3 side = cross(way, normalize(eye));
 		side = length(side) > 0.01 ? normalize(side) : vec3(1.0, 0.0, 0.0);
 		float away = length(eye);
-		VERTEX = eye + side * VERTEX.y * max(away * 0.0052, 0.02);
+		VERTEX = eye + side * VERTEX.y * max(away * 0.0034, 0.012);
 		at = vec2(VERTEX.x, UV.y * 2.0 - 1.0);
 		at.x = UV.x;
 		shown_part = COLOR.a * smoothstep(1.5, 4.5, away);
@@ -36,8 +36,10 @@ void vertex() {
 
 void fragment() {
 	float across = 1.0 - at.y * at.y;
-	float along = smoothstep(0.0, 0.8, at.x) * smoothstep(1.0, 0.96, at.x);
-	vec3 color = mix(vec3(1.1, 0.55, 0.16), vec3(1.7, 1.45, 0.95), across * across * along);
+	// 머리는 하얗게 달아 있고, 꼬리는 붉게 식으며 가늘어진다.
+	float along = at.x * at.x * smoothstep(1.0, 0.97, at.x);
+	across = clamp(1.0 - (1.0 - across) / max(0.25 + 0.75 * at.x, 0.05), 0.0, 1.0);
+	vec3 color = mix(vec3(1.0, 0.34, 0.08), vec3(1.8, 1.45, 0.90), smoothstep(0.25, 0.9, across * at.x));
 	ALBEDO = OUTPUT_IS_SRGB ? color : pow(color, vec3(2.2));
 	ALPHA = across * along * shown_part;
 }

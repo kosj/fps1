@@ -131,7 +131,7 @@ func test_asset_packs_split_light_and_heavy_assets() -> String:
 	var light := ["res://game/audio/sfx/step.ogg", "res://game/ui/icons/rifle_vk7.png",
 		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg",
 		"res://game/audio/music/victory.ogg"]
-	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/plywood_diff.jpg",
+	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/asphalt_02_diff.jpg",
 		"res://game/weapons/models/rifle_vk7.glb", "res://game/uix/not_ui.png"]
 	for path: String in light:
 		if not MakeAssetPack.is_light(path):

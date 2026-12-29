@@ -9,10 +9,14 @@
 uniform sampler2D skin : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
 uniform sampler2D detail : filter_linear_mipmap_anisotropic, repeat_enable;
-uniform vec3 cloth : source_color = vec3(0.395, 0.38, 0.30);
-uniform vec3 cloth_dark : source_color = vec3(0.235, 0.255, 0.195);
-uniform vec3 cloth_brown : source_color = vec3(0.29, 0.235, 0.18);
-uniform vec3 cloth_light : source_color = vec3(0.455, 0.425, 0.33);
+// 얼룩무늬의 색(sRGB): 아군 병사의 군복(tools/asset_pipeline/soldier_paint.py의 MULTICAM)과 같은 모래색과 풀색 바탕,
+// 풀색 얼룩, 갈색 얼룩, 짙은 갈색과 밝은 모래색의 잔가지.
+uniform vec3 cloth : source_color = vec3(0.455, 0.400, 0.305);
+uniform vec3 cloth_olive : source_color = vec3(0.356, 0.344, 0.262);
+uniform vec3 cloth_green : source_color = vec3(0.272, 0.276, 0.206);
+uniform vec3 cloth_brown : source_color = vec3(0.325, 0.255, 0.190);
+uniform vec3 cloth_dark : source_color = vec3(0.205, 0.165, 0.130);
+uniform vec3 cloth_light : source_color = vec3(0.545, 0.500, 0.400);
 // UV 1이 겉면의 몇 m인지: 소매(길이, 둘레)와 장갑.
 const vec2 SLEEVE_METERS = vec2(0.594, 0.824);
 const float GLOVE_METERS = 0.40;
@@ -35,14 +39,19 @@ float edge_of(float height) {
 	return smoothstep(-width, width, height);
 }
 
-// 얼룩무늬: 같은 높이 그림을 세 번 어긋나게 읽어 겹친다.
+// 얼룩무늬: 같은 높이 그림을 다섯 번 어긋나게 읽어 겹친다. 바탕의 두 색은 서로 번지고, 잔가지는 팔을 가로질러 또렷하다.
 vec3 camouflage(vec2 at, float shift) {
-	float first = texture(detail, at / 0.23 + vec2(shift, shift * 0.7)).b;
-	float second = texture(detail, at.yx / 0.19 + vec2(shift * 1.7, 0.37)).b;
-	float third = texture(detail, at / 0.13 + vec2(0.61, shift * 2.3)).b;
-	vec3 color = mix(cloth, cloth_dark, edge_of(first - 0.60));
-	color = mix(color, cloth_brown, edge_of(second - 0.72));
-	return mix(color, cloth_light, edge_of(third - 0.84));
+	float base = texture(detail, at / 0.36 + vec2(shift, shift * 0.7)).b;
+	float green = texture(detail, at.yx / 0.25 + vec2(shift * 1.7, 0.37)).b;
+	float brown = texture(detail, at / 0.21 + vec2(0.61, shift * 2.3)).b;
+	vec2 across = at * vec2(1.0 / 0.085, 1.0 / 0.21);
+	float dark = texture(detail, across + vec2(shift * 3.1, 0.13)).b;
+	float light = texture(detail, across.yx * vec2(0.9, 1.05) + vec2(0.29, shift * 1.3)).b;
+	vec3 color = mix(cloth, cloth_olive, smoothstep(0.34, 0.66, base));
+	color = mix(color, cloth_green, 0.92 * smoothstep(0.62, 0.68, green));
+	color = mix(color, cloth_brown, 0.92 * smoothstep(0.70, 0.76, brown));
+	color = mix(color, cloth_light, edge_of(light - 0.86));
+	return mix(color, cloth_dark, edge_of(dark - 0.87));
 }
 
 void fragment() {

@@ -30,6 +30,8 @@ const STONE := "stone"
 const ROCK := "rock_unseen"
 const PLANKS := "planks"
 const SNOW := "snow"
+## 눈 비탈: 충돌만 있고 겉은 바위와 함께 깎은 모델이 보여 준다(outpost_rocks.gd).
+const SLOPE := "snow_unseen"
 const STEEL := "shed"
 ## 언덕과 다락의 바닥 높이, 언덕 위 허리 높이 돌담의 윗면.
 const FLOOR := 2.6
@@ -129,10 +131,10 @@ const CENTER_OBJECTS := [
 const HALF_ROUNDS := [[Vector3(26.0, FLOOR, 9.0), 1.1, 7.0, "beacon", "radar"]]
 const HALF_RAMPS := [
 	# 비탈: 진영 안(땅에서 바위 턱으로), 바위 턱에서 광장으로, 언덕의 광장 쪽과 북쪽
-	[Vector3(1.6, 0.0, 33.8), Vector3(8.0, FLOOR, 33.8), 3.8, SNOW, "slope"],
-	[Vector3(11.4, 0.0, 19.6), Vector3(11.4, FLOOR, 25.0), 3.6, SNOW, "slope"],
-	[Vector3(6.6, 0.0, 11.2), Vector3(12.0, FLOOR, 11.2), 3.4, SNOW, "slope"],
-	[Vector3(21.2, 0.0, -0.4), Vector3(21.2, FLOOR, 5.0), 5.0, SNOW, "slope"],
+	[Vector3(1.6, 0.0, 33.8), Vector3(8.0, FLOOR, 33.8), 3.8, SLOPE, "slope"],
+	[Vector3(11.4, 0.0, 19.6), Vector3(11.4, FLOOR, 25.0), 3.6, SLOPE, "slope"],
+	[Vector3(6.6, 0.0, 11.2), Vector3(12.0, FLOOR, 11.2), 3.4, SLOPE, "slope"],
+	[Vector3(21.2, 0.0, -0.4), Vector3(21.2, FLOOR, 5.0), 5.0, SLOPE, "slope"],
 	# 막사 안 계단
 	[Vector3(-22.6, 0.0, 15.4), Vector3(-22.6, FLOOR, 10.0), 2.0, PLANKS, "steps"],
 	# 막사 동쪽 바깥 계단
@@ -232,6 +234,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4]]
 const CENTER_NODES := [Vector3.ZERO]
 
+## 한 번 튕긴 햇빛의 색과 세기: 눈밭에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.62, 0.66, 0.74)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -258,6 +262,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "snow"
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	# 안개 낀 겨울 아침(해 고도 29도). 사진 속 해의 방위로 조명을 돌린다.
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun)
@@ -266,14 +271,7 @@ func _ready() -> void:
 	build_arena(ARENA, BOUNDARY_HEIGHT, STONE)
 	for center: Vector3 in [CABIN_CENTER, mirror(CABIN_CENTER)]:
 		_add_cabin_top(center)
-	_add_snow_caps()
-	var rocks := layout_boxes.filter(func(box: Array) -> bool: return box[2] == ROCK)
-	var banks: Array = []
-	for ramp: Array in HALF_RAMPS:
-		if ramp[3] == SNOW:
-			banks.append(ramp)
-			banks.append([mirror(ramp[0]), mirror(ramp[1]), ramp[2]])
-	Rocks.build(self, rocks, banks, ARENA * 0.5)
+	Rocks.build(self, twin_places())
 	_add_backdrop()
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)
 
@@ -329,26 +327,8 @@ func _show_round(base: Vector3, radius: float, height: float, kind: String) -> v
 		super(base, radius, height, kind)
 
 
-## 돌담과 경기장 벽 위에 얇게 쌓인 눈(보이기만 한다).
-func _add_snow_caps() -> void:
-	var caps: Array = []
-	for box: Array in layout_boxes:
-		if box[2] != STONE:
-			continue
-		var center: Vector3 = box[0]
-		var size: Vector3 = box[1]
-		caps.append([
-			center + Vector3.UP * (size.y * 0.5 + 0.02), Vector3(size.x + 0.08, 0.05, size.z + 0.08),
-			Turned.yaw_of(box),
-		])
-	Kit.add_box_batch(self, caps, Surfaces.material("roof_snow"))
-
-
 ## 경기장 밖: 통나무집, 전나무 숲, 멀리 둘러선 설산.
 func _add_backdrop() -> void:
 	add_buildings(BACKDROP, "planks_far")
-	Dressing.add_pines(self, ARENA * 0.5, 4.0, 150.0, 320, BACKDROP)
-	var haze := Color(0.69, 0.7, 0.73)
-	var rock := Color(0.26, 0.28, 0.32).lerp(haze, 0.4)
-	var snow := Color(0.9, 0.92, 0.95).lerp(haze, 0.25)
-	Dressing.add_mountains(self, 700.0, 190.0, rock, snow)
+	Dressing.add_trees(self, "spruce", ARENA * 0.5, 4.0, 190.0, 620, BACKDROP)
+	Dressing.add_far_view(self, "outpost")

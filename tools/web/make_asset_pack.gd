@@ -26,7 +26,7 @@ const MapFiles := preload("res://game/world/map_files.gd")
 const GunModels := preload("res://game/weapons/gun_models.gd")
 const ContentPrint := preload("res://game/net/content_print.gd")
 const ROOTS := ["res://game", "res://maps"]
-const EXTENSIONS := ["jpg", "png", "glb", "ogg", "wav", "ttf"]
+const EXTENSIONS := ["jpg", "png", "webp", "glb", "ogg", "wav", "ttf"]
 ## 가벼운 팩에 넣는 폴더.
 const LIGHT_ROOTS := ["res://game/audio/sfx", "res://game/audio/music", "res://game/ui"]
 ## 이렇게 시작하는 것 가운데 맵이 쓰는 것만 맵 팩으로 간다. 아무 맵도 쓰지 않으면 위의 두 팩에 남는다.

@@ -1,13 +1,14 @@
 extends Node3D
 ## 다른 플레이어의 모습. 서버 스냅샷을 버퍼에 쌓고 조금 과거 시점으로 보간해 부드럽게 그린다.
-## 모델과 동작은 Varco 3D로 만든 병사(리깅 + 소총 동작 8종)를
-## tools/asset_pipeline/merge_character.py로 합치고 dress_soldier.py로 다시 입힌 것이다. 그 위에 겨눈 높이로
-## 상체를 숙이고 젖히기와 움찔하기(body_motion.gd), 두 손으로 총을 쥐고 장전하기(gun_hold.gd), 뛰고 떨어지고
-## 미끄러지기(move_clips.gd), 맞은 쪽에 따라 다르게 쓰러지기(death_clips.gd)를 더한다.
+## 모델과 동작은 VARCO 3D의 조각과 모션 캡처를 tools/asset_pipeline/dress_soldier.py가 다시 만든 것이다. 그 위에
+## 겨눈 높이로 상체를 숙이고 젖히기와 움찔하기(body_motion.gd), 두 손으로 총을 쥐고 장전하기(gun_hold.gd), 뛰고
+## 떨어지고 미끄러지기(move_clips.gd), 맞은 쪽에 따라 벽과 땅을 지키며 쓰러지기(fallen_body.gd)와 놓친 총
+## (dropped_gun.gd)을 더한다.
 ## 저격 조준경의 반짝임은 scope_glint.gd, 소리는 remote_audio.gd가 내고, 군복의 팀 색과 장비, 저사양 그림자는 avatar_look.gd가 맡는다.
 
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
+const Settings := preload("res://game/core/settings.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const AvatarLook := preload("res://game/player/avatar_look.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -16,7 +17,10 @@ const RemoteAudio := preload("res://game/player/remote_audio.gd")
 const TickPath := preload("res://game/player/tick_path.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
 const DeathClips := preload("res://game/player/death_clips.gd")
+const FallenBody := preload("res://game/player/fallen_body.gd")
+const DroppedGun := preload("res://game/player/dropped_gun.gd")
 const MoveClips := preload("res://game/player/move_clips.gd")
+const Gait := preload("res://game/player/gait.gd")
 const GunHold := preload("res://game/player/gun_hold.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const ScopeGlint := preload("res://game/fx/scope_glint.gd")
@@ -34,13 +38,7 @@ const MAX_GAP := 30
 ## 모델 원본 키(약 1m)를 히트 판정 키에 맞추는 배율.
 const MODEL_HEIGHT := 1.0
 const BLEND_TIME := 0.18
-const MOVE_THRESHOLD := 0.6
-## 달리기 동작이 만들어진 기준 속도(m/s). 실제 속도에 맞춰 재생 속도를 바꾼다.
-const RUN_CLIP_SPEED := 4.5
-const CROUCH_CLIP_SPEED := 1.6
 const HIPS_BONE := "Hips"
-## 이보다 빨리 달리면(m/s) 총을 몸 앞에 내려 든다. 걷기는 5, 달리기는 7.5 m/s다.
-const SPRINT_SPEED := 6.1
 ## 발밑의 땅을 찾는 광선: 발에서 위로, 아래로(m).
 const GROUND_ABOVE := 0.4
 const GROUND_BELOW := 0.45
@@ -62,16 +60,17 @@ const IMPACT_RANGE := 45.0
 ## 탄이 카메라에서 이만큼(m) 안을 지나가면 스친 탄으로 친다. 쏜 사람 코앞은 뺀다.
 const NEAR_MISS := 2.0
 const NEAR_MISS_FROM := 4.0
-## 쓰러진 몸: 보이는 시간, 끝에 땅으로 가라앉는 시간(초)과 깊이(m), 맞은 쪽으로 도는 시간과 밀리는 거리.
-const DEATH_SHOW_TIME := 4.2
+## 쓰러진 몸: 보이는 시간, 끝에 땅으로 가라앉는 시간(초)과 깊이(m). 몸이 멎은 뒤에도 잠깐 그대로 있다.
+const DEATH_SHOW_TIME := 4.6
 const SINK_TIME := 0.7
 const SINK_DEPTH := 0.5
-const FALL_TURN_TIME := 0.22
-const FALL_TURN_LIMIT := 1.2
-const FALL_SLIDE := 0.35
-## 총이 손에서 떨어져 바닥에 눕는 데 걸리는 시간(초)과 누운 높이(m).
-const GUN_DROP_TIME := 0.4
-const GUN_REST_HEIGHT := 0.045
+## 쓰러지는 동작으로 넘어가는 시간(초).
+const FALL_BLEND := 0.12
+## 모션 캡처보다 조금 빠르게 쓰러진다.
+const FALL_RATE := 1.2
+const MOVER_BONE := "Root"
+## 앉아 걸을 때 골반을 더 낮추는 양(모델 키 1 기준).
+const LOW_SQUAT := 0.062
 
 var alive := true
 var low := false
@@ -79,6 +78,8 @@ var low := false
 var aiming := false
 ## 위(+)·아래(-)로 겨눈 각도(라디안).
 var pitch := 0.0
+## 카메라에서 멀어도 팔과 다리를 늘 가장 자세히 움직인다(촬영).
+var close_up := false
 
 ## 각 항목은 [서버 틱, 위치, yaw, low, alive, pitch].
 var _samples: Array = []
@@ -96,6 +97,8 @@ var _has_last := false
 var _body: CharacterBody3D
 var _path := TickPath.new()
 var _skeleton: Skeleton3D
+## 뼈대 좌표를 모델 좌표로 옮기는 변환.
+var _inner := Transform3D.IDENTITY
 var _rifle: Node3D
 var _data: WeaponData
 var _weapon_code := -1
@@ -113,15 +116,27 @@ var _hold: GunHold
 var _hold_frame := randi() % 4
 var _sliding := false
 var _airborne := false
+var _walking := false
+## 이번 프레임에 팔을 푸는 간격(_hold_every)과, 다리를 땅에 붙이는지.
+var _every := 1
+var _on_feet := false
+var _low_graphics := false
+var _gait := Gait.new()
+var _going := Vector3.ZERO
 var _shown_alive := true
 var _tag: WorldLabel
 ## 마지막으로 맞은 것: [밀린 방향(월드), 헤드샷인지]. 쓰러지는 쪽을 정한다.
 var _last_hit := [Vector3.ZERO, false]
-## 쓰러진 뒤 지난 시간(초), 몸이 도는 각도와 밀리는 방향(아바타 기준), 떨어지기 전 총의 자리.
+## 마지막으로 잰 속도(월드, m/s). 쓰러질 때 기세가 된다.
+var _velocity := Vector3.ZERO
+## 쓰러진 뒤 지난 시간(초)과 쓰러지는 몸, 놓친 총. _in_hand는 오른손에서 본 총의 자리다.
 var _dead_time := 0.0
-var _fall_turn := 0.0
-var _fall_push := Vector3.ZERO
-var _gun_from := Transform3D.IDENTITY
+var _fallen := FallenBody.new()
+var _dropped := DroppedGun.new()
+var _in_hand := Transform3D.IDENTITY
+var _gun_was := Vector3.ZERO
+var _gun_loose := false
+var _fall_way := Vector3.BACK
 
 
 func _ready() -> void:
@@ -153,16 +168,22 @@ func _process(delta: float) -> void:
 		_lie(delta)
 		return
 	var velocity := _follow_body(delta) if _body != null else _measure(delta)
+	_velocity = _velocity.lerp(velocity, 1.0 - exp(-12.0 * delta))
 	var now := global_position
 	var local := global_transform.basis.inverse() * velocity
+	var was_up := _airborne
 	_airborne = _off_ground(velocity.y)
+	if was_up and not _airborne and _motion != null:
+		_motion.land(-_velocity.y)
 	_play_movement(Vector2(local.x, local.z), velocity.y)
+	if _motion != null:
+		_lead_body(local, delta)
 	if _hold != null:
 		_motion.pitch = pitch
 		_motion.aiming = aiming
 		_hold.pitch = pitch
 		_hold.aiming = aiming
-		_hold.running = local.z < -SPRINT_SPEED and not low and not _airborne
+		_hold.running = _gait.clip == "sprint" and _walking
 		_hold.advance(delta)
 	if aiming and _data != null and _data.hide_when_aimed:
 		var look := _look_direction()
@@ -198,6 +219,7 @@ func build() -> void:
 	add_child(_model)
 	_animation = _model.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	_look = AvatarLook.new(_model)
+	_low_graphics = Settings.low_graphics()
 	set_color(_tint)
 	_skeleton = _model.find_child("Skeleton3D", true, false) as Skeleton3D
 	if _skeleton != null:
@@ -258,7 +280,7 @@ func set_weapon(id: int, attachments := 0) -> void:
 		_rifle.queue_free()
 	_rifle = _data.model.instantiate() as Node3D
 	add_child(_rifle)
-	_flash = Effects.muzzle_flash(FLASH_SIZE)
+	_flash = Effects.muzzle_flash(FLASH_SIZE, _data)
 	_flash.position = GunLook.prepare(_rifle, _data, false, _camo)
 	_rifle.add_child(_flash)
 	_hold.set_weapon(_rifle, _data)
@@ -320,6 +342,7 @@ func play_shot(quiet := false) -> void:
 	_audio.shot(quiet)
 	if _hold != null:
 		_hold.shot()
+		_motion.kick(clampf(_data.shot_fov_deg / 0.4, 0.6, 2.6))
 	if _flash == null or not visible:
 		return
 	# 총구 화염과, 겨눈 쪽으로 뻗는 예광탄. 어디서 쏘는지 눈으로 알 수 있게 한다.
@@ -428,31 +451,42 @@ func sample(render_tick: float) -> void:
 func _play_movement(local: Vector2, rising: float) -> void:
 	var speed := local.length()
 	_sliding = MoveClips.is_sliding(low, speed, _sliding) and not _airborne
+	_walking = false
+	_every = _hold_every()
+	# 저사양에서는 코앞의 병사만 다리를 푼다.
+	_on_feet = _every <= (1 if _low_graphics else 2)
 	if _airborne or _sliding:
 		_play(MoveClips.air_clip(rising) if _airborne else "move/slide", 1.0)
 		return
-	if low:
-		if speed > MOVE_THRESHOLD:
-			_play("crouch_walk", clampf(speed / CROUCH_CLIP_SPEED, 0.6, 2.0))
-		else:
-			_play("crouch_idle", 1.0)
-		return
-	if speed <= MOVE_THRESHOLD:
-		_play("idle", 1.0)
-		return
-	var clip := "run_f"
-	if absf(local.x) > absf(local.y):
-		clip = "run_r" if local.x > 0.0 else "run_l"
-	elif local.y > 0.0:
-		clip = "run_b"
-	_play(clip, clampf(speed / RUN_CLIP_SPEED, 0.5, 1.8))
+	_walking = _gait.choose(local, low, aiming)
+	_play(_gait.clip, _gait.rate if _on_feet else _gait.plain_rate())
 
 
+## 골반과 다리(body_motion.gd)에 이번 프레임의 걸음을 알려 준다.
+func _lead_body(local: Vector3, delta: float) -> void:
+	# 뼈대는 아바타와 반대로 +Z를 본다.
+	var going := Vector3(-local.x, 0.0, -local.z)
+	_motion.yaw = global_rotation.y
+	_motion.grounded = not _airborne and not _sliding and _on_feet
+	_motion.warp = _gait.warp if _walking else 0.0
+	_motion.stride = _gait.stride
+	_motion.squat = LOW_SQUAT if low and _walking else 0.0
+	_motion.way = going.normalized() if _walking else Vector3.ZERO
+	_motion.pull = ((going - _going) / maxf(delta, 0.001)).limit_length(30.0)
+	_going = _going.lerp(going, 1.0 - exp(-14.0 * delta))
+
+
+## 걸음에서 걸음으로 갈아탈 때는 같은 발을 딛고 이어지게 새 동작의 시각을 맞춘다.
 func _play(clip: String, speed: float) -> void:
 	if not _animation.has_animation(clip):
 		return
-	if _animation.current_animation != clip:
+	var last := _animation.current_animation
+	if last != clip:
+		var at := _animation.current_animation_position if last != "" else 0.0
 		_animation.play(clip, BLEND_TIME)
+		if Gait.SPEEDS.has(clip) and Gait.SPEEDS.has(last):
+			_animation.seek(Gait.matched(at, _animation.get_animation(last).length,
+				_animation.current_animation_length))
 	_animation.speed_scale = speed
 
 
@@ -469,14 +503,21 @@ func _off_ground(rising: float) -> bool:
 
 ## 뼈 자세가 다 정해진 뒤(body_motion.gd): 총을 어깨에 놓고 두 손을 붙인다.
 func _hold_rifle() -> void:
-	if _rifle == null or not alive:
+	if _rifle == null:
 		return
-	_hold_frame += 1
-	_hold.apply(_skeleton, _hold_frame % _hold_every() == 0)
-	_rifle.transform = _hold.gun
+	if alive:
+		_hold_frame += 1
+		_hold.apply(_skeleton, _hold_frame % _every == 0)
+		_rifle.transform = _hold.gun
+	elif not _gun_loose:
+		# 쥔 팔이 서서히 풀리고, 총은 아직 오른손에 끌려간다.
+		_hold.fade(_skeleton, 1.0 - smoothstep(0.0, DeathClips.grip_time(_fallen.clip), _dead_time))
+		_rifle.transform = _hand() * _in_hand
 
 
 func _hold_every() -> int:
+	if close_up:
+		return 1
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or not camera.is_position_in_frustum(global_position + Vector3.UP):
 		return 4
@@ -511,6 +552,7 @@ func _add_motion() -> void:
 	while above is Node3D and above != self:
 		frame = (above as Node3D).transform * frame
 		above = above.get_parent()
+	_inner = _model.transform.affine_inverse() * frame
 	var hold := GunHold.new(_skeleton, frame)
 	if not hold.is_ready():
 		return
@@ -522,7 +564,6 @@ func _add_motion() -> void:
 	if root == null:
 		root = _animation.get_parent()
 	var path := str(root.get_path_to(_skeleton))
-	_animation.add_animation_library("fall", DeathClips.build(_skeleton, path))
 	_animation.add_animation_library(MoveClips.LIBRARY, MoveClips.build(_skeleton, path))
 
 
@@ -563,70 +604,106 @@ func _flinch(push_to: Vector3, headshot: bool) -> void:
 		_motion.flinch(_skeleton.global_transform.basis.inverse() * push_to, headshot)
 
 
-## 쓰러지기 시작한다. 맞은 쪽 반대로 넘어지게 동작을 고르고 몸을 조금 돌린다.
+## 쓰러지기 시작한다. 맞은 쪽 반대로 넘어지게 동작을 고르고, 벽과 땅에 맞춘다(fallen_body.gd).
 func _fall() -> void:
 	_dead_time = 0.0
-	var push_to: Vector3 = _last_hit[0]
-	var headshot: bool = _last_hit[1]
+	var hit := _last_hit
 	_last_hit = [Vector3.ZERO, false]
 	if _audio != null and is_inside_tree():
-		_audio.fell(headshot)
+		_audio.fell(hit[1])
+	var place := global_transform if is_inside_tree() else transform
+	var push_to: Vector3 = place.basis.orthonormalized().inverse() * (hit[0] as Vector3)
 	push_to.y = 0.0
-	var stood := global_transform.basis if is_inside_tree() else basis
-	if push_to.length_squared() < 0.0001:
-		push_to = stood.z
-	_fall_push = (stood.inverse() * push_to).normalized()
-	var clip := BodyMotion.fall_clip(_fall_push, headshot)
-	# 뒤로 넘어지는 동작은 +Z(등 쪽)로, 앞으로 엎어지는 동작은 -Z로 쓰러진다.
-	var falls := Vector3.FORWARD if clip == "front" else Vector3.BACK
-	var off := falls.signed_angle_to(_fall_push, Vector3.UP)
-	_fall_turn = clampf(off, -FALL_TURN_LIMIT, FALL_TURN_LIMIT)
-	if _animation.has_animation("fall/" + clip):
-		_animation.play("fall/" + clip, 0.07)
-		_animation.speed_scale = 1.0
-	else:
-		_play("death", 1.0)
+	hit[0] = push_to.normalized() if push_to.length_squared() > 0.0001 else Vector3.BACK
+	var moving := place.basis.orthonormalized().inverse() * _velocity
+	var probe := _probe if is_inside_tree() else Callable()
+	var clip := DeathClips.choose(hit[0], hit[1], low, moving)
+	_fallen.start(place, hit, low, moving, _travel_of(DeathClips.LIBRARY + clip).length(), probe)
+	_fall_way = (DeathClips.WAYS[clip] as Vector3).rotated(Vector3.UP, _fallen.turn)
+	_animation.play(DeathClips.LIBRARY + clip, FALL_BLEND)
+	_animation.speed_scale = FALL_RATE
+	_gun_loose = false
 	if _rifle != null:
-		_gun_from = _rifle.transform
+		_gun_was = _rifle.position
+		_in_hand = _hold.in_hand()
 	if _motion != null:
 		_motion.pitch = 0.0
 		_motion.facing = false
 		_hold.let_go()
 
 
+## 동작이 몸을 옮기는 양(아바타 기준 m, 수평).
+func _travel_of(clip: String) -> Vector3:
+	var motion := _animation.get_animation(clip)
+	for track in motion.get_track_count():
+		if motion.track_get_type(track) != Animation.TYPE_POSITION_3D:
+			continue
+		if not str(motion.track_get_path(track)).ends_with(MOVER_BONE):
+			continue
+		var last := motion.track_get_key_count(track) - 1
+		var moved: Vector3 = motion.track_get_key_value(track, last) \
+			- motion.track_get_key_value(track, 0)
+		moved.y = 0.0
+		return Basis(Vector3.UP, PI) * moved * _model.scale.x
+	return Vector3.ZERO
+
+
+## 땅과 벽을 묻는 광선 하나(맵만 본다).
+func _probe(from: Vector3, to: Vector3) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(from, to, 1))
+
+
 ## 쓰러진 몸과 총. 다 보여 준 뒤 땅으로 가라앉아 사라진다.
 func _lie(delta: float) -> void:
 	_dead_time += delta
-	var turned := smoothstep(0.0, FALL_TURN_TIME, _dead_time)
-	var slid := 1.0 - pow(1.0 - clampf(_dead_time / 0.6, 0.0, 1.0), 2.0)
+	var bent := _fallen.advance(_dead_time, delta)
 	var sink := smoothstep(DEATH_SHOW_TIME - SINK_TIME, DEATH_SHOW_TIME, _dead_time) * SINK_DEPTH
-	_model.rotation.y = PI + _fall_turn * turned
-	_model.position = _model_rest.rotated(Vector3.UP, _fall_turn * turned)
-	_model.position += _fall_push * FALL_SLIDE * slid + Vector3.DOWN * sink
+	var stood := global_transform.basis if is_inside_tree() else basis
+	var inside := stood.orthonormalized().inverse()
+	# 동작의 옮김이 줄어야 하면(벽 앞) 줄어든 만큼 모델을 되민다.
+	var gone := smoothstep(0.1, 1.2, _dead_time * FALL_RATE) * (1.0 - _fallen.stretch) \
+		* _travel_of(DeathClips.LIBRARY + _fallen.clip).length()
+	var tilt := (inside * (bent[2] as Basis) * inside.inverse()).orthonormalized()
+	var turned := tilt * Basis(Vector3.UP, PI + float(bent[0]))
+	_model.basis = turned.scaled(_model.scale)
+	_model.position = tilt * _model_rest.rotated(Vector3.UP, bent[0])
+	_model.position += inside * (bent[1] as Vector3) - _fall_way * gone + Vector3.DOWN * sink
+	# 기울이는 축은 골반이 멎는 자리의 땅이다.
+	var pivot := _fall_way * _travel_of(DeathClips.LIBRARY + _fallen.clip).length()
+	_model.position += pivot - tilt * pivot
 	if _rifle != null:
-		_rifle.transform = _dropped_gun(_dead_time)
-		_rifle.position.y -= sink
+		_drop_gun(delta)
+		_rifle.position.y -= sink * delta / SINK_TIME if sink > 0.0 else 0.0
 	visible = _dead_time < DEATH_SHOW_TIME
 
 
-## 손에서 놓친 총: 밀린 쪽으로 조금 날아가 옆으로 눕는다.
-func _dropped_gun(since: float) -> Transform3D:
-	var along := -_gun_from.basis.z
-	along.y = 0.0
-	along = along.normalized() if along.length_squared() > 0.001 else Vector3.FORWARD
-	var flat := Basis(Vector3.UP, -along.cross(Vector3.UP), -along)
-	var to := _gun_from.origin + _fall_push * 0.3 + along * 0.12
-	to.y = GUN_REST_HEIGHT
-	var time := clampf(since / GUN_DROP_TIME, 0.0, 1.0)
-	var at := _gun_from.origin.lerp(to, time)
-	at.y = lerpf(_gun_from.origin.y, to.y, pow(time, 1.5))
-	var turned := _gun_from.basis.orthonormalized().slerp(flat.orthonormalized(), time)
-	return Transform3D(turned, at)
+## 총은 잠깐 오른손에 끌려가다가(_hold_rifle) 손의 빠르기를 안고 떨어진다(dropped_gun.gd).
+func _drop_gun(delta: float) -> void:
+	if not is_inside_tree():
+		return
+	var place := global_transform.orthonormalized()
+	if not _gun_loose:
+		var moved := (_rifle.position - _gun_was) / maxf(delta, 0.001)
+		_gun_was = _rifle.position
+		if _dead_time < DeathClips.grip_time(_fallen.clip):
+			return
+		_gun_loose = true
+		_dropped.start(place * _rifle.transform, place.basis * moved, _hold.muzzle_z(), _hold.butt_z())
+	if not _dropped.is_done():
+		_dropped.step(delta, _probe)
+		_rifle.transform = place.affine_inverse() * _dropped.at
+
+
+## 오른손 뼈의 자리(아바타 기준, 크기 없음). 뼈 자세를 다 고친 뒤(_hold_rifle)에만 맞는 값이다.
+func _hand() -> Transform3D:
+	var hand := _skeleton.get_bone_global_pose(_skeleton.find_bone("RightHand"))
+	return (_model.transform * _inner * hand).orthonormalized()
 
 
 func _stand_up() -> void:
 	visible = true
-	_model.rotation.y = PI
+	_model.basis = Basis(Vector3.UP, PI).scaled(_model.scale)
 	_model.position = _model_rest
 	_last_hit = [Vector3.ZERO, false]
 	if _motion != null:

@@ -217,7 +217,7 @@ GODOT=godot ONLY=dom tests/checks.sh bots   # 이름에 dom이 들어간 것만
 ```
 game/                 core, movement, player, weapons, combat, match, bots, net, ui, audio, fx, world
 game/weapons/models/  총기와 1인칭 팔 GLB
-game/player/models/   병사 GLB (동작 8종 포함)
+game/player/models/   병사 GLB (동작 23개 포함)와 두 벌의 옷 텍스처
 game/audio/sfx/       효과음 OGG
 maps/                 맵 씬(depot, compound, outpost, harbor, refinery), maps/catalog.gd(맵 목록), maps/arena_base.gd(대칭 맵 공통),
                       maps/textures(재질), maps/props(엄폐물 GLB, 소품 키트, 자국), maps/<맵>/decor_<맵>.gd(소품과 랜드마크)
@@ -234,11 +234,13 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 
 | 에셋 | 만든 방법 | 다시 만들기 |
 |---|---|---|
-| 총기 8종(주무기 6, 권총, 리볼버)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀). 블렌더는 자리·모서리·가림 지도만 굽고 재질·닳은 모서리·각인은 `gun_paint.py`가 칠한다. 공구는 `gunkit.py`, 총마다의 모양과 각인은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `python tools/asset_pipeline/build_weapons.py -- game/weapons/models --work <폴더>` (파이썬 모듈 bpy, numpy, scipy, Pillow). 색만 고쳤을 때는 `--repaint`, 모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p` |
+| 총기 8종(주무기 6, 권총, 리볼버)과 부착물 | Blender 스크립트 모델링(단면 돌출, 회전체, 불리언 구멍: M-LOK 홈, 배출구, 소염기 홈, 총열 홈 등) + 텍스처 세 장(색, AO·러프니스·메탈릭, 노멀). 블렌더는 자리·법선·모서리·가림 지도만 굽고, 재질·닳은 자리·그을음·먼지·각인은 `gun_paint.py`가 스마트 마스크로 칠한다(나사, 이음선, 홈은 `gun_stamps.py`가 노멀에 찍는다). 쇠가 비추는 둘레 `gun_sky.jpg`(`make_gun_sky.py`)와 모든 총이 함께 쓰는 잔무늬 `gun_detail.jpg`(`make_gun_detail.py`)는 셰이더 `gun.gdshaderinc`가 읽는다. 공구는 `gunkit.py`, 총마다의 모양과 각인은 `guns/<이름>.py`(확장 탄창 `mag_ext` 포함), 같이 쓰는 부품은 `guns/parts.py`. 조준경 몸통·소음기·보정기는 `guns/attachments.py` → `attachments.glb` | `python tools/asset_pipeline/build_weapons.py -- game/weapons/models --work <폴더>` (파이썬 모듈 bpy, numpy, scipy, Pillow). 색만 고쳤을 때는 `--repaint`, 모양만 빨리 볼 때 `FAST=1 ONLY=rifle_vk7 ... --preview /tmp/p` |
 | 무기 아이콘 | 같은 스크립트의 직교 옆모습 렌더(배경 투명) | `... build_weapons.py -- <임시 폴더> --icons <png 폴더>` 뒤 `python3 tools/asset_pipeline/fit_icons.py <png 폴더> game/ui/icons` (투명 여백을 잘라 384x168 안에 맞춘다) |
-| 엄폐물 | Blender 스크립트 모델링(맵에서 쓰는 크기별) | `blender -b --python tools/asset_pipeline/build_props.py -- maps/props` |
-| 병사 | Varco 3D: 이미지 → 3D → 리깅 → 소총 동작 8종 | `merge_character.py`로 동작별 GLB를 하나로 합친 뒤 `python tools/asset_pipeline/dress_soldier.py -- <합친 GLB> game/player/models/soldier.glb`(파이썬 모듈 bpy, scipy): 총을 쥔 장갑 손, 어깨 갑옷, 장비를 더하고 UV를 새로 펴서 부위마다 칠한다(`soldier_paint.py`) |
-| 1인칭 팔 | 코드로 만든 장갑(`arm_glove.py`: 편 손의 거리장, 가죽·재봉선·관절 보호대)을 자세마다 굽히고(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 감싸 쥔 손, 수류탄을 쥔 손) 주름진 소매(`sleeve_folds.py`)를 잇는다. 텍스처는 1K 두 장 | `python tools/asset_pipeline/build_arms.py -- game/weapons/models` (bpy, numpy, scipy, scikit-image, Pillow) |
+| 궤짝, 드럼통, 컨테이너, 트럭 | Blender 스크립트 모델링(맵에서 쓰는 크기별, 가까운 모습과 먼 모습) | `python tools/asset_pipeline/build_props.py -- maps/props` (시트는 `make_cover_sheet.py`) |
+| 방호벽, 모래주머니, 방수포 짐, 잔해, 탄약 상자 | 고해상도 조각과 천 시뮬레이션을 구운 모델 | `build_yard.py -- bake <폴더>`, `make_yard_sheet.py`, `build_yard.py -- mesh <폴더> maps/props/yard.glb` |
+| 장터의 좌판, 과일, 자루, 양탄자, 항아리 | 같은 방법. 과일과 양탄자의 원본은 VARCO 3D | `build_goods.py -- bake`, `make_goods_sheet.py`, `build_goods.py -- mesh` |
+| 병사 | VARCO 3D로 만든 200만 면짜리 조각과 두 벌의 텍스처에서 겉껍질(1만 3천 면)을 새로 뜨고, 노멀·가림·색을 광선으로 구운 뒤 얼룩무늬, 먼지, 닳은 자리, 팀 색 자리를 칠한다. 두건은 천 시뮬레이션이다. 동작 23개는 모션 캡처를 옮겨 되풀이가 이어지게 다듬었다 | `python tools/asset_pipeline/dress_soldier.py -- <옛 soldier.glb> <원본 폴더> <나올 폴더>`(아래 "병사 원본") |
+| 1인칭 팔 | 코드로 만든 장갑(`arm_glove.py`: 편 손의 거리장, 가죽·재봉선·관절 보호대)을 자세마다 굽히고(총 손잡이를 쥔 손, 덮개를 감싼 손, 권총을 두 손으로 쥔 오른손과 왼손, 수류탄을 쥔 손) 주름진 소매(`sleeve_folds.py`)를 잇는다. 텍스처는 1K 두 장 | `python tools/asset_pipeline/build_arms.py -- game/weapons/models` (bpy, numpy, scipy, scikit-image, Pillow) |
 | 맵 재질 | Poly Haven CC0 (1K) | `maps/textures/README.md` |
 | 하늘 | Poly Haven CC0 HDRI를 톤매핑한 파노라마(사진 속 해에 조명 방향을 맞춤) | `python3 tools/asset_pipeline/make_sky.py` (`maps/sky/README.md`) |
 | 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리, 등 뒤의 소리, 바깥과 실내의 울림을 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx`, 리볼버는 `make_revolver.py`(같은 인수) |
@@ -257,9 +259,15 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 맵 소품 37종 | Blender 스크립트 모델링, 메시마다 재질 하나를 함께 쓰고 색과 가림은 정점 색 | `blender -b --python tools/asset_pipeline/build_prop_kit.py -- maps/props/kit.glb` (텍스처는 `make_prop_trim.py`) |
 | 바닥과 벽의 자국(기름, 바퀴 자국, 번호) | 코드로 그린 1024 한 장(16칸) | `python3 tools/asset_pipeline/make_decals.py maps/props/decals.png game/ui/fonts/Anton-Regular.ttf` |
 | 컨테이너의 스텐실(지어낸 회사 이름, 번호, 경고 표지) | 코드로 그린 1024x768 한 장 | `python3 tools/asset_pipeline/make_container_marks.py maps/props/container_marks.png game/ui/fonts` |
-| 화면 효과(화염, 연기, 파편, 탄흔) | 코드로 그린 1024 한 장(64칸) | `python3 tools/asset_pipeline/make_fx_atlas.py game/fx/fx_atlas.png` |
+| 불꽃, 파편, 탄흔, 그을음 | 코드로 그린 1024 한 장(64칸). 탄흔은 파인 모양에서 셈한 기울기와 그늘을 담는다 | `python3 tools/asset_pipeline/make_fx_atlas.py game/fx/fx_atlas.png` |
+| 폭발, 흙기둥, 연기, 먼지, 총구 화염 | 직접 만든 유체 풀이(`fx_solver.py`)로 풀고, 여섯 방향의 빛으로 그려 장면 그림으로 묶는다. 장면 사이의 흐름도 함께 담는다 | `tools/asset_pipeline/fx_sims.py` → `fx_light.py`(`fx_render.py`는 견줄 때 쓰는 Cycles 판) → `make_fx_sheets.py` |
 | 얼룩, 팔의 잔무늬, 콘크리트 바닥 | 코드로 그린 텍스처 | `tools/asset_pipeline/make_grunge.py`, `make_arm_detail.py`, `make_concrete.py` |
 | 맵의 간접광 `maps/<맵>/<맵>_light.png` | 0.5 m 칸마다 하늘이 보이는 정도와 튀는 햇빛을 구운 3D 텍스처 | `godot --headless res://tools/lighting/bake_light.tscn -- --map=depot` (구조물이나 해를 바꾸면 다시 굽는다) |
+
+병사 원본: 커서(500 MB) 저장소에 두지 않습니다. VARCO 3D의 플로 "Image to 3D 2026-10-25 17:05"에서 메모 "FPS1 realism pass" 아래에
+있고(라이선스 PRIVATE), 작업 번호로 다시 받을 수 있습니다: 조각 `35579f64`, 아군 텍스처 `4d15e720`, 적 텍스처 `2f3299b7`, 앞모습 그림 두 장은 그
+위의 Edit Image 두 개, 동작은 그 아래 Animate 열일곱 개입니다. 파일 이름은 `merge_character.py`의 표와 같습니다. 뼈대와 옛 동작은
+`git show d65efb2:game/player/models/soldier.glb`입니다.
 
 AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼각형 수·UV·파일 크기를 재고,
 기준은 `docs/asset_quality.md`를 따릅니다. 각진 물체는 AI 메시 대신 스크립트로 모델링합니다.
@@ -269,6 +277,7 @@ AI로 만든 메시를 넣기 전에는 `tools/asset_pipeline/analyze.py`로 삼
 손 자세 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --script res://tests/shots/grip_views.gd -- --out=/tmp/grip`
 가 총마다 손을 플레이어 시점·옆·아래에서 찍습니다(손 자리는 무기 데이터의 `grip_*`, `support_*`). `--film=reload`(또는 `empty`, `cycle`, `wall`, `equip`)를 주면 그 동작을 여러 장으로 찍습니다.
 다른 플레이어의 모습(총마다 쥔 손, 재장전, 달리기, 미끄러지기, 공중, 5·15·40 m, 움찔하기, 쓰러지기)은 `tests/shots/soldier_shots.gd`가, 조준선·킬 마커·피격 표시는 `tests/shots/fight_shots.tscn`이, 폭발이 퍼지는 순간들과 총구 화염, 재질마다의 탄흔, 거점의 고리는 `tests/shots/fx_shots.tscn`이 찍습니다.
+같은 스크립트에 `--sequence=all`(또는 `run,fall_back,...`)을 주면 움직임마다 옆모습과 앞모습을 1초 60장으로 찍습니다(`--every=2`면 30장). `ffmpeg -framerate 60 -i seq_run/%04d.png run.mp4`로 이어 봅니다.
 `<out>/params.json`에 `{"0": {"optic": 2, "muzzle": 1, "extended_mag": true}}`처럼 부착물을 넣으면 `side` 사진으로 부착물 자리를 봅니다.
 
 화면 확인: 창이 없는 환경에서도 `xvfb-run godot --rendering-driver opengl3 res://tests/shots/shots.tscn -- --out=build/shots`

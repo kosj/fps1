@@ -11,11 +11,14 @@ const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const Props := preload("res://game/world/props.gd")
 const Turned := preload("res://maps/turned.gd")
+const Masonry := preload("res://game/world/masonry.gd")
 ## 합친 메시의 층: 실내등이 닿지 않는 것, 남쪽과 북쪽의 등이 닿는 것. 등은 제가 닿는 층만 비춘다.
 const LIT_LAYERS := [1 << 17, 1 << 18, 1 << 19]
 ## 바닥에 닿은 상자를 바닥 아래로 내리는 깊이(m).
 const SINK := 0.15
 const PAINT_BEVEL := 0.012
+## 막돌을 쌓은 담의 재질: 모서리가 돌마다 들고 난다.
+const RUBBLE := "stone"
 ## 접지 그림자 판의 묶음 이름(maps/dressing.gd). 구운 간접광이 있으면 필요 없다.
 const CONTACT_GROUP := &"contact_shadow"
 ## 상자 여러 개를 이미 한 메시로 묶은 것(maps/arena_kit.gd의 add_box_batch)이 갖는 상자 목록
@@ -104,8 +107,11 @@ static func merge(map: Node3D) -> void:
 			taken = true
 		if taken:
 			instance.set_meta("merged", true)
+	# 서로 맞붙은 면과 이음매를 가릴 상자들.
+	var solid: Array = (map.get("layout_boxes") as Array).filter(func(box: Array) -> bool:
+		return Surfaces.is_masonry(box[2]))
 	for key: Array in groups:
-		_add_group(map, key, groups[key])
+		_add_group(map, key, groups[key], solid)
 		var made: MeshInstance3D = map.get_child(-1)
 		made.layers = made.layers & ~1 | int(LIT_LAYERS[key[4]])
 	aim_lamps(lamps, reach)
@@ -170,18 +176,18 @@ static func _parts(instance: MeshInstance3D, surface: int, place: Transform3D) -
 	return [[place, instance.mesh, surface]]
 
 
-static func _add_group(map: Node3D, key: Array, items: Array) -> void:
+static func _add_group(map: Node3D, key: Array, items: Array, solid: Array) -> void:
 	var instance := MeshInstance3D.new()
 	if key[0] is Material:
 		instance.name = "Merged_paint"
-		instance.mesh = _merged_boxes(items, PAINT_BEVEL)
+		instance.mesh = _merged_boxes(items, "", [])
 		instance.material_override = key[0]
 		_place(map, instance, key[3])
 		return
 	var kind: String = key[0]
 	instance.name = "Merged_%s" % kind
 	if bool(key[2]):
-		instance.mesh = _merged_boxes(items, Surfaces.bevel(kind))
+		instance.mesh = _merged_boxes(items, kind, solid)
 		instance.material_override = Surfaces.boxes(kind)
 	else:
 		instance.mesh = _merged_models(items)
@@ -213,9 +219,12 @@ static func _merged_models(items: Array) -> ArrayMesh:
 	return tool.commit()
 
 
-## 상자들을 모서리를 깎은 메시 하나로 만든다. 정점 자료의 뜻은 surface.gdshaderinc의 BOXES 참고.
-static func _merged_boxes(items: Array, wanted_bevel: float) -> ArrayMesh:
-	var builder := BoxBuilder.new()
+## 상자들을 모서리를 깎고 이가 빠진 메시 하나로 만든다. kind가 비면 칠한 것이다. boxes는 이웃을 살필 배치 목록.
+static func _merged_boxes(items: Array, kind: String, boxes: Array) -> ArrayMesh:
+	var builder := Masonry.new()
+	builder.surround(boxes)
+	var bevel := PAINT_BEVEL if kind == "" else Surfaces.bevel(kind)
+	var ragged := 0.0 if kind == "" else Surfaces.ragged(kind)
 	for item: Array in items:
 		var place: Transform3D = item[0]
 		var size: Vector3 = item[1]
@@ -223,122 +232,5 @@ static func _merged_boxes(items: Array, wanted_bevel: float) -> ArrayMesh:
 		if place.basis.y.is_equal_approx(Vector3.UP) and absf(bottom) < 0.02:
 			size.y += SINK
 			place.origin.y -= SINK * 0.5
-		builder.add(place, size, wanted_bevel)
+		builder.add(place, size, bevel, ragged, kind == RUBBLE)
 	return builder.commit()
-
-
-## 모서리를 깎은 상자를 모아 메시 하나로 만든다. 상자 하나에 정점 72개, 삼각형 44개.
-class BoxBuilder:
-	## 면마다 [바깥 방향, 오른쪽(u), 아래(v)]. 오른쪽 x 아래 = 바깥의 반대가 되게 둔다.
-	const FACES := [
-		[Vector3.RIGHT, Vector3.FORWARD, Vector3.DOWN],
-		[Vector3.LEFT, Vector3.BACK, Vector3.DOWN],
-		[Vector3.UP, Vector3.RIGHT, Vector3.BACK],
-		[Vector3.DOWN, Vector3.RIGHT, Vector3.FORWARD],
-		[Vector3.BACK, Vector3.RIGHT, Vector3.DOWN],
-		[Vector3.FORWARD, Vector3.LEFT, Vector3.DOWN],
-	]
-
-	var _vertices := PackedVector3Array()
-	var _normals := PackedVector3Array()
-	var _uvs := PackedVector2Array()
-	var _sizes := PackedVector2Array()
-	var _colors := PackedColorArray()
-	var _indices := PackedInt32Array()
-	## 지금 넣는 상자가 파 놓은 수로의 바닥에 섰으면 1: 때를 재는 땅이 다르다(above_floor).
-	var _sunk := 0.0
-
-	func add(place: Transform3D, size: Vector3, wanted_bevel: float) -> void:
-		var half := size * 0.5
-		var cut := minf(wanted_bevel, minf(half.x, minf(half.y, half.z)) * 0.3)
-		var mark := Surfaces.mark_at(place.origin)
-		var foot := place.origin.y - (place.basis * half).abs().y
-		_sunk = 1.0 if foot < -0.05 else 0.0
-		for face: Array in FACES:
-			_face(place, half, cut, face, mark)
-		for a in 3:
-			var b := (a + 1) % 3
-			for sign_a: float in [-1.0, 1.0]:
-				for sign_b: float in [-1.0, 1.0]:
-					_edge(place, half, cut, [a, b, (a + 2) % 3], [sign_a, sign_b], mark)
-		for index in 8:
-			_corner(place, half, cut, Vector3(
-				1.0 if index & 1 else -1.0, 1.0 if index & 2 else -1.0, 1.0 if index & 4 else -1.0
-			), mark)
-
-	func _face(place: Transform3D, half: Vector3, cut: float, face: Array, mark: float) -> void:
-		var out: Vector3 = face[0]
-		var right: Vector3 = face[1]
-		var down: Vector3 = face[2]
-		var extent := Vector2(absf(right.dot(half)), absf(down.dot(half)))
-		var start := _vertices.size()
-		var normal := (place.basis * out).normalized()
-		for corner: Vector2 in [
-			Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)
-		]:
-			var at := corner * (extent - Vector2.ONE * cut)
-			_vertices.append(place * (out * absf(out.dot(half)) + right * at.x + down * at.y))
-			_normals.append(normal)
-			_uvs.append(at + extent)
-			_sizes.append(extent * 2.0)
-			_colors.append(Color(mark, 0.0, _sunk))
-		_indices.append_array([start, start + 1, start + 2, start, start + 2, start + 3])
-
-	## 두 면 사이의 빗면. axes는 [첫 면의 축, 둘째 면의 축, 모서리가 뻗은 축].
-	func _edge(
-		place: Transform3D, half: Vector3, cut: float, axes: Array, signs: Array, mark: float
-	) -> void:
-		var a := Vector3.ZERO
-		var b := Vector3.ZERO
-		var along := Vector3.ZERO
-		a[axes[0]] = signs[0]
-		b[axes[1]] = signs[1]
-		along[axes[2]] = 1.0
-		var reach: float = half[axes[2]] - cut
-		var on_a: Vector3 = a * half[axes[0]] + b * (half[axes[1]] - cut)
-		var on_b: Vector3 = a * (half[axes[0]] - cut) + b * half[axes[1]]
-		var start := _vertices.size()
-		for corner: Array in [[on_a, -1.0, a], [on_a, 1.0, a], [on_b, 1.0, b], [on_b, -1.0, b]]:
-			_mark(place, (corner[0] as Vector3) + along * reach * float(corner[1]), corner[2], mark)
-		_triangle(start, start + 1, start + 2)
-		_triangle(start, start + 2, start + 3)
-
-	func _corner(
-		place: Transform3D, half: Vector3, cut: float, way: Vector3, mark: float
-	) -> void:
-		var start := _vertices.size()
-		for axis in 3:
-			var at := (half - Vector3.ONE * cut) * way
-			at[axis] = half[axis] * way[axis]
-			var normal := Vector3.ZERO
-			normal[axis] = way[axis]
-			_mark(place, at, normal, mark)
-		_triangle(start, start + 1, start + 2)
-
-	func _mark(place: Transform3D, at: Vector3, normal: Vector3, mark: float) -> void:
-		_vertices.append(place * at)
-		_normals.append((place.basis * normal).normalized())
-		_uvs.append(Vector2.ZERO)
-		_sizes.append(Vector2.ONE)
-		_colors.append(Color(mark, 1.0, _sunk))
-
-	## 앞면(시계 방향)이 정점 법선 쪽을 보게 순서를 맞춘다.
-	func _triangle(a: int, b: int, c: int) -> void:
-		var side := (_vertices[b] - _vertices[a]).cross(_vertices[c] - _vertices[a])
-		if side.dot(_normals[a] + _normals[b] + _normals[c]) > 0.0:
-			_indices.append_array([a, c, b])
-		else:
-			_indices.append_array([a, b, c])
-
-	func commit() -> ArrayMesh:
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = _vertices
-		arrays[Mesh.ARRAY_NORMAL] = _normals
-		arrays[Mesh.ARRAY_TEX_UV] = _uvs
-		arrays[Mesh.ARRAY_TEX_UV2] = _sizes
-		arrays[Mesh.ARRAY_COLOR] = _colors
-		arrays[Mesh.ARRAY_INDEX] = _indices
-		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		return mesh

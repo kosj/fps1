@@ -146,12 +146,14 @@ func _puff(after: float) -> void:
 	var way := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	var lift := randf_range(-0.28, -0.1) if randf() < 0.5 else randf_range(0.0, 1.0)
 	var flat := sqrt(maxf(1.0 - lift * lift, 0.0))
-	var radius := SmokeField.RADIUS * SmokeField.size_at(_age + after + 0.3) * 1.08
+	var radius := SmokeField.RADIUS * SmokeField.size_at(_age + after + 0.12) * 1.05
 	var at := _center + Vector3(way.x * flat, lift * SmokeField.FLATTEN, way.z * flat) * radius
-	hub.call("emit",
+	# 다 퍼지기 전에는 작게 피어난다: 덩이보다 큰 조각이 둘레에 따로 떠 보이지 않게 한다.
+	var young := 0.35 + 0.65 * SmokeField.size_at(_age + after)
+	hub.call("volume",
 		at, way * randf_range(0.1, 0.35) + Vector3.UP * randf_range(0.05, 0.3),
-		Vector2(after, randf_range(2.0, 3.2)), Vector2(1.2, randf_range(2.4, 3.4)),
-		Vector2i(FxHub.SMOKE, 8), Color(COLOR.darkened(randf_range(0.05, 0.25)), 0.5),
+		Vector2(after, randf_range(2.0, 3.2)), Vector2(1.3, randf_range(2.6, 3.6)) * young,
+		FxHub.PUFF, Color(COLOR.darkened(randf_range(0.05, 0.2)), 0.45),
 		Vector3(-0.02, 0.6, randf_range(-0.25, 0.25))
 	)
 

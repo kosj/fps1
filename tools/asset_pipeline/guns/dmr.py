@@ -10,7 +10,7 @@ import math
 from mathutils import Vector
 
 from gunkit import Gun
-from guns.parts import chevron_rear, ergo_grip, post_front, trigger_and_guard
+from guns.parts import diopter_rear, ergo_grip, post_front, trigger_and_guard
 
 BORE_Z = 0.012
 
@@ -23,13 +23,14 @@ def build():
     trigger_and_guard(g, -0.038, -0.042, length=0.08)
     _handguard(g)
     _barrel(g)
-    chevron_rear(g, 0.1, 0.0525, 0.0825)
-    post_front(g, 0.585, 0.0525, 0.0825, width=0.0038, kind="wings", dot="fiber")
+    diopter_rear(g, -0.07, 0.0525, 0.0825)
+    post_front(g, 0.585, 0.0525, 0.0825, width=0.0048, kind="hood", dot="ember")
     _magazine(g)
     _magazine(g, extra=0.042, group="mag_ext")
     _stock(g)
     _markings(g)
     g.muzzle = Vector((0, 0.872, BORE_Z))
+    _wear(g)
     return g.build()
 
 
@@ -53,7 +54,7 @@ def _upper(g):
              (-0.0475, 0.0)], "knurl", "action", seg=18, axis="x", center=(0.0, 0.15, 0.0235))
     g.profile([(0.026, 0.003), (0.046, 0.003), (0.05, 0.02), (0.044, 0.036), (0.026, 0.036)],
               0.009, "metal", x=0.0265, bevel=0.0018)
-    g.rail(-0.1, 0.215, 0.044)
+    g.rail(-0.1098, 0.2142, 0.044)
     for y in (-0.085, -0.02, 0.185):
         for side in (-1, 1):
             g.screw(y, 0.034, side * 0.0225, radius=0.0024)
@@ -122,7 +123,7 @@ def _barrel(g):
     g.lathe([(0.0, 0.0), (0.0, 0.0052), (0.008, 0.0052), (0.0092, 0.004), (0.0092, 0.0)],
             "knurl", seg=16, axis="z", center=(0.0, 0.667, BORE_Z + 0.0155))
     hider = g.lathe([(0.8, 0.0), (0.8, 0.0118), (0.804, 0.013), (0.826, 0.013), (0.83, 0.0122),
-                     (0.866, 0.0128), (0.872, 0.0118), (0.872, 0.0)], "metal", seg=30,
+                     (0.866, 0.0128), (0.872, 0.0118), (0.872, 0.0)], "park", seg=30,
                     center=(0.0, 0.0, BORE_Z))
     prongs = []
     for k in range(3):
@@ -199,3 +200,23 @@ def _markings(g):
     g.label("S", -0.0585, -0.0085, -0.022, 0.0045, 0.0062, "white")
     g.label("[bullet]", -0.034, -0.0275, -0.022, 0.0085, 0.0048, "red")
     g.label("[bars]", -0.052, -0.016, 0.022, 0.034, 0.0068)
+
+
+def _wear(g):
+    """찍을 모양과 닳는 자리."""
+    g.stamp("line", "s", (0.045, -0.0008), size=[0.300, 0.0010], deep=0.0005)
+    g.stamp("pocket", "l", (-0.060, 0.0065), size=[0.070, 0.0050], deep=0.0006, corner=0.002, plane=-0.0255)
+    g.stamp("pocket", "s", (-0.075, -0.030), size=[0.040, 0.010], deep=0.0007, corner=0.004, plane=0.022)
+    g.stamp("pocket", "l", (0.105, 0.0110), size=[0.110, 0.0080], deep=0.0006, corner=0.003, plane=-0.0255)
+    for y in (-0.060, 0.060, 0.120, 0.176):
+        g.stamp("screw", "s", (y, 0.0310), r=0.0020, plane=0.0245, tolerance=0.004, drive="torx", mat="steel")
+    for at, r, k in (((-0.040, 0.150, 0.0235), 0.020, 0.95), ((-0.026, None, 0.0235), 0.010, 0.75),
+                     ((-0.026, -0.052, -0.018), 0.020, 0.85), ((None, 0.132, -0.066), 0.056, 0.72),
+                     ((0.028, 0.044, 0.018), 0.020, 0.95), ((None, 0.566, -0.036), 0.030, 0.5),
+                     ((None, 0.612, 0.010), 0.040, 0.6), ((None, 0.226, 0.010), 0.026, 0.5),
+                     ((0.026, 0.054, -0.022), 0.016, 0.8), ((None, -0.112, 0.0), 0.030, 0.5)):
+        g.zone("rub", at, r, k)
+    g.zone("soot", (0.026, 0.070, 0.020), 0.044, 0.50)
+    g.zone("soot", (0.0, 0.668, 0.012), 0.034, 0.55)
+    g.zone("soot", (0.0, 0.868, 0.012), 0.050, 0.95)
+    g.zone("heat", (None, 0.790, None), 0.12, 0.85)

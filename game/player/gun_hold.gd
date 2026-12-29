@@ -2,6 +2,7 @@ extends RefCounted
 ## 다른 병사가 총을 쥐는 자세. 손에 총을 맞추지 않고 거꾸로 한다: 총을 먼저 어깨(권총은 눈앞)에 놓고, 두 팔을
 ## 그 총의 손잡이와 덮개까지 뻗는다(두 마디 역기구학). 그래서 어떤 동작 위에서도, 어떤 총이라도 손이 붙는다.
 ## 손목의 자리와 방향은 1인칭과 같은 무기 데이터(weapon_data.gd의 grip_point, support_point...)를 쓴다.
+## 권총만 따로다(PISTOL_GRIP).
 ## 병사의 장갑도 1인칭 장갑과 같은 틀에서 나와 총에 그대로 맞는다(tools/asset_pipeline/dress_soldier.py).
 ##
 ## 자세는 넷을 섞는다: 들고 있기 → 정조준(어깨에 붙이고 눈높이로) → 달리기(몸 앞에 비스듬히) → 재장전.
@@ -78,6 +79,10 @@ const MAG_HAND := Vector3(-0.045, -0.03, 0.085)
 const MAG_HAND_ROLL := 252.0
 const FEED_PORT := Vector3(-0.035, -0.115, 0.075)
 const FEED_PUSH := Vector3(0.006, 0.03, -0.045)
+## 권총을 쥔 손목의 [팔꿈치, 자리]. 1인칭은 권총용 손 모양이 따로 있어 무기 데이터의 자리가 그 손에 맞춰져 있다.
+## 병사의 손은 긴 총과 같은 모양이라 손잡이 아래쪽을 감싸 쥔다.
+const PISTOL_GRIP := [Vector3(0.1, -0.2, 0.5), Vector3(0.03, -0.105, 0.125)]
+const PISTOL_SUPPORT := [Vector3(-0.14, -0.22, 0.48), Vector3(-0.048, -0.11, 0.11)]
 const COVER_HINGE := Vector3(0.0, 0.044, -0.196)
 const COVER_OPEN := -1.05
 const COVER_HAND := Vector3(-0.085, 0.01, 0.06)
@@ -111,6 +116,7 @@ var _mag: Node3D
 var _action: Node3D
 var _cover: Node3D
 var _butt := 0.38
+var _front := -0.45
 ## 개머리판이 어깨에 닿을 때 어깨에서 총 원점까지의 앞뒤(m).
 var _back := 0.0
 ## 부품이 제자리에 있어 옮길 것이 없다.
@@ -200,6 +206,20 @@ static func pose_of(skeleton: Skeleton3D, bone: int) -> Transform3D:
 	return made
 
 
+## 총 원점에서 총구와 개머리판 끝까지의 앞뒤(m). 떨어진 총이 바닥에 닿는 두 끝이다.
+func muzzle_z() -> float:
+	return _front
+
+
+func butt_z() -> float:
+	return _butt
+
+
+## 오른손 뼈에서 본 총의 자리. 쥐고 있는 동안에는 늘 같다.
+func in_hand() -> Transform3D:
+	return (_grip * Transform3D(_right.glove, Vector3.ZERO)).affine_inverse()
+
+
 ## 필요한 뼈가 다 있는 모델인지. 아니면 원래 동작의 팔을 그대로 쓴다.
 func is_ready() -> bool:
 	return _chest >= 0 and _right.is_whole() and _left.is_whole()
@@ -231,6 +251,7 @@ func set_weapon(model: Node3D, data: WeaponData) -> void:
 	_cover = model.find_child("cover", true, false) as Node3D
 	var body := model.find_child("body", true, false) as MeshInstance3D
 	_butt = body.mesh.get_aabb().end.z if body != null else 0.38
+	_front = body.mesh.get_aabb().position.z if body != null else -0.45
 	var support := data.support_point
 	if _is_long():
 		# 긴 총은 뒤로 당기고, 왼손도 덮개의 뒤쪽을 잡는다.
@@ -239,6 +260,9 @@ func set_weapon(model: Node3D, data: WeaponData) -> void:
 		support.z += moved.y
 	_grip = wrist(data.grip_elbow, data.grip_point, data.grip_roll)
 	_support = wrist(data.support_elbow, support, data.support_roll)
+	if data.support_grips:
+		_grip = wrist(PISTOL_GRIP[0], PISTOL_GRIP[1], data.grip_roll)
+		_support = wrist(PISTOL_SUPPORT[0], PISTOL_SUPPORT[1], data.support_roll)
 	_mag_grip = _mag_hold(_mag as MeshInstance3D)
 	_reload_time = -1.0
 	_reload = 0.0
@@ -331,6 +355,17 @@ func apply(skeleton: Skeleton3D, solve := true) -> void:
 	_reach(skeleton, _left, _left_wrist(shoulder), left_pole)
 	_gun_kept = (_frame * _chest_now).affine_inverse() * gun
 	_solved = true
+
+
+## 쓰러지는 동안: 마지막으로 푼 두 팔을 weight(0~1)만큼만 남기고 동작의 팔로 넘긴다. 팔이 튀지 않는다.
+func fade(skeleton: Skeleton3D, weight: float) -> void:
+	if not _solved or weight <= 0.0:
+		return
+	for arm: Arm in [_right, _left]:
+		var bones := [arm.collar, arm.upper, arm.fore, arm.hand]
+		for index in bones.size():
+			skeleton.set_bone_pose_rotation(bones[index],
+				skeleton.get_bone_pose_rotation(bones[index]).slerp(arm.turns[index], weight))
 
 
 ## 총의 자리와 방향. 겨눈 쪽을 기준으로 어깨에 붙이고 자세들을 차례로 섞는다.

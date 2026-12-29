@@ -6,6 +6,7 @@ extends RefCounted
 
 const Settings := preload("res://game/core/settings.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Crates := preload("res://game/world/crates.gd")
 const ATLAS := "res://maps/props/container_marks.png"
 const SHADER := "res://game/world/shaders/stencil%s.gdshader"
 const ATLAS_SIZE := Vector2(1024.0, 768.0)
@@ -30,10 +31,8 @@ const TYPES := 8
 const LOGOS := 5
 ## 이 거리(m)보다 멀면 같은 회사라도 나란해 보이지 않는다.
 const APART := 24.0
-## 모델의 몸통이 충돌 상자보다 들어간 깊이와 모서리 주물의 자리(tools/asset_pipeline/build_props.py).
+## 모델의 몸통이 충돌 상자보다 들어간 깊이(tools/asset_pipeline/build_props.py).
 const INSET := 0.045
-const CASTING := Vector2(0.081, 0.059)
-const HOLE := Vector2(0.115, 0.086)
 ## 칠 색: 짙은 컨테이너에는 바랜 흰색, 밝은 컨테이너에는 짙은 회색.
 const PALE := Color(0.86, 0.85, 0.80)
 const DARK := Color(0.16, 0.18, 0.20)
@@ -45,15 +44,19 @@ var _count := 0
 var _placed: Array = []
 ## 지금 찍는 컨테이너를 제자리에서 돌리는 움직임.
 var _spin := Transform3D.IDENTITY
+## 지금 찍는 골판의 폭의 절반(m). 0이면 골이 없는 평평한 면이다.
+var _ribbed := 0.0
 
 
 func _init() -> void:
 	_tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_tool.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_FLOAT)
+	_tool.set_custom_format(1, SurfaceTool.CUSTOM_RG_FLOAT)
 
 
 ## 배치 표의 상자 하나. 컨테이너 모델로 보이는 것에만 찍는다. yaw는 상자를 돌린 각도(도, maps/turned.gd).
 func add(center: Vector3, size: Vector3, kind: String, yaw := 0.0) -> void:
-	if not kind.begins_with("container") or not Surfaces.has_prop(kind, size):
+	if not kind.begins_with("container") or not Crates.has(kind, size):
 		return
 	_spin = Transform3D(Basis(Vector3.UP, deg_to_rad(yaw)), center).translated_local(-center)
 	_container(center, size, kind)
@@ -87,7 +90,6 @@ static func pick(center: Vector3, placed: Array) -> Array:
 
 ## 컨테이너 하나. 긴 옆면 둘에는 이름과 큰 번호, 문이 달린 끝에는 무게 표와 경고를 찍는다.
 func _container(center: Vector3, size: Vector3, kind: String) -> void:
-	_tool.set_uv2(Vector2.ONE)
 	var mark := Surfaces.mark_at(center)
 	var paint := DARK if kind in LIGHT_KINDS else PALE
 	paint.a = 0.62 + 0.36 * fposmod(mark * 5.3, 1.0)
@@ -102,17 +104,19 @@ func _container(center: Vector3, size: Vector3, kind: String) -> void:
 		var face := _face(center, out, deep)
 		# 문은 +x 또는 +z 끝에 있다. 번호는 늘 문 쪽 위에 찍는다.
 		var door := signf((face.basis.x).dot(Vector3(1.0, 0.0, 1.0)))
+		_ribbed = wide * 0.5 - INSET
 		_side(face, Vector2(wide, high), door, [paint, chosen, mark + side * 0.13])
-		_holes(center, out, Vector2(wide, high), deep)
 	for end: float in [-1.0, 1.0]:
 		var out := Vector3(end, 0.0, 0.0) if long else Vector3(0.0, 0.0, end)
 		var face := _face(center, out, wide)
 		if end > 0.0:
+			# 문짝은 골이 없는 눌린 판이다.
+			_ribbed = 0.0
 			_door(face, Vector2(deep, high), paint, chosen)
 		elif deep > 1.4:
+			_ribbed = deep * 0.5 - INSET
 			_code(face, Vector2(0.0, high * 0.5 - 0.42), 0.62, chosen, paint)
 			_number(face, Vector2(0.0, -0.1), minf(deep * 0.5, 1.1), chosen[3], paint)
-		_holes(center, out, Vector2(deep, high), wide)
 
 
 func _side(face: Transform3D, size: Vector2, door: float, look: Array) -> void:
@@ -182,15 +186,6 @@ static func _nth(first: Rect2, index: int) -> Rect2:
 	return Rect2(first.position + Vector2(first.size.x * index, 0.0), first.size)
 
 
-## 모서리 주물의 타원 구멍 넷. 구멍은 모델의 가장 바깥 면(충돌 상자의 면)에 있다.
-func _holes(center: Vector3, out: Vector3, size: Vector2, deep: float) -> void:
-	var face := _face(center, out, deep + INSET * 2.0)
-	for x: float in [-1.0, 1.0]:
-		for y: float in [-1.0, 1.0]:
-			var at := Vector2(x * (size.x * 0.5 - CASTING.x), y * (size.y * 0.5 - CASTING.y))
-			_quad(face, at, HOLE.x, "hole", Color.WHITE)
-
-
 ## 옆면 하나: 가운데가 원점이고 x가 보는 사람의 오른쪽, y가 위, z가 바깥인 자세.
 static func _face(center: Vector3, out: Vector3, deep: float) -> Transform3D:
 	var turn := Basis(Vector3.UP.cross(out), Vector3.UP, out)
@@ -199,13 +194,13 @@ static func _face(center: Vector3, out: Vector3, deep: float) -> Transform3D:
 
 ## 평평한 면에 붙이는 표지. face의 z가 바깥이고 at은 그 면 위의 자리(m)다.
 func stick(face: Transform3D, at: Vector2, wide: float, cell: String) -> void:
-	_tool.set_uv2(Vector2.ZERO)
+	_ribbed = 0.0
 	_quad(face, at, wide, cell, Color.WHITE)
 
 
 ## 닳은 칠 한 조각(바닥의 통로 선). face의 가운데에 size(m) 크기로 칠한다.
 func patch(face: Transform3D, size: Vector2, color: Color) -> void:
-	_tool.set_uv2(Vector2.ZERO)
+	_ribbed = 0.0
 	_stamp(face, Rect2(-size * 0.5, size), CELLS["paint"], color)
 
 
@@ -221,11 +216,16 @@ func _stamp(face: Transform3D, area: Rect2, spot: Rect2, color: Color) -> void:
 	face = _spin * face
 	_tool.set_normal(face.basis.z)
 	_tool.set_color(color)
+	var part := spot.size / ATLAS_SIZE / area.size
 	for corner: Vector2 in [
 		Vector2(-1, 1), Vector2(1, 1), Vector2(1, -1),
 		Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1),
 	]:
 		var share := Vector2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5)
+		_tool.set_custom(0, Color(share.x, share.y, 1.0 / area.size.x, 1.0 / area.size.y))
+		_tool.set_custom(1, Color(part.x, part.y, 0.0))
+		var along := area.position.x + share.x * area.size.x + _ribbed
+		_tool.set_uv2(Vector2(along, 1.0 if _ribbed > 0.0 else 0.0))
 		_tool.set_uv((spot.position + share * spot.size) / ATLAS_SIZE)
 		var at := area.position + Vector2(share.x, 1.0 - share.y) * area.size
 		_tool.add_vertex(face * Vector3(at.x, at.y, 0.0))
@@ -239,10 +239,6 @@ func finish(map: Node3D) -> void:
 	var look := ShaderMaterial.new()
 	look.shader = load(SHADER % ("_low" if low else ""))
 	look.set_shader_parameter("atlas", load(ATLAS))
-	var plate: String = Surfaces.TEXTURE_DIR + Surfaces.PAINTED_STEEL
-	look.set_shader_parameter("panel", load(plate + "_diff.jpg"))
-	if not low:
-		look.set_shader_parameter("panel_normal", load(plate + "_nor.jpg"))
 	var instance := MeshInstance3D.new()
 	instance.name = "ContainerMarks"
 	instance.mesh = _tool.commit()

@@ -1,9 +1,35 @@
-[gd_resource type="Resource" load_steps=5 format=3]
+[gd_resource type="Resource" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_lmg.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_in.ogg" id="s_mag_in"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
+[ext_resource type="Script" path="res://game/weapons/recoil_profile.gd" id="k_kick"]
+
+[sub_resource type="Resource" id="kick"]
+script = ExtResource("k_kick")
+attack = 0.026
+frequency = 2.5
+damping = 0.58
+back = 11.0
+rise = 1.4
+pitch = 0.6
+yaw = 0.32
+roll = 0.9
+pivot = Vector3(0, -0.05, 0.4)
+push = 7.5
+push_limit = 30.0
+push_pitch = 0.9
+settle = 0.32
+aim_back = 0.8
+aim_jump = 0.26
+aim_side = 0.1
+aim_roll = 0.7
+aim_time = 0.16
+bolt_time = 0.068
+bolt_travel = 0.0
+holds_open = false
+bolt_slam = 0.2
 
 [resource]
 script = ExtResource("1_data")
@@ -49,3 +75,9 @@ recoil_reset_time = 0.4
 ads_recoil_scale = 0.6
 hip_recoil_scale = 0.6
 recoil_loop = 10
+kick_profile = SubResource("kick")
+carry = "heavy"
+casing = "762"
+eject_point = Vector3(0.03, 0.004, -0.07)
+eject_way = Vector3(2.5, 1.0, 0.7)
+link_point = Vector3(0.032, 0.031, -0.105)

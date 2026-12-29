@@ -1,9 +1,35 @@
-[gd_resource type="Resource" load_steps=5 format=3]
+[gd_resource type="Resource" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_pistol.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/pistol_in.ogg" id="s_pistol_in"]
+[ext_resource type="Script" path="res://game/weapons/recoil_profile.gd" id="k_kick"]
+
+[sub_resource type="Resource" id="kick"]
+script = ExtResource("k_kick")
+attack = 0.02
+frequency = 4.0
+damping = 0.46
+back = 9.0
+rise = 5.0
+pitch = 5.0
+yaw = 0.9
+roll = 1.8
+pivot = Vector3(0.02, -0.1, 0.09)
+push = 2.5
+push_limit = 7.0
+push_pitch = 1.0
+settle = 0.13
+aim_back = 1.0
+aim_jump = 1.1
+aim_side = 0.3
+aim_roll = 1.4
+aim_time = 0.15
+bolt_time = 0.05
+bolt_travel = 33.0
+holds_open = true
+bolt_slam = 0.2
 
 [resource]
 script = ExtResource("1_data")
@@ -12,10 +38,10 @@ shot_sound = ExtResource("3_shot")
 reload_start_sound = ExtResource("s_mag_out")
 reload_end_sound = ExtResource("s_pistol_in")
 support_grips = true
-grip_elbow = Vector3(0.1, -0.2, 0.5)
-grip_point = Vector3(0.03, -0.105, 0.125)
-support_point = Vector3(-0.048, -0.11, 0.11)
-support_elbow = Vector3(-0.14, -0.22, 0.48)
+grip_elbow = Vector3(0.115, -0.262, 0.47)
+grip_point = Vector3(0.02, -0.053, 0.108)
+support_point = Vector3(-0.03, -0.064, 0.106)
+support_elbow = Vector3(-0.14, -0.282, 0.45)
 support_roll = 270.0
 hip_offset = Vector3(-0.04, 0.035, -0.06)
 sight_height = 0.0235
@@ -52,3 +78,8 @@ move_scale = 1.06
 ads_move_scale = 0.9
 swap_time = 0.25
 reload_style = "pistol"
+kick_profile = SubResource("kick")
+carry = "pistol"
+casing = "9mm"
+eject_point = Vector3(0.012, 0.017, -0.008)
+eject_way = Vector3(2, 2.3, 0.8)

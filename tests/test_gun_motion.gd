@@ -6,6 +6,7 @@ const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
+const GunPose := preload("res://game/weapons/gun_pose.gd")
 const ViewModel := preload("res://game/weapons/view_model.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
@@ -17,7 +18,6 @@ const CameraShake := preload("res://game/player/camera_shake.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
-const DeathClips := preload("res://game/player/death_clips.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
 const GunHold := preload("res://game/player/gun_hold.gd")
 const Recoil := preload("res://game/weapons/recoil.gd")
@@ -147,19 +147,26 @@ func test_empty_reloads_take_longer() -> String:
 ## 가늠자로 겨누면 화면 한가운데가 가늠쇠 끝이고, 조준경을 달면 창의 가운데다. 총을 바꿔도 흔들림은
 ## 정조준 중에 거의 없다.
 func test_aiming_puts_the_sight_on_the_shot() -> String:
-	if ViewModel.ADS_SWAY > 0.1 or ViewModel.ADS_TURN > 0.03:
-		return "the sights drift while aiming"
-	# 총을 시선보다 늦게 끌고 다녀도(30도/초) 조준선은 0.1도 안에 머문다.
-	var spring := preload("res://game/core/spring.gd").new(170.0, 17.0)
-	var worst := 0.0
-	for frame in 120:
-		var pixels := 30.0 / 60.0 / 0.08
-		spring.add_impulse(Vector3(-pixels * 0.0025, 0.0, 0.0))
-		worst = maxf(worst, spring.update(Vector3.ZERO, TICK).length())
-	var gun: WeaponData = Armory.WEAPONS[0]
-	var off := rad_to_deg(atan(worst * ViewModel.ADS_SWAY / (gun.aim_distance + 0.55)))
-	if off > 0.1:
-		return "the front sight trails %.2f degrees behind at 30 degrees a second" % off
+	# 총을 시선보다 늦게 끌고 다녀도(30도/초), 걸으면서도 조준선은 0.1도 안에 머문다.
+	for data: WeaponData in Armory.WEAPONS:
+		if data.blade:
+			continue
+		var pose := GunPose.new()
+		pose.set_style(data.carry, data.sprint_out)
+		pose.aim = 1.0
+		pose.move_speed = 3.0
+		var track := ReloadTrack.new()
+		var worst := 0.0
+		for frame in 120:
+			pose.look(Vector2(30.0 / 60.0 / 0.08, 0.0))
+			var held := pose.update(TICK, track, data.reload_style, 0.0, 0.0, 0.0)
+			var ahead := maxf(data.bead_distance, 0.55)
+			var bead := ViewModel.aimed_position(data) + held.origin + held.basis * (Basis(
+				Vector3.RIGHT, deg_to_rad(data.aim_tilt)) * Vector3(0.0, data.sight_height, -ahead))
+			worst = maxf(worst, rad_to_deg(Vector2(bead.x, bead.y).length() / -bead.z))
+		if worst > 0.1:
+			return "%s: the front sight trails %.2f degrees behind at 30 degrees a second" % [
+				data.display_name, worst]
 	for id: int in [0, 1, 2, 6, 7] + Armory.SIDEARMS:
 		var plain: WeaponData = Armory.WEAPONS[id]
 		# 총구를 든 산탄총도 구슬은 화면 가운데에 있다.
@@ -368,53 +375,12 @@ func test_bullets_passing_the_ear_are_noticed() -> String:
 	return ""
 
 
-func test_bodies_fall_away_from_the_shot() -> String:
-	# 아바타 기준: 정면은 -Z. 앞에서 맞으면 뒤(+Z)로 밀린다.
-	if RemoteAvatar.BodyMotion.fall_clip(Vector3.BACK, false) != "back":
-		return "shot from the front should fall backwards"
-	if RemoteAvatar.BodyMotion.fall_clip(Vector3.FORWARD, false) != "front":
-		return "shot from behind should fall forwards"
-	if RemoteAvatar.BodyMotion.fall_clip(Vector3.RIGHT, true) != "head":
-		return "a headshot should have its own fall"
+func test_a_flinch_peaks_and_settles() -> String:
 	if BodyMotion.flinch_curve(0.0) != 0.0 or BodyMotion.flinch_curve(1.0) != 0.0:
 		return "a flinch should start and end at rest"
 	if absf(BodyMotion.flinch_curve(BodyMotion.FLINCH_PEAK) - 1.0) > 0.001:
 		return "a flinch should peak"
 	return ""
-
-
-## 병사 모델에서 쓰러지는 동작 셋이 만들어지고, 끝에는 몸이 땅에 누워 있다.
-func test_fall_clips_lie_down_on_this_skeleton() -> String:
-	var body := (load(RemoteAvatar.SOLDIER) as PackedScene).instantiate() as Node3D
-	var skeleton := body.find_child("Skeleton3D", true, false) as Skeleton3D
-	var library := DeathClips.build(skeleton, "Armature/Skeleton3D")
-	var problem := ""
-	for kind: String in DeathClips.KINDS:
-		var clip := library.get_animation(kind)
-		for track in clip.get_track_count():
-			var bone := skeleton.find_bone(clip.track_get_path(track).get_concatenated_subnames())
-			var last := clip.track_get_key_count(track) - 1
-			var value: Variant = clip.track_get_key_value(track, last)
-			if value is Vector3:
-				skeleton.set_bone_pose_position(bone, value)
-			else:
-				skeleton.set_bone_pose_rotation(bone, value)
-		for part: String in ["Head", "Hips", "LeftFoot", "RightFoot", "LeftHand", "RightHand"]:
-			var at := _bone_at(skeleton, skeleton.find_bone(part))
-			# 옆으로 누우면 위쪽 팔은 몸통 위에 얹힌다.
-			if at.y > 0.3 or at.y < -0.06:
-				problem = "%s: %s ends %.2f above the ground" % [kind, part, at.y]
-	body.free()
-	return problem
-
-
-## 뼈의 자리(뼈대 기준). 트리 밖에서는 get_bone_global_pose가 새 자세를 따라오지 않아 직접 곱한다.
-func _bone_at(skeleton: Skeleton3D, bone: int) -> Vector3:
-	var at := Vector3.ZERO
-	while bone >= 0:
-		at = skeleton.get_bone_pose_position(bone) + skeleton.get_bone_pose_rotation(bone) * at
-		bone = skeleton.get_bone_parent(bone)
-	return at
 
 
 ## 누르고 있으면 신관이 타고, 놓으면 그만큼 빨리 터진다. 끝까지 쥐고 있으면 손에서 터진다.

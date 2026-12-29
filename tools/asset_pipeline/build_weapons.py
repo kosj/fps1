@@ -10,6 +10,7 @@ python tools/asset_pipeline/build_weapons.py -- <out_dir> [--work <폴더>] [--r
 AI 메시는 각진 면이 뭉개지므로 총기는 단면 돌출 + 회전체 + 구멍 뚫기 + 베벨로 직접 만든다.
 공구는 gunkit.py, 총마다의 모양은 guns/<이름>.py에 있다.
 """
+import json
 import os
 import sys
 
@@ -48,7 +49,9 @@ def main():
         if only and name not in only:
             continue
         if "--repaint" in args:
-            root = gunkit.repaint(name, work)
+            # 칠할 거리(찍을 모양, 닳는 자리)는 지금의 코드로 새로 짓고, 구운 지도에 칠한다.
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            root = gunkit.repaint(name, work, json.loads(builder()["paint"]))
         else:
             bpy.ops.wm.read_factory_settings(use_empty=True)
             root = builder()
@@ -57,11 +60,8 @@ def main():
                 gunkit.preview(root, os.path.join(png_dir or out_dir, name + ".png"))
                 continue
             gunkit.texture(root, name, work)
-        tris = 0
-        for obj in root.children:
-            if obj.type == "MESH":
-                obj.data.calc_loop_triangles()
-                tris += len(obj.data.loop_triangles)
+        gunkit.slim(root)
+        tris = gunkit.triangles(root)
         bpy.ops.object.select_all(action="SELECT")
         path = os.path.join(out_dir, name + ".glb")
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True,

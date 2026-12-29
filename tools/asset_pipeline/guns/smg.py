@@ -7,7 +7,7 @@ from mathutils import Vector
 
 from gunkit import Gun
 from guns.parts import (
-    birdcage, ergo_grip, mlok_guard, polymer_mag, post_front, ring_rear, trigger_and_guard)
+    birdcage, charging_handle, ergo_grip, mlok_guard, polymer_mag, post_front, ring_rear, trigger_and_guard)
 
 BORE_Z = 0.014
 
@@ -28,6 +28,7 @@ def build():
     _stock(g)
     _markings(g)
     g.muzzle = Vector((0, 0.419, BORE_Z))
+    _wear(g)
     return g.build()
 
 
@@ -40,11 +41,9 @@ def _upper(g):
     g.box(0.044, 0.082, 0.018, 0.025, 0.033, "metal", "action", bevel=0.0006)
     g.profile([(0.012, 0.004), (0.028, 0.004), (0.031, 0.02), (0.024, 0.034), (0.012, 0.034)],
               0.007, "metal", x=0.024, bevel=0.0014)
-    g.rail(-0.09, 0.2, 0.046)
+    g.rail(-0.1228, 0.2, 0.046)
     # 뒤쪽 T자 장전 손잡이와 걸쇠.
-    g.box(-0.137, -0.125, 0.031, 0.043, 0.05, "metal", "action", bevel=0.0018)
-    g.profile([(-0.137, 0.031), (-0.125, 0.031), (-0.125, 0.043), (-0.131, 0.047),
-               (-0.137, 0.043)], 0.007, "metal", "action", x=-0.0285, bevel=0.0012)
+    charging_handle(g, -0.125, 0.0385, half=0.0295)
     for y in (-0.1, 0.17):
         for side in (-1, 1):
             g.screw(y, 0.033, side * 0.022, radius=0.002)
@@ -112,3 +111,21 @@ def _markings(g):
     g.label("S", -0.066, -0.0085, -0.02, 0.0042, 0.0058, "white", "frame")
     g.label("[bullet]", -0.044, -0.0262, -0.02, 0.0085, 0.0046, "red", "frame")
     g.label("[bars]", 0.02, -0.021, 0.02, 0.034, 0.0064, "dark", "frame")
+
+
+def _wear(g):
+    """찍을 모양과 닳는 자리. 모래색 하부는 폴리머, 상부는 알루미늄이다."""
+    g.looks["frame"] = {"color": [0.200, 0.150, 0.094], "metal": 0.0, "rough": 0.62,
+                        "inner": [0.36, 0.30, 0.215], "slick": 0.42}
+    g.stamp("line", "s", (0.0, -0.0022), size=[0.24, 0.0010], deep=0.0006)
+    g.stamp("pocket", "s", (-0.060, -0.027), size=[0.040, 0.010], deep=0.0007, corner=0.004, plane=0.020)
+    g.stamp("pocket", "s", (0.045, -0.027), size=[0.044, 0.009], deep=0.0006, corner=0.003, plane=0.020)
+    g.stamp("pocket", "l", (0.060, 0.0200), size=[0.130, 0.0130], deep=0.0007, corner=0.004, plane=-0.022)
+    g.stamp("pocket", "s", (0.156, 0.0330), size=[0.060, 0.0040], deep=0.0006, corner=0.002, plane=0.022)
+    g.stamp("line", "s", (0.1985, 0.014), size=[0.036, 0.0008], lean=90.0, deep=0.0005)
+    for at, r, k in (((None, -0.131, 0.037), 0.030, 0.85), ((-0.024, -0.060, -0.017), 0.020, 0.85),
+                     ((-0.022, 0.066, -0.004), 0.020, 0.75), ((None, 0.110, -0.067), 0.040, 0.65),
+                     ((0.024, 0.024, 0.018), 0.018, 0.95), ((None, 0.305, -0.028), 0.030, 0.5),
+                     ((None, 0.332, 0.014), 0.034, 0.6), ((None, -0.130, 0.0), 0.040, 0.55)):
+        g.zone("rub", at, r, k)
+    g.zone("soot", (0.023, 0.046, 0.020), 0.036, 0.55)

@@ -258,11 +258,7 @@ static func add_far_shore(parent: Node3D) -> void:
 	lamp.bottom_radius = 2.6
 	lamp.height = 4.0
 	_add(parent, lamp, Vector3(230.0, 23.0, -140.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
-	var haze := Color(0.6, 0.63, 0.67)
-	Dressing.add_mountains(
-		parent, 760.0, 120.0, Color(0.24, 0.28, 0.27).lerp(haze, 0.55),
-		Color(0.36, 0.4, 0.4).lerp(haze, 0.5)
-	)
+	Dressing.add_far_view(parent, "harbor")
 
 
 ## 여러 도형을 정점 색으로 칠한 메시 하나로 합친다(그리기 호출이 하나로 준다).

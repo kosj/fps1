@@ -19,11 +19,13 @@ const KINDS := {
 	# 조립식 콘크리트 판(실제 2.1m 크기의 사진이라 1m당 0.476번 반복).
 	"wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.7, 0.69, 0.68),
 		"mute": 0.4, "grime": Color(0.2, 0.18, 0.16), "grime_amount": 0.75, "bevel": 0.03,
-		"wear": Color(0.68, 0.66, 0.63), "wear_amount": 0.55},
+		"wear": Color(0.68, 0.66, 0.63), "wear_amount": 0.55,
+		"ragged": 0.05, "chips": 0.8},
 	"container": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.33, 0.42, 0.36), "grime": Color(0.3, 0.17, 0.1), "grime_amount": 0.6,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"crate": {"map": "plywood", "tile": 0.6, "tint": Color(0.66, 0.6, 0.52), "mute": 0.35,
+	# 궤짝의 모습은 모델이 맡는다(game/world/crates.gd). 여기의 색은 탄흔과 먼지가 쓴다.
+	"crate": {"tint": Color(0.42, 0.34, 0.26), "roughness": 0.85, "metallic": 0.0,
 		"grime": Color(0.16, 0.12, 0.09), "grime_amount": 0.7, "bevel": 0.012,
 		"wear": Color(0.62, 0.52, 0.4), "wear_amount": 0.5, "grainy": 0.3},
 	"container_blue": {"map": "container_paint", "tile": 0.4,
@@ -38,46 +40,55 @@ const KINDS := {
 	"container_white": {"map": "container_paint", "tile": 0.4,
 		"tint": Color(0.58, 0.59, 0.58), "grime": Color(0.32, 0.2, 0.12), "grime_amount": 0.7,
 		"wear": Color(0.4, 0.24, 0.15), "wear_amount": 0.8, "gloss": 0.9},
-	"barrier": {"map": "cracked_concrete_wall", "tile": 0.7, "tint": Color(0.52, 0.52, 0.51),
+	"barrier": {"map": "concrete_slab_wall_02", "tile": 0.7, "tint": Color(0.52, 0.52, 0.51),
 		"mute": 0.5, "grime": Color(0.17, 0.15, 0.13), "grime_amount": 0.7},
 	"barrels": {"tint": Color(0.3, 0.37, 0.4), "roughness": 0.5, "metallic": 0.2,
 		"grime": Color(0.28, 0.15, 0.09), "grime_amount": 0.8},
-	"warehouse": {"map": "corrugated_iron_02", "tile": 0.18, "tint": Color(0.6, 0.62, 0.64),
+	"warehouse": {"map": "corrugated_iron_02", "bevel": 0.0,
+		"tile": 0.18, "tint": Color(0.6, 0.62, 0.64),
 		"mute": 0.4, "grime": Color(0.3, 0.2, 0.14), "grime_amount": 0.7},
 	# Compound 맵
 	"ground": {"map": "dry_ground_01", "tile": 0.22, "tint": Color(0.74, 0.69, 0.62), "ground": true,
 		"mute": 0.45, "grime": Color(0.42, 0.34, 0.26), "grime_amount": 0.7},
 	"plaster": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.7, 0.66, 0.6), "mute": 0.5,
 		"grime": Color(0.3, 0.22, 0.16), "grime_amount": 0.75, "bevel": 0.02,
-		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.17},
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.115,
+		"ragged": 0.055, "chips": 0.9},
 	# 같은 회벽을 다른 색으로 칠한 것(maps/compound/decor_compound.gd의 PAINTS와 방 안의 덧칠)
 	"plaster_lime": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(1.12, 1.08, 1.0),
 		"mute": 0.8, "grime": Color(0.36, 0.28, 0.2), "grime_amount": 0.7, "bevel": 0.02,
-		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.6, "bare": 0.13},
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.6, "bare": 0.085,
+		"ragged": 0.05, "chips": 0.9},
 	"plaster_ochre": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.98, 0.78, 0.58),
 		"mute": 0.35, "grime": Color(0.3, 0.2, 0.13), "grime_amount": 0.7, "bevel": 0.02,
-		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.15},
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.7, "bare": 0.095,
+		"ragged": 0.05, "chips": 0.9},
 	"plaster_teal": {"map": "yellow_plaster", "tile": 0.35, "tint": Color(0.52, 0.72, 0.70),
-		"mute": 0.95, "grime": Color(0.28, 0.24, 0.18), "grime_amount": 0.6, "bare": 0.10},
+		"mute": 0.95, "grime": Color(0.28, 0.24, 0.18), "grime_amount": 0.6, "bare": 0.07},
 	# 방바닥에 깐 벽돌
 	"paving": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.86, 0.80, 0.70), "mute": 0.55,
 		"grime": Color(0.34, 0.27, 0.19), "grime_amount": 0.85},
-	"plaster_far": {"map": "yellow_plaster", "tile": 0.2, "tint": Color(0.62, 0.57, 0.5),
+	"plaster_far": {"map": "yellow_plaster", "bevel": 0.0, "tile": 0.2, "tint": Color(0.62, 0.57, 0.5),
 		"mute": 0.5, "grime": Color(0.3, 0.22, 0.16), "grime_amount": 0.7},
-	"brick": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.68, 0.64, 0.58), "mute": 0.65,
+	"brick": {"map": "red_brick_03", "tile": 0.62, "tint": Color(0.92, 0.82, 0.68), "mute": 0.6,
 		"grime": Color(0.24, 0.18, 0.14), "grime_amount": 0.8, "bevel": 0.015,
-		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.4},
+		"wear": Color(0.5, 0.42, 0.36), "wear_amount": 0.4,
+		"ragged": 0.06, "chips": 0.8},
 	"roof": {"map": "corrugated_iron_02", "tile": 0.3, "tint": Color(0.42, 0.38, 0.35),
 		"mute": 0.4, "grime": Color(0.26, 0.15, 0.09), "grime_amount": 0.8, "grainy": 0.2},
+	# 지붕 위에서 본 골판: 볕에 바래고 골마다 모래가 앉고 못 자리에서 녹이 흘렀다.
+	"roof_sheet": {"map": "corrugated_iron_02", "tile": 0.3, "tint": Color(0.86, 0.78, 0.70),
+		"mute": 0.25, "grime": Color(0.33, 0.20, 0.13), "grime_amount": 0.75, "grainy": 0.3},
 	# Outpost 맵
 	"snow": {"map": "snow_02", "tile": 0.35, "tint": Color(1.0, 1.02, 1.05), "ground": true,
 		"grime": Color(0.5, 0.51, 0.54), "grime_amount": 0.3, "bump": 0.8, "snowy": 1.0},
 	"stone": {"map": "castle_wall_slates", "tile": 0.4, "tint": Color(0.6, 0.61, 0.63),
 		"mute": 0.5, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.7, "bevel": 0.03,
-		"wear": Color(0.6, 0.6, 0.6), "wear_amount": 0.25},
+		"wear": Color(0.6, 0.6, 0.6), "wear_amount": 0.25,
+		"ragged": 0.075, "chips": 1.0},
 	# 깎지 않은 바위. 전용 모양은 maps/outpost/outpost_rocks.gd가 만든다.
-	"rock": {"map": "rock_face", "tile": 0.24, "tint": Color(0.78, 0.80, 0.86),
-		"mute": 0.2, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.6, "bevel": 0.12,
+	"rock": {"map": "rock_face", "tile": 0.24, "tint": Color(1.02, 1.04, 1.10),
+		"mute": 0.35, "grime": Color(0.17, 0.17, 0.17), "grime_amount": 0.6, "bevel": 0.12,
 		"wear": Color(0.62, 0.62, 0.62), "wear_amount": 0.2},
 	"planks": {"map": "dark_planks", "tile": 0.5, "tint": Color(0.86, 0.8, 0.74), "mute": 0.3,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.6, "bevel": 0.015,
@@ -86,7 +97,8 @@ const KINDS := {
 	"plank_floor": {"map": "dark_planks", "tile": 0.62, "tint": Color(1.12, 1.0, 0.86), "mute": 0.45,
 		"grime": Color(0.16, 0.13, 0.11), "grime_amount": 0.75, "wear": Color(0.5, 0.43, 0.35),
 		"wear_amount": 0.3},
-	"planks_far": {"map": "dark_planks", "tile": 0.3, "tint": Color(0.68, 0.64, 0.6), "mute": 0.4,
+	"planks_far": {"map": "dark_planks", "bevel": 0.0,
+		"tile": 0.3, "tint": Color(0.68, 0.64, 0.6), "mute": 0.4,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.5},
 	"roof_snow": {"map": "snow_02", "tile": 0.5, "tint": Color(0.96, 0.98, 1.02),
 		"grime": Color(0.56, 0.58, 0.61), "grime_amount": 0.25, "bevel": 0.03, "snowy": 1.0},
@@ -107,14 +119,15 @@ const KINDS := {
 	"office_dado": {"map": "concrete_slab_wall_02", "tile": 0.476,
 		"tint": Color(0.60, 0.78, 0.72), "mute": 0.9, "grime": Color(0.2, 0.18, 0.15),
 		"grime_amount": 0.6},
-	"slab_floor": {"map": "cracked_concrete_wall", "tile": 0.22, "tint": Color(0.54, 0.54, 0.53),
+	"slab_floor": {"map": "concrete_slab_wall_02", "tile": 0.22, "tint": Color(0.54, 0.54, 0.53),
 		"mute": 0.6, "grime": Color(0.17, 0.16, 0.15), "grime_amount": 0.7, "bump": 0.5},
 	# Harbor 맵(새 텍스처 없이 기존 것을 다른 색으로)
 	"dock": {"map": "asphalt_02", "tile": 0.25, "tint": Color(0.56, 0.58, 0.61), "ground": true,
 		"mute": 0.4, "grime": Color(0.19, 0.18, 0.17), "grime_amount": 0.55, "wetness": 0.16},
 	"quay_wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.6, 0.62, 0.64),
 		"mute": 0.5, "grime": Color(0.16, 0.16, 0.15), "grime_amount": 0.8, "bevel": 0.03,
-		"wear": Color(0.6, 0.6, 0.59), "wear_amount": 0.5},
+		"wear": Color(0.6, 0.6, 0.59), "wear_amount": 0.5,
+		"ragged": 0.05, "chips": 0.8},
 	"shed_wall": {"map": "container_paint", "tile": 0.3,
 		"tint": Color(0.52, 0.57, 0.58), "grime": Color(0.3, 0.18, 0.11), "grime_amount": 0.7,
 		"bevel": 0.012, "wear": Color(0.36, 0.24, 0.17), "wear_amount": 0.7},
@@ -137,10 +150,12 @@ const KINDS := {
 		"ground": true, "grime": Color(0.3, 0.27, 0.22), "grime_amount": 0.6},
 	"plant_wall": {"map": "concrete_slab_wall_02", "tile": 0.476, "tint": Color(0.6, 0.6, 0.6),
 		"mute": 0.5, "grime": Color(0.2, 0.17, 0.14), "grime_amount": 0.8, "bevel": 0.03,
-		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.5},
+		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.5,
+		"ragged": 0.055, "chips": 0.85},
 	"plant_slab": {"map": "concrete_floor", "tile": 0.25, "tint": Color(0.6, 0.59, 0.57),
 		"grime": Color(0.2, 0.17, 0.14), "grime_amount": 0.8, "bevel": 0.04,
-		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.6},
+		"wear": Color(0.62, 0.6, 0.57), "wear_amount": 0.6,
+		"ragged": 0.05, "chips": 0.85},
 	"tank": {"tint": Color(0.56, 0.56, 0.54), "roughness": 0.55, "metallic": 0.0,
 		"grime": Color(0.40, 0.31, 0.23), "grime_amount": 0.42},
 	"rack_steel": {"tint": Color(0.62, 0.50, 0.23), "roughness": 0.6, "metallic": 0.0,
@@ -159,8 +174,18 @@ const KINDS := {
 const FRAME_SHADE := 0.72
 const SHADER_VALUES := [
 	"mute", "grime", "grime_amount", "wear", "wear_amount", "wetness", "bump", "gloss",
-	"roughness", "metallic", "shuffle", "snowy", "grainy",
+	"roughness", "metallic", "shuffle", "snowy", "grainy", "chips",
 ]
+## 깨진 모서리의 띠(tools/asset_pipeline/make_edge_trim.py).
+const EDGE_TRIM := TEXTURE_DIR + "edge_trim.png"
+## 맵마다 쌓이는 먼지: [색, 바닥에서의 세기, 그 밖의 표면에서의 세기]. 눈 덮인 맵에서는 눈이다.
+const WEATHER := {
+	"yard": [Color(0.36, 0.35, 0.33), 0.34, 0.34],
+	"desert": [Color(0.57, 0.49, 0.39), 0.75, 0.7],
+	"snow": [Color(0.86, 0.89, 0.93), 0.0, 0.8],
+	"coast": [Color(0.31, 0.31, 0.31), 0.28, 0.28],
+	"plant": [Color(0.50, 0.45, 0.38), 0.42, 0.42],
+}
 ## 직접 만든 칠한 골판(tools/asset_pipeline/make_container.py). 얼룩은 옅고, orm의 파랑이 녹슨 자리다.
 const PAINTED_STEEL := "container_paint"
 const STEEL_BLOTCH := 0.45
@@ -176,18 +201,18 @@ const MEANS := {
 	"concrete_slab_wall_02": Color(0.49, 0.47, 0.44),
 	"container_paint": Color(0.71, 0.71, 0.71),
 	"corrugated_iron_02": Color(0.35, 0.35, 0.32),
-	"cracked_concrete_wall": Color(0.74, 0.69, 0.62),
 	"dark_planks": Color(0.40, 0.39, 0.35),
 	"dry_ground_01": Color(0.52, 0.48, 0.42),
-	"plywood": Color(0.50, 0.38, 0.26),
 	"red_brick_03": Color(0.43, 0.34, 0.31),
-	"rock_face": Color(0.45, 0.44, 0.43),
+	"rock_face": Color(0.35, 0.35, 0.32),
 	"snow_02": Color(0.65, 0.65, 0.66),
 	"yellow_plaster": Color(0.55, 0.47, 0.30),
 }
 const PROP_DIR := "res://maps/props/"
 const DEFAULT_BEVEL := 0.02
 
+## 지금 짓는 맵의 먼지(WEATHER의 열쇠). 맵의 _ready가 맨 먼저 정한다.
+static var weather := "yard"
 static var _cache := {}
 ## 지금까지 읽은 텍스처와 모델 파일(맵이 쓰는 파일 목록, game/world/map_files.gd).
 static var _used := {}
@@ -207,6 +232,13 @@ static func boxes(kind: String) -> ShaderMaterial:
 ## "" 나머지.
 static func look(kind: String, variant: String) -> ShaderMaterial:
 	return _made(kind, variant)
+
+
+## 깎은 모델(바위, 눈)의 재질. 정점 색에 구운 값이 있어 다른 메시와 합치지 않는다.
+static func carved(kind: String) -> ShaderMaterial:
+	var made := _made(kind, "carved")
+	made.remove_meta("kind")
+	return made
 
 
 ## 컨테이너 기둥처럼 몸통보다 어두운 테두리.
@@ -235,6 +267,16 @@ static func bevel(kind: String) -> float:
 	return float(KINDS[kind].get("bevel", DEFAULT_BEVEL))
 
 
+## 모서리에서 이가 빠지는 깊이(m). 0이면 고르게 깎기만 한다. 낮은 그래픽 설정에서는 깨지 않는다.
+static func ragged(kind: String) -> float:
+	return 0.0 if Settings.low_graphics() else float(KINDS[kind].get("ragged", 0.0))
+
+
+## 상자로 그려 서로 맞붙는 구조물(벽, 바닥판)인지. 모델로 보이는 것과 숨긴 충돌은 아니다.
+static func is_masonry(kind: String) -> bool:
+	return KINDS.has(kind) and KINDS[kind].has("bevel") and kind not in ["crate", "machine", "rock"]
+
+
 static func is_ground(kind: String) -> bool:
 	return bool(KINDS[kind].get("ground", false))
 
@@ -258,16 +300,6 @@ static func swaying() -> ShaderMaterial:
 		_cache[key] = _shader("sway")
 		_cache[key].set_shader_parameter("roughness", 0.85)
 	return _cache[key]
-
-
-## 지평선의 산줄기(정점 색에 바위 결을 얹는다).
-static func ridge() -> ShaderMaterial:
-	if not _cache.has("ridge"):
-		var material := ShaderMaterial.new()
-		material.shader = load(SHADER_DIR + "ridge.gdshader")
-		material.set_shader_parameter("grunge", _use(GRUNGE))
-		_cache["ridge"] = material
-	return _cache["ridge"]
 
 
 ## 물결치는 바다. shore는 안벽이 선 x(m).
@@ -303,7 +335,8 @@ static func forget_used() -> void:
 	_cache.clear()
 
 
-static func _use(path: String) -> Resource:
+## 파일을 읽고 이 맵이 쓰는 파일로 적어 둔다.
+static func use(path: String) -> Resource:
 	_used[path] = true
 	return load(path)
 
@@ -318,12 +351,12 @@ static func _shader(name: String) -> ShaderMaterial:
 	made.shader = load("%s%s%s.gdshader" % [
 		SHADER_DIR, name, "_low" if Settings.low_graphics() else ""
 	])
-	made.set_shader_parameter("grunge", _use(GRUNGE))
+	made.set_shader_parameter("grunge", use(GRUNGE))
 	return made
 
 
 static func _made(kind: String, variant: String) -> ShaderMaterial:
-	var key := "%s#%s%s" % [kind, variant, _quality()]
+	var key := "%s#%s#%s%s" % [kind, variant, weather, _quality()]
 	if _cache.has(key):
 		return _cache[key]
 	var spec: Dictionary = KINDS[kind]
@@ -339,7 +372,7 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 		var name := "surface"
 		if is_ground(kind):
 			name = "ground"
-		elif variant in ["boxes", "panel", "coat"]:
+		elif variant in ["boxes", "panel", "coat", "carved"]:
 			name = "patched" if variant == "boxes" and spec.has("bare") else variant
 		made = _shader(name)
 		var prefix: String = TEXTURE_DIR + str(spec["map"])
@@ -350,14 +383,20 @@ static func _made(kind: String, variant: String) -> ShaderMaterial:
 			made.set_shader_parameter("grainy", STEEL_GRAIN)
 		if spec.has("bare") and variant in ["boxes", "coat"]:
 			made.set_shader_parameter("bare", spec["bare"])
-			made.set_shader_parameter("under_map", _use(TEXTURE_DIR + UNDER_PLASTER + "_diff.jpg"))
+			made.set_shader_parameter("under_map", use(TEXTURE_DIR + UNDER_PLASTER + "_diff.jpg"))
 		made.set_shader_parameter(
-			"albedo_map", _use(TEXTURE_DIR + str(spec.get("color_map", spec["map"])) + "_diff.jpg")
+			"albedo_map", use(TEXTURE_DIR + str(spec.get("color_map", spec["map"])) + "_diff.jpg")
 		)
 		# 낮은 그래픽 설정에서는 색 텍스처만 쓴다(휴대폰 브라우저의 메모리와 속도).
 		if not Settings.low_graphics():
-			made.set_shader_parameter("normal_map", _use(prefix + "_nor.jpg"))
-			made.set_shader_parameter("orm_map", _use(prefix + "_arm.jpg"))
+			made.set_shader_parameter("normal_map", use(prefix + "_nor.jpg"))
+			made.set_shader_parameter("orm_map", use(prefix + "_arm.jpg"))
+			# 벽의 재질마다 싣는다: 내려받을 파일의 목록은 벽을 합치지 않는 화면 없는 실행에서 모은다.
+			if spec.has("chips"):
+				made.set_shader_parameter("edge_trim", use(EDGE_TRIM))
+		var powder: Array = WEATHER[weather]
+		made.set_shader_parameter("dust", powder[0])
+		made.set_shader_parameter("dusty", powder[1 if is_ground(kind) else 2])
 	made.set_shader_parameter("tint", tint)
 	for value: String in SHADER_VALUES:
 		if spec.has(value):
@@ -386,7 +425,7 @@ static func prop(kind: String, size: Vector3) -> Node3D:
 	var path := _prop_path(kind, size)
 	if not ResourceLoader.exists(path):
 		return null
-	var node := (_use(path) as PackedScene).instantiate() as Node3D
+	var node := (use(path) as PackedScene).instantiate() as Node3D
 	var body := "panel" if kind.begins_with("container") else ""
 	for found in node.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := found as MeshInstance3D

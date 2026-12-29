@@ -224,7 +224,7 @@ func _check_blast() -> void:
 	var landed := int(_game.get("stats").get("server_hits", 0))
 	_expect(landed >= 5, "only %d pellets landed at %.0f m" % [landed, RANGE])
 	var body: Node = peers[BOT].avatar
-	_expect(str(body.get("_animation").get("current_animation")).begins_with("fall/"),
+	_expect(str(body.get("_animation").get("current_animation")).begins_with("fall_"),
 		"the enemy did not play a fall")
 
 

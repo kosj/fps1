@@ -23,7 +23,6 @@ const TANK_STRIPE := Color(0.27, 0.38, 0.45)
 const FLARE := Vector3(-62.0, 0.0, 80.0)
 const FLARE_TOP := 61.0
 ## 경기장 밖 큰 물체는 그림자를 드리우지 않는다(낮은 해에 긴 그림자가 경기장을 덮지 않게).
-const FAR_HAZE := Color(0.74, 0.7, 0.64)
 
 
 ## 배관 묶음: 긴 쪽(x나 z)을 따라 누운 배관 다섯 줄, 기둥 자리(beams: 긴 쪽 중심으로부터의 거리)마다
@@ -190,10 +189,7 @@ static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
 	var works := {"tank": 12, "shed": 14, "mast": 8, "stack": 8, "scrub": 50}
 	Outskirts.add(parent, works, arena * 0.5, 190.0, avoid)
 	_add_flare(parent, FLARE)
-	Dressing.add_mountains(
-		parent, 760.0, 70.0, Color(0.44, 0.4, 0.36).lerp(FAR_HAZE, 0.5),
-		Color(0.56, 0.5, 0.44).lerp(FAR_HAZE, 0.45)
-	)
+	Dressing.add_far_view(parent, "refinery")
 
 
 ## 증류탑 하나: 흰 회색 몸통, 층마다 노란 둘레 발판, 꼭대기 배관.

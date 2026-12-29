@@ -282,6 +282,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4]]
 const CENTER_NODES := [HOLD, Vector3(4.0, 0.0, 0.0), Vector3(SHED_X, 0.0, 0.0)]
 
+## 한 번 튕긴 햇빛의 색과 세기: 젖은 부두에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.50, 0.51, 0.52)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -311,6 +313,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "coast"
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	# 흐린 늦은 오후. 구름에 가린 해의 방위로 조명을 돌리고 고도는 낮춘다.
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun, SUN_ELEVATION)

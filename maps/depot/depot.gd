@@ -233,6 +233,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4]]
 const CENTER_NODES := [Vector3.ZERO]
 
+## 한 번 튕긴 햇빛의 색과 세기: 마른 아스팔트에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.56, 0.54, 0.50)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -258,6 +260,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "yard"
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	# 맑은 날 뭉게구름(해 고도 48도). 사진 속 해의 방위로 조명을 돌린다.
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun)
@@ -266,6 +269,7 @@ func _ready() -> void:
 	build_arena(ARENA, WALL_HEIGHT, WALL)
 	add_buildings(BACKDROP, "warehouse")
 	Outskirts.add(self, {"stack": 26, "shed": 12, "mast": 7, "tree": 70}, ARENA * 0.5, 170.0, BACKDROP)
+	Dressing.add_far_view(self, "depot")
 	# 창고 안이 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(17.0, 5.0, 14.0), Vector3(23.6, 5.0, 20.6)]:
 		for spot: Vector3 in [at, mirror(at)]:

@@ -40,13 +40,13 @@ const COILS := [
 	Vector3(-29.4, 0.0, 11.6), Vector3(-29.4, 0.0, 25.6), Vector3(17.6, 0.0, 12.6),
 	Vector3(17.7, 3.2, 14.9), Vector3(28.9, 3.2, 26.2),
 ]
-## 트럭: [자리, 도는 각도(도), 차체, 덮개, 천 덮개인지].
-const TRUCKS := [
-	[Vector3(20.2, 0.0, 15.8), 0.0, Color(0.55, 0.52, 0.44), Color(0.42, 0.45, 0.46), false],
-	[Vector3(24.8, 0.0, 21.0), 180.0, Color(0.20, 0.30, 0.34), Color(0.50, 0.47, 0.38), true],
-	[Vector3(-24.4, 0.0, 21.0), 194.0, Color(0.48, 0.42, 0.26), Color(0.60, 0.60, 0.57), false],
-]
+## 트럭: [자리, 도는 각도(도), 상자의 크기, 차체 색, 덮개 색].
 const TRUCK := Vector3(2.4, 2.6, 5.4)
+const TRUCKS := [
+	[Vector3(20.2, 0.0, 15.8), 0.0, TRUCK, Color(0.56, 0.54, 0.48), Color(0.40, 0.44, 0.46)],
+	[Vector3(24.8, 0.0, 21.0), 180.0, TRUCK, Color(0.24, 0.34, 0.38), Color(0.55, 0.52, 0.42)],
+	[Vector3(-24.4, 0.0, 21.0), 194.0, TRUCK, Color(0.52, 0.46, 0.30), Color(0.60, 0.60, 0.56)],
+]
 ## 창고 상자의 문과 창: [벽면의 자리(바닥), 바라보는 각도(도), 폭, 높이, 바닥에서 띄운 높이].
 const DOORS := [
 	[Vector3(-7.9, 0.0, 26.4), 180.0, 1.1, 2.1, 0.0], [Vector3(-6.2, 0.0, 26.4), 180.0, 1.4, 0.9, 1.2],
@@ -86,7 +86,7 @@ const HALF := [
 	# 진영
 	["pallet_lean", Vector3(-15.6, 0.0, 37.98), 180.0],
 	["pallet_lean", Vector3(-16.8, 0.0, 37.98), 180.0],
-	["crates_small", Vector3(4.2, 0.0, 37.98), 180.0],
+	["yard/ammo_pile", Vector3(4.2, 0.0, 37.98), 180.0],
 	["power_box", Vector3(12.8, 0.0, 37.76), 180.0, SEA],
 	["wall_pipes", Vector3(20.6, 0.0, 37.98), 180.0],
 	["wall_pipes", Vector3(-20.4, 0.0, 37.98), 180.0],
@@ -101,14 +101,14 @@ const HALF := [
 	["wall_lamp", Vector3(29.82, 2.3, 24.0), -90.0],
 	["crates_small", Vector3(17.22, 0.0, 24.6), 90.0],
 	# 컨테이너 위(손이 닿지 않는다)
-	["tarp_pile", Vector3(-12.6, 2.6, 33.0), 2.0, SEA],
+	["yard/tarp_load", Vector3(-12.6, 2.6, 33.0), 2.0, SEA],
 	["cable_reel", Vector3(13.0, 2.6, 32.6), 30.0],
 	["pipe_stack", Vector3(7.8, 5.2, 14.6), 90.0],
-	["tarp_pile", Vector3(7.8, 5.2, 20.4), 90.0, SEA],
+	["yard/tarp_load", Vector3(7.8, 5.2, 20.4), 90.0, SEA],
 	["pallet_stack", Vector3(-4.8, 2.6, 13.8), 4.0],
 	["pipe_stack", Vector3(1.8, 5.2, 20.0), 90.0],
 	["cartons", Vector3(-11.0, 2.6, 19.0), 80.0],
-	["tarp_pile", Vector3(-28.8, 2.5, 4.6), 90.0],
+	["yard/tarp_load", Vector3(-28.8, 2.5, 4.6), 90.0],
 	["pallet_stack", Vector3(-22.0, 5.2, 28.4), 2.0],
 	["cable_reel", Vector3(2.6, 5.2, 28.4), 70.0],
 	# 터미널 지붕
@@ -179,9 +179,7 @@ static func build(map: Node3D) -> void:
 		for door: Array in DOORS:
 			work.at(place * Transform3D(Basis(Vector3.UP, deg_to_rad(door[1])), door[0]))
 			_door(work, Vector2(door[2], door[3]), door[4])
-		for truck: Array in TRUCKS:
-			work.at(place * Transform3D(Basis(Vector3.UP, deg_to_rad(truck[1])), truck[0]))
-			Vehicles.truck(work, Vector3.ZERO, TRUCK, truck[2], truck[3], truck[4])
+	Vehicles.park(map, TRUCKS)
 	work.at(Transform3D(Basis.IDENTITY, TOWER))
 	_tower_top(work)
 	work.finish(map, "ControlTower", 0.6)

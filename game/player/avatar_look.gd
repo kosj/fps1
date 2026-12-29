@@ -1,20 +1,26 @@
 extends RefCounted
-## 다른 병사의 겉모습: 팀 색으로 물든 군복과 테두리 빛(game/world/shaders/avatar.gdshaderinc), 편마다 다른 차림,
-## 사람마다 다른 덧장비, 남다른 모습(중화기병, 저거넛, 감염자), 저사양에서 발밑에 까는 그림자.
-## 색을 못 가려도 윤곽으로 편을 안다: 적은 네모난 어깨 갑옷과 각진 얼굴 가리개, 아군은 둥근 챙과 목의 두건.
+## 다른 병사의 겉모습: 편마다 다른 군복(아군은 야전 얼룩무늬, 적은 짙은 도시 차림)과 팀 색 완장과 판, 테두리 빛
+## (game/world/shaders/avatar.gdshaderinc), 사람마다 다른 덧장비, 남다른 모습(중화기병, 저거넛, 감염자), 저사양에서
+## 발밑에 까는 그림자.
+## 색을 못 가려도 윤곽으로 편을 안다: 적은 네모난 어깨 갑옷과 각진 얼굴 가리개, 아군은 둥근 챙 모자와 목의 두건.
 ## 이것들은 모두 병사 메시 하나에 들어 있고(tools/asset_pipeline/dress_soldier.py) 셰이더가 고른 것만
 ## 펼치므로 그리기 호출이 늘지 않는다. 동작과 쓰러지기는 remote_avatar.gd가 맡는다.
 
 ## 병사 메시의 부품 번호(dress_soldier.py의 PARTS와 같다). 정점 색의 R에 적혀 있다.
 enum Part {
 	BODY, LEFT_SUPPORT, LEFT_WRAP, ARMOR, NIGHT_VISION, BEDROLL, RADIO, HOLSTER, ALLY, ENEMY, HEAVY,
+	HELMET,
 }
 
 const Protocol := preload("res://game/net/net_protocol.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 
-## 사람마다 하나씩 받는 덧장비의 묶음. 편과는 상관없다(갑옷은 적만 찬다).
+## 군복의 그림(soldier_paint.py). 색은 편마다 한 장, 노멀과 ORM은 함께 쓴다. 웹에서는 경기를 고른 뒤에 오므로
+## (asset_pack.gd) preload하지 않는다.
+const PICTURES := "res://game/player/models/soldier_%s.jpg"
+
+## 사람마다 하나씩 받는 덧장비의 묶음. 편과는 상관없다(야시경만 방탄모에 달려서 적에게만 보인다).
 const KITS := [
 	[], [Part.NIGHT_VISION], [Part.BEDROLL], [Part.RADIO], [Part.HOLSTER],
 	[Part.RADIO, Part.HOLSTER], [Part.NIGHT_VISION, Part.BEDROLL], [Part.BEDROLL, Part.HOLSTER],
@@ -32,6 +38,7 @@ const BLOB_SIZE := 0.62
 const BLOB_LIFT := 0.009
 
 static var _blob_mesh: PlaneMesh
+static var _pictures := {}
 
 var _model: Node3D
 var _material: ShaderMaterial
@@ -48,14 +55,12 @@ func _init(model: Node3D) -> void:
 	var low := Settings.low_graphics()
 	for found in model.find_children("*", "MeshInstance3D", true, false):
 		var part := found as MeshInstance3D
-		var source := part.mesh.surface_get_material(0) as BaseMaterial3D
 		_material = ShaderMaterial.new()
 		_material.shader = load(
 			"res://game/world/shaders/avatar%s.gdshader" % ("_low" if low else "")
 		)
-		_material.set_shader_parameter("albedo_map", source.albedo_texture)
-		_material.set_shader_parameter("normal_map", source.normal_texture)
-		_material.set_shader_parameter("orm_map", source.roughness_texture)
+		_material.set_shader_parameter("normal_map", _picture("normal"))
+		_material.set_shader_parameter("orm_map", _picture("orm"))
 		part.set_surface_override_material(0, _material)
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		WorldLight.cast_actor(part)
@@ -73,6 +78,8 @@ func set_color(color: Color) -> void:
 		_material.set_shader_parameter("team", color)
 	# 아군은 푸른색, 적은 붉은색 계열이다(game/net/match_view.gd).
 	_enemy = color.r > color.b
+	if _material != null:
+		_material.set_shader_parameter("albedo_map", _picture("foe" if _enemy else "friend"))
 	_show_parts()
 
 
@@ -108,14 +115,22 @@ static func part_mask(wrapped: bool, enemy: bool, kit: int, look: int = Protocol
 	if enemy:
 		mask |= 1 << Part.ARMOR
 	if look == Protocol.Look.INFECTED:
-		# 장비를 다 잃고 얼굴이 드러난다.
-		return mask
-	mask |= 1 << (Part.ENEMY if enemy else Part.ALLY)
+		# 장비를 다 잃고 얼굴이 드러난다. 방탄모는 턱끈에 매달려 남는다.
+		return mask | 1 << Part.HELMET
+	# 아군은 방탄모 대신 챙 모자를 쓴다.
+	mask |= (1 << Part.ENEMY | 1 << Part.HELMET) if enemy else 1 << Part.ALLY
 	if look != Protocol.Look.PLAIN:
 		return mask | 1 << Part.HEAVY
 	for part: int in KITS[kit]:
-		mask |= 1 << part
+		if enemy or part != Part.NIGHT_VISION:
+			mask |= 1 << part
 	return mask
+
+
+static func _picture(kind: String) -> Texture2D:
+	if not _pictures.has(kind):
+		_pictures[kind] = load(PICTURES % kind)
+	return _pictures[kind]
 
 
 func _show_parts() -> void:

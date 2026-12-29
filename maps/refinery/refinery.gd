@@ -20,7 +20,7 @@ const Nav := preload("res://maps/refinery/refinery_nav.gd")
 ## 하늘 사진(maps/sky/README.md)과 그 속의 해 자리(u, v). 해가 지평선에 걸린 사진이라
 ## 조명 고도는 그림자가 너무 길지 않게 올린다.
 const SKY := "res://maps/sky/refinery_sky.jpg"
-const SKY_SUN := Vector2(0.5999, 0.4868)
+const SKY_SUN := Vector2(0.5999, 0.4450)
 const SKY_ENERGY := 1.0
 const SUN_ELEVATION := 24.0
 const AMBIENCE := preload("res://game/audio/sfx/ambience_refinery.ogg")
@@ -252,6 +252,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]
 const CENTER_NODES := [BASIN]
 
+## 한 번 튕긴 햇빛의 색과 세기: 먼지 앉은 콘크리트에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.66, 0.59, 0.49)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -281,6 +283,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "plant"
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	# 해 질 녘. 지평선에 걸린 해의 방위로 조명을 돌리고 고도는 올린다.
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun, SUN_ELEVATION)

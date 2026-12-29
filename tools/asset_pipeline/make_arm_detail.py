@@ -3,7 +3,7 @@
 python3 tools/asset_pipeline/make_arm_detail.py game/weapons/models/arm_detail.jpg   (numpy, scipy, Pillow)
 
 512x512, 사방으로 이어진다. 한 장이 겉면 6 cm다(game/world/shaders/arm.gdshaderinc).
-채널: R 능직 천의 올 높이, G 가죽 결 높이, B 얼룩무늬의 높이(셰이더가 문턱값으로 자른다).
+채널: R 능직 천의 올 높이(5 mm마다 립스톱), G 가죽 결 높이, B 얼룩무늬의 높이(셰이더가 문턱값으로 자른다).
 """
 import sys
 
@@ -32,6 +32,11 @@ diagonal = 0.5 + 0.5 * np.sin(2 * np.pi * threads / 2 * (x + y + bend))
 fine = 0.5 + 0.5 * np.sin(2 * np.pi * threads * (x - y * 0.0 + bend))
 weave = 0.65 * diagonal + 0.35 * fine * (0.6 + 0.4 * noise(0.6, 20))
 weave = weave * 0.85 + 0.15 * noise(1.0, 8)
+# 찢어지지 않게 5 mm마다 넣은 굵은 실(립스톱): 전투복 천의 특징이다.
+checks = 12
+for along in (x + bend, y + bend.T):
+    away = np.abs((along * checks) % 1.0 - 0.5) * 2.0
+    weave = np.maximum(weave, (1.0 - np.clip((1.0 - away) / 0.10, 0.0, 1.0)) * (0.80 + 0.20 * fine))
 
 # 가죽: 잔주름이 갈라놓은 비늘(보로노이의 경계가 골).
 points = rng.random((900, 2)) * N

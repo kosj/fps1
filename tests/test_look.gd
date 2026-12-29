@@ -11,7 +11,8 @@ const Sculpt := preload("res://game/world/sculpt.gd")
 const Rooms := preload("res://game/world/rooms.gd")
 const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
-const Snow := preload("res://maps/outpost/outpost_snow.gd")
+const Ridge := preload("res://maps/outpost/outpost_rocks.gd")
+const Masonry := preload("res://game/world/masonry.gd")
 const OutpostDecor := preload("res://maps/outpost/decor_outpost.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const Turned := preload("res://maps/turned.gd")
@@ -234,19 +235,96 @@ func test_depot_shelves_are_found_in_the_layout() -> String:
 	return ""
 
 
-## 쌓인 눈은 정강이보다 낮고, 막사 안과 막힌 자리에는 없다.
-func test_snow_banks_stay_low_and_out_of_the_way() -> String:
-	for index in 200:
-		var spot := Vector3(index * 0.37 - 30.0, 0.0, index * 0.91 - 80.0)
-		var tall := Snow.height_at([], spot, Vector3.BACK)
-		if tall < 0.0 or tall > 0.45:
-			return "a bank %.2f m high at %s" % [tall, spot]
-	if Snow.height_at([], Vector3(-18.0, 0.0, 12.0), Vector3.BACK) != 0.0:
-		return "it snowed inside the cabin"
-	var crate := [[Vector3(0.0, 0.6, 0.5), Vector3(2.0, 1.2, 1.0), "crate"]]
-	if Snow.height_at(crate, Vector3.ZERO, Vector3.BACK) != 0.0:
-		return "the snow lies inside a crate"
+## 깎은 바위와 눈은 충돌 상자에 맞아야 한다: 밟는 턱과 비탈에서는 발밑과 같고, 막사 안에는 눈이 없다.
+## 배치를 고치고 모델을 다시 깎지 않으면 여기서 걸린다.
+func test_carved_ridge_fits_the_layout() -> String:
+	var map := _map("outpost")
+	var model := (load(Ridge.MODEL) as PackedScene).instantiate()
+	var snow := _points(model, "Snow")
+	var rock := _points(model, "Rock")
+	var fault := ""
+	for box: Array in map.half_boxes:
+		if box[2] != "rock_unseen":
+			continue
+		var top: float = box[0].y + box[1].y * 0.5
+		var area := AABB(box[0] - box[1] * 0.5, box[1]).grow(-0.3)
+		if not _near_level(rock, area.grow(0.4), box[0].y, box[1].y * 0.6):
+			fault = "no rock around the box at %s" % box[0]
+		elif top < 2.7 and not _near_level(snow, area.grow(0.2), top, 0.07):
+			fault = "no snow on the ledge at %s" % box[0]
+	for ramp: Array in map.half_ramps:
+		if ramp[4] == "slope":
+			var off := _off_slope(snow, ramp)
+			if off > 0.08:
+				fault = "the snow on the slope at %s is %.2f m off" % [ramp[0], off]
+	for at in snow:
+		if AABB(Vector3(-23.6, 0.1, 6.4), Vector3(10.2, 2.0, 11.2)).has_point(at):
+			fault = "it snowed inside the cabin at %s" % at
+	model.free()
+	map.free()
+	return fault
+
+
+## 깎은 벽은 상자를 넘지 않고, 이가 빠져도 정해진 깊이까지만 들어간다. 서로 맞붙은 면은 만들지 않는다.
+func test_chipped_walls_stay_within_their_boxes() -> String:
+	var work := Masonry.new()
+	var size := Vector3(4.0, 3.0, 0.5)
+	var boxes := [
+		[Vector3(0.0, 1.5, 0.0), size, "plaster"], [Vector3(4.0, 1.5, 0.0), size, "plaster"],
+	]
+	work.surround(boxes)
+	for box: Array in boxes:
+		work.add(Transform3D(Basis.IDENTITY, box[0]), box[1], 0.02, 0.06)
+	var arrays := work.commit().surface_get_arrays(0)
+	var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var whole := AABB(Vector3(-2.0, 0.0, -0.25), Vector3(8.0, 3.0, 0.5))
+	for index in spots.size():
+		var at := spots[index]
+		if not whole.grow(0.001).has_point(at):
+			return "a corner leaves the wall at %s" % at
+		var gap := minf(0.25 - absf(at.z), minf(3.0 - at.y, minf(at.x + 2.0, 6.0 - at.x)))
+		if gap > Masonry.MOST + 0.001 and absf(at.x) > 0.01 and absf(at.x - 4.0) > 0.01:
+			return "the wall is eaten %.2f m deep at %s" % [gap, at]
+		if absf(at.x - 2.0) < 0.001 and absf(normals[index].x) > 0.9:
+			return "a face was built between two walls"
 	return ""
+
+
+static func _points(model: Node, title: String) -> PackedVector3Array:
+	var mesh := (model.find_child(title) as MeshInstance3D).mesh
+	return mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+
+
+## area의 발자국 안에 높이 level에서 slack 안쪽인 점이 있는지.
+static func _near_level(
+	points: PackedVector3Array, area: AABB, level: float, slack: float
+) -> bool:
+	for at in points:
+		if absf(at.y - level) < slack and area.has_point(Vector3(at.x, area.get_center().y, at.z)):
+			return true
+	return false
+
+
+## 비탈의 가운데 줄에서 눈이 걷는 면과 벌어진 가장 큰 높이.
+static func _off_slope(points: PackedVector3Array, ramp: Array) -> float:
+	var low: Vector3 = ramp[0]
+	var run: Vector3 = ramp[1] - low
+	var long := Vector2(run.x, run.z).length()
+	var way := Vector2(run.x, run.z) / long
+	var worst := 0.0
+	var found := 0
+	for at in points:
+		var flat := Vector2(at.x - low.x, at.z - low.z)
+		var along := flat.dot(way)
+		if along < 0.6 or along > long - 0.3 or absf(flat.cross(way)) > float(ramp[2]) * 0.3:
+			continue
+		var gap := at.y - (low.y + run.y * along / long)
+		# 눈 밑에 묻힌 아랫면은 보지 않는다.
+		if gap > -0.10:
+			found += 1
+			worst = maxf(worst, absf(gap))
+	return worst if found > 2 else 1.0
 
 
 static func _map(map_name: String) -> Node3D:
