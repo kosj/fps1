@@ -189,6 +189,6 @@ func respawn(id: int, entry: Participant) -> void:
 
 ## 킬을 점수에 반영한다. 판이 끝난 뒤의 킬은 세지 않는다.
 func score_kill(killer: Participant, victim: Participant, at: Vector3, cause: String) -> void:
-	_spawns.note_death(at, victim)
+	_spawns.note_death(at)
 	if _clock.scoring():
 		_rules.on_kill(scores, killer, victim, at, cause)

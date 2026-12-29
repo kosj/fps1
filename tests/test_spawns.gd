@@ -1,5 +1,5 @@
 extends RefCounted
-## 리스폰 자리: 뒤쪽 스폰의 서쪽과 동쪽 몫, 같은 자리의 되풀이, 갇힌 팀의 진영 맞바꾸기.
+## 리스폰 자리: 뒤쪽 스폰의 서쪽과 동쪽 몫, 같은 자리의 되풀이.
 ## 앞쪽 스폰과 목표에 맞춘 리스폰은 test_layout.gd가 본다.
 
 const ArenaBase := preload("res://maps/arena_base.gd")
@@ -67,50 +67,3 @@ func test_a_half_under_attack_stays_closed_whatever_its_share() -> String:
 	arena.free()
 	var east := births.filter(func(at: Vector3) -> bool: return at.x > 0.0).size()
 	return "" if east == 0 else "%d of 40 respawns landed next to the enemy" % east
-
-
-## 남쪽 팀이 태어난 지 life초 만에 여섯 번 쓰러진 뒤의 [스폰 고르기, 사람들]. 북쪽 팀은 남쪽 진영 앞까지 왔다.
-static func _pushed_back(arena: Node3D, life: float) -> Array:
-	var peers := People.crowd()
-	peers[1] = _person(SOUTH, Vector3(0.0, 0.0, 300.0))
-	for x: float in [-20.0, 0.0, 20.0]:
-		peers[peers.size() + 1] = _person(NORTH, Vector3(x, 0.0, 20.0))
-	var picker := SpawnPicker.new()
-	picker.tick(60.0)
-	for turn in SpawnPicker.LIVES:
-		picker.choose(arena, peers, 1, SOUTH, false)
-		picker.tick(life)
-		picker.note_death(Vector3(0.0, 0.0, 30.0), peers[1])
-		picker.tick(4.0)
-	return [picker, peers]
-
-
-func test_a_pinned_team_and_its_enemy_trade_ends() -> String:
-	var arena := _arena()
-	var made := _pushed_back(arena, 5.0)
-	var picker: SpawnPicker = made[0]
-	var fresh := picker.choose(arena, made[1], 1, SOUTH, false).origin
-	# 진영을 맞바꾼 뒤에는 상대도 자기편이 있는 남쪽에서 나온다.
-	made[1][1].player.global_position = fresh
-	var enemy := picker.choose(arena, made[1], 2, NORTH, false).origin
-	var traded := picker.swapped()
-	picker.reset()
-	var back := picker.choose(arena, made[1], 1, SOUTH, false).origin
-	arena.free()
-	if fresh.z > 0.0 or not traded:
-		return "the pinned team should come back at the other end, not at %s" % fresh
-	if enemy.z < 0.0:
-		return "the other team should not land on top of it at %s" % enemy
-	return "" if back.z > 0.0 else "a new round starts at the team's own end, not at %s" % back
-
-
-func test_a_team_that_lives_long_enough_keeps_its_end() -> String:
-	var arena := _arena()
-	var made := _pushed_back(arena, 14.0)
-	var picker: SpawnPicker = made[0]
-	made[1][2].player.global_position.z = 4.0
-	made[1][3].player.global_position.z = 4.0
-	made[1][4].player.global_position.z = 4.0
-	var at := picker.choose(arena, made[1], 1, SOUTH, false).origin
-	arena.free()
-	return "" if at.z > 0.0 and not picker.swapped() else "the team was moved to %s" % at
