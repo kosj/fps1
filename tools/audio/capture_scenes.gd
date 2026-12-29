@@ -254,9 +254,9 @@ func _bodies() -> void:
 
 ## 사람의 목소리: 맞은 적의 신음과 비명, 우리 편이 외치는 말, 내 신음. 세 목소리의 변형을 다 들려준다.
 func _mouths() -> void:
-	for row: Array in [["cry", "hurt", 5], ["cry", "hurt", 15], ["cry", "death", 5], ["cry", "death", 15],
-			["call", "reload", 8], ["call", "reload", 25], ["call", "grenade", 8], ["call", "down", 8],
-			["own_cry", "hurt", 0]]:
+	for row: Array in [["cry", "hurt", 5], ["cry", "hurt", 15], ["cry", "death", 5],
+			["cry", "death", 15], ["call", "reload", 8], ["call", "reload", 25], ["call", "grenade", 8],
+			["call", "down", 8], ["own_cry", "hurt", 0]]:
 		var count := Table.VOICES.size() * int(Table.LINES[row[1]])
 		var said := [0]
 		var gap := 1.8 if row[1] in ["death", "reload"] else 1.0

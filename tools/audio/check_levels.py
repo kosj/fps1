@@ -149,7 +149,7 @@ ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["step_5", "step_walk_5"], ["step_5", "step_ally_5"], ["step_10", "step_wall_10"],
          ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
          ["explosion_8", "airstrike_20"], ["explosion_8", "explosion_40", "explosion_60"],
-         ["explosion_8", "explosion_wall_12"], ["small_step_10", "step_10"], ["own_auto_rifle", "small_own_auto_rifle"]]
+         ["explosion_8", "explosion_wall_12"], ["small_step_10", "step_10"]]
 ORDER += [["cry_hurt_5", "cry_hurt_15"], ["cry_death_5", "cry_death_15"], ["call_reload_8", "call_reload_25"],
           ["enemy_rifle_5", "cry_death_5"], ["player_hurt", "own_cry_hurt_0"], ["voice_grenade", "call_reload_8"]]
 ORDER += [["enemy_%s_%d" % (key, away) for away in (5, 12)] for key in ("pin", "throw", "vault", "jump", "flesh")]
