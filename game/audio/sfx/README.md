@@ -11,10 +11,11 @@
 
 | 파일 | 내용 |
 |---|---|
-| shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper, _quiet | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다). quiet는 소음기 |
+| shot_rifle, _smg, _lmg, _dmr, _pistol, _shotgun, _sniper | 가까운 총소리. 무기마다 3~4가지(첫 번째는 번호가 없다) |
+| shot_quiet_light, _rifle, _heavy | 소음기를 단 총소리 셋, 각각 3가지. 가스가 새는 첫소리는 진짜 소음기를 단 총의 녹음이고, 몸통과 노리쇠와 꼬리는 light는 기관단총, rifle은 소총, heavy는 지정사수 소총과 저격총의 녹음이다. 총마다의 크기와 높낮이는 소리 표의 QUIET |
 | shot_revolver, revolver_open, _load, _close | 리볼버의 총소리 3가지와 실린더 젖히기·넣기·닫기(`tools/audio/make_revolver.py`, 같은 CC0 녹음) |
 | back_shot_* 1~2 | 등 뒤에서 나는 총소리. 귓바퀴가 가리는 높은 대역을 덜었다. 웹에는 소리마다 거는 필터가 없어서 파일로 둔다 |
-| far_rifle, _smg, _lmg, _dmr, _sniper, _shotgun, _pistol | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
+| far_rifle, _smg, _lmg, _dmr, _sniper, _shotgun, _pistol, _revolver | 멀리서 들리는 총소리. 18~38 m 사이에서 가까운 소리와 섞이며 바뀐다 |
 | tail_auto(돌격소총), _smg, _heavy(경기관총) / tail_dmr, _pistol, _shotgun, _sniper 1~2 | 바깥에서 쏜 뒤의 울림(스테레오). 연발총은 연사가 끝난 뒤, 나머지는 쏠 때마다 둘 가운데 하나 |
 | room_light, _rifle, _heavy | 지붕 아래에서 쏠 때의 짧은 울림(스테레오) |
 | explosion_1~3, flashbang | 수류탄과 공습, 섬광탄 |
@@ -34,6 +35,7 @@
 | shell_in_1~3 / pump / bolt | 산탄 한 발 넣기 / 쏜 뒤의 펌프 / 쏜 뒤의 노리쇠 |
 | pouch_1~2 / grip | 조끼에서 새 탄창을 꺼내는 소리(VARCO) / 손이 덮개로 돌아가는 소리 |
 | equip_light, _heavy, _knife | 권총·기관단총 / 저격총·경기관총·산탄총 / 칼을 꺼내 드는 소리. 나머지는 equip |
+| casing_hard 1~3 / casing_wood 1~2 / casing_soft 1~2 | 내가 쏜 탄피가 발치에 떨어지는 소리(VARCO): 콘크리트와 쇠 / 나무 / 흙과 눈. 연사가 끝난 뒤에 난다(`game/audio/casings.gd`) |
 | aim_in / aim_out | 정조준할 때와 풀 때 |
 | dry / low_ammo | 빈 총의 방아쇠 / 마지막 다섯 발에 겹치는 쇳소리 |
 | hurt_2~3, bounce_2~3, slide_2 | 아래 표에 있는 소리의 다른 변형 |

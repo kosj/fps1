@@ -37,10 +37,12 @@ const CEILING_DB := -1.0
 const DUCK_DOWN := 80.0
 const DUCK_UP := 12.0
 ## 작은 스피커(휴대폰, 노트북)나 밤에 작게 들을 때: 큰 소리와 작은 소리의 차이를 줄인다. 발소리를 올리고 총과
-## 폭발과 말소리를 내린다. 휴대폰에서는 처음부터 켜져 있다.
+## 폭발을 내린 뒤, 줄어든 만큼 Effects에서 모두 다시 키운다. 가장 시끄러운 싸움이 -18 LUFS가 되게 맞췄다(소니
+## ASWG-R001이 휴대 기기에 권하는 크기). Master가 아니라 Effects에서 키워야 넘침 막기(Master의 리미터, 웹의
+## 압축기)를 지난다. 휴대폰에서는 처음부터 켜져 있다.
 const SMALL_KEY := "audio/small_speakers"
-const SMALL := {"World": 5.0, "Own": -2.0, "Blast": -3.0, "Weapons": -2.0, "Ambience": -4.0,
-	"Voice": -2.0, "Music": -3.0}
+const SMALL := {"Effects": 2.0, "World": 5.0, "Own": -2.0, "Blast": -3.0, "Weapons": -2.0,
+	"Ambience": -4.0}
 
 const SAMPLE_WAIT := 0.25
 

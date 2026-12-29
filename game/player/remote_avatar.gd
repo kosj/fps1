@@ -213,6 +213,7 @@ func build() -> void:
 func set_tag(text: String, shown: bool) -> void:
 	if _audio != null:
 		_audio.ally = shown
+		_audio.person = text
 		_look.set_person(text)
 	shown = shown and text != ""
 	if _tag == null:
@@ -302,6 +303,12 @@ func set_reloading(on: bool) -> void:
 func pull_pin() -> void:
 	if _audio != null and _audio.is_inside_tree():
 		_audio.pin()
+
+
+## 적을 쓰러뜨렸다. 우리 편이면 외친다(soldier_voice.gd).
+func got_kill() -> void:
+	if _audio != null and _audio.is_inside_tree():
+		_audio.say("down")
 
 
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).
@@ -562,6 +569,8 @@ func _fall() -> void:
 	var push_to: Vector3 = _last_hit[0]
 	var headshot: bool = _last_hit[1]
 	_last_hit = [Vector3.ZERO, false]
+	if _audio != null and is_inside_tree():
+		_audio.fell(headshot)
 	push_to.y = 0.0
 	var stood := global_transform.basis if is_inside_tree() else basis
 	if push_to.length_squared() < 0.0001:

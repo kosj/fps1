@@ -5,7 +5,9 @@ extends RefCounted
 
 const Armory := preload("res://game/weapons/armory.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
-const FOLDERS := ["res://game/audio/sfx/", "res://game/audio/voice/"]
+const FOLDERS := [
+	"res://game/audio/sfx/", "res://game/audio/voice/", "res://game/audio/voice/people/"
+]
 ## 웹에는 넘침을 막는 효과가 없어서 파일부터 여유가 있어야 한다(dBFS).
 const PEAK_LIMIT := -1.0
 ## 번호만 다른 변형끼리 이보다 크기가 다르면 거리를 귀로 가늠할 수 없다(dB, 가장 큰 50 ms).

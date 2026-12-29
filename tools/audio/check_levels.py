@@ -20,18 +20,18 @@ import numpy as np
 from scipy import signal
 
 sys.path.insert(0, str(Path(__file__).parent))
-from make_world import RATE, loudness, read  # noqa: E402
+from make_world import RATE, loudness, read, weigh  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2] / "game" / "audio"
 PEAK_LIMIT = -1.0
 # 파일 이름의 앞머리 → (가장 작은, 가장 큰 음량, 가장 늦은 시작 ms). 먼저 맞는 줄을 쓴다.
 # 말은 센 음절이 뒤에 오기도 하므로(Revenge, Defend) 가장 큰 소리가 아니라 말이 들리기 시작하는 때를 잰다.
 FILES = [
-    ("voice/", -18.0, -16.0, 130), ("sfx/shot_quiet", -25.0, -22.5, 4), ("sfx/shot_", -23.5, -18.0, 4),
+    ("voice/people/", -20.5, -18.5, 130), ("voice/", -18.0, -16.0, 130), ("sfx/shot_quiet", -25.0, -22.5, 4), ("sfx/shot_", -23.5, -18.0, 4),
     ("sfx/back_shot_", -25.0, -19.5, 4), ("sfx/back_step", -25.5, -22.5, 15),
     ("sfx/far_explosion", -19.0, -17.0, 5), ("sfx/far_", -21.0, -16.5, 20), ("sfx/tail_", -16.0, -12.0, 40), ("sfx/room_", -24.0, -16.5, 20),
     ("sfx/rl_", -27.0, -18.5, 260), ("sfx/pouch", -30.0, -28.0, 200), ("sfx/grip", -30.0, -28.0, 60),
-    ("sfx/aim_", -32.0, -29.0, 80), ("sfx/equip", -27.0, -22.5, 260),
+    ("sfx/casing_soft", -31.0, -29.0, 15), ("sfx/casing_", -27.0, -25.0, 15), ("sfx/aim_", -32.0, -29.0, 80), ("sfx/equip", -27.0, -22.5, 260),
     ("sfx/step_dull", -29.5, -27.5, 30), ("sfx/step_", -25.0, -22.0, 15),
     ("sfx/impact_", -21.5, -18.0, 15), ("sfx/near_miss", -20.0, -18.0, 80),
     ("sfx/fall_", -20.0, -18.0, 30), ("sfx/amb_", -21.5, -18.5, 9999),
@@ -61,12 +61,14 @@ HEARD = {
     "own_auto_smg": -21.1, "own_dmr": -25.2, "own_last_rounds": -24.8, "own_lmg": -26.8, "own_pistol": -26.0,
     "own_revolver": -25.2, "enemy_revolver_10": -34.2, "enemy_revolver_60": -47.3,
     "reload_revolver_empty": -34.8, "reload_revolver_partial": -34.7,
-    "own_quiet": -36.4, "own_rifle": -28.9, "own_shotgun": -23.8, "own_smg": -29.9, "own_sniper": -21.2,
+    "own_quiet_dmr": -32.8, "own_quiet_lmg": -33.5, "own_quiet_rifle": -35.5, "own_quiet_shotgun": -31.6,
+    "own_quiet_smg": -36.2, "own_quiet_sniper": -29.6, "own_rifle": -28.9, "own_shotgun": -23.8, "own_smg": -29.9, "own_sniper": -21.2,
     # 남의 총
     "ally_rifle_10": -39.3, "dmr_back_10": -36.7, "dmr_front_10": -32.9, "enemy_auto_rifle_10": -27.9,
     "enemy_dmr_10": -34.0, "enemy_dmr_60": -46.8, "enemy_lmg_10": -33.9, "enemy_lmg_60": -46.2,
-    "enemy_pistol_10": -35.5, "enemy_pistol_60": -48.8, "enemy_quiet_10": -43.9, "enemy_quiet_20": -55.3,
-    "enemy_quiet_5": -35.9, "enemy_rifle_10": -35.4, "enemy_rifle_20": -40.4, "enemy_rifle_30": -42.3,
+    "enemy_pistol_10": -35.5, "enemy_pistol_60": -48.8, "enemy_quiet_rifle_10": -43.5,
+    "enemy_quiet_rifle_20": -54.7, "enemy_quiet_rifle_5": -35.4, "enemy_quiet_smg_10": -44.1,
+    "enemy_quiet_sniper_10": -40.1, "enemy_rifle_10": -35.4, "enemy_rifle_20": -40.4, "enemy_rifle_30": -42.3,
     "enemy_rifle_39": -44.1, "enemy_rifle_41": -44.6, "enemy_rifle_5": -30.9, "enemy_rifle_60": -47.8,
     "enemy_rifle_90": -51.7, "enemy_rifle_corner_10": -38.5, "enemy_rifle_right_10": -36.0,
     "enemy_rifle_wall_10": -42.5, "enemy_shotgun_10": -33.6, "enemy_shotgun_60": -46.2, "enemy_smg_10": -36.6,
@@ -78,13 +80,16 @@ HEARD = {
     "enemy_reload_smg_4": -37.3, "enemy_reload_sniper_4": -36.9, "enemy_slide_5": -32.4,
     "enemy_swing_3": -33.6, "equip_dmr": -36.3, "equip_knife": -37.4, "equip_lmg": -34.2,
     "equip_pistol": -37.5, "equip_rifle": -36.2, "equip_shotgun": -34.1, "equip_smg": -37.4,
-    "equip_sniper": -34.2, "own_step": -41.4, "reload_dmr_empty": -30.6, "reload_dmr_partial": -33.2,
+    "equip_sniper": -34.2, "own_step": -41.4, "own_casing_hard": -40.9, "own_casing_soft": -45.2, "own_casing_wood": -41.3, "reload_dmr_empty": -30.6, "reload_dmr_partial": -33.2,
     "reload_lmg_empty": -29.4, "reload_lmg_partial": -30.2, "reload_pistol_empty": -31.6,
     "reload_pistol_partial": -34.5, "reload_rifle_empty": -30.2, "reload_rifle_partial": -33.2,
     "reload_shotgun_empty": -29.1, "reload_shotgun_partial": -29.5, "reload_smg_empty": -30.4,
     "reload_smg_partial": -34.1, "reload_sniper_empty": -32.2, "reload_sniper_partial": -34.3,
     "step_10": -41.6, "step_15": -47.5, "step_5": -34.8, "step_ally_5": -41.5, "step_back_5": -37.2,
     "step_front_5": -34.1, "step_walk_5": -41.4, "step_wall_10": -47.0,
+    # 사람의 목소리
+    "call_down_8": -33.8, "call_grenade_8": -34.0, "call_reload_25": -54.6, "call_reload_8": -33.9,
+    "cry_death_15": -46.3, "cry_death_5": -32.3, "cry_hurt_15": -47.3, "cry_hurt_5": -33.3, "own_cry_hurt_0": -37.7,
     # 맵
     "airstrike_20": -23.6, "bounce_5": -35.9, "crowd_20": -17.2, "crowd_32": -15.7, "crowd_blast": -18.6,
     "explosion_8": -18.2, "explosion_roofed_8": -16.9, "flashbang_8": -26.0, "impact_10": -39.1,
@@ -107,8 +112,10 @@ HEARD = {
     "bomb_beep_10": -28.8, "sticky_5": -31.5,
     # 싸움과 아나운서, 작은 스피커 모드
     "medal_super": -29.7, "over_voice_1": -15.4, "over_own": -18.8, "under_own": -24.1,
-    "small_step_10": -36.5, "small_own_auto_rifle": -23.0, "small_explosion_8": -21.2, "small_heart": -25.0,
-    "small_fight_1": -16.7, "small_fight_2": -17.4,
+    "small_step_10": -34.9, "small_own_auto_rifle": -21.1, "small_explosion_8": -19.2, "small_heart": -23.0,
+    "small_fight_1": -15.1, "small_fight_2": -15.2,
+    # 시작 화면의 음악
+    "menu_music": -21.0,
     # 배경음
     "ambience_desert": -47.8, "ambience_harbor": -45.3, "ambience_refinery": -48.8, "ambience_wind": -47.5,
     "ambience_yard": -45.7,
@@ -116,6 +123,9 @@ HEARD = {
     "fight_1": -15.2, "fight_2": -15.0, "fight_3": -15.2, "fight_4": -15.2, "fight_5": -15.2,
     "fight_6": -15.2, "fight_7": -13.8, "fight_8": -13.8,
 }
+# 녹음 전체의 평균 음량(BS.1770, LUFS)의 (가장 작은, 가장 큰) 값. 순간의 크기가 아니라 계속 듣는 크기다.
+# 작은 스피커 모드의 싸움은 휴대 기기에 권하는 -18(소니 ASWG-R001), 시작 화면의 음악은 경기와 이어지는 -23.
+WHOLE = {"fight_": (-19.0, -17.0), "small_fight_": (-19.0, -16.8), "menu_music": (-24.5, -21.5)}
 # HEARD에서 벗어나도 되는 크기(dB). 되풀이해 녹음하면 1 dB 안에서 같다. 한 발만 쏘는 총소리는 변형과 세기를
 # 흔들어서, 싸움은 겹치는 때가 달라서 조금 더 흔들린다. 브라우저는 넘침을 누르는 압축기를 지나고, 바쁜 기계에서는
 # 연사의 박자가 밀린다.
@@ -134,11 +144,14 @@ STEP_DOWN = 0.4
 # 거리를 귀로 알 수 있으려면 이 차례로 작아져야 한다.
 ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["own_auto_rifle", "enemy_auto_rifle_10"],
-         ["step_5", "step_10", "step_15"], ["enemy_quiet_5", "enemy_quiet_10", "enemy_quiet_20"],
+         ["step_5", "step_10", "step_15"], ["enemy_quiet_rifle_5", "enemy_quiet_rifle_10", "enemy_quiet_rifle_20"],
+         ["own_rifle", "own_quiet_rifle"], ["own_sniper", "own_quiet_sniper"], ["own_smg", "own_quiet_smg"],
          ["step_5", "step_walk_5"], ["step_5", "step_ally_5"], ["step_10", "step_wall_10"],
          ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
          ["explosion_8", "airstrike_20"], ["explosion_8", "explosion_40", "explosion_60"],
-         ["explosion_8", "explosion_wall_12"], ["small_step_10", "step_10"], ["own_auto_rifle", "small_own_auto_rifle"]]
+         ["explosion_8", "explosion_wall_12"], ["small_step_10", "step_10"]]
+ORDER += [["cry_hurt_5", "cry_hurt_15"], ["cry_death_5", "cry_death_15"], ["call_reload_8", "call_reload_25"],
+          ["enemy_rifle_5", "cry_death_5"], ["player_hurt", "own_cry_hurt_0"], ["voice_grenade", "call_reload_8"]]
 ORDER += [["enemy_%s_%d" % (key, away) for away in (5, 12)] for key in ("pin", "throw", "vault", "jump", "flesh")]
 
 
@@ -147,6 +160,8 @@ RELOAD_LATE = 50
 SMOOTH_FRAME = 40
 GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper")
 GUNS_APART = 3.5
+FAR_APART = 2.2
+QUIET_APART = 4.5
 SIDES_APART = 3.0
 ROOMS_APART = 3.0
 # 산탄총은 쏜 뒤 0.2초부터 펌프 소리가 울림을 덮어 울림의 크기로는 가를 수 없다. 대신 음색이 이만큼 달라야 한다
@@ -169,6 +184,19 @@ RAISED = (1.3, 2.7)
 
 def decibels(value):
     return 20 * np.log10(np.maximum(value, 1e-9))
+
+
+def whole(x):
+    """BS.1770의 평균 음량(LUFS): 아주 조용한 곳과, 평균보다 10 dB 넘게 작은 곳은 빼고 잰다."""
+    power = (weigh(x)[:len(x)] ** 2).sum(axis=1)
+    total = np.cumsum(np.concatenate([[0.0], power]))
+    width, step = RATE * 2 // 5, RATE // 10
+    blocks = (total[width::step] - total[:-width:step]) / width
+    blocks = blocks[blocks > 10 ** (-69.309 / 10)]
+    if len(blocks) == 0:
+        return -99.0
+    blocks = blocks[blocks > blocks.mean() / 10]
+    return float(-0.691 + 10 * np.log10(blocks.mean()))
 
 
 def true_peak(x):
@@ -321,7 +349,20 @@ def check_guns():
     apart, one, two = min((unlike(tones[a], tones[b]), a, b)
                           for i, a in enumerate(GUNS) for b in GUNS[i + 1:])
     print("the two most alike guns: %s and %s, %.1f dB apart" % (one, two, apart))
-    return [] if apart >= GUNS_APART else ["%s and %s sound alike (%.1f dB)" % (one, two, apart)]
+    problems = [] if apart >= GUNS_APART else ["%s and %s sound alike (%.1f dB)" % (one, two, apart)]
+    # 멀리서는 far_ 파일만, 소음기를 달면 shot_quiet_ 파일만 들린다. 거기서도 총이 갈려야 한다.
+    for start, least in (("far_", FAR_APART), ("shot_quiet_", QUIET_APART)):
+        rows = {}
+        for path in sorted((ROOT / "sfx").glob(start + "*.ogg")):
+            if "explosion" not in path.stem:
+                rows.setdefault(re.sub(r"_\d$", "", path.stem), []).append(octaves(read(path)))
+        rows = {name: np.mean(made, axis=0) for name, made in rows.items()}
+        apart, one, two = min((float(np.sqrt(((rows[a] - rows[b]) ** 2).mean())), a, b)
+                              for a in rows for b in rows if a < b)
+        print("the two most alike %s* sounds: %s and %s, %.1f dB apart" % (start, one, two, apart))
+        if apart < least:
+            problems.append("%s and %s sound alike (%.1f dB)" % (one, two, apart))
+    return problems
 
 
 def shot_curves():
@@ -474,6 +515,17 @@ def check_contrast(sounds, problems):
                 problems.append("%s sounds like explosion_8 (%.1f dB)" % (name, apart))
 
 
+def check_whole(sounds, problems, drift):
+    """계속 듣는 크기(WHOLE)."""
+    for name, (low, high) in WHOLE.items():
+        for key in sorted(sounds):
+            if key.startswith(name):
+                level = whole(sounds[key])
+                print("%-24s %.1f LUFS over the whole recording" % (key, level))
+                if not low - drift <= level <= high + drift:
+                    problems.append("%s: %.1f LUFS on the whole, wanted %.1f to %.1f" % (key, level, low, high))
+
+
 def check_small(sounds, problems):
     """작은 스피커·밤 모드(mixer.gd의 SMALL)."""
     steps = ("small_own_auto_rifle", "small_step_10", "own_auto_rifle", "step_10")
@@ -572,6 +624,7 @@ def check_captures(folder):
         for near, far in zip(row, row[1:]):
             if levels[far] >= levels[near]:
                 problems.append("%s is not quieter than %s" % (far, near))
+    check_whole(sounds, problems, DRIFT_WEB if web else 0.0)
     check_reloads(sounds, facts, problems)
     check_contrast(sounds, problems)
     check_mix(sounds, facts, problems, web)

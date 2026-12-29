@@ -284,6 +284,8 @@ func show_kill(
 	for medal: String in medals.on_kill(killer, victim, medal_team, own_id, own_team, leader, now):
 		if xp != null:
 			xp.on_medal(medal, Medals.xp_for(medal))
+	if _avatars.has(killer) and victim_team != killer_team:
+		_avatars[killer].got_kill()
 	if victim == own_id:
 		_killed_by = "" if killer == own_id else name_of(killer, own_id)
 	if hud == null:

@@ -143,6 +143,11 @@ func follow(now: Dictionary) -> void:
 	_follow_tension(now)
 
 
+## 지금 말하는 중인지. 그동안 우리 편은 외치지 않는다(remote_audio.gd).
+func talking() -> bool:
+	return _voice != null and _voice.playing
+
+
 ## 아직 말하지 않은 차례(테스트에서 무엇을 말하려 했는지 본다).
 func pending() -> Array:
 	return _queue.map(func(row: Array) -> String: return row[0])
@@ -238,9 +243,7 @@ static func _rank(event: String) -> int:
 func _file(row: Array) -> String:
 	if row[0] != "start":
 		return row[1]
-	var mode := _mode if not _mode.is_empty() else ("dom" if domination else "tdm")
-	# 폭탄전은 섬멸전의 말을 함께 쓴다(할 일은 화면의 알림이 말한다).
-	return "start_" + ("elim" if mode == "bomb" else mode)
+	return "start_" + (_mode if not _mode.is_empty() else ("dom" if domination else "tdm"))
 
 
 func _player(db: float, bus: StringName) -> AudioStreamPlayer:

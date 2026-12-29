@@ -9,6 +9,7 @@ const Ambience := preload("res://game/audio/ambience.gd")
 const LoopPlayer := preload("res://game/audio/loop_player.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const Attachments := preload("res://game/weapons/attachments.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
 const TickPath := preload("res://game/player/tick_path.gd")
 
@@ -111,6 +112,34 @@ func test_every_gun_has_its_own_set() -> String:
 		if int(Table.SHOTS[set_name]["near"]) < 3:
 			return "%s has too few variants" % set_name
 	return ""
+
+
+## 소음기를 달아도 어느 총인지 들려야 한다: 기관단총, 소총, 저격총은 묶음이 다르고, 묶음을 함께 쓰는 총은
+## 크기와 높낮이가 다르다. 원래 소리보다는 늘 작다.
+func test_suppressed_guns_keep_their_character() -> String:
+	var heard := {}
+	for id in Armory.WEAPONS.size():
+		var plain: Resource = Armory.WEAPONS[id]
+		if Attachments.choices(plain, 1) <= Attachments.SUPPRESSOR:
+			continue
+		var made: Resource = Attachments.apply(
+			plain, Attachments.build_code(0, Attachments.SUPPRESSOR, 0))
+		if not bool(made.get("suppressed")):
+			return "%s did not take the suppressor" % plain.get("display_name")
+		var set_name := Table.shot_set(made)
+		var row := Table.quiet(made)
+		if set_name == Table.shot_set(plain) or set_name != row[0]:
+			return "%s suppressed fires the %s sounds" % [plain.get("display_name"), set_name]
+		var own := float(Table.SHOTS[set_name]["own"]) + float(row[1])
+		if own > float(Table.SHOTS[Table.gun(plain)]["own"]) - 2.0:
+			return "%s is not quieter with a suppressor" % plain.get("display_name")
+		if heard.has(row):
+			return "%s and %s sound the same when suppressed" % [plain.get("display_name"), heard[row]]
+		heard[row] = plain.get("display_name")
+	var sets := {}
+	for row: Array in heard:
+		sets[row[0]] = true
+	return "" if sets.size() >= 3 else "only %d suppressed sounds" % sets.size()
 
 
 func test_the_same_variant_never_comes_twice_in_a_row() -> String:

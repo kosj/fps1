@@ -22,9 +22,11 @@ const EAR := Vector3(0.0, 1.6, 0.0)
 const CHEST := Vector3(0.0, 1.3, 0.0)
 const FAR_SHOOTERS := [
 	Vector3(8.0, 1.3, -23.0), Vector3(-14.0, 1.3, -29.0), Vector3(20.0, 1.3, -33.0)]
+## 소음기를 다는 총(attachments.gd). 주무기만 단다.
+const SUPPRESSED := ["rifle", "smg", "lmg", "dmr", "shotgun", "sniper"]
 ## 상황 묶음의 이름. run()에 일부만 넘길 수 있다.
-const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "reloads", "world",
-	"interface", "voices", "duck", "beds", "crowd", "fight", "small"]
+const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "mouths", "reloads", "world",
+	"interface", "voices", "duck", "beds", "crowd", "fight", "small", "menu"]
 
 
 ## 내 몸 대신 서 있는 것. player_audio.gd가 보는 값만 있다.
@@ -132,10 +134,14 @@ func _own_guns() -> void:
 		if gap <= 0.11:
 			await _grab("own_auto_" + gun,
 				func() -> void: _repeat(15, gap, func() -> void: _player.shot(data)), 2.8)
-	var quiet: Resource = (_guns["rifle"] as Resource).duplicate()
-	quiet.set("suppressed", true)
-	_player.set_weapon(quiet)
-	await _grab("own_quiet", func() -> void: _player.shot(quiet))
+	# 소음기를 달 수 있는 총 여섯.
+	for gun: String in SUPPRESSED:
+		var quiet: Resource = (_guns[gun] as Resource).duplicate()
+		quiet.set("suppressed", true)
+		quiet.set("cycle_sound", null)
+		_player.set_weapon(quiet)
+		await _grab("own_quiet_" + gun, func() -> void: _repeat(3, 1.0,
+			func() -> void: _player.shot(quiet)), 3.0)
 	_player.set_weapon(_guns["rifle"])
 	# 마지막 여섯 발: 다섯 발째부터 쇳소리가 겹쳐 커진다.
 	_body.weapon.state["ammo"] = 6
@@ -150,9 +156,10 @@ func _other_guns() -> void:
 		# 한 발의 크기는 변형마다 1 dB쯤 흔들린다. 네 발 가운데 큰 것으로 거리를 견준다.
 		await _grab("enemy_rifle_%d" % away, func() -> void: _repeat(4, 1.2,
 			func() -> void: _shoot("rifle", Vector3(0.0, 1.3, -away))), 5.0)
-	for away in [5, 10, 20]:
-		await _grab("enemy_quiet_%d" % away,
-			func() -> void: _shoot("quiet", Vector3(0.0, 1.3, -away)))
+	for row: Array in [["rifle", 5], ["rifle", 10], ["rifle", 20], ["smg", 10], ["sniper", 10]]:
+		var quiet: Array = Table.QUIET[row[0]]
+		await _grab("enemy_quiet_%s_%d" % row, func() -> void: _repeat(3, 1.0, func() -> void:
+			WorldSound.shot(_shooters[0], quiet[0], Vector3(0.0, 1.3, -row[1]), false, quiet)), 3.0)
 	for gun: String in ["smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper"]:
 		for away in [10, 60]:
 			await _grab("enemy_%s_%d" % [gun, away],
@@ -222,6 +229,13 @@ func _bodies() -> void:
 	for row: Array in [["death", 5], ["slide", 5], ["land", 5], ["swing", 3]]:
 		await _grab("enemy_%s_%d" % row,
 			func() -> void: WorldSound.at(_scene, row[0], Vector3(0.0, 0.5, -row[1])), 1.3)
+	# 내 발치에 떨어지는 탄피. 바닥마다 다르다.
+	for kind: String in Table.CASINGS:
+		var file: Array = Table.CASINGS[kind]
+		var row: Dictionary = Table.WORLD["casing"]
+		await _grab("own_casing_" + kind, func() -> void: _repeat(3, 1.0, func() -> void:
+			WorldSound.play(_scene, WorldSound._pick(file[0], file[1]), Vector3(0.7, 0.0, 0.1), row,
+				row["db"], 1.0, {"rank": Table.RANK_SMALL, "kind": "casing", "hidden": 0.0})), 3.2)
 	# 적이 무엇을 하려는지 알려 주는 소리들: 가까이와, 들려야 하는 끝자락.
 	for key: String in ["pin", "throw", "vault", "jump", "flesh"]:
 		for away in [5, 12]:
@@ -236,6 +250,20 @@ func _bodies() -> void:
 		await _grab("enemy_equip_%s_5" % gun, func() -> void: hands.call("_hands", "equip",
 			WorldSound.stream(Table.SFX + str(Table.GEAR[gun]["equip"]) + ".ogg")), 1.3)
 	_avatar.position = Vector3(0.0, 0.0, 200.0)
+
+
+## 사람의 목소리: 맞은 적의 신음과 비명, 우리 편이 외치는 말, 내 신음. 세 목소리의 변형을 다 들려준다.
+func _mouths() -> void:
+	for row: Array in [["cry", "hurt", 5], ["cry", "hurt", 15], ["cry", "death", 5],
+			["cry", "death", 15], ["call", "reload", 8], ["call", "reload", 25], ["call", "grenade", 8],
+			["call", "down", 8], ["own_cry", "hurt", 0]]:
+		var count := Table.VOICES.size() * int(Table.LINES[row[1]])
+		var said := [0]
+		var gap := 1.8 if row[1] in ["death", "reload"] else 1.0
+		await _grab("%s_%s_%d" % row, func() -> void: _repeat(count, gap, func() -> void:
+			WorldSound.speak(_scene, [said[0] % Table.VOICES.size(), 1.0], row[1], row[0],
+				Vector3(0.0, 1.55, -row[2]))
+			said[0] += 1), count * gap)
 
 
 ## 모든 총의 재장전을 처음부터 끝까지: 탄이 남았을 때와 다 비웠을 때, 그리고 4 m 앞의 적이 할 때.
@@ -506,6 +534,15 @@ func _small() -> void:
 	for index in 2:
 		await _grab("small_fight_%d" % (index + 1), _loud_part, 4.0)
 	Mixer.set_small_speakers(false)
+
+
+## 시작 화면 음악. 다 커진 뒤부터 잰다. 경기보다 작으면 게임이 고장 난 것처럼 들린다.
+func _menu() -> void:
+	var music: Node = load("res://game/audio/menu_music.gd").new()
+	_scene.add_child(music)
+	await _wait(3.0)
+	await _grab("menu_music", func() -> void: pass, 24.0)
+	music.queue_free()
 
 
 func _loud_part() -> void:

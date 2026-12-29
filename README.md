@@ -239,6 +239,7 @@ docs/                 기술 결정 기록, 에셋 품질 기준
 | 총소리, 폭발음 | 실제 총 녹음(Free Firearms SFX Library, CC0)을 층으로 쌓아 무기마다 3~4가지와 먼 소리, 등 뒤의 소리, 바깥과 실내의 울림을 굽는다 | `python3 tools/audio/make_shots.py "<라이브러리>/Master Tracks" game/audio/sfx`, 리볼버는 `make_revolver.py`(같은 인수) |
 | 발소리, 탄착, 배경음, 결과 음악 | VARCO Sound 생성 후 쓸 구간을 잘라 음량 맞춤(원본 ID는 `tools/audio/SOURCES.md`) | `python3 tools/audio/make_world.py <VARCO 원본 폴더> game/audio` |
 | 아나운서 | VARCO Sound 음성 합성(목소리 David)을 줄마다 자르고 무전기 처리 | `python3 tools/audio/make_voice.py <VARCO 원본 폴더> game/audio/voice` |
+| 사람의 신음과 비명, 우리 편의 말 | CC0 녹음과 VARCO Sound 음성 합성(목소리 셋)을 자르고, 사람 목소리의 높이와 포먼트인지 잰다 | `python3 tools/audio/make_people.py <CC0 폴더> <VARCO 원본 폴더> game/audio/voice/people` |
 | 소리 검사 | 파일의 음량·봉우리·시작·이음매, 게임이 실제로 낸 소리의 음량과 재장전 때맞춤, 앞뒤·안팎의 차이, 아나운서가 들리는지 | `python3 tools/audio/check_levels.py`, `tools/audio/capture.gd`, 브라우저는 `tools/audio/web_capture.sh` |
 | 장전, 노리쇠, 무기 꺼내기, 빈 총 | 같은 녹음의 탄창·노리쇠 소리에 저음을 보태 총마다 굽는다 | `python3 tools/audio/make_gear.py "<라이브러리>/Master Tracks" <VARCO 원본 폴더> game/audio/sfx` |
 | 장비·알림 효과음 | VARCO Sound 생성 후 쓸 구간을 잘라 음량 맞춤 | `python3 tools/audio/cut_varco.py <VARCO 원본 폴더> game/audio/sfx` (`game/audio/sfx/README.md`) |

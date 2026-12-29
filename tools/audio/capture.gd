@@ -30,7 +30,7 @@ func _run() -> void:
 	Mixer.set_small_speakers(false)
 	AudioServer.set_bus_effect_enabled(0, 0, false)
 	_capture = AudioEffectCapture.new()
-	_capture.buffer_length = 9.0
+	_capture.buffer_length = 26.0
 	AudioServer.add_bus_effect(0, _capture)
 	var scenes: Node = load("res://tools/audio/capture_scenes.gd").new()
 	scenes.begin = func(_title: String) -> void: _capture.clear_buffer()
