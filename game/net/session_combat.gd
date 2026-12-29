@@ -211,11 +211,18 @@ func explode(owner_id: int, at: Vector3, kind: String) -> void:
 			_session.stats["flashed"] += 1
 			_blind(peers[hit[0]], hit[0], hit[1])
 		return
+	var tally: Array = (_session.stats["lethals"] as Dictionary).get_or_add(kind, [0, 0, 0])
+	tally[0] += 1
 	for hit: Array in Authority.blast_hits(peers, owner_id, at, kind, friendly):
+		var target: Participant = peers[hit[0]]
 		# 앞의 피해로 이미 쓰러진 사람은 건너뛴다.
-		if peers[hit[0]].player.alive:
-			_session.stats["blast_hits"] += 1
-			apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind, at)
+		if not target.player.alive:
+			continue
+		_session.stats["blast_hits"] += 1
+		apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind, at)
+		if target.team != peers[owner_id].team:
+			tally[1] += 1
+			tally[2] += int(not target.player.alive)
 
 
 func _blind(entry: Participant, id: int, amount: float) -> void:
