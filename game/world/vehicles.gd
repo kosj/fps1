@@ -119,7 +119,8 @@ static func _cab(
 				center + Vector3(x * (width * 0.5 - 0.045), 1.68, z * (deep * 0.5 - 0.05)),
 				Vector3(0.09, 0.64, 0.1), paint
 			)
-	work.box(center + Vector3(0, 0.74, 0), Vector3(width - 0.12, 0.1, deep), FRAME)
+	# 앞면이 위의 칠과 같은 평면이면 두 색이 번갈아 깜박인다.
+	work.box(center + Vector3(0, 0.74, 0), Vector3(width - 0.12, 0.1, deep + 0.03), FRAME)
 	var visor := spot + Vector3(0, 2.04, front + 0.05)
 	work.box(visor, Vector3(width - 0.1, 0.06, 0.16), paint.darkened(0.35))
 	for side: float in [-1.0, 1.0]:

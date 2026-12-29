@@ -181,7 +181,7 @@ static func add_sign(
 	label.font_size = 128
 	label.pixel_size = height / 128.0
 	label.outline_size = 0
-	label.modulate = Color(0.95, 0.94, 0.9)
+	label.modulate = letter_color(color)
 	label.shaded = true
 	label.double_sided = false
 	label.alpha_cut = Label3D.ALPHA_CUT_DISCARD
@@ -191,6 +191,11 @@ static func add_sign(
 	var width := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, 128).x
 	var plate := Vector3(width * label.pixel_size + height * 0.5, height * 1.35, 0.06)
 	add_box_batch(holder, [[Vector3.ZERO, plate]], side_material(color))
+
+
+## 판 위의 글자색: 밝은 판(남쪽의 노랑)에는 검은 글자를 쓴다. 흰 글자는 1.2:1이라 멀리서 읽히지 않는다.
+static func letter_color(plate: Color) -> Color:
+	return Color(0.07, 0.07, 0.08) if plate.get_luminance() > 0.55 else Color(0.95, 0.94, 0.9)
 
 
 ## 진영 색 띠: 자기 쪽 뒷벽 전체와, 옆벽의 진영 쪽 구간(색으로 어느 쪽인지 안다).
