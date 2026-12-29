@@ -32,6 +32,9 @@ const ROTATE_EARLY := 13.0
 const PERCH_TURN := 26.0
 const PERCH_TIME := 11.0
 
+## 칼을 든 적을 기다리는 자리에서 살피는 둘레(m).
+const FIELD := 18.0
+
 var roam := BotRoam.new()
 
 var _cover: CoverMap
@@ -111,7 +114,7 @@ func _assign(
 				_attack_wave(peers, views, ids, now)
 		"inf":
 			if team == Infection.SURVIVORS:
-				_guard_people(peers, views, team, ids, 3)
+				_guard_people(peers, views, team, ids, 4, true)
 			else:
 				_attack_wave(peers, views, ids, now)
 		"elim":
@@ -261,32 +264,56 @@ func _team_fight(
 
 
 ## 생존의 우리 편과 감염의 생존자: squad명씩 나뉘어 버틴다. 앞의 조부터 사람 한 명씩의 둘레를 지키고,
-## 남은 조는 저마다 맵의 구석진 자리를 하나씩 골라 지킨다. leads는 사람 흉내를 내는 봇의 기록에
-## 켠다(tests/telemetry/bot_lab.gd): 다른 봇이 사람처럼 따른다.
+## 남은 조는 저마다 맵의 한 자리를 골라 지킨다. 혼자 남은 봇은 다른 조로 간다: 흩어진 사람은 하나씩
+## 쓰러진다. leads는 사람 흉내를 내는 봇의 기록에 켠다(tests/telemetry/bot_lab.gd): 다른 봇이 사람처럼 따른다.
+## blades는 적이 칼을 들고 달려드는 방식(감염)인지: 다가오는 적이 보이는 자리에서 버틴다.
 func _guard_people(
-	peers: Dictionary[int, Participant], views: Dictionary, team: int, ids: Array, squad: int
+	peers: Dictionary[int, Participant], views: Dictionary, team: int, ids: Array, squad: int,
+	blades := false
 ) -> void:
 	var people: Array = []
 	for id: int in peers:
 		var leads: bool = not views.has(id) or peers[id].leads
 		if leads and peers[id].team == team and peers[id].player.alive:
 			people.append(peers[id].player.global_position)
+	var counts := {}
+	for id: int in peers:
+		if views.has(id) and peers[id].team == team and peers[id].player.alive:
+			counts[_squad_of(id, squad)] = int(counts.get(_squad_of(id, squad), 0)) + 1
 	for id: int in ids:
-		var group := (id % 1000) / squad
+		var group := _company(_squad_of(id, squad), counts, people.size())
 		var follows: bool = group < people.size() and not peers[id].leads
-		var center: Vector3 = people[group] if follows \
-			else _stronghold(maxi(group - people.size(), 0), peers[id].player.global_position)
+		var center: Vector3 = people[group] if follows else _stronghold(
+			maxi(group - people.size(), 0), peers[id].player.global_position, blades)
 		var view: BotView = views[id]
 		var job: Array = _jobs.get(id, ["", 0])
-		# 사람이 자리를 옮겼을 때만 따라 옮긴다.
+		# 사람이나 조가 자리를 옮겼을 때만 따라 옮긴다.
 		if str(job[0]) == "guard" and view.spot.distance_to(center) < 13.0:
 			continue
 		_job(id, "guard", 0)
 		_give(peers, views, id, BotView.Order.HOLD, _free_post(views, id, center, 3.0, 10.0), 9.0)
 
 
-## 조가 버틸 자리: 숨을 곳이 많고 멀리서 보이지 않으며 다른 조와 떨어진 지점. 한 번 고르면 끝까지 쓴다.
-func _stronghold(group: int, near: Vector3) -> Vector3:
+static func _squad_of(id: int, squad: int) -> int:
+	return floori(float(id % 1000) / squad)
+
+
+## 혼자 남은 조는 사람이 가장 많은 다른 조를 따른다(같으면 앞의 조). 사람을 따르는 조(앞의 people개)는
+## 혼자여도 그대로 둔다.
+static func _company(group: int, counts: Dictionary, people: int) -> int:
+	if int(counts.get(group, 0)) > 1 or group < people:
+		return group
+	var best := group
+	for other: int in counts:
+		var gap := int(counts[other]) - int(counts.get(best, 0))
+		if gap > 0 or gap == 0 and other < best:
+			best = other
+	return best
+
+
+## 조가 버틸 자리: 숨을 곳이 많고 멀리서 보이지 않으며 다른 조와 떨어진 지점. 칼을 든 적을 기다릴 때는
+## (blades) 숨는 것보다 가까운 둘레가 트인 것이 먼저다. 한 번 고르면 끝까지 쓴다.
+func _stronghold(group: int, near: Vector3, blades := false) -> Vector3:
 	if _cover == null or not _cover.is_ready() or _cover.points.is_empty():
 		return near
 	while _forts.size() <= group:
@@ -295,7 +322,8 @@ func _stronghold(group: int, near: Vector3) -> Vector3:
 		for index in _cover.points.size():
 			var at: Vector3 = _cover.points[index]
 			var value := mini(_cover.posts(at, 0.0, 8.0).size(), 12) * 2.0 \
-				- _cover.exposure(index) - near.distance_to(at) * 0.25 + randf() * 10.0
+				- near.distance_to(at) * 0.25 + randf() * 10.0
+			value += _clear_ground(index) if blades else -_cover.exposure(index)
 			for other: Vector3 in _forts:
 				value -= maxf(24.0 - at.distance_to(other), 0.0) * 2.0
 			if value > best:
@@ -303,6 +331,18 @@ func _stronghold(group: int, near: Vector3) -> Vector3:
 				chosen = at
 		_forts.append(chosen)
 	return _forts[group]
+
+
+## 이 지점에서 달려오는 적을 얼마나 일찍 볼 수 있는지: 둘레(FIELD m 안)의 지점 가운데 보이는 것의 비율(0~40).
+func _clear_ground(index: int) -> float:
+	var at: Vector3 = _cover.points[index]
+	var around := 0
+	for other: Vector3 in _cover.points:
+		around += int(at.distance_to(other) < FIELD)
+	var seen := 0
+	for other: int in _cover.vistas[index]:
+		seen += int(at.distance_to(_cover.points[other]) < FIELD)
+	return 40.0 * seen / maxf(around, 1.0)
 
 
 ## 생존의 적: 가장 가까운 사람에게 몰려간다. 멀리 보는 총은 전망 좋은 자리에서 쏘지만, 거기 눌러앉지는

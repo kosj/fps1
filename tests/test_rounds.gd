@@ -143,6 +143,33 @@ func test_a_timed_out_round_goes_to_the_stronger_team() -> String:
 	return "" if Roster.is_over(rules, peers, scores) else "four rounds should win the match"
 
 
+func test_round_time_follows_the_custom_rules() -> String:
+	var made := _start({"mode": "elim", "allies": 1, "enemies": 2, "round_time": 45}, 3)
+	var rules: MatchRules = made[0]
+	var scores: Array = made[2]
+	for id: int in made[1]:
+		made[1][id].player.health = 60.0 if made[1][id].team == 0 else 80.0
+	rules.update(44.0, made[1], scores, {})
+	if not rules.elimination.fighting() or not rules.elimination.hunting():
+		return "a 45 s round should still be on, with the bots out looking"
+	rules.update(1.5, made[1], scores, {})
+	return "" if scores == [0, 1] else "the round should be over: %s" % [scores]
+
+
+## 경기 시계가 다 돼도 하던 라운드는 끝까지 한다. 상대가 없어 멈춘 라운드는 붙잡지 않는다.
+func test_a_round_on_the_clock_is_finished_but_an_empty_one_is_not() -> String:
+	var made := _start({"mode": "elim", "allies": 1, "enemies": 2}, 3)
+	var peers: Dictionary[int, Participant] = made[1]
+	made[0].update(0.1, peers, made[2], {})
+	if not made[0].elimination.unfinished():
+		return "a round being fought should hold the match open"
+	for id: int in peers.keys():
+		if peers[id].team == 1:
+			peers.erase(id)
+	made[0].update(0.1, peers, made[2], {})
+	return "" if not made[0].elimination.unfinished() else "nobody to fight, but the match hangs"
+
+
 func test_the_clock_waits_between_rounds() -> String:
 	var clock := MatchClock.new()
 	clock.start(100.0, 0.0)
@@ -327,8 +354,9 @@ static func _member(kind: String, team: int, alive: bool, kills: int) -> Partici
 	return entry
 
 
-## 감염이 시간보다 빨리 퍼진 판의 감염자는 느리게 퍼진 판의 감염자보다 약하고 늦게 돌아온다.
-func test_infected_get_tougher_when_the_infection_is_slow() -> String:
+## 감염이 시간보다 빨리 퍼진 판의 감염자는 느리게 퍼진 판보다 늦게 돌아온다. 체력은 조금만 다르다: 똑같이
+## 생긴 적이 어떤 판에서는 몇 배로 질기면 왜 졌는지 알 수 없다.
+func test_a_fast_infection_slows_down_by_waiting_not_by_health() -> String:
 	var healths: Array = []
 	var waits: Array = []
 	for turned: int in [6, 1]:
@@ -344,18 +372,30 @@ func test_infected_get_tougher_when_the_infection_is_slow() -> String:
 		Roster.may_respawn(rules, peers[ids[0]])
 		healths.append(peers[ids[0]].max_health)
 		waits.append(rules.respawn_delay())
-	if healths[0] > healths[1] * 0.6:
+	if healths[0] >= healths[1] or healths[1] > healths[0] * 2.5:
 		return "health when fast and slow: %s" % [healths]
-	return "" if waits[0] > waits[1] + 2.0 else "respawn when fast and slow: %s" % [waits]
+	return "" if waits[0] > waits[1] + 4.0 else "respawn when fast and slow: %s" % [waits]
 
 
-## 열두 명이면 첫 감염자가 둘이고, 넷이면 하나다.
-func test_a_full_match_starts_with_two_infected() -> String:
-	for wanted: Array in [[3, 1], [11, 2]]:
-		var made := _start({"mode": "inf", "enemies": wanted[0]}, wanted[0])
+## 가장 질긴 감염자와 가장 약한 감염자. 맞힌 만큼 쓰러진다는 느낌이 남으려면 세 배를 넘지 않아야 한다.
+func test_infected_health_stays_in_a_narrow_band() -> String:
+	var toughest := Infection.infected_health(100.0 * Infection.pace(-1.0), 0.0)
+	var weakest := Infection.infected_health(100.0 * Infection.pace(1.0), 1.0)
+	if toughest > weakest * 3.0 or weakest < 50.0:
+		return "infected have from %.0f to %.0f health" % [weakest, toughest]
+	return ""
+
+
+## 열두 명이면 첫 감염자가 둘이고, 넷이면 하나다. 한꺼번에 나오지 않는다. 커스텀 규칙으로 수를 정할 수 있다.
+func test_a_full_match_starts_with_two_infected_one_after_the_other() -> String:
+	for row: Array in [[3, 0, 1], [11, 0, 2], [11, 4, 4], [3, 4, 3]]:
+		var made := _start({"mode": "inf", "enemies": row[0], "carriers": row[1]}, row[0])
 		var rules: MatchRules = made[0]
 		rules.update(Infection.OUTBREAK, made[1], made[2], {})
-		if int(made[2][1]) != wanted[1]:
-			return "%d players should start with %d infected: %s" % [
-				int(wanted[0]) + 1, wanted[1], made[2]]
+		if int(made[2][1]) != 1:
+			return "the infected should come one at a time: %s" % [made[2]]
+		for gap in 5:
+			rules.update(Infection.CARRIER_GAP, made[1], made[2], {})
+		if int(made[2][1]) != row[2]:
+			return "%d players, %d asked for: %s" % [int(row[0]) + 1, row[1], made[2]]
 	return ""
