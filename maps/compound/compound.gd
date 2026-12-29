@@ -84,7 +84,7 @@ const HALF_OBJECTS := [
 	[Vector3(3.4, 0.6, 18.0), Vector3(2.0, 1.2, 2.0), "crate", -20.0],
 	# 동쪽 마당(상대 장터의 끝)과 옆 골목
 	[Vector3(14.0, 1.4, 3.8), Vector3(3.0, 2.8, 0.5), WALL],
-	[Vector3(19.0, 0.6, 5.4), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(18.0, 0.6, 6.8), Vector3(2.0, 1.2, 2.0), "crate", 12.0],
 	[Vector3(22.6, 1.25, 11.0), Vector3(2.0, 2.5, 1.2), "shed"],
 	[Vector3(20.6, 0.6, 14.4), Vector3(2.0, 1.2, 2.0), "crate", 16.0],
 	# 가운데 집 안: 칸막이와 상자
@@ -202,6 +202,8 @@ const HILLS := [
 	Vector3.ZERO, Vector3(-15.0, 0.0, 11.0), Vector3(15.0, 0.0, -11.0), Vector3(-17.0, 0.0, -1.6),
 	Vector3(17.0, 0.0, 1.6),
 ]
+## 폭탄전: 장터의 우물과 좌판 사이, 우리 집의 북쪽 문. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-15.2, 0.0, 5.6), Vector3(15.0, 0.0, 11.0)]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
@@ -229,6 +231,7 @@ func _init() -> void:
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
+	bomb_sites = BOMB_SITES
 	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
 	center_nodes = CENTER_NODES + Nav.CENTER
