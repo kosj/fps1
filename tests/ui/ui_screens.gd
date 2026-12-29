@@ -324,7 +324,10 @@ func _show_hud(state: String) -> void:
 				"", "N WAREHOUSE")
 			var prompt := BombPrompt.new()
 			_hud.add_child(prompt)
-			prompt.show_job(false, true, 2, 0.6)
+			# 터치 화면은 내가 해체할 수 있는 모습(재장전 단추가 DEFUSE), 나머지는 우리 편이 하는 모습.
+			prompt.show_job(false, true, 0 if _touch else 2, 0.6)
+			if _touch:
+				_pad.job = prompt.job
 			_hud.show_notice("BOMB PLANTED")
 		"calls":
 			_hud.calls.add([1001, TeamCalls.Kind.ENEMY, NAMES[7], "", Vector3.ZERO], false)
