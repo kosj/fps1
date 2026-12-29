@@ -86,6 +86,57 @@ func test_code_round_trip_and_rejects_nonsense() -> String:
 	return ""
 
 
+## 값과 규칙을 더해도 전에 나눈 코드는 같은 판을 뜻해야 한다. 아래는 지난 버전의 메뉴가 만든 코드다.
+func test_codes_shared_before_still_mean_the_same_game() -> String:
+	var old := {
+		"A4C4F6Y": {"mode": "ffa", "score": 20, "enemies": 7},
+		"A3B2CAE5F5G4I10251M": {"mode": "hp", "map": "outpost", "score": 100, "capture": 2.0},
+		"A8E4F3W1Y06": {"mode": "elim", "round_time": 90, "score": 0},
+	}
+	for code: String in old:
+		var rules: CustomRules = CustomCode.decode(code)
+		if rules == null:
+			return "%s is not accepted any more" % code
+		for key: String in old[code]:
+			if str(rules.value(key)) != str(old[code][key]):
+				return "%s now means %s = %s" % [code, key, rules.value(key)]
+	return ""
+
+
+## 뒤에 붙인 작은 값들도 화면에서는 크기 차례로 넘어간다.
+func test_the_score_arrows_go_up_and_down_in_order() -> String:
+	var rules := CustomRules.new()
+	var seen: Array = []
+	for press in (CustomRules.field("score")[4] as Array).size():
+		seen.append(int(rules.value("score")))
+		rules.step("score", 1)
+	if int(rules.value("score")) != 0 or seen.slice(0, 7) != [0, 1, 2, 3, 4, 5, 6]:
+		return "the arrow goes through %s" % [seen]
+	var sorted := seen.duplicate()
+	sorted.sort()
+	if seen != sorted:
+		return "the arrow jumps: %s" % [seen]
+	rules.step("score", -1)
+	return "" if int(rules.value("score")) == seen.back() else "one step back from DEFAULT should wrap"
+
+
+## 라운드 규칙은 라운드로 하는 방식에서만 고를 수 있고, 다른 방식의 요약에는 나오지 않는다.
+func test_round_rules_only_apply_to_round_modes() -> String:
+	var wanted := {
+		"tdm": [], "elim": ["round_time"], "bomb": ["round_time", "fuse", "swap"],
+		"inf": ["carriers"],
+	}
+	for mode: String in wanted:
+		var rules := CustomPresets.build({
+			"mode": mode, "round_time": 60, "fuse": 30, "swap": 1, "carriers": 3})
+		for key: String in ["round_time", "fuse", "swap", "carriers"]:
+			if rules.applies(key) != (key in wanted[mode]):
+				return "%s in %s applies: %s" % [key, mode, rules.applies(key)]
+		if rules.changes().size() != (wanted[mode] as Array).size():
+			return "the summary of %s shows %s" % [mode, rules.changes()]
+	return ""
+
+
 func test_map_line_carries_the_rules() -> String:
 	var rules := CustomPresets.rules(0)
 	var parts := CustomCode.split_map(CustomCode.map_with_rules("harbor", rules))
@@ -255,10 +306,22 @@ func test_survival_waves_grow_and_end() -> String:
 		return "the chosen difficulty should shift the waves"
 	if _rules({"mode": "surv", "difficulty": "hard"}).survival.level != "hard":
 		return "survival should know the chosen difficulty"
-	peers[1].player.alive = false
-	peers[1].lives = 0
-	var lost := _rules({"mode": "surv", "lives": 1})
-	return "" if Roster.is_over(lost, peers, scores) else "losing everyone should end the match"
+	return ""
+
+
+## 생존을 지는 길은 모두 쓰러지는 것뿐이다. 시계가 다 됐을 때 서 있으면 물결이 남았어도 버틴 것이다.
+func test_survival_is_lost_only_when_everyone_falls() -> String:
+	var rules := _rules({"mode": "surv", "lives": 1})
+	var peers := People.crowd({1: _entry(0, "local"), 1000: _entry(0), 1001: _entry(1)})
+	var scores := [9, 6]
+	if Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 0:
+		return "still standing when the clock runs out should be a win"
+	for id: int in [1, 1000]:
+		peers[id].player.alive = false
+		peers[id].lives = 0
+	if not Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 1:
+		return "losing everyone should end the match in defeat"
+	return ""
 
 
 func test_clearing_a_wave_brings_the_team_back() -> String:

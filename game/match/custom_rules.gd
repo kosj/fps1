@@ -4,7 +4,8 @@ extends RefCounted
 ## 아무것도 바꾸지 않으면(기본값) 원래 경기와 똑같다.
 ## 규칙을 글자로 줄인 공유 코드는 game/match/custom_code.gd가 만들고 읽는다. 코드에는 값의 번호가
 ## 들어가므로 값 목록의 순서를 바꾸면 예전 코드가 다른 뜻이 된다. 새 값은 뒤에만 붙인다.
-## A~Z를 다 써서, 더한 규칙은 숫자 글자(0~9)를 쓴다.
+## A~Z를 다 써서, 더한 규칙은 숫자 글자(0~9)를 쓴다. 그것도 다 썼으므로 다음 규칙은 코드의 형식을 바꿔야 한다.
+## 뒤에 붙인 값이 크기 차례가 아닌 규칙(SORTED)은 화면에서 넘길 때 크기 차례로 넘긴다.
 
 const BotSkill := preload("res://game/bots/bot_skill.gd")
 const GROUPS := ["MATCH", "PLAYERS", "COMBAT", "WEAPONS"]
@@ -23,9 +24,9 @@ const FIELDS := [
 		["depot", "compound", "outpost", "harbor", "refinery"],
 		["DEPOT", "COMPOUND", "OUTPOST", "HARBOR", "REFINERY"], 0],
 	["score", "C", "MATCH", "Score limit",
-		[0, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250],
+		[0, 5, 10, 15, 20, 25, 30, 40, 50, 75, 100, 150, 200, 250, 1, 2, 3, 4, 6],
 		["DEFAULT", "5", "10", "15", "20", "25", "30", "40", "50", "75", "100", "150", "200",
-			"250"], 0],
+			"250", "1", "2", "3", "4", "6"], 0],
 	["time", "D", "MATCH", "Time limit",
 		[120, 180, 300, 600, 900, 1200],
 		["2 MIN", "3 MIN", "5 MIN", "10 MIN", "15 MIN", "20 MIN"], 3],
@@ -41,7 +42,7 @@ const FIELDS := [
 	["respawn", "I", "PLAYERS", "Respawn delay",
 		[0.5, 1.5, 3.0, 5.0, 8.0], ["INSTANT", "1.5 S", "3 S", "5 S", "8 S"], 2],
 	["lives", "J", "PLAYERS", "Lives",
-		[0, 1, 2, 3, 5, 10], ["UNLIMITED", "1", "2", "3", "5", "10"], 0],
+		[0, 1, 2, 3, 5, 10, 15], ["UNLIMITED", "1", "2", "3", "5", "10", "15"], 0],
 	["speed", "O", "PLAYERS", "Move speed",
 		[0.75, 1.0, 1.25, 1.5], ["75 %", "100 %", "125 %", "150 %"], 1],
 	["gravity", "P", "PLAYERS", "Gravity",
@@ -86,7 +87,17 @@ const FIELDS := [
 		[0.0, 30.0, 15.0, 8.0], ["OFF", "EVERY 30 S", "EVERY 15 S", "EVERY 8 S"], 0],
 	["streak_cost", "5", "WEAPONS", "Killstreak cost",
 		[0, -1, 2], ["NORMAL", "ONE KILL LESS", "TWO KILLS MORE"], 0],
+	["round_time", "6", "MATCH", "Round time",
+		[45, 60, 90, 120, 180], ["45 S", "60 S", "90 S", "2 MIN", "3 MIN"], 2],
+	["fuse", "7", "MATCH", "Bomb timer",
+		[20, 30, 45, 60], ["20 S", "30 S", "45 S", "60 S"], 2],
+	["swap", "8", "MATCH", "Swap sides",
+		[1, 2, 3, 0], ["EVERY ROUND", "EVERY 2 ROUNDS", "EVERY 3 ROUNDS", "NEVER"], 2],
+	["carriers", "9", "PLAYERS", "First infected",
+		[0, 1, 2, 3, 4], ["BY PLAYER COUNT", "1", "2", "3", "4"], 0],
 ]
+## 값이 크기 차례로 적혀 있지 않은 규칙.
+const SORTED := ["score"]
 ## 방식마다 뜻이 없는 규칙.
 const IDLE := {
 	"ffa": ["allies", "ally_skill", "friendly"],
@@ -95,6 +106,11 @@ const IDLE := {
 	"inf": ["allies", "ally_skill", "friendly", "score", "lives"],
 	"elim": ["lives", "respawn"],
 	"bomb": ["lives", "respawn"],
+}
+## 몇 방식에서만 뜻이 있는 규칙.
+const ONLY := {
+	"capture": ["dom", "hp", "bomb"], "round_time": ["elim", "bomb"], "fuse": ["bomb"],
+	"swap": ["bomb"], "carriers": ["inf"],
 }
 ## 체력 회복: [맞은 뒤 기다리는 시간(초), 초당 회복량].
 const REGEN := {
@@ -163,7 +179,17 @@ func set_value(key: String, wanted: Variant) -> bool:
 
 ## 다음(step 1) 또는 이전(-1) 값으로. 끝에서는 처음으로 돌아간다.
 func step(key: String, by: int) -> void:
-	set_index(key, posmod(index_of(key) + by, (field(key)[4] as Array).size()))
+	var order := order_of(key)
+	set_index(key, order[posmod(order.find(index_of(key)) + by, order.size())])
+
+
+## 화면에서 넘기는 차례(값의 번호들).
+static func order_of(key: String) -> Array:
+	var values: Array = field(key)[4]
+	var order := range(values.size())
+	if key in SORTED:
+		order.sort_custom(func(a: int, b: int) -> bool: return values[a] < values[b])
+	return order
 
 
 ## 이 방식에서 뜻이 있는 규칙인지(없으면 화면에서 흐리게 하고 눌리지 않게 한다).
@@ -171,8 +197,8 @@ func applies(key: String) -> bool:
 	if key == "streak_cost":
 		return bool(value("streaks"))
 	var mode := str(value("mode"))
-	if key == "capture":
-		return mode in ["dom", "hp", "bomb"]
+	if ONLY.has(key):
+		return mode in ONLY[key]
 	return not (IDLE.get(mode, []) as Array).has(key)
 
 

@@ -35,7 +35,8 @@ const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
 const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
 	"menu_play", "menu_play_new", "menu_online", "menu_online_down", "menu_custom",
-	"menu_custom_players", "menu_loadout", "menu_loadout_locked", "menu_loadout_kit",
+	"menu_custom_rounds", "menu_custom_players", "menu_loadout", "menu_loadout_locked",
+	"menu_loadout_kit",
 	"menu_career", "menu_career_goals", "menu_career_record", "menu_career_weapons",
 	"menu_career_backup", "menu_notice",
 ]
@@ -434,6 +435,10 @@ func _show_menu(screen: String) -> void:
 				["goals", "record", "weapons", "backup"].find(screen.trim_prefix("menu_career_")) + 1)
 		"menu_custom":
 			menu.custom.load_rules(CustomPresets.rules(3))
+			menu.show_section("custom")
+		"menu_custom_rounds":
+			menu.custom.load_rules(CustomPresets.build({"mode": "bomb", "score": 3,
+				"round_time": 180, "fuse": 60, "swap": 0}))
 			menu.show_section("custom")
 		"menu_custom_players":
 			menu.custom.load_rules(CustomPresets.rules(9))

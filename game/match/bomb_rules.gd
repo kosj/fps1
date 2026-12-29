@@ -8,6 +8,7 @@ extends "res://game/match/elimination.gd"
 ## - 공격팀은 터뜨리거나 수비팀을 모두 쓰러뜨리면, 수비팀은 해체하거나 시간을 넘기거나 놓기 전에 공격팀을
 ##   모두 쓰러뜨리면 라운드를 딴다. 폭탄이 놓인 뒤에는 공격팀이 모두 쓰러져도 해체해야 한다.
 ## - SWAP_AFTER 라운드마다 공격과 수비를 바꾼다. 먼저 공격하는 팀은 판마다 다르다.
+## - 라운드 시간, 폭탄의 시계, 공수를 바꾸는 간격은 커스텀 규칙이 바꾼다(use_rules).
 
 const Domination := preload("res://game/match/domination.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
@@ -33,6 +34,9 @@ var sites: Array = []
 var planted := NOWHERE
 var bomb_at := Vector3.ZERO
 var fuse_left := FUSE
+## 커스텀 규칙: 놓은 뒤 터질 때까지(초)와, 공수를 바꾸는 라운드 간격(0이면 바꾸지 않는다).
+var fuse := FUSE
+var swap_after := SWAP_AFTER
 ## 지금 놓거나 해체하는 사람(없으면 0)과 끝난 정도(0~1).
 var worker := 0
 var progress := 0.0
@@ -54,6 +58,13 @@ func _init(map: Node) -> void:
 	reset()
 
 
+func use_rules(custom) -> void:
+	super(custom)
+	fuse = float(custom.value("fuse"))
+	swap_after = int(custom.value("swap"))
+	fuse_left = fuse
+
+
 func reset() -> void:
 	super()
 	_first = randi() % 2
@@ -62,7 +73,7 @@ func reset() -> void:
 
 ## 라운드 번호에서 공격하는 팀.
 func attackers_in(round_number: int) -> int:
-	return (_first + (round_number - 1) / SWAP_AFTER) % 2
+	return _first if swap_after <= 0 else (_first + (round_number - 1) / swap_after) % 2
 
 
 ## 맵에서 공격팀(team)이 노릴 두 자리. 하드포인트 자리 가운데 수비팀 진영에 가장 깊은 곳과, 그와 가장
@@ -90,7 +101,8 @@ func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array)
 			_open_round()
 		return fresh
 	var count := _count(peers)
-	if (count[2] as Array).has(0):
+	stalled = (count[2] as Array).has(0)
+	if stalled:
 		return false
 	if planted == NOWHERE:
 		time_left -= delta
@@ -141,7 +153,7 @@ func _open_round() -> void:
 	attackers = attackers_in(number)
 	sites = _map_zones[attackers]
 	planted = NOWHERE
-	fuse_left = FUSE
+	fuse_left = fuse
 	worker = 0
 	progress = 0.0
 	how = ""

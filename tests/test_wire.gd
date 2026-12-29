@@ -10,8 +10,8 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 ## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 10
-const PRINT := 2777086571
+const VERSION := 11
+const PRINT := 2141158811
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:

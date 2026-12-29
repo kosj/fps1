@@ -1,7 +1,7 @@
 extends RefCounted
 ## 섬멸전(한 라운드에 목숨 하나). 쓰러지면 라운드가 끝날 때까지 기다리고, 상대를 모두 쓰러뜨리면 한 점.
 ## - 먼저 WIN_ROUNDS 라운드를 따면 이긴다. 라운드가 끝나면 잠깐 쉬고 모두 처음 자리에서 다시 시작한다.
-## - 라운드 시간(ROUND_TIME)이 다 되면 더 많이 남은 팀이, 수가 같으면 남은 체력이 많은 팀이 딴다.
+## - 라운드 시간(ROUND_TIME, 커스텀 규칙이 바꾼다)이 다 되면 더 많이 남은 팀이, 수가 같으면 남은 체력이 많은 팀이 딴다.
 ##   그것도 같으면 점수 없이 다음 라운드로 간다.
 ## - 늦게 들어온 사람은 다음 라운드부터 뛴다.
 ## 폭탄을 두고 싸우는 방식(bomb_rules.gd)이 라운드의 뼈대를 물려받는다.
@@ -18,23 +18,38 @@ const NOBODY := -1
 ## 이만큼 남으면 봇이 숨어 있는 상대를 찾아 나선다(초).
 const HUNT_FROM := 45.0
 
+## 한 라운드의 길이(커스텀 규칙).
+var round_time := ROUND_TIME
 ## 지금 라운드(1부터)와 남은 시간. 쉬는 중이면 break_left가 0보다 크다.
 var number := 1
 var time_left := ROUND_TIME
 var break_left := 0.0
 ## 앞 라운드를 딴 팀.
 var last_winner := NOBODY
+## 한 팀에 아무도 없어 라운드가 멈춰 있는지(서버가 사람을 기다린다).
+var stalled := false
+
+
+## 커스텀 규칙을 읽는다. 판을 시작할 때 부른다.
+func use_rules(custom) -> void:
+	round_time = float(custom.value("round_time"))
+	time_left = round_time
 
 
 func reset() -> void:
 	number = 1
-	time_left = ROUND_TIME
+	time_left = round_time
 	break_left = 0.0
 	last_winner = NOBODY
 
 
 func fighting() -> bool:
 	return break_left <= 0.0
+
+
+## 경기 시계가 다 돼도 끝까지 해야 할 라운드가 있는지.
+func unfinished() -> bool:
+	return fighting() and not stalled
 
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true(세션이 READY초 동안 모두를 세워 둔다).
@@ -44,7 +59,8 @@ func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array)
 	time_left -= delta
 	var count := _count(peers)
 	var standing: Array = count[0]
-	if (count[2] as Array).has(0):
+	stalled = (count[2] as Array).has(0)
+	if stalled:
 		time_left = maxf(time_left, 1.0)
 	elif time_left <= 0.0 or standing.has(0):
 		_finish(_judge(standing, count[1]), team_scores)
@@ -58,7 +74,7 @@ func _rest(peers: Dictionary[int, Participant], delta: float) -> bool:
 		return false
 	break_left = 0.0
 	number += 1
-	time_left = ROUND_TIME
+	time_left = round_time
 	_recall(peers)
 	return true
 
@@ -101,7 +117,7 @@ func begin(peers: Dictionary[int, Participant]) -> void:
 
 ## 봇이 숨은 상대를 찾아 나설 때인지.
 func hunting() -> bool:
-	return fighting() and time_left < HUNT_FROM
+	return fighting() and time_left < minf(HUNT_FROM, round_time * 0.5)
 
 
 static func _judge(standing: Array, health: Array) -> int:
