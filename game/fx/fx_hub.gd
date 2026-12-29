@@ -172,7 +172,9 @@ func _add_pool(name: String, count: int, priority: int) -> void:
 	for index in count:
 		multimesh.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 	var material := ShaderMaterial.new()
-	material.shader = load("%s%s.gdshader" % [SHADERS, name])
+	# 조각은 화면의 깊이를 읽어 바닥에 닿는 자리를 푼다. 저사양은 깊이를 읽지 않는 것을 쓴다.
+	var drawn := "particle_low" if _low and name == "particle" else name
+	material.shader = load("%s%s.gdshader" % [SHADERS, drawn])
 	material.render_priority = priority
 	if name != "tracer":
 		material.set_shader_parameter("atlas", load(ATLAS))
