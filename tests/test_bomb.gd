@@ -97,13 +97,34 @@ func test_sites_are_on_the_defenders_side_of_every_map() -> String:
 			var sites := BombRules.sites_for(map, team)
 			var a: Vector3 = sites[0][1]
 			var b: Vector3 = sites[1][1]
-			if a.distance_to(b) < 14.0:
+			if a.distance_to(b) < 20.0:
 				map.free()
 				return "%s: A and B are only %.0f m apart" % [entry[0], a.distance_to(b)]
-			if maxf(a.z * side, b.z * side) > 1.0 or minf(a.z * side, b.z * side) > -8.0:
+			if maxf(a.z * side, b.z * side) > -4.0 or a.x * side > b.x * side:
 				map.free()
 				return "%s: team %d attacks %s and %s" % [entry[0], team, a, b]
 		map.free()
+	return ""
+
+
+## 맵이 정한 자리를 쓰고, 공격과 수비가 바뀌면 그 짝을 쓴다. 하드포인트 자리와 같으면 공격팀이 먼저 닿는 곳도 있다.
+func test_sites_come_from_the_map_and_swap_with_the_sides() -> String:
+	for entry: Array in Catalog.MAPS:
+		var map: Node = load(entry[2]).instantiate()
+		var chosen: Array = map.get("bomb_sites")
+		var place := func(site: Array) -> Vector3: return site[1]
+		var defended: Array = BombRules.sites_for(map, 1).map(place)
+		var twins: Array = BombRules.sites_for(map, 0).map(place)
+		var wrong := ""
+		if chosen.size() != 2:
+			wrong = "%s names %d bomb sites" % [entry[0], chosen.size()]
+		else:
+			for at: Vector3 in chosen:
+				if not at in defended or not map.call("mirror", at) in twins:
+					wrong = "%s: %s is not played by both sides" % [entry[0], at]
+		map.free()
+		if wrong != "":
+			return wrong
 	return ""
 
 

@@ -29,7 +29,7 @@ const LOOKS := ["Sound", "Model"]
 const LAYOUT := [
 	"reflect", "half_pits", "center_pits", "half_boxes", "center_boxes", "half_rounds", "half_ramps",
 	"half_rails", "center_rails", "half_clips", "center_clips", "half_spawns", "home_zone",
-	"center_zone", "hills",
+	"center_zone", "hills", "bomb_sites",
 ]
 const LENGTH := 16
 ## 빌드할 때 적어 두는 자리(tools/bake_print.gd). 저장소에는 없는 폴더다.

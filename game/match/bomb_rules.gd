@@ -65,10 +65,23 @@ func attackers_in(round_number: int) -> int:
 	return (_first + (round_number - 1) / SWAP_AFTER) % 2
 
 
-## 맵에서 공격팀(team)이 노릴 두 자리. 하드포인트 자리 가운데 수비팀 진영에 가장 깊은 곳과, 그와 가장
-## 떨어진 다른 자리(맵 가운데보다 수비팀 쪽이거나 가운데 선)를 고른다. 왼쪽(공격팀이 보기에)이 A다.
+## 맵에서 공격팀(team)이 노릴 두 자리: 맵이 정한 폭탄 자리(maps/arena_base.gd의 bomb_sites). 정하지 않은 맵이면
+## 하드포인트에서 고른다. 왼쪽(공격팀이 보기에)이 A다.
 static func sites_for(map: Node, team: int) -> Array:
 	var side := 1.0 if team == 0 else -1.0
+	var pair: Array = map.get("bomb_sites") if map.get("bomb_sites") is Array else []
+	if pair.is_empty():
+		pair = _from_hills(map, side)
+	else:
+		# 맵은 0팀이 지키는 자리를 적는다. 0팀이 공격하면 그 짝이다.
+		pair = pair.map(func(at: Vector3) -> Vector3: return map.call("mirror", at) if team == 0 else at)
+	pair.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x * side < b.x * side)
+	return [["A", pair[0]], ["B", pair[1]]]
+
+
+## 하드포인트 자리 가운데 수비팀 진영에 가장 깊은 곳과, 그와 가장 떨어진 다른 자리(맵 가운데보다 수비팀 쪽이거나
+## 가운데 선). 공격팀이 먼저 닿을 수도 있어 시험용 맵에서만 쓴다.
+static func _from_hills(map: Node, side: float) -> Array:
 	var spots: Array = []
 	for zone: Array in map.call("hill_zones" if map.has_method("hill_zones") else "capture_zones"):
 		if (zone[1] as Vector3).z * side < 1.0:
@@ -77,9 +90,7 @@ static func sites_for(map: Node, team: int) -> Array:
 	var deep: Vector3 = spots.pop_front()
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 		return absf(a.x - deep.x) > absf(b.x - deep.x))
-	var pair := [deep, spots[0]]
-	pair.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x * side < b.x * side)
-	return [["A", pair[0]], ["B", pair[1]]]
+	return [deep, spots[0]]
 
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true.
