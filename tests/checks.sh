@@ -76,8 +76,10 @@ list() {
       echo "custom-survival|600|$bots --rules=A6B2D5F7J4L4M3N113G --exit-after=600 --expect-kills=8 --expect-matches=1"
       # 생존의 마지막 세 물결(중화기, 양쪽 공격, 저거넛 둘): 봇 셋이 쉬움에 목숨 열로 여덟째부터 끝까지 싸운다.
       echo "custom-survival-late|600|$sim res://tests/telemetry/bot_lab.tscn -- --spectate --bots=10 --rules=A6B2D5F7G0J5L4M3N113J --seed=1 --time=600 --one-match --wave=8 --expect-wave=10"
-      echo "custom-one-in-the-chamber|300|$bots --rules=A4B1C8F6J5R5T5U2W0X0Y0R --exit-after=330 --expect-matches=1"
+      echo "custom-one-in-the-chamber|600|$bots --rules=A4B1C8F6J6R5T5U2W0X0Y0L --exit-after=480 --expect-matches=1"
       echo "custom-knife|300|$bots --rules=A4B1C7F8I1O2T6W0Y0O --exit-after=120 --expect-kills=3"
+      # 라운드의 규칙: 한 라운드 60초, 폭탄 30초, 라운드마다 공수 교대, 먼저 3라운드.
+      echo "custom-rounds|400|$bots --rules=A9CG617180S --exit-after=420 --expect-matches=1"
       echo "custom-hardcore|300|$bots --rules=E5F5I3L0M0H1Z1P --exit-after=60 --expect-kills=5" ;;
     net)
       local port=7790
