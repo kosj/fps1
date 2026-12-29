@@ -136,7 +136,7 @@ static func assist_targets(local, others: Dictionary, avatars: bool, own_team: i
 	var targets: Array = []
 	var eye: Vector3 = local.eye_position()
 	for candidate: Array in candidates:
-		var chest: Vector3 = candidate[0] + Vector3.UP * (0.7 if candidate[1] else 1.1)
+		var chest: Vector3 = candidate[0] + Vector3.UP * _chest(candidate[1])
 		var offset := chest - eye
 		var wall: Dictionary = local.weapon.world_ray(eye, offset.normalized(), 1)
 		if wall.is_empty() or eye.distance_to(wall["position"]) >= offset.length():
@@ -163,7 +163,7 @@ static func blast_hits(
 			continue
 		if id == owner_id and kind == "airstrike":
 			continue
-		var chest: Vector3 = player.global_position + Vector3.UP * (0.7 if player.is_low() else 1.1)
+		var chest: Vector3 = player.global_position + Vector3.UP * _chest(player.is_low())
 		var amount := Grenades.damage_at(at.distance_to(chest), kind)
 		if amount <= 0.0:
 			continue
@@ -251,7 +251,7 @@ static func melee_target(
 		var past: Array = HitMath.history_at(entry.history, rewind_tick)
 		if past.is_empty():
 			past = [player.global_position, player.is_low()]
-		var chest: Vector3 = past[0] + Vector3.UP * (0.7 if past[1] else 1.1)
+		var chest: Vector3 = past[0] + Vector3.UP * _chest(past[1])
 		var offset := chest - origin
 		var distance := offset.length()
 		if distance > best_distance or direction.dot(offset.normalized()) < cos(MELEE_CONE):
@@ -336,3 +336,8 @@ static func tick_entry(entry: Participant, tick: int, delta: float, history_size
 	row[1] = player.global_position
 	row[2] = player.is_low()
 	history.append(row)
+
+
+## 발에서 가슴까지의 높이(m). low는 앉거나 엎드린 사람.
+static func _chest(low: bool) -> float:
+	return 0.7 if low else 1.1

@@ -97,7 +97,7 @@ function readLevel() {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function check(playwright, name) {
-  // HEADED=1: 창을 띄운다(xvfb-run 아래에서). 화면 없는 Firefox에는 WebGL2가 없고, 화면 없는 WebKit의 창은 초점을 얻지 못한다.
+  // HEADED=1: 창을 띄운다(xvfb-run 아래에서). 화면 없는 Firefox에는 WebGL2가 없다.
   const options = { headless: process.env.HEADED !== '1' };
   if (name === 'chromium') {
     options.args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];

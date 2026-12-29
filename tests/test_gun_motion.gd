@@ -190,7 +190,7 @@ func test_the_aimed_flash_stays_below_the_sight_line() -> String:
 
 ## 왼손은 덮개를 아래에서 감싸 쥔다: 손바닥이 밑면에 닿고, 엄지와 손가락이 양옆으로 올라온다.
 func test_the_support_hand_closes_around_every_long_gun() -> String:
-	var arms := (ViewModel.ARMS as PackedScene).instantiate()
+	var arms := (load(ViewModel.ARMS) as PackedScene).instantiate()
 	var glove := arms.find_child("arm_l", true, false) as MeshInstance3D
 	var points := _points(glove)
 	arms.free()
@@ -333,7 +333,7 @@ func test_bodies_fall_away_from_the_shot() -> String:
 
 ## 병사 모델에서 쓰러지는 동작 셋이 만들어지고, 끝에는 몸이 땅에 누워 있다.
 func test_fall_clips_lie_down_on_this_skeleton() -> String:
-	var body := RemoteAvatar.SOLDIER.instantiate() as Node3D
+	var body := (load(RemoteAvatar.SOLDIER) as PackedScene).instantiate() as Node3D
 	var skeleton := body.find_child("Skeleton3D", true, false) as Skeleton3D
 	var library := DeathClips.build(skeleton, "Armature/Skeleton3D")
 	var problem := ""

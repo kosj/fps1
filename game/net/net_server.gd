@@ -156,7 +156,8 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int, more: Dic
 	entry.joined = _now()
 	entry.link = PeerLink.new(_session.tick_number())
 	Names.rename(peers, id, wanted_name)
-	entry.badge = CallingCard.clean(int(more.get("badge", 0)))
+	var badge: Variant = more.get("badge", 0)
+	entry.badge = CallingCard.clean(badge if badge is int else 0)
 	Authority.choose_primary(entry, loadout, _session.rules())
 	print("peer %d joined (%d players)" % [id, peers.size()])
 	if Seats.give_back(entry, kept, _session.rules().match_index):
