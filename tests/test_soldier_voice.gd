@@ -4,6 +4,7 @@ extends RefCounted
 
 const SoldierVoice := preload("res://game/audio/soldier_voice.gd")
 const Table := preload("res://game/audio/sound_table.gd")
+const Names := preload("res://game/core/names.gd")
 const VoicePool := preload("res://game/audio/voice_pool.gd")
 
 
@@ -79,6 +80,14 @@ func test_people_keep_their_own_voice() -> String:
 		if int(used.get(voice, 0)) < 5:
 			return "voice %d is used by %d of 40 people" % [voice, used.get(voice, 0)]
 	return ""
+
+
+## 봇 아홉과 하는 경기에서도 목소리 셋이 다 들린다.
+func test_the_bots_of_one_match_use_every_voice() -> String:
+	var used := {}
+	for index in 9:
+		used[SoldierVoice.of(Names.bot_name(index))[0]] = true
+	return "" if used.size() == Table.VOICES.size() else "only %d voices" % used.size()
 
 
 ## 한 사람은 한 번에 한 마디만 한다.

@@ -10,10 +10,11 @@ const Table := preload("res://game/audio/sound_table.gd")
 ## 누구나 내는 소리. 나머지는 말이다.
 const CRIES := ["hurt", "death"]
 ## 입을 열 확률. 늘 똑같이 하면 기계처럼 들린다.
-const CHANCE := {"hurt": 0.85, "death": 0.8, "reload": 0.55, "grenade": 0.9, "down": 0.5}
-## 한 사람의 신음 사이와, 여러 사람의 신음 사이(초). 비명은 사람의 간격을 따지지 않는다.
+const CHANCE := {"hurt": 0.7, "death": 0.8, "reload": 0.55, "grenade": 0.9, "down": 0.5}
+## 한 사람의 신음 사이, 여러 사람의 신음 사이, 비명 사이의 간격(초). 비명은 신음의 간격을 따지지 않는다.
 const HURT_GAP := 1.5
-const CRY_GAP := 0.2
+const CROWD_GAP := 0.5
+const DEATH_GAP := 0.2
 ## 말 사이의 간격(초): 모두 합쳐서, 같은 말끼리, 한 사람이.
 const CALL_GAP := 2.5
 const SAME_GAP := 7.0
@@ -21,7 +22,8 @@ const PERSON_GAP := 9.0
 ## 이름마다 목소리의 높낮이를 이만큼(비율)까지 바꿔, 목소리 셋으로도 여러 사람이 있는 것처럼 들리게 한다.
 const PITCH := 0.06
 
-var _cried := -INF
+var _hurt := -INF
+var _died := -INF
 var _called := -INF
 ## 말 → 마지막으로 한 때(초), 사람 → [마지막 신음, 마지막 말].
 var _lines := {}
@@ -33,10 +35,14 @@ func allows(who: int, line: String, now: float, roll := 0.0) -> bool:
 	if roll >= float(CHANCE[line]):
 		return false
 	var own: Array = _people.get(who, [-INF, -INF])
-	if line in CRIES:
-		if now - _cried < CRY_GAP or (line == "hurt" and now - float(own[0]) < HURT_GAP):
+	if line == "death":
+		if now - _died < DEATH_GAP:
 			return false
-		_cried = now
+		_died = now
+	elif line == "hurt":
+		if now - _hurt < CROWD_GAP or now - float(own[0]) < HURT_GAP:
+			return false
+		_hurt = now
 		own[0] = now
 	else:
 		if now - _called < CALL_GAP or now - float(_lines.get(line, -INF)) < SAME_GAP \
@@ -52,7 +58,7 @@ func allows(who: int, line: String, now: float, roll := 0.0) -> bool:
 
 
 ## 이름으로 정한 [목소리(Table.VOICES의 차례), 높낮이]. 같은 사람은 판이 바뀌어도 같은 목소리다.
+## String.hash()를 3으로 나눈 나머지는 마지막 글자만 따라가 한 목소리로 몰리므로 쓰지 않는다.
 static func of(person: String) -> Array:
-	var number := absi(person.hash())
-	var part := float(number / Table.VOICES.size() % 11) / 10.0
-	return [number % Table.VOICES.size(), 1.0 + PITCH * (part * 2.0 - 1.0)]
+	var bytes := person.md5_buffer()
+	return [bytes[0] % Table.VOICES.size(), 1.0 + PITCH * (bytes[1] / 127.5 - 1.0)]
