@@ -30,9 +30,9 @@ const LEVELS := {
 		"head": 0.21, "dodge": 0.83, "cover": 0.83, "hearing": 0.96, "throws": 1.0,
 	},
 	"veteran": {
-		"reaction": 0.23, "lag": 0.124, "lead": 0.82, "turn": 10.3, "spring": 15.3, "damping": 0.61,
-		"error_start": 0.06, "error_min": 0.0168, "settle": 0.94, "recoil": 0.82, "slop": 1.24,
-		"head": 0.285, "dodge": 0.91, "cover": 0.91, "hearing": 1.0, "throws": 1.0,
+		"reaction": 0.21, "lag": 0.115, "lead": 0.85, "turn": 11.0, "spring": 16.0, "damping": 0.6,
+		"error_start": 0.055, "error_min": 0.015, "settle": 0.85, "recoil": 0.85, "slop": 1.2,
+		"head": 0.32, "dodge": 0.95, "cover": 0.95, "hearing": 1.0, "throws": 1.0,
 	},
 }
 ## 섞기(mixed): 번호마다 이 차례로 난이도를 준다.
