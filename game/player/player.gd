@@ -26,6 +26,7 @@ const Hud := preload("res://game/ui/hud.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
+const TickPath := preload("res://game/player/tick_path.gd")
 const PlayerFeedback := preload("res://game/player/player_feedback.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
@@ -164,6 +165,7 @@ var _selected_slot := 0
 var _touch_paused := false
 var _assist_slow := 1.0
 var _visual_offset := Vector3.ZERO
+var _path := TickPath.new()
 ## 최근에 나를 맞힌 위치들. 각 항목은 [위치, 남은 표시 시간].
 var _damage_sources: Array = []
 var _step_distance := 0.0
@@ -523,6 +525,7 @@ func add_visual_offset(world_offset: Vector3) -> void:
 		_visual_offset = Vector3.ZERO
 		return
 	_visual_offset += world_offset
+	_path.shift(-world_offset)
 
 
 ## 맞았다: 방향 표시, 붉은 화면, 흔들림, 소리. from은 쏜 사람의 위치, lost는 잃은 체력(클수록 세다).
@@ -607,6 +610,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if auto_simulate:
 		simulate(gather_cmd(), delta)
+	if is_local:
+		_path.step(global_position, Engine.physics_ticks_per_second)
 
 
 func _process(delta: float) -> void:
@@ -629,7 +634,9 @@ func _process(delta: float) -> void:
 	_camera.fov = FovMath.shown(hip_fov, ads_fov, aim, _rush_fov)
 
 	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(delta * CORRECTION_SMOOTHING, 0.0, 1.0))
-	_camera.position = _head.global_transform.basis.inverse() * _visual_offset
+	# 몸은 틱마다만 움직인다. 빠른 화면에서는 카메라가 그 사이를 이어 간다.
+	var behind := _path.shown(TickPath.fraction(delta)) - global_position
+	_camera.position = _head.global_transform.basis.inverse() * (_visual_offset + behind)
 
 	if touch == null and alive and input_active():
 		var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * _aim_speed(), aim)

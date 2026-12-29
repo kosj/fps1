@@ -10,6 +10,7 @@ const LoopPlayer := preload("res://game/audio/loop_player.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const UiSound := preload("res://game/audio/ui_sound.gd")
+const TickPath := preload("res://game/player/tick_path.gd")
 
 
 ## 배치 상자가 있는 가짜 맵.
@@ -169,4 +170,46 @@ func test_the_heart_beats_faster_when_health_is_low() -> String:
 		return "a healthy or dead player should hear no heartbeat"
 	if PlayerAudio.heart_gap(30.0, 100.0) <= PlayerAudio.heart_gap(5.0, 100.0):
 		return "the heartbeat should speed up"
+	return ""
+
+
+## 60 Hz로만 움직이는 몸을 144 Hz로 그려도 떨어지는 빠르기가 끊기지 않는다(끊기면 착지음이 거듭 난다).
+func test_falling_reads_smoothly_on_a_fast_screen() -> String:
+	var path := TickPath.new()
+	var height := 3.0
+	var speed := 0.0
+	var ticks := 0
+	var landings := 0
+	var falling := false
+	var last := INF
+	for frame in 200:
+		while ticks * 144 <= frame * 60:
+			ticks += 1
+			speed = minf(speed + 20.0 / 60.0, 12.0)
+			var next := maxf(height - speed / 60.0, 0.0)
+			path.step(Vector3(0.0, next, 0.0), 60.0)
+			height = next
+		var down := -path.velocity.y
+		if falling and down < 1.0:
+			landings += 1
+		falling = down > 1.0
+		var shown := path.shown(fposmod(frame * 60.0 / 144.0, 1.0)).y
+		if shown > last + 0.001:
+			return "the body went back up at frame %d: %.3f after %.3f" % [frame, shown, last]
+		last = shown
+	return "" if landings == 1 else "one drop landed %d times" % landings
+
+
+func test_a_respawn_is_not_a_fast_walk() -> String:
+	var path := TickPath.new()
+	path.step(Vector3.ZERO, 60.0)
+	path.step(Vector3(0.1, 0.0, 0.0), 60.0)
+	if not path.velocity.is_equal_approx(Vector3(6.0, 0.0, 0.0)):
+		return "0.1 m in a tick is 6 m/s, got %s" % path.velocity
+	path.shift(Vector3(0.0, 0.0, 1.0))
+	if not path.shown(0.5).is_equal_approx(Vector3(0.05, 0.0, 1.0)):
+		return "a correction should move the whole path, got %s" % path.shown(0.5)
+	path.step(Vector3(30.0, 0.0, 0.0), 60.0)
+	if path.velocity != Vector3.ZERO or path.shown(0.0) != Vector3(30.0, 0.0, 0.0):
+		return "a respawn should not be walked"
 	return ""

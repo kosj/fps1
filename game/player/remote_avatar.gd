@@ -12,6 +12,7 @@ const AvatarLook := preload("res://game/player/avatar_look.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const WorldLabel := preload("res://game/ui/hud/world_label.gd")
 const RemoteAudio := preload("res://game/player/remote_audio.gd")
+const TickPath := preload("res://game/player/tick_path.gd")
 const BodyMotion := preload("res://game/player/body_motion.gd")
 const DeathClips := preload("res://game/player/death_clips.gd")
 const MoveClips := preload("res://game/player/move_clips.gd")
@@ -90,6 +91,9 @@ var _tint := Color(0.75, 0.25, 0.2)
 var _audio: RemoteAudio
 var _last_position := Vector3.ZERO
 var _has_last := false
+## 봇 경기에서 붙어 있는 몸과, 그 몸이 틱마다 지난 길. 서버에서 받은 사람이면 몸이 없다.
+var _body: CharacterBody3D
+var _path := TickPath.new()
 var _skeleton: Skeleton3D
 var _rifle: Node3D
 var _data: WeaponData
@@ -121,6 +125,12 @@ var _gun_from := Transform3D.IDENTITY
 func _ready() -> void:
 	add_to_group(&"late_assets")
 	build()
+	_body = get_parent() as CharacterBody3D
+	set_physics_process(_body != null)
+
+
+func _physics_process(_delta: float) -> void:
+	_path.step(_body.global_position, Engine.physics_ticks_per_second)
 
 
 func _process(delta: float) -> void:
@@ -140,13 +150,8 @@ func _process(delta: float) -> void:
 	if not alive:
 		_lie(delta)
 		return
-	# 보간된 위치(또는 붙어 있는 플레이어)의 실제 이동에서 속도를 구해 동작을 고른다.
+	var velocity := _follow_body(delta) if _body != null else _measure(delta)
 	var now := global_position
-	var velocity := Vector3.ZERO
-	if _has_last and delta > 0.0:
-		velocity = (now - _last_position) / delta
-	_last_position = now
-	_has_last = true
 	var local := global_transform.basis.inverse() * velocity
 	_airborne = _off_ground(velocity.y)
 	_play_movement(Vector2(local.x, local.z), velocity.y)
@@ -162,6 +167,22 @@ func _process(delta: float) -> void:
 		var at := now + Vector3.UP * (LOW_EYE_HEIGHT if low else EYE_HEIGHT) + look * 0.5
 		_glint_wait = ScopeGlint.shine(self, at, look, _glint_wait - delta)
 	_audio.moved(velocity, low, delta)
+
+
+## 서버에서 받은 사람: 보간된 위치가 프레임마다 움직인 만큼에서 속도를 구한다.
+func _measure(delta: float) -> Vector3:
+	var velocity := Vector3.ZERO
+	if _has_last and delta > 0.0:
+		velocity = (global_position - _last_position) / delta
+	_last_position = global_position
+	_has_last = true
+	return velocity
+
+
+## 붙어 있는 몸: 틱 사이의 자리에 서고, 속도는 틱 단위로 잰 것을 쓴다.
+func _follow_body(delta: float) -> Vector3:
+	global_position = _path.shown(TickPath.fraction(delta))
+	return _path.velocity
 
 
 ## 모델을 만든다. 트리에 넣지 않고 쓰는 테스트에서도 호출할 수 있다.
