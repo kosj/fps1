@@ -255,7 +255,8 @@ func test_other_players_guns_show_their_camo() -> String:
 	var avatar := _soldier(0)
 	var pattern := func() -> int:
 		var mesh := avatar._rifle.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-		return int((mesh.get_active_material(0) as ShaderMaterial).get_shader_parameter("camo"))
+		var set_to: Variant = (mesh.get_active_material(0) as ShaderMaterial).get_shader_parameter("camo")
+		return 0 if set_to == null else int(set_to)
 	var plain: int = pattern.call()
 	avatar.set_camo("tiger")
 	var worn: int = pattern.call()

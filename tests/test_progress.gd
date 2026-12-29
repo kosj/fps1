@@ -108,7 +108,9 @@ func test_the_badge_others_see_cannot_claim_unearned_things() -> String:
 
 ## 총마다 고른 위장은 badge에 실려 서버를 거쳐도 그대로이고, 없는 위장은 무늬 없음이 된다.
 func test_others_learn_the_camo_of_every_gun() -> String:
-	var names: Array = WeaponMastery.CAMOS.keys()
+	var names: Array = [WeaponMastery.PLAIN] + WeaponMastery.CAMOS.keys()
+	if names.size() > 1 << CallingCard.CAMO_BITS:
+		return "%d camos do not fit in the badge" % names.size()
 	var badge := CallingCard.pack(32, "LEGEND", "stripes")
 	for weapon in Armory.WEAPONS.size():
 		badge = CallingCard.with_camo(badge, weapon, names[(weapon * 5 + 2) % names.size()])

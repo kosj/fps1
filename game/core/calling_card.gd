@@ -15,11 +15,11 @@ const CARD_KEY := "career/card"
 ## 묶는 자리: 레벨은 아래 7비트, 칭호와 명함은 그 위로 6비트씩(1부터, 0은 없음).
 const LEVEL_BITS := 7
 const PART_BITS := 6
-## 그 위로 무기 번호마다 위장의 차례(WeaponMastery.CAMOS, 0은 무늬 없음)를 4비트씩.
+## 그 위로 무기 번호마다 위장의 차례(1부터, 0은 무늬 없음)를 4비트씩.
 const CAMO_SHIFT := LEVEL_BITS + PART_BITS * 2
 const CAMO_BITS := 4
 
-static var _camos: Array = WeaponMastery.CAMOS.keys()
+static var _camos: Array = [WeaponMastery.PLAIN] + WeaponMastery.CAMOS.keys()
 
 
 ## kind("title", "card")의 이름들을 풀리는 차례대로.
