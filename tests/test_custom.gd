@@ -14,6 +14,7 @@ const ModeLine := preload("res://game/match/mode_line.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const ChangeList := preload("res://game/ui/menu/change_list.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const Participant := preload("res://game/net/participant.gd")
 const People := preload("res://tests/people.gd")
@@ -390,4 +391,23 @@ func test_the_gun_game_ladder_has_every_weapon() -> String:
 	for id in Armory.WEAPONS.size():
 		if not held.has(id):
 			return "%s is not in the ladder" % Armory.title(id)
+	return ""
+
+
+## 요약 칸이 낮아도 줄이 반쪽만 보이지 않고, 보이지 않는 줄은 빠짐없이 센다.
+func test_the_summary_never_cuts_a_row_and_counts_the_rest() -> String:
+	var rows: Array = range(9).map(func(at: int) -> Array: return ["Rule %d" % at, str(at)])
+	for tall: float in [20.0, 60.0, 95.0, 130.0, 400.0]:
+		var list := ChangeList.new()
+		list.size = Vector2(200.0, tall)
+		list.show_rows(rows)
+		var last: Node = list._column.get_child(-1)
+		var hidden := int((last as Label).text) if last is Label else 0
+		var told := list._column.get_child_count() - (1 if last is Label else 0)
+		var needs := list._column.get_combined_minimum_size().y
+		list.free()
+		if told + hidden != rows.size():
+			return "%d rows shown and %d counted of %d" % [told, hidden, rows.size()]
+		if needs > maxf(tall, ChangeList._line_height()):
+			return "%d rows need %.0f, the box has %.0f" % [told, needs, tall]
 	return ""

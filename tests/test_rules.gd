@@ -85,6 +85,10 @@ func test_grenade_damage_falls_off_to_zero_at_the_radius() -> String:
 		if amount > previous:
 			return "damage went up with distance at %.1f m" % (step * 0.5)
 		previous = amount
+	# 발 옆 3.3 m까지는 한 번에 쓰러지고(가슴 높이 1.1 m), 5 m면 살아남는다.
+	if Grenades.damage_at(Vector2(3.2, 1.1).length()) < 100.0 \
+			or Grenades.damage_at(Vector2(5.0, 1.1).length()) >= 60.0:
+		return "a frag kills too close or too far"
 	if Grenades.damage_at(3.0) < 60.0 or Grenades.damage_at(3.0) >= 100.0 + 20.0:
 		return "damage at 3 m is %f" % Grenades.damage_at(3.0)
 	return ""

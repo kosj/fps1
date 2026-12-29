@@ -12,7 +12,9 @@ extends RefCounted
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
-const PARTS := preload("res://game/weapons/models/attachments.glb")
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
+const AssetPack := preload("res://game/core/asset_pack.gd")
+const PARTS := "res://game/weapons/models/attachments.glb"
 ## 무기 번호별 조준경 자리: [레일 윗면 높이, 조준경 가운데의 z]. 가늠자 바로 앞(눈 쪽)에 둬서
 ## 정조준했을 때 창이 넉넉히 보이게 한다. 저격총은 붙박이 조준경이다.
 ## 레일 높이를 바꾸면 guns/attachments.py의 RAIL_TOP도 바꿔 다시 구워야 한다.
@@ -78,7 +80,7 @@ static func optic_part(optic: int, id: int, center: float) -> String:
 ## attachments.glb의 부품 메시(조준경 몸통 optic_part, suppressor, compensator).
 static func part_mesh(part: String) -> Mesh:
 	if _meshes.is_empty():
-		var scene := PARTS.instantiate()
+		var scene := AssetPack.scene(PARTS).instantiate()
 		for node in scene.find_children("*", "MeshInstance3D", true, false):
 			_meshes[str(node.name)] = (node as MeshInstance3D).mesh
 		scene.free()
@@ -194,5 +196,7 @@ static func _material(kind: String) -> Material:
 	made.shader = LENS
 	made.set_shader_parameter("dot_deg", 0.0 if kind == "glass" else DOT_DEG)
 	made.set_shader_parameter("ring_deg", RING_DEG if kind == "holo" else 0.0)
+	if kind != "glass":
+		HeldDepth.apply(made)
 	_materials[kind] = made
 	return made

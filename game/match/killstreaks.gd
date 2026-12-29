@@ -6,7 +6,7 @@ extends RefCounted
 ##   남는다(판이 끝나면 사라진다).
 ## - UAV: 30초 동안 우리 팀 미니맵에 적 전원이 3초마다 드러난다.
 ## - 카운터 UAV: 30초 동안 상대 팀 미니맵을 방해해 아무것도 보이지 않게 한다.
-## - 정밀 공습: 조준한 곳을 가운데로, 바라보는 방향을 따라 폭탄 다섯 발이 3초 뒤 차례로 떨어진다.
+## - 정밀 공습: 조준한 곳을 가운데로, 바라보는 방향을 따라 폭탄 다섯 발이 2.3초 뒤 차례로 떨어진다.
 ##   부른 사람과 그 팀은 다치지 않는다.
 ## - 보급: 나와 12 m 안의 우리 편이 체력을 다 채우고 방탄복(체력 +50, 저절로 차오르지 않는다)을 입고,
 ##   탄창과 수류탄을 채운다.
@@ -27,7 +27,7 @@ const TITLES := {
 const NOTES := {
 	"uav": "Every enemy on your team's minimap for 30 s",
 	"counter_uav": "Blanks the enemy minimap for 30 s",
-	"airstrike": "Five bombs along your aim, 3 s after the call",
+	"airstrike": "Five bombs along your aim, 2.3 s after the call",
 	"resupply": "Heals, armors and rearms you and allies in 12 m",
 	"carpet": "Twelve bombs in two rows along your aim",
 }
@@ -47,8 +47,8 @@ const SUPPLY_REACH := 12.0
 const ARMOR := 50.0
 ## 봇은 체력이 이 비율보다 낮은 사람이 곁에 있으면 보급을 부른다.
 const HURT := 0.65
-## 부른 뒤 첫 폭탄까지(초)와 폭탄 사이 간격(초).
-const STRIKE_DELAY := 3.0
+## 부른 뒤 첫 폭탄까지(초)와 폭탄 사이 간격(초). 표시를 보고 바로 달리면 벗어나고, 머뭇거리면 맞는 시간이다.
+const STRIKE_DELAY := 2.3
 const BOMB_INTERVAL := 0.18
 ## 조준한 곳이 이보다 멀거나 하늘이면 이 거리에 떨어뜨린다(m).
 const STRIKE_REACH := 70.0

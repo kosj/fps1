@@ -11,6 +11,7 @@ const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
+const CallInput := preload("res://game/player/call_input.gd")
 const BITS := {
 	"jump": InputCmd.JUMP, "sprint": InputCmd.SPRINT, "crouch": InputCmd.CROUCH,
 	"fire": InputCmd.FIRE, "aim": InputCmd.AIM, "reload": InputCmd.RELOAD,
@@ -24,6 +25,8 @@ const PAD_CURVE := 1.8
 ## 마우스가 한 번에 이만큼(px) 움직여야 마우스를 쓰는 것으로 본다.
 const MOUSE_WAKE := 2.0
 
+## 팀 신호 단추(핑과 말 바퀴).
+var calls := CallInput.new()
 ## 위아래 시선을 뒤집으면 -1.
 var pitch_sign := 1.0
 
@@ -107,6 +110,17 @@ func release() -> void:
 	_latched.clear()
 
 
+## 팀 신호 단추를 누르거나 뗐으면 넘겨준다. 신호 단추의 입력이었으면 true.
+func take_call(event: InputEvent) -> bool:
+	if event.is_action_pressed("ping"):
+		calls.press()
+	elif event.is_action_released("ping"):
+		calls.release()
+	else:
+		return false
+	return true
+
+
 ## 이번 틱의 움직임. 키는 대각선 길이를 맞추고, 왼쪽 스틱은 기운 만큼.
 func move() -> Vector2:
 	var keys := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -163,6 +177,8 @@ func look(delta: float, zoom: float, slow: float) -> Vector2:
 	if not on_pad():
 		return Vector2.ZERO
 	var stick := shape(_stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y), _pad_deadzone, PAD_CURVE)
+	if calls.point(stick):
+		return Vector2.ZERO
 	return stick * PAD_TURN * _pad_speed * zoom * slow * delta
 
 

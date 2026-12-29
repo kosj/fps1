@@ -8,10 +8,18 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Vehicles := preload("res://game/world/vehicles.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Breeze := preload("res://game/world/breeze.gd")
+const Drift := preload("res://game/world/drift.gd")
+const Plumes := preload("res://game/world/plumes.gd")
 const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 
 ## 집마다 다른 회벽의 칠: [원래 재질, 구역, 보일 재질]. game/world/map_look.gd가 읽는다.
 const PAINTS := [
+	# 가구가 겉모습을 대신하는 상자들(compound_rooms.gd의 FURNITURE)
+	["crate", AABB(Vector3(-4.0, 0.0, 1.4), Vector3(2.4, 1.4, 2.4)), ""],
+	["barrels", AABB(Vector3(-7.9, 0.0, 3.9), Vector3(1.8, 1.2, 1.8)), ""],
+	["crate", AABB(Vector3(12.8, 0.0, 16.8), Vector3(3.2, 1.4, 1.6)), ""],
+	["crate", AABB(Vector3(6.4, 0.0, 10.6), Vector3(2.4, 1.4, 2.4)), ""],
 	["plaster", AABB(Vector3(4.6, 0.0, 9.6), Vector3(14.8, 7.0, 9.8)), "plaster_lime"],
 	["plaster", AABB(Vector3(-19.4, 0.0, 21.5), Vector3(10.0, 5.0, 5.4)), "plaster_lime"],
 	["plaster", AABB(Vector3(-5.0, 0.0, 21.2), Vector3(11.4, 3.2, 6.6)), "plaster_ochre"],
@@ -114,6 +122,15 @@ const STALLS := [
 	[Vector3(-14.4, 1.1, 18.2), Vector2(1.2, 3.0), 20.0],
 	[Vector3(-3.4, 1.1, 16.4), Vector2(1.2, 3.0)],
 ]
+## 깃발 줄: 첨탑의 발코니와 급수탑의 난간에서 가운데 집 지붕의 장대와 마당 벽으로.
+const FLAG_LINES := [
+	[Vector3(-8.3, 8.6, 16.3), Vector3(-7.9, 6.4, 6.0)],
+	[Vector3(-11.0, 8.6, 18.2), Vector3(-23.9, 4.3, 14.0)],
+	[Vector3(8.2, 7.4, -16.0), Vector3(7.9, 6.4, -6.0)],
+]
+const PIGEON := Color(0.44, 0.45, 0.48)
+## 마을 너머 멀리서 오르는 검은 연기.
+const SMOKES := [Vector3(-92.0, 2.0, -64.0), Vector3(74.0, 2.0, 108.0)]
 const PALMS := [
 	[Vector3(-25.3, 0.0, 1.6), 9.5, 0.4], [Vector3(-25.4, 0.0, 21.8), 11.0, 2.2],
 	[Vector3(25.4, 0.0, 6.0), 8.6, 4.0], [Vector3(25.5, 0.0, 30.6), 10.4, 5.4],
@@ -184,25 +201,36 @@ static func build(map: Node3D) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var work := Sculpt.new()
+	# 바람에 움직이는 것은 따로 모은다: 깃발 줄, 차양과 좌판의 천 자락, 담 너머의 야자수, 하늘의 새.
+	var breeze := Breeze.new()
 	for turn: float in [0.0, PI]:
 		var half := Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
 		work.at(half)
-		_walls(work)
-		_market(work)
+		breeze.at(half)
+		_walls(work, breeze)
+		_market(work, breeze)
+		for palm: Array in PALMS:
+			_palm(breeze, palm[0], palm[1], palm[2])
 		Vehicles.truck(work, Vector3(2.5, 0.0, 13.6), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
 		work.at(half * Transform3D(Basis(Vector3.UP, deg_to_rad(-14.0)), Vector3(-22.2, 0.0, 4.6)))
 		Vehicles.truck(work, Vector3.ZERO, Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2))
 	CompoundRooms.build(map)
 	work.at(Transform3D.IDENTITY)
+	breeze.at(Transform3D.IDENTITY)
 	_minaret(work, Vector3(-9.6, 0.0, 17.6))
 	_water_tower(work, Vector3(9.6, 0.0, -17.6))
+	for line: Array in FLAG_LINES:
+		var from: Vector3 = line[0]
+		var to: Vector3 = line[1]
+		breeze.pennants(from, to, from.distance_to(to) * 0.07, 0.75, [WINE, CREAM, INDIGO, OCHRE])
+	breeze.birds(Vector3(6.0, 27.0, -4.0), 20.0, 6, PIGEON)
 	work.finish(map, "Village", 0.85)
-	var far := Sculpt.new()
-	for turn: float in [0.0, PI]:
-		far.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
-		for palm: Array in PALMS:
-			_palm(far, palm[0], palm[1], float(palm[2]) + turn)
-	far.finish(map, "Palms", 0.9, true)
+	breeze.finish(map)
+	Drift.dust(map, Color(1.0, 0.90, 0.74))
+	var plumes := Plumes.new()
+	for smoke: Vector3 in SMOKES:
+		plumes.smoke(smoke, Vector2(1.6, 12.0), 44.0, 26.0, Color(0.30, 0.27, 0.25, 0.55), 14)
+	plumes.finish(map)
 	Kit.add_sign(map, Vector3(9.6, 9.2, -14.92), 0.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
 	Kit.add_sign(map, Vector3(9.6, 9.2, -20.28), 180.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
 
@@ -212,7 +240,7 @@ static func _facing(yaw: float) -> Basis:
 	return Basis(Vector3.UP, deg_to_rad(yaw))
 
 
-static func _walls(work: Sculpt) -> void:
+static func _walls(work: Sculpt, breeze: Breeze) -> void:
 	for row: Array in VIGAS:
 		var count: int = row[3]
 		for index in count:
@@ -253,7 +281,7 @@ static func _walls(work: Sculpt) -> void:
 			work.box((top[0] as Vector3) + along, Vector3(size.x + 0.08, 0.34, 0.28), LIME)
 			work.box((top[0] as Vector3) + across, Vector3(0.28, 0.34, size.y + 0.08), LIME)
 	for awning: Array in AWNINGS:
-		_awning(work, awning)
+		_awning(work, breeze, awning)
 	for rug: Array in RUGS:
 		_rug(work, rug)
 
@@ -279,8 +307,8 @@ static func _front(work: Sculpt, item: Array) -> void:
 		work.box(sill, Vector3(size.x + 0.3, 0.09, 0.16), LIME, turn)
 
 
-## 문 위의 줄무늬 차양: 기운 천과 쇠막대 둘. 머리 위(2.4 m)에 걸린다.
-static func _awning(work: Sculpt, item: Array) -> void:
+## 문 위의 줄무늬 차양: 기운 천과 쇠막대 둘, 앞에서 나풀거리는 자락. 머리 위(2.4 m)에 걸린다.
+static func _awning(work: Sculpt, breeze: Breeze, item: Array) -> void:
 	var turn := _facing(item[2])
 	var tilt := turn * Basis(Vector3.RIGHT, 0.32)
 	var spot: Vector3 = item[0]
@@ -291,7 +319,10 @@ static func _awning(work: Sculpt, item: Array) -> void:
 		var x := -width * 0.5 + step * (index + 0.5)
 		var color: Color = item[3] if index % 2 == 0 else item[4]
 		work.box(spot + turn * Vector3(x, -0.02, 0.42), Vector3(step, 0.03, 0.9), color, tilt)
-		work.box(spot + turn * Vector3(x, -0.24, 0.85), Vector3(step * 0.9, 0.16, 0.02), color, turn)
+	breeze.valance(
+		spot + turn * Vector3(-width * 0.5, -0.15, 0.86), spot + turn * Vector3(width * 0.5, -0.15, 0.86),
+		0.2, stripes, [item[3], item[4]]
+	)
 	for side: float in [-1.0, 1.0]:
 		var x := side * (width * 0.5 - 0.04)
 		work.beam(
@@ -321,7 +352,7 @@ static func _rug(work: Sculpt, item: Array) -> void:
 
 
 ## 장터: 좌판의 얇은 쟁반과 옆면에 늘어뜨린 천, 벽가의 항아리, 깃발 줄.
-static func _market(work: Sculpt) -> void:
+static func _market(work: Sculpt, breeze: Breeze) -> void:
 	var goods := [OCHRE, CLAY, Color(0.36, 0.42, 0.22), CREAM, WINE]
 	for stall: Array in STALLS:
 		var size: Vector2 = stall[1]
@@ -336,10 +367,11 @@ static func _market(work: Sculpt) -> void:
 			var filling := tray * Vector3(0.88, 1.0, 0.9)
 			work.box(spot + Vector3.UP * 0.02, filling, goods[(index * 2) % 5], turn)
 		for side: float in [-1.0, 1.0]:
-			var out := side * ((size.y if long else size.x) * 0.5 + 0.012)
-			var hang := place * (Vector3(0, -0.2, out) if long else Vector3(out, -0.2, 0))
-			var cloth := Vector3(2.9, 0.42, 0.02) if long else Vector3(0.02, 0.42, 2.9)
-			work.box(hang, cloth, [WINE, INDIGO, OCHRE][int(absf(place.origin.z)) % 3], turn)
+			var out := side * ((size.y if long else size.x) * 0.5 + 0.03)
+			var from := Vector3(-side * 1.45, 0.01, out) if long else Vector3(out, 0.01, side * 1.45)
+			var to := Vector3(-from.x, 0.01, out) if long else Vector3(out, 0.01, -from.z)
+			var tint: Color = [WINE, INDIGO, OCHRE][int(absf(place.origin.z)) % 3]
+			breeze.valance(place * from, place * to, 0.42, 5, [tint, tint.darkened(0.12)], 0.02)
 	for pot: Array in [
 		[Vector3(-7.0, 0.0, 13.3), 0.24], [Vector3(-6.95, 0.0, 13.85), 0.18],
 		[Vector3(-0.4, 0.0, 6.5), 0.22], [Vector3(0.1, 0.0, 6.45), 0.16],
@@ -384,9 +416,6 @@ static func _minaret(work: Sculpt, base: Vector3) -> void:
 		var spot := base + up * float(ball[0])
 		work.dome(spot, ball[1], OCHRE, up, 12)
 		work.dome(spot, ball[1], OCHRE, -up, 12)
-	# 깃발 줄: 발코니에서 가운데 집 지붕의 장대와 마당 벽으로
-	_flags(work, base + Vector3(1.3, 8.6, -1.3), Vector3(-7.9, 6.4, 6.0))
-	_flags(work, base + Vector3(-1.4, 8.6, 0.6), Vector3(-23.9, 4.3, 14.0))
 	work.beam(Vector3(-7.9, 4.2, 6.0), Vector3(-7.9, 6.6, 6.0), 0.07, WOOD)
 
 
@@ -421,30 +450,12 @@ static func _water_tower(work: Sculpt, base: Vector3) -> void:
 		base + up * 13.6, base + up * 17.8, Vector2(0.6, 0.2), 0.06, STEEL, 6
 	)
 	work.tube(base + up * 17.8, base + up * 18.1, 0.12, Color(0.7, 0.16, 0.12), 0.1, 8)
-	_flags(work, base + Vector3(-1.4, 7.4, 1.6), Vector3(7.9, 6.4, -6.0))
 	work.beam(Vector3(7.9, 4.2, -6.0), Vector3(7.9, 6.6, -6.0), 0.07, WOOD)
 
 
-## 두 점 사이에 늘어진 줄과 작은 깃발들.
-static func _flags(work: Sculpt, from: Vector3, to: Vector3) -> void:
-	var colors := [WINE, CREAM, INDIGO, OCHRE]
-	var steps := maxi(int(from.distance_to(to) / 0.75), 4)
-	var sag := from.distance_to(to) * 0.07
-	var last := from
-	var side := _facing(rad_to_deg(atan2(-(to.z - from.z), to.x - from.x)))
-	for index in range(1, steps + 1):
-		var share := float(index) / steps
-		var spot := from.lerp(to, share) + Vector3.DOWN * sag * 4.0 * share * (1.0 - share)
-		work.beam(last, spot, 0.018, DARK)
-		if index < steps:
-			work.box(
-				spot + Vector3.DOWN * 0.15, Vector3(0.24, 0.28, 0.012), colors[index % 4], side
-			)
-		last = spot
-
-
-## 경기장 밖의 야자수. 담 너머로 잎이 보인다.
-static func _palm(work: Sculpt, at: Vector3, height: float, turn: float) -> void:
+## 경기장 밖의 야자수. 담 너머로 바람에 흔들리는 잎이 보인다.
+static func _palm(breeze: Breeze, at: Vector3, height: float, turn: float) -> void:
+	var work := breeze.work
 	var lean := Vector3(cos(turn), 0.0, sin(turn)) * height * 0.13
 	var last := at
 	for index in range(1, 6):
@@ -460,6 +471,12 @@ static func _palm(work: Sculpt, at: Vector3, height: float, turn: float) -> void
 		for part in 4:
 			var to := from + (out + Vector3.UP * lift).normalized() * 0.85
 			var width := 0.62 - part * 0.13
-			work.beam(from, to, width, LEAF.lightened(0.05 * part), 0.03)
+			var along := (to - from).normalized()
+			var across := along.cross(Vector3.UP).normalized()
+			work.face(
+				(from + to) * 0.5, Vector2(width, from.distance_to(to)), LEAF.lightened(0.05 * part),
+				Basis(across, along, across.cross(along))
+			)
 			from = to
 			lift -= 0.55
+	breeze.tree(at, 0.3, turn)

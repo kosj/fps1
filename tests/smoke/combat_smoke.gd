@@ -1,7 +1,7 @@
 extends Node
 ## 봇 대전 안의 총격 검사: 내 탄이 벽에 자국을 남기는지(발마다 신호 하나), 코앞의 산탄
 ## 한 번에 쓰러지는지, 달리다 쏘면 총을 고쳐 드는 만큼 늦는지, 상대가 쓰러지는 동작을 하는지 본다.
-## 끝으로 터치의 자동 발사가 적을 겨눌 때만, 켜 두었을 때만 쏘는지 본다.
+## 터치의 자동 발사가 적을 겨눌 때만, 켜 두었을 때만 쏘는지 보고, 끝으로 방금 리스폰한 적에 쏘아 본다.
 ## 사격 연습장(smoke.gd)과 달리 판정이 서버와 같은 코드(session_combat.gd)를 지난다.
 ##
 ##   godot --headless --fixed-fps 60 res://tests/smoke/combat_smoke.tscn
@@ -33,6 +33,9 @@ var _pressed_at := 0
 var _hold_enemy := false
 ## 자동 발사 검사를 시작할 때까지 쏜 탄 수.
 var _shots_before := 0
+var _enemy_health := 0.0
+## 상대에게 걸어 둘 리스폰 보호 시간(초).
+var _shield := 0.0
 
 
 func _ready() -> void:
@@ -92,6 +95,17 @@ func _physics_process(_delta: float) -> void:
 			_shots_before = _shots()
 		700:
 			_expect(_shots() == _shots_before, "automatic fire went on into the sky")
+			_player.call("set_touch", false)
+		960:
+			# 자동 발사에 쓰러진 상대가 다시 태어날 때까지 기다렸다.
+			_shield = 1.0
+			_place_enemy()
+			_enemy_health = float(_game.call("peers")[BOT].player.health)
+			_aim_at_chest()
+			Input.action_press("fire")
+		980:
+			Input.action_release("fire")
+			_check_blocked()
 			_finish()
 
 
@@ -120,6 +134,16 @@ func _aim_at_chest() -> void:
 	var enemy_eye: Vector3 = enemy.call("eye_position")
 	var chest := lerpf(enemy.global_position.y, enemy_eye.y, CHEST)
 	_aim(atan2(chest - eye.y, RANGE))
+
+
+## 방금 리스폰한 적에 쏘면 피 대신 막혔다는 표시가 뜨고 체력은 그대로다.
+func _check_blocked() -> void:
+	var enemy: Node3D = _game.call("peers")[BOT].player
+	var marker: RefCounted = _player.get("hud").get("crosshair").get("_marker")
+	_expect(_shots() > _shots_before, "no shot was fired at the fresh spawn")
+	_expect(bool(marker.get("blocked")) and bool(marker.call("showing")),
+		"shots into a fresh spawn show no blocked marker")
+	_expect(float(enemy.get("health")) >= _enemy_health, "a fresh spawn was hurt")
 
 
 func _on_impact(_point: Vector3, _normal: Vector3) -> void:
@@ -182,7 +206,7 @@ func _place_enemy() -> void:
 	var peers: Dictionary[int, Participant] = _game.call("peers")
 	if not peers.has(BOT) or _player == null:
 		return
-	peers[BOT].protected = 0.0
+	peers[BOT].protected = _shield
 	# 상대가 쏘는 총에 내가 먼저 쓰러지지 않게 한다. 봇이 한 발에 쓰러뜨리는 총도 들므로 체력으로는 모자란다.
 	for id: int in peers:
 		if peers[id].player == _player:

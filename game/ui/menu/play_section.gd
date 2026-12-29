@@ -36,7 +36,7 @@ const MODES := [
 ## 나머지 방식.
 const MORE := [
 	["bomb", "SEARCH & DESTROY", "bomb", "Plant the bomb or stop it. One life a round, first to %d",
-		"Bomb, %d rounds"],
+		"Plant or defuse the bomb"],
 	["surv", "SURVIVAL", "shield-halved", "Hold out for 10 waves with your team",
 		"Hold out for 10 waves"],
 	["inf", "INFECTED", "person-running", "The infected turn everyone they catch",
@@ -46,7 +46,7 @@ const MORE := [
 ]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {
-	"depot": "Containers, open lanes", "compound": "Mud-brick, close quarters",
+	"depot": "Containers, open lanes", "compound": "Mud-brick, tight lanes",
 	"outpost": "Snow base, three lanes", "harbor": "Car ferry and terminal",
 	"refinery": "Evening tanks and pipes",
 }
@@ -207,7 +207,7 @@ func _more_grid() -> Control:
 	return grid
 
 
-## 방식 카드. slim이면 이름만 있는 한 줄짜리다. 낮은 화면은 설명이 나올 윗줄이 없어 짧은 설명을 붙인다.
+## 방식 카드. slim이면 한 줄에 넷이 들어가는 작은 카드다.
 func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	var card := MenuKit.card_toggle(_modes, mode[0], on)
 	card.custom_minimum_size.y = UiScreen.tap(36.0 if slim else (50.0 if _short else 58.0))
@@ -216,7 +216,7 @@ func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	var little := _short or slim
 	var named := slim and not _short
 	var row := UiStyle.row(6 if named else (9 if _short else 12))
-	MenuKit.fill(card, row, 8 if named else 10, 4 if _short else 6)
+	MenuKit.fill(card, row, 8 if named else 10, 4 if _short else (3 if named else 6))
 	var icon := UiStyle.icon(mode[2], UiStyle.SIZE_M if little else UiStyle.SIZE_L + 4, UiStyle.ACCENT)
 	icon.custom_minimum_size.x = 22.0 if _short or named else 30.0
 	row.add_child(icon)
@@ -230,9 +230,8 @@ func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	text.add_child(MenuKit.trimmed(title))
 	if named:
 		card.tooltip_text = _about(mode, DEFAULT_PEOPLE)
-		return card
-	# 낮거나 좁으면 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
-	var said: String = mode[4] if _short or narrow else mode[3]
+	# 낮거나 좁거나 작은 카드에는 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
+	var said: String = mode[4] if small else mode[3]
 	var about := MenuKit.note(said, UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	if said.contains("%d"):
 		_goals[mode[0]] = [about, said]
@@ -265,7 +264,7 @@ func _map_card(map_name: String, title: String, on: bool) -> Button:
 	var card := MenuKit.card_toggle(_maps, map_name, on)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 92.0 if _short or _squat else 142.0
+	card.custom_minimum_size.y = 92.0 if _short or _squat else 126.0
 	card.clip_contents = false
 	var path := THUMBS % map_name
 	var texture: Texture2D = load(path) if ResourceLoader.exists(path) else null

@@ -94,6 +94,8 @@ static func merge(map: Node3D) -> void:
 			for part: Array in _parts(instance, surface, place):
 				var at: Vector3 = (part[0] as Transform3D).origin
 				var shown: Variant = kind if painted else _painted_as(paints, kind, at)
+				if shown is String and shown == "":
+					continue
 				var side := lit_side(part, lamps, reach)
 				var key := [shown, material.get_meta("variant", ""), square, casts, side]
 				if not groups.has(key):
@@ -113,6 +115,7 @@ static func merge(map: Node3D) -> void:
 
 
 ## 건물마다 다른 칠: maps/<맵>/decor_<맵>.gd의 PAINTS는 [원래 재질, 구역(AABB), 보일 재질]의 목록이다.
+## 보일 재질이 ""이면 감춘다(꾸밈이 그 상자의 겉모습을 대신 짓는다. game/world/furniture.gd).
 ## 보이는 것만 바뀐다. 충돌, 탄흔, 구운 빛은 맵의 배치 표에 적힌 재질을 따른다.
 static func _paints(map: Node3D) -> Array:
 	var path := Props.decor_path(map.scene_file_path)

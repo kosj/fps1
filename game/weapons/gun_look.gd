@@ -33,20 +33,24 @@ static var _materials := {}
 
 
 ## 총 하나에 부착물을 달고 재질을 입힌다. 부착물까지 단 총구 위치(총 모델 좌표)를 돌려준다.
-## own은 내가 든 총인지: 조준경에 조준점이 비치고, 재질이 가까이서 볼 결까지 그린다.
-static func prepare(model: Node3D, data: Resource, own: bool) -> Vector3:
+## own은 내가 든 총인지: 조준경에 조준점이 비치고, 재질이 가까이서 볼 결까지 그린다. camo는 dress와 같다.
+static func prepare(
+	model: Node3D, data: Resource, own: bool, camo := WeaponMastery.PLAIN
+) -> Vector3:
 	var muzzle := model.find_child("muzzle", true, false) as Node3D
 	var muzzle_at := muzzle.position if muzzle != null else MUZZLE_POSITION
 	muzzle_at = AttachmentParts.attach(model, data, muzzle_at, own)
-	dress(model, data, own)
+	dress(model, data, own, camo)
 	return muzzle_at
 
 
-## 총의 재질만 입히고, 내 총이면 고른 장식을 단다(위장이나 장식을 바꿨을 때 다시 부른다).
-static func dress(model: Node3D, data: Resource, own: bool) -> void:
+## 총의 재질만 입히고, 내 총이면 고른 장식을 단다(위장이나 장식을 바꿨을 때 다시 부른다). 내 총의 위장은
+## 저장된 것, 남의 총은 서버가 알려 준 camo다.
+static func dress(model: Node3D, data: Resource, own: bool, camo := WeaponMastery.PLAIN) -> void:
 	var id := Armory.id_of(data)
 	var polymer: Color = POLYMERS.get(id, METAL)
-	var camo := camo_for(id) if own else WeaponMastery.PLAIN
+	if own:
+		camo = camo_for(id)
 	for found in model.find_children("*", "MeshInstance3D", true, false):
 		var mesh := found as MeshInstance3D
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

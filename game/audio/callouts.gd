@@ -17,10 +17,10 @@ const POINT_LEFT := 1
 const FLOW_POINT_LEFT := 10
 ## 효과가 새로 켜진 것으로 보는, 남은 시간이 늘어난 양(초).
 const EFFECT_JUMP := 1.0
-## 킬스트릭을 얻었을 때의 말. 보급은 녹음해 둔 말이 없고, 융단 폭격은 공습의 말을 쓴다.
+## 킬스트릭을 얻었을 때의 말.
 const READY_LINES := {
 	"uav": "uav_ready", "counter_uav": "counter_uav_ready", "airstrike": "airstrike_ready",
-	"carpet": "airstrike_ready",
+	"resupply": "resupply_ready", "carpet": "carpet_ready",
 }
 ## 킬스트릭 효과: [상태 칸(Killstreaks.status_for), 말].
 const EFFECTS := [

@@ -9,6 +9,8 @@ const Sculpt := preload("res://game/world/sculpt.gd")
 const Kit := preload("res://maps/arena_kit.gd")
 const RailCars := preload("res://game/world/rail_cars.gd")
 const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
+const Breeze := preload("res://game/world/breeze.gd")
+const Plumes := preload("res://game/world/plumes.gd")
 
 const YELLOW := Color(0.80, 0.60, 0.14)
 const DARK := Color(0.13, 0.13, 0.14)
@@ -20,6 +22,10 @@ const RUST_RED := Color(0.36, 0.17, 0.12)
 const BLUE_STEEL := Color(0.24, 0.29, 0.34)
 const NIGHT := Color(0.10, 0.12, 0.14)
 const RED := Color(0.62, 0.16, 0.12)
+const FLAG := Color(0.12, 0.30, 0.36)
+## 창고 지붕의 윗면 높이(depot.gd의 HOUSE_HEIGHT + 0.3)와, 담 너머 먼 창고들 뒤에서 연기가 오르는 자리.
+const HOUSE_ROOF := 6.7
+const STACKS := [Vector3(-78.0, 7.0, -70.0), Vector3(86.0, 7.0, 58.0)]
 
 const GREEN := Color(0.62, 0.72, 0.62)
 const BLUE := Color(0.62, 0.72, 0.86)
@@ -154,6 +160,33 @@ static func build(map: Node3D) -> void:
 	# 두 진영에서 읽히는 이름판. 크레인의 보에 붙는다.
 	Kit.add_sign(map, Vector3(-3.6, 9.6, 5.0), 0.0, "EASTLINE FREIGHT", 0.62, NIGHT)
 	Kit.add_sign(map, Vector3(3.6, 9.6, -5.0), 180.0, "EASTLINE FREIGHT", 0.62, NIGHT)
+	_stir(map)
+
+
+## 움직이는 것: 크레인 보에 늘어진 쇠사슬과 갈고리, 보 위의 깃발, 창고 지붕의 환기통, 새, 먼 굴뚝의 연기.
+static func _stir(map: Node3D) -> void:
+	var breeze := Breeze.new()
+	for turn: float in [0.0, PI]:
+		breeze.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
+		# 사람 머리(고가 통로 위 4.9 m)보다 높은 곳까지만 늘어진다.
+		var hook := Vector3(-4.6, 9.2, 4.6)
+		breeze.work.box(hook + Vector3.DOWN * 0.75, Vector3(0.06, 1.5, 0.06), DARK)
+		breeze.work.box(hook + Vector3.DOWN * 1.65, Vector3(0.34, 0.36, 0.24), YELLOW)
+		breeze.work.ring(hook + Vector3.DOWN * 1.98, Vector3.BACK, 0.13, 0.035, DARK)
+		breeze.swing(hook, 0.09, 1.7, turn)
+		var pole := Vector3(-9.2, 10.0, 4.6)
+		breeze.work.tube(pole, pole + Vector3.UP * 2.6, 0.04, GREY, 0.03, 6)
+		breeze.still()
+		breeze.flag(pole + Vector3.UP * 2.55, Vector2(1.7, 1.0), [FLAG, SAND, FLAG])
+		for z: float in [11.0, 21.0]:
+			breeze.ventilator(Vector3(12.8, HOUSE_ROOF, z), 0.42, 3.2 + z * 0.07)
+	breeze.at(Transform3D.IDENTITY)
+	breeze.birds(Vector3(4.0, 30.0, 0.0), 24.0, 5, Breeze.CROW)
+	breeze.finish(map)
+	var plumes := Plumes.new()
+	for stack: Vector3 in STACKS:
+		plumes.smoke(stack, Vector2(1.4, 9.0), 26.0, 20.0, Color(0.66, 0.66, 0.68, 0.5))
+	plumes.finish(map)
 
 
 ## 크레인 다리 두 개(x = 9, -9)와 보 하나: 위험 띠, 받침, 가새, 사다리, 운전실, 조명.
@@ -182,7 +215,7 @@ static func _gantry_half(work: Sculpt) -> void:
 		work.box(Vector3(x, 8.9, 4.6), Vector3(0.58, 0.05, 0.3), Color(1.0, 0.96, 0.82))
 	# 운전실: 동쪽 다리 안쪽에 매달린다
 	work.box(Vector3(6.6, 7.95, 4.6), Vector3(1.7, 0.22, 1.7), YELLOW)
-	work.box(Vector3(6.6, 7.15, 4.6), Vector3(1.6, 1.4, 1.6), GLASS)
+	work.pane(Vector3(6.6, 7.15, 4.6), Vector3(1.6, 1.4, 1.6), GLASS)
 	work.box(Vector3(6.6, 6.35, 4.6), Vector3(1.7, 0.34, 1.7), YELLOW)
 	for x: float in [5.82, 7.38]:
 		for z: float in [3.82, 5.38]:
@@ -242,5 +275,5 @@ static func _rail_yard(work: Sculpt, half: Transform3D) -> void:
 	work.box(Vector3(-24.5, 4.0, 36.68), Vector3(4.2, 0.16, 0.2), DARK)
 	work.box(Vector3(-26.0, 4.66, 38.4), Vector3(8.3, 0.16, 3.5), GREY)
 	for x: float in [-28.0, -24.0]:
-		work.tube(Vector3(x, 4.7, 38.4), Vector3(x, 5.4, 38.4), 0.28, GREY, -1.0, 10)
+		work.stub(Vector3(x, 4.7, 38.4), Vector3(x, 5.4, 38.4), 0.28, GREY, -1.0, 10)
 		work.tube(Vector3(x, 5.4, 38.4), Vector3(x, 5.6, 38.4), 0.4, DARK, 0.1, 10)

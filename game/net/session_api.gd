@@ -20,6 +20,8 @@ var stats := {
 	"connects": 0,
 	"grenades": 0,
 	"blast_hits": 0,
+	## 다치게 하는 폭발마다 [터진 횟수, 맞힌 적의 수, 쓰러뜨린 적의 수](공습은 폭탄마다 한 번).
+	"lethals": {},
 	"flashed": 0,
 	"smokes": 0,
 	"melee_hits": 0,
@@ -44,6 +46,7 @@ var stats := {
 	"hill_time": 0,
 	"plants": 0,
 	"defuses": 0,
+	"calls": 0,
 }
 ## 서버가 벅차서 줄인 봇의 수(net_server.gd).
 var fewer_bots := 0
@@ -54,6 +57,11 @@ var fewer_bots := 0
 
 func peers() -> Dictionary[int, Participant]:
 	return {}
+
+
+## 이 화면의 사람(game/player/player.gd). 서버와 관전에서는 null.
+func local_player():
+	return null
 
 
 func add_participant(_id: int, _kind: String) -> Participant:

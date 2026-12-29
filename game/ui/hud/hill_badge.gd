@@ -39,8 +39,11 @@ func set_state(
 	_fraction = clampf(fraction, 0.0, 1.0)
 	_next = next
 	_place = place
-	custom_minimum_size.x = maxf(WIDTH, BOX + 16.0 + maxf(_wide(_top_line(), 14),
-		_wide("0:00", 15) + (9.0 + _wide("NEXT: " + _next, 14) if not _next.is_empty() else 0.0)))
+	var below := _wide("0:00", 15)
+	if not _next.is_empty():
+		below += 9.0 + _wide("NEXT: " + _next, UiStyle.SIZE_XS)
+	custom_minimum_size.x = maxf(WIDTH,
+		BOX + 16.0 + maxf(_wide(_top_line(), UiStyle.SIZE_XS), below))
 	queue_redraw()
 
 
@@ -78,11 +81,12 @@ func _draw() -> void:
 	draw_string(bold, at, shown, HORIZONTAL_ALIGNMENT_LEFT, -1, letter_size, Color.WHITE)
 	var left := BOX + 7.0
 	var status_color := UiStyle.ACCENT if _contested else UiStyle.TEXT
-	_text(Vector2(left, 14.0), _top_line(), 14, status_color)
+	_text(Vector2(left, 14.0), _top_line(), UiStyle.SIZE_XS, status_color)
 	var clock := "%d:%02d" % [_seconds / 60, _seconds % 60]
 	_text(Vector2(left, 31.0), clock, 15, UiStyle.TEXT)
 	if not _next.is_empty():
-		_text(Vector2(left + _wide(clock, 15) + 9.0, 31.0), "NEXT: " + _next, 14, UiStyle.ACCENT)
+		_text(Vector2(left + _wide(clock, 15) + 9.0, 31.0), "NEXT: " + _next, UiStyle.SIZE_XS,
+			UiStyle.ACCENT)
 
 
 func _text(at: Vector2, text: String, font_size: int, color: Color) -> void:

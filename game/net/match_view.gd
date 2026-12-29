@@ -3,6 +3,7 @@ extends RefCounted
 ## 경기 진행(game_session.gd)과 분리해, 로컬 대전과 네트워크 클라이언트가 함께 쓴다.
 
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
@@ -75,6 +76,8 @@ var death_view := DeathView.new()
 ## 서버가 지금은 보내지 않는 사람들의 몸.
 var pool := AvatarPool.new()
 
+## 참가자가 고른 것(id -> calling_card.gd의 badge). 든 총의 위장을 여기서 읽는다.
+var _badges := {}
 var _markers: Array = []
 ## 나를 마지막으로 죽인 사람. 리스폰을 기다리는 동안 보여 준다.
 var _killed_by := ""
@@ -149,6 +152,7 @@ func learn_names(rows: Array) -> void:
 	for row: Array in rows:
 		if row.size() > 5:
 			names[int(row[0])] = str(row[5])
+		_badges[int(row[0])] = MatchScore.row_badge(row)
 
 
 ## 거점 표시와 HUD를 갱신한다. zones는 맵의 거점 목록([이름, 중심]),
@@ -236,7 +240,7 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 		_announce_zones(states)
 	while _markers.size() < zones.size():
 		var zone: Array = zones[_markers.size()]
-		var marker := ZoneMarker.new(str(zone[0]))
+		var marker := ZoneMarker.new()
 		marker.position = zone[1]
 		parent.add_child(marker)
 		_markers.append(marker)
@@ -280,6 +284,8 @@ func show_kill(
 	for medal: String in medals.on_kill(killer, victim, medal_team, own_id, own_team, leader, now):
 		if xp != null:
 			xp.on_medal(medal, Medals.xp_for(medal))
+	if _avatars.has(killer) and victim_team != killer_team:
+		_avatars[killer].got_kill()
 	if victim == own_id:
 		_killed_by = "" if killer == own_id else name_of(killer, own_id)
 	if hud == null:
@@ -290,18 +296,16 @@ func show_kill(
 	)
 
 
-## 광선이 화면의 살아 있는 적 아바타에 닿는 거리. 없으면 -1. 내 탄의 줄을 몸에서 끊는 데 쓴다.
-func avatar_distance(origin: Vector3, direction: Vector3) -> float:
-	var nearest := -1.0
+## 내 탄(광선)이 화면의 살아 있는 적에 닿는 곳: [거리(없으면 -1), 막혔는지]. 탄의 줄을 몸에서 끊고, 피를 보일지
+## 정한다.
+func touch(origin: Vector3, direction: Vector3) -> Array:
+	var bodies: Array = []
 	for id: int in _avatars:
 		var avatar: RemoteAvatar = _avatars[id]
-		if not avatar.alive or int(avatar.get_meta("team", -1)) == own_team:
-			continue
-		var found := HitMath.player_hit(origin, direction, avatar.global_position, avatar.low)
-		var distance: float = found[0]
-		if distance >= 0.0 and (nearest < 0.0 or distance < nearest):
-			nearest = distance
-	return nearest
+		if avatar.alive and int(avatar.get_meta("team", -1)) != own_team:
+			bodies.append(
+				[avatar.global_position, avatar.low, bool(avatar.get_meta("shielded", false))])
+	return HitMath.first_touched(bodies, origin, direction, bool(custom.value("headshots")))
 
 
 ## 내가 쏜 탄이 맞았다. 화면의 몸(at)에 닿은 순간(confirmed가 false)에는 서버의 답을 기다리지 않고 피가 튀고
@@ -490,17 +494,33 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	_own_id = own_id
 	_check_own_row(rows, own_id)
 	var shown := (force and not _death_focus()) or Input.is_action_pressed("scoreboard")
-	var lines: Array = []
-	if shown:
-		for row: Array in rows:
-			var id := int(row[0])
-			var player_name := str(names.get(id, name_of(id, -1)))
-			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
-				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row), MatchScore.row_ping(row), MatchScore.row_badge(row)])
+	var lines := _score_lines() if shown else []
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
+
+
+## 지금의 순위(일시 정지 화면의 MATCH). friends는 신호를 끌 수 있는 접속한 우리 편 [번호, 이름].
+func standings() -> Dictionary:
+	if _rows.is_empty():
+		return {}
+	var friends: Array = []
+	for row: Array in _rows:
+		if int(row[0]) != _own_id and int(row[1]) == own_team and not bool(row[4]) and not is_solo():
+			friends.append([int(row[0]), str(names.get(int(row[0]), ""))])
+	return {"lines": _score_lines(), "team": own_team, "solo": is_solo(), "friends": friends,
+		"objective": MatchScore.objective_title(_current_mode(_kill_confirmed))}
+
+
+func _score_lines() -> Array:
+	var lines: Array = []
+	for row: Array in _rows:
+		var id := int(row[0])
+		var player_name := str(names.get(id, name_of(id, -1)))
+		lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == _own_id,
+			bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
+			MatchScore.row_assists(row), MatchScore.row_ping(row), MatchScore.row_badge(row)])
+	return lines
 
 
 ## 점수판의 내 줄에서 오른 것에 경험치를 준다: 도움, 점령전의 점령 수, 감염에서 버틴 시간(목표 칸).
@@ -545,12 +565,16 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		var is_low := (flags & Protocol.FLAG_LOW) != 0
 		var is_alive := (flags & Protocol.FLAG_ALIVE) != 0
 		avatar.push(tick, row[1], row[2], is_low, is_alive, row[5])
-		avatar.set_color(relative_color(int(row[4])))
-		avatar.set_meta("team", int(row[4]))
-		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
+		var team: int = int(row[4]) & Protocol.TEAM_MASK
+		avatar.set_look(int(row[4]) >> Protocol.LOOK_SHIFT & Protocol.LOOK_MASK)
+		avatar.set_color(relative_color(team))
+		avatar.set_meta("team", team)
+		avatar.set_meta("shielded", (flags & Protocol.FLAG_PROTECTED) != 0)
+		avatar.set_tag(str(names.get(id, "")), team == own_team)
 		avatar.aiming = (flags & Protocol.FLAG_AIMING) != 0
-		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK,
-			(flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK)
+		var weapon := (flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK
+		avatar.set_weapon(weapon, (flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK)
+		avatar.set_camo(CallingCard.camo_of(int(_badges.get(id, 0)), weapon))
 		if (flags & Protocol.FLAG_HURT) != 0:
 			avatar.hurt()
 		avatar.set_reloading((flags & Protocol.FLAG_RELOADING) != 0)
@@ -659,7 +683,7 @@ func show_tags(parent: Node, hud, data: Array) -> void:
 		if _kill_confirmed:
 			_kill_confirmed = false
 			_tag_counts = [-1, -1]
-			clear_tags()
+			_clear_tags()
 			if hud != null and hud.minimap != null:
 				hud.minimap.set_tags([])
 		return
@@ -693,7 +717,7 @@ func show_tags(parent: Node, hud, data: Array) -> void:
 	_tag_counts = counts
 
 
-func clear_tags() -> void:
+func _clear_tags() -> void:
 	for marker: Node in _tag_markers.values():
 		marker.queue_free()
 	_tag_markers.clear()

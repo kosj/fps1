@@ -18,7 +18,7 @@ const THICKEST := 0.6
 static func paint(map: Node3D, rooms: Array) -> void:
 	var tools := {}
 	for room: Dictionary in rooms:
-		for box: Array in map.get("layout_boxes"):
+		for box: Array in map.get("layout_boxes") if not room["walls"].is_empty() else []:
 			var size: Vector3 = box[1]
 			if str(box[2]) in room["walls"] and minf(size.x, size.z) < THICKEST:
 				for face: Array in faces(room["area"], box[0], size):

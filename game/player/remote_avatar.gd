@@ -6,6 +6,7 @@ extends Node3D
 ## 미끄러지기(move_clips.gd), 맞은 쪽에 따라 다르게 쓰러지기(death_clips.gd)를 더한다.
 ## 저격 조준경의 반짝임은 scope_glint.gd, 소리는 remote_audio.gd가 내고, 군복의 팀 색과 장비, 저사양 그림자는 avatar_look.gd가 맡는다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const AvatarLook := preload("res://game/player/avatar_look.gd")
@@ -25,7 +26,7 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 const FLASH_TIME := 0.05
 ## 다른 병사의 총구 화염 배율(멀리서도 쏘는 것이 보이게).
 const FLASH_SIZE := 1.7
-const SOLDIER := preload("res://game/player/models/soldier.glb")
+const SOLDIER := "res://game/player/models/soldier.glb"
 ## 무기 칸 순서. game/player/player.gd의 기본 무장과 같다.
 const Armory := preload("res://game/weapons/armory.gd")
 const MAX_SAMPLES := 40
@@ -98,6 +99,7 @@ var _skeleton: Skeleton3D
 var _rifle: Node3D
 var _data: WeaponData
 var _weapon_code := -1
+var _camo := GunLook.WeaponMastery.PLAIN
 var _flash: Node3D
 var _flash_left := 0.0
 ## 조준경이 다음에 반짝일 때까지(초).
@@ -189,7 +191,7 @@ func _follow_body(delta: float) -> Vector3:
 func build() -> void:
 	if _model != null:
 		return
-	_model = SOLDIER.instantiate() as Node3D
+	_model = AssetPack.scene(SOLDIER).instantiate() as Node3D
 	# 모델은 +z를 보고 만들어졌고 게임의 정면은 -z다.
 	_model.rotation.y = PI
 	_model.scale = Vector3.ONE * (HitMath.STAND_HEIGHT / MODEL_HEIGHT)
@@ -211,6 +213,7 @@ func build() -> void:
 func set_tag(text: String, shown: bool) -> void:
 	if _audio != null:
 		_audio.ally = shown
+		_audio.person = text
 		_look.set_person(text)
 	shown = shown and text != ""
 	if _tag == null:
@@ -222,6 +225,21 @@ func set_tag(text: String, shown: bool) -> void:
 	_tag.text = text
 	_tag.color = UiStyle.ally().lerp(Color.WHITE, 0.25)
 	_tag.visible = shown and alive
+
+
+## 남다른 모습(net_protocol.gd의 Look): 중화기병, 저거넛, 감염자.
+func set_look(look: int) -> void:
+	if _look != null:
+		_look.set_look(look)
+
+
+## 든 총의 위장(weapon_mastery.gd의 CAMOS). 총을 바꾸면 그 총의 것을 다시 알려 준다.
+func set_camo(camo: String) -> void:
+	if camo == _camo:
+		return
+	_camo = camo
+	if _rifle != null:
+		GunLook.dress(_rifle, _data, false, camo)
 
 
 ## 들고 있는 무기를 바꾼다. 모델과 발사음이 그 무기 것으로 바뀐다.
@@ -241,7 +259,7 @@ func set_weapon(id: int, attachments := 0) -> void:
 	_rifle = _data.model.instantiate() as Node3D
 	add_child(_rifle)
 	_flash = Effects.muzzle_flash(FLASH_SIZE)
-	_flash.position = GunLook.prepare(_rifle, _data, false)
+	_flash.position = GunLook.prepare(_rifle, _data, false, _camo)
 	_rifle.add_child(_flash)
 	_hold.set_weapon(_rifle, _data)
 	# 바꾼 바로 그 프레임에 쓰러져도 총이 발밑이 아니라 쥐고 있던 자리에서 떨어지게 한다.
@@ -285,6 +303,12 @@ func set_reloading(on: bool) -> void:
 func pull_pin() -> void:
 	if _audio != null and _audio.is_inside_tree():
 		_audio.pin()
+
+
+## 적을 쓰러뜨렸다. 우리 편이면 외친다(soldier_voice.gd).
+func got_kill() -> void:
+	if _audio != null and _audio.is_inside_tree():
+		_audio.say("down")
 
 
 ## quiet는 소음기: 작은 소리가 가까이서만 들리고 총구 화염이 없다(예광탄은 보인다).
@@ -545,12 +569,14 @@ func _fall() -> void:
 	var push_to: Vector3 = _last_hit[0]
 	var headshot: bool = _last_hit[1]
 	_last_hit = [Vector3.ZERO, false]
+	if _audio != null and is_inside_tree():
+		_audio.fell(headshot)
 	push_to.y = 0.0
 	var stood := global_transform.basis if is_inside_tree() else basis
 	if push_to.length_squared() < 0.0001:
 		push_to = stood.z
 	_fall_push = (stood.inverse() * push_to).normalized()
-	var clip := fall_clip(_fall_push, headshot)
+	var clip := BodyMotion.fall_clip(_fall_push, headshot)
 	# 뒤로 넘어지는 동작은 +Z(등 쪽)로, 앞으로 엎어지는 동작은 -Z로 쓰러진다.
 	var falls := Vector3.FORWARD if clip == "front" else Vector3.BACK
 	var off := falls.signed_angle_to(_fall_push, Vector3.UP)
@@ -566,13 +592,6 @@ func _fall() -> void:
 		_motion.pitch = 0.0
 		_motion.facing = false
 		_hold.let_go()
-
-
-## 쓰러지는 동작의 이름. push는 밀리는 쪽(아바타 기준, 정면은 -Z).
-static func fall_clip(push_to: Vector3, headshot: bool) -> String:
-	if headshot:
-		return "head"
-	return "front" if push_to.z < -0.2 else "back"
 
 
 ## 쓰러진 몸과 총. 다 보여 준 뒤 땅으로 가라앉아 사라진다.

@@ -18,6 +18,8 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const CustomRandom := preload("res://game/ui/menu/custom_random.gd")
+const ChangeList := preload("res://game/ui/menu/change_list.gd")
+const FriendsDialog := preload("res://game/ui/menu/friends_dialog.gd")
 const TeamPicture := preload("res://game/ui/menu/team_picture.gd")
 const THUMBS := "res://game/ui/maps/%s.jpg"
 ## 규칙 줄들이 쓰는 높이(1280x720 기준).
@@ -49,7 +51,7 @@ var _title: Label
 var _about: Label
 var _teams: TeamPicture
 var _map_picture: TextureRect
-var _changes: VBoxContainer
+var _changes: ChangeList
 var _status: Label
 ## 고른 저장 칸(0부터). 아직 고르지 않았으면 -1이고, 저장하면 첫 빈칸에 들어간다.
 var _slot := -1
@@ -148,14 +150,7 @@ func _show_changes(about: String) -> void:
 		_about.text = place + ("  ·  " + ", ".join(PackedStringArray(parts)) if rows else "")
 		return
 	_about.text = about if not about.is_empty() else place
-	MenuKit.clear(_changes)
-	if rows.is_empty():
-		_changes.add_child(MenuKit.note("Standard rules. Change any value in the middle."))
-	for row: Array in rows:
-		var line := UiStyle.row(8)
-		line.add_child(MenuKit.trimmed(UiStyle.label(str(row[0]), UiStyle.SIZE_S, UiStyle.TEXT_DIM)))
-		line.add_child(UiStyle.label(str(row[1]), UiStyle.SIZE_S, UiStyle.ACCENT, UiStyle.FONT_BOLD))
-		_changes.add_child(line)
+	_changes.show_rows(rows)
 
 
 # ---------------------------------------------------------------- 왼쪽(좁으면 위): 미리 만든 규칙
@@ -181,8 +176,15 @@ func _preset_column() -> Control:
 	return column
 
 
+## 낮은 화면에는 제목 줄이 없어, 친구와 하는 법을 여는 단추를 이 줄 끝에 둔다(다른 화면은 main_menu.gd의 제목 줄).
 func _preset_strip() -> Control:
+	var strip := UiStyle.row(6)
+	strip.mouse_filter = Control.MOUSE_FILTER_PASS
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strip.add_child(scroll)
+	if _short:
+		strip.add_child(FriendsDialog.opener())
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroll.custom_minimum_size.y = UiScreen.tap(42.0)
@@ -193,7 +195,7 @@ func _preset_strip() -> Control:
 		row.add_child(_preset_button(index))
 	row.add_child(_slot_row())
 	row.add_child(_save_button())
-	return scroll
+	return strip
 
 
 func _preset_button(index: int) -> Button:
@@ -271,7 +273,7 @@ func _open_slot(index: int) -> void:
 	if saved != null:
 		load_rules(saved)
 	else:
-		_say("Slot %d is empty. Press SAVE to fill it." % (index + 1), UiStyle.TEXT_DIM)
+		_say("Slot %d is empty" % (index + 1), UiStyle.TEXT_DIM)
 
 
 func _save_slot() -> void:
@@ -387,7 +389,7 @@ func _summary_column() -> Control:
 	var column := UiStyle.column(0)
 	column.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_child(column)
-	_map_picture = MenuKit.picture(null, Vector2(0.0, 84.0), true)
+	_map_picture = MenuKit.picture(null, Vector2(0.0, 72.0), true)
 	column.add_child(_map_picture)
 	var pad := MarginContainer.new()
 	for side: String in ["left", "right", "top", "bottom"]:
@@ -406,14 +408,14 @@ func _summary_column() -> Control:
 	_teams = TeamPicture.new()
 	text.add_child(_teams)
 	text.add_child(UiStyle.caption("Different from standard"))
-	var parts := MenuKit.scroll_column(2)
-	_changes = parts[1]
-	(parts[0] as Control).custom_minimum_size.y = 40.0
-	text.add_child(parts[0])
+	_changes = ChangeList.new()
+	text.add_child(_changes)
+	var code := UiStyle.row(10)
+	code.add_child(UiStyle.caption("Rules code"))
 	_status = MenuKit.trimmed(UiStyle.label("", UiStyle.SIZE_XS, UiStyle.GOOD))
-	_status.custom_minimum_size.y = 18.0
-	text.add_child(_status)
-	text.add_child(UiStyle.caption("Rules code"))
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	code.add_child(_status)
+	text.add_child(code)
 	var share := UiStyle.row(4)
 	share.add_child(_code_field())
 	share.add_child(_copy_button())
@@ -508,14 +510,14 @@ func _on_code_typed(text: String) -> void:
 	var typed: CustomRules = CustomCode.decode(text)
 	if typed != null:
 		load_rules(typed)
-		_say("Rules loaded from the code")
+		_say("Loaded from code")
 	else:
-		_say("That is not a valid code", UiStyle.enemy())
+		_say("Not a valid code", UiStyle.enemy())
 
 
 func _on_copy() -> void:
 	DisplayServer.clipboard_set(share_text(rules))
-	_say("Copied. Send it to a friend.")
+	_say("Copied")
 
 
 ## 친구에게 보낼 글자: 웹에서는 그 규칙이 펼쳐지는 주소, 앱에서는 코드.

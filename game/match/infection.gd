@@ -15,6 +15,7 @@ extends RefCounted
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Participant := preload("res://game/net/participant.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const SURVIVORS := 0
 const INFECTED := 1
 const OUTBREAK := 12.0
@@ -150,6 +151,7 @@ func turn(entry: Participant) -> void:
 		entry.team = INFECTED
 		turned += 1
 		_quiet = 0.0
+	entry.look = Protocol.Look.INFECTED
 	entry.max_health = infected_health(entry.player.max_health * pace(ahead()), _share)
 	var armed: bool = entry.carrier and turned <= _carriers
 	entry.primary = CARRIER_WEAPON if armed else Armory.KNIFE

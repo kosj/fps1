@@ -111,6 +111,23 @@ def height_row(name, runs):
         up / max(down, 1), 100 * far / max(len(kills), 1))
 
 
+def lethal_table(runs):
+    """다치게 하는 폭발마다 터진 횟수, 맞힌 적, 쓰러뜨린 적(session_combat.gd의 lethals)."""
+    total = defaultdict(lambda: [0, 0, 0])
+    for run in runs:
+        for kind, row in run["stats"].get("lethals", {}).items():
+            total[kind] = [a + int(b) for a, b in zip(total[kind], row)]
+    if not total:
+        return []
+    lines = ["", "| blast | went off | enemies hit | killed | kills per blast | share of all kills |",
+             "|---|---|---|---|---|---|"]
+    everyone = max(sum(len(run["kills"]) for run in runs), 1)
+    for kind, (blasts, hits, kills) in sorted(total.items()):
+        lines.append("| %s | %d | %d | %d | %.2f | %.1f%% |" % (
+            kind, blasts, hits, kills, kills / max(blasts, 1), 100 * kills / everyone))
+    return lines
+
+
 def main():
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)
@@ -175,6 +192,7 @@ def main():
             deaths = carried_deaths[key]
             lines.append("| %s | %d | %.0f%% | %d | %.2f |" % (
                 key, count, 100 * count / total, deaths, count / max(deaths, 1)))
+    lines += lethal_table([run for runs in maps.values() for run in runs])
     lines += ["", "| map | time above 2 m | kills from there | deaths there | K/D | kills at 30 m+ |",
               "|---|---|---|---|---|---|"]
     lines += [height_row(name, runs) for name, runs in sorted(maps.items())]

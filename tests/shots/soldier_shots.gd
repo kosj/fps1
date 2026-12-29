@@ -5,6 +5,9 @@ extends SceneTree
 ## 결과(<out>/*.png):
 ##   aim, front, back      총마다 정조준한 자세를 옆, 앞, 뒤에서(위아래로 겨눈 사람과 앉은 사람 포함)
 ##   ready                 들고만 있는 자세를 앞에서. 아군과 적이 번갈아 선다
+##   teams, teams_back     적 셋과 아군 셋을 가까이서(차림과 옷감)
+##   looks, looks_back     보통 적, 중화기병, 저거넛, 감염된 적과 아군, 보통 아군
+##   camo                  위장을 입힌 남의 총
 ##   hands_<이름>          두 손이 총에 닿은 자리를 가까이서(앞 왼쪽, 오른쪽)
 ##   reload_<이름>         재장전 한 번을 여섯 순간으로 나눠 나란히
 ##   run, slide, air       달리기, 미끄러지기, 뛰어오르고 떨어지기
@@ -13,6 +16,7 @@ extends SceneTree
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Settings := preload("res://game/core/settings.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 ## 세워 둘 사람: [무기 번호, 부착물, 겨눈 높이(라디안), 앉았는지].
 const LINE := [
 	[0, 0, 0.0, false], [1, 0, 0.6, false], [2, 0, -0.6, false], [3, 0, 0.0, true],
@@ -69,6 +73,11 @@ func _write_plan() -> void:
 		["front", _aim_line.bind(PI), SETTLE, Callable()],
 		["back", _aim_line.bind(0.35), SETTLE, Callable()],
 		["ready", _ready_line, SETTLE, Callable()],
+		["teams", _teams.bind(PI), SETTLE, Callable()],
+		["teams_back", _teams.bind(0.0), SETTLE, Callable()],
+		["looks", _looks.bind(PI), SETTLE, Callable()],
+		["looks_back", _looks.bind(0.0), SETTLE, Callable()],
+		["camo", _camos, SETTLE, Callable()],
 	]
 	for gun: String in GUNS:
 		_plan.append(["hands_" + gun, _hands.bind(GUNS[gun]), SETTLE, Callable()])
@@ -123,6 +132,8 @@ func _stand(index: int, at: Vector3, turn: float, gun: Array, enemy := true) -> 
 	person.rotation.y = turn
 	person.set_color(UiStyle.cloth(-1 if enemy else 1))
 	person.set_tag("Soldier %d" % index, false)
+	person.set_look(Protocol.Look.PLAIN)
+	person.set_camo("none")
 	person.set_weapon(gun[0], gun[1])
 	person.pitch = gun[2]
 	person.aiming = true
@@ -151,6 +162,38 @@ func _ready_line() -> void:
 		_stand(index, _slot(index), PI + 0.25, gun, index % 2 == 0)
 		(_people[index] as RemoteAvatar).aiming = false
 	_look(Vector3(0.0, 1.35, 10.4), Vector3(0.0, 0.95, 0.0), 34.0)
+
+
+## 왼쪽 셋은 적, 오른쪽 셋은 아군. 가운데 사람은 정조준하고 있다.
+func _teams(turn: float) -> void:
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), turn + [0.5, 0.0, -0.4][index % 3],
+			[[0, 6, 1][index % 3], 0, 0.0, false], index < 3)
+		(_people[index] as RemoteAvatar).aiming = index % 3 == 1
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
+
+
+func _looks(turn: float) -> void:
+	var looks := [Protocol.Look.PLAIN, Protocol.Look.HEAVY, Protocol.Look.BOSS,
+		Protocol.Look.INFECTED, Protocol.Look.INFECTED, Protocol.Look.PLAIN]
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), turn + [0.4, 0.2, -0.3][index % 3],
+			[[0, 7, 7, 5, 5, 0][index], 0, 0.0, false], index < 4)
+		(_people[index] as RemoteAvatar).set_look(looks[index])
+		(_people[index] as RemoteAvatar).aiming = false
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
+
+
+func _camos() -> void:
+	var camos := ["none", "tiger", "ocean", "toxic", "gold", "aurora"]
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), PI * 0.5 + 0.35, [[0, 7, 3][index % 3], 0, 0.0, false],
+			index % 2 == 0)
+		(_people[index] as RemoteAvatar).set_camo(camos[index])
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
 
 
 ## 같은 사람 넷: 왼쪽 앞, 오른쪽 앞, 왼쪽, 뒤 오른쪽에서 두 손을 본다.

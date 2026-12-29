@@ -9,6 +9,7 @@ const MatchClock := preload("res://game/match/match_clock.gd")
 const Infection := preload("res://game/match/infection.gd")
 const WeaponPool := preload("res://game/match/weapon_pool.gd")
 const Participant := preload("res://game/net/participant.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 ## 비겼을 때의 이긴 팀(winner).
 const NOBODY := -1
 
@@ -128,6 +129,7 @@ static func enlist(rules: MatchRules, entry: Participant, team_scores: Array) ->
 	entry.lives = rules.custom.spare_lives()
 	entry.tier = 0
 	entry.max_health = 0.0
+	entry.look = Protocol.Look.PLAIN
 	arm(rules, entry)
 
 

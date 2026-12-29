@@ -110,7 +110,7 @@ static func _hall(work: Sculpt) -> void:
 		work.box(spot, Vector3(0.16, 0.62, 0.46), GREY)
 		work.box(spot + Vector3(side * 0.085, 0.0, 0.0), Vector3(0.012, 0.54, 0.38), WHITE)
 		work.box(spot + Vector3(side * 0.1, 0.05, 0.12), Vector3(0.03, 0.1, 0.03), RED)
-		work.tube(spot + Vector3.UP * 0.3, Vector3(spot.x, 5.5, spot.z), 0.02, GREY, -1.0, 6)
+		work.stub(spot + Vector3.UP * 0.3, Vector3(spot.x, 5.5, spot.z), 0.02, GREY, -1.0, 6)
 	# 중이층 밑: 갑판을 받치는 보와 등
 	for x: float in [13.4, 15.2, 17.0, 18.8, 20.6, 22.4, 24.2]:
 		work.box(Vector3(x, 2.9, 8.3), Vector3(0.1, 0.1, 4.1), FRAME)
@@ -144,8 +144,8 @@ static func _office(work: Sculpt) -> void:
 		var spot := board + Vector3(-0.95 + (index % 7) * 0.31, 0.24 - floorf(index / 7.0) * 0.42, 0.0)
 		var note: Color = [WHITE.darkened(0.25), ORANGE, BLUE, CARTONS[2]][(index * 5) % 4]
 		work.box(spot, Vector3(0.22, 0.28, 0.062), note)
-	work.tube(Vector3(28.0, 2.35, 32.8), Vector3(28.0, 2.35, 32.75), 0.17, DARK, -1.0, 16)
-	work.tube(Vector3(28.0, 2.35, 32.8), Vector3(28.0, 2.35, 32.745), 0.15, WHITE, -1.0, 16)
+	work.stub(Vector3(28.0, 2.35, 32.8), Vector3(28.0, 2.35, 32.75), 0.17, DARK, -1.0, 16)
+	work.stub(Vector3(28.0, 2.35, 32.8), Vector3(28.0, 2.35, 32.745), 0.15, WHITE, -1.0, 16)
 	work.box(Vector3(28.0, 2.40, 32.742), Vector3(0.014, 0.11, 0.01), DARK)
 	work.box(Vector3(28.04, 2.35, 32.742), Vector3(0.08, 0.014, 0.01), DARK)
 	for y: float in [1.45, 1.9]:

@@ -2,6 +2,7 @@ extends RefCounted
 ## 아나운서가 말할 일을 찾는 규칙(game/audio/callouts.gd)과 할 말의 차례(announcer.gd).
 
 const Callouts := preload("res://game/audio/callouts.gd")
+const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
 
@@ -125,14 +126,19 @@ func test_rounds_and_infection() -> String:
 func test_every_line_has_a_voice_file() -> String:
 	var lines: Array = ["victory", "defeat", "draw", "one_minute", "get_ready", "overtime",
 		"last_life", "final_weapon", "demoted", "zone_all", "zone_taken", "zone_lost"]
-	for mode in ["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim"]:
+	for mode in ["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim", "bomb"]:
 		lines.append("start_" + mode)
 	for letter in ["a", "b", "c"]:
 		lines.append_array(["zone_%s_taken" % letter, "zone_%s_lost" % letter])
 	for row: Array in Callouts.EFFECTS + Callouts.TIME_LINES:
 		lines.append(row[1])
-	for kind in ["uav", "counter_uav", "airstrike"]:
-		lines.append(kind + "_ready")
+	# 어느 킬스트릭을 얻었는지 귀로 알 수 있게 저마다 다른 말이 있다.
+	for kind: String in Killstreaks.KINDS:
+		if not Callouts.READY_LINES.has(kind):
+			return "nothing is said when %s is ready" % kind
+		if Callouts.READY_LINES[kind] in lines:
+			return "%s borrows the line of another streak" % kind
+		lines.append(Callouts.READY_LINES[kind])
 	lines.append_array(["airstrike_friendly", "airstrike_enemy", "hill_online", "hill_moving",
 		"hill_contested", "hill_taken", "hill_lost", "tag_confirmed", "tag_denied", "lead_taken",
 		"lead_lost", "match_point", "enemy_match_point", "wave_start", "wave_rush", "wave_boss",
@@ -187,6 +193,15 @@ func test_the_next_match_uses_the_other_take() -> String:
 		said.append(voice.take("victory"))
 		voice.free()
 	return "" if said[0] != said[1] else "both matches end with %s" % said[0]
+
+
+## 폭탄전은 섬멸전과 할 일이 다르므로 시작하는 말도 다르다.
+func test_every_mode_starts_with_its_own_line() -> String:
+	var voice := Announcer.new()
+	voice._mode = "bomb"
+	var file := voice._file(["start", "start", 0.0])
+	voice.free()
+	return "" if file == "start_bomb" else "Search & Destroy starts with %s" % file
 
 
 func test_zone_lines_name_the_letter() -> String:

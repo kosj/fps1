@@ -1,10 +1,15 @@
 extends RefCounted
 ## 네트워크 공통 상수. 서버와 클라이언트가 같은 값을 써야 한다.
 
+## 남다른 모습: 생존의 중화기병과 저거넛, 감염자. avatar_look.gd가 그린다.
+enum Look {PLAIN, HEAVY, BOSS, INFECTED}
+
 ## 서버와 클라이언트가 주고받는 형식의 번호. RPC, 스냅샷, 상태 칸, 규칙 코드의 뜻이 바뀌면 올린다.
 ## 접속할 때 서로 확인해, 다르면 새로 고치라고 알린다(tests/test_wire.gd가 형식이 바뀐 것을 알아챈다).
-const VERSION := 11
+const VERSION := 10
 const DEFAULT_PORT := 7777
+## 누구나 들어오는 공용 서버(Render 무료 요금제. 아무도 없으면 잠든다). 이미 나간 링크에도 적혀 있다.
+const PUBLIC_SERVER := "wss://fps1-server.onrender.com"
 const TICK_RATE := 60
 ## 서버가 스냅샷을 보내는 간격(틱). 2틱이면 초당 30회.
 const SNAPSHOT_INTERVAL := 2
@@ -45,3 +50,11 @@ const BUILD_SHIFT := 10
 const BUILD_MASK := 31
 ## 장전하고 있다. 가까이 있는 사람에게 장전 소리를 들려준다.
 const FLAG_RELOADING := 32768
+## 남다른 모습(Look)은 스냅샷에서 팀 칸(1바이트)의 6~7번째 비트에 함께 싣는다. 팀은 많아야 사람 수(개인전)라
+## 아래 5비트면 넉넉하다.
+const TEAM_MASK := 31
+const LOOK_SHIFT := 5
+const LOOK_MASK := 3
+## 방금 태어나 아직 맞지 않는다(vitals.gd의 SPAWN_PROTECTION). 쏜 사람에게 피 대신 "막혔다"를 보인다.
+## 플래그의 16비트가 다 차서, 바이트로는 팀 칸의 맨 윗비트로 간다(snapshot_codec.gd).
+const FLAG_PROTECTED := 65536

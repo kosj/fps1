@@ -35,8 +35,9 @@ const BEST_PITCH := 0.7
 const BOUNCE := 0.38
 const RADIUS := 6.5
 const MAX_DAMAGE := 150.0
-## 이 거리 안에서는 피해가 줄지 않는다.
-const FULL_DAMAGE_RADIUS := 1.2
+## 이 거리(m) 안에서는 피해가 줄지 않는다. 체력 100인 사람은 가슴에서 3.5 m 안이면 한 번에 쓰러진다. 신관을 태워
+## 발밑에 던진 것은 맞고, 그냥 던진 것은 경고를 보고 달아날 수 있는 만큼이다(docs/decisions.md).
+const FULL_DAMAGE_RADIUS := 2.0
 const BODY_RADIUS := 0.07
 const PER_LIFE := 2
 ## 섬광탄: 목숨당 개수, 더 짧은 신관, 효과가 미치는 거리, 완전히 맞았을 때 눈이 머는 시간(초).
@@ -47,6 +48,7 @@ const FLASH_TIME := 4.0
 ## 점착 폭탄: 늘 같은 신관(초), 좁은 폭발, 던진 직후 자기 몸이나 옆 사람에게 붙지 않는 시간(초).
 const STICKY_FUSE := 2.0
 const STICKY_RADIUS := 5.0
+const STICKY_FULL_RADIUS := 1.2
 const STICKY_ARM := 0.06
 const SMOKE_FUSE := 1.3
 ## 벽 곁에서 터진 연기를 트인 쪽으로 옮기는 한도(m).
@@ -95,9 +97,10 @@ func _init() -> void:
 ## 거리(m)에 따른 폭발 피해. 가까우면 최대, 반경 끝에서 0. 점착 폭탄은 반경이 좁다(공습은 수류탄과 같다).
 static func damage_at(distance: float, kind := "frag") -> float:
 	var reach := STICKY_RADIUS if kind == "sticky" else RADIUS
+	var full := STICKY_FULL_RADIUS if kind == "sticky" else FULL_DAMAGE_RADIUS
 	if distance >= reach:
 		return 0.0
-	return MAX_DAMAGE * inverse_lerp(reach, FULL_DAMAGE_RADIUS, maxf(distance, FULL_DAMAGE_RADIUS))
+	return MAX_DAMAGE * inverse_lerp(reach, full, maxf(distance, full))
 
 
 ## 던진 뒤 터질 때까지(초). cooked는 손에서 탄 신관.

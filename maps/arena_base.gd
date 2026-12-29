@@ -14,6 +14,7 @@ extends Node3D
 ##   보여야 하는 컨테이너, 상자, 차에 쓴다. 벽과 바닥판은 돌리지 않는다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Crates := preload("res://game/world/crates.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Kit := preload("res://maps/arena_kit.gd")
@@ -69,6 +70,15 @@ var center_zone := Vector3.ZERO
 var zone_names := ["A", "B", "C"]
 ## 하드포인트가 열리는 자리의 차례(game/match/hardpoint.gd). 비우면 거점 세 곳을 쓴다.
 var hills: Array = []
+## 폭탄전의 두 자리(game/match/bomb_rules.gd). 0팀 진영 쪽 절반의 것만 적고, 1팀이 지킬 때는 짝을 쓴다. 지키는
+## 팀이 10 ~ 18 m 먼저 닿고, 들어오는 길이 둘 이상이고, 숨어서 놓을 곳이 있어야 한다(map_check가 잰다).
+var bomb_sites: Array = []
+## 봇이 일부러도 지나 보는 옆길의 구역 이름들(남쪽 이름이나 가운데 이름). 늘 가장 빠른 길은 아니라서 그냥 두면
+## 아무도 가지 않는다. 북쪽 이름은 저절로 따라온다.
+var byways: Array = []
+## 곧게 트인 긴 길의 양 끝에 선 자리: [우리 쪽, 상대 쪽]. 먼 총을 든 봇이 고르고, map_check가 서로 보이는지와
+## 거리를 잰다.
+var long_lanes: Array = []
 
 ## 이동 그래프의 절반 지점과, 가운데 지점들(짝도 이 안에 있거나 자기 자신이 짝이다).
 var half_nodes: Array = []
@@ -236,7 +246,8 @@ func nav_points() -> Array:
 
 
 ## 봇 이동 그래프. points는 지점 목록, edges는 양쪽으로 걸어갈 수 있는 지점 번호 쌍,
-## drops는 뛰어내리는 한쪽 길 [위, 아래].
+## drops는 뛰어내리는 한쪽 길 [위, 아래], byways는 옆길의 지점 번호,
+## posts는 먼 총의 자리들.
 func nav_graph() -> Dictionary:
 	var points: Array = []
 	points.append_array(half_nodes)
@@ -248,7 +259,32 @@ func nav_graph() -> Dictionary:
 	for drop: Array in half_drops:
 		drops.append([drop[0], drop[1]])
 		drops.append([shift + int(drop[0]), shift + int(drop[1])])
-	return {"points": points, "edges": links, "drops": drops}
+	var aside: Array = []
+	var names := _byway_names()
+	for index in points.size():
+		if callout_at(points[index]) in names:
+			aside.append(index)
+	return {"points": points, "edges": links, "drops": drops, "byways": aside,
+		"posts": _long_posts()}
+
+
+## 옆길의 구역 이름(북쪽 짝까지).
+func _byway_names() -> Array:
+	var names := byways.duplicate()
+	for area: Array in half_areas:
+		if area[0] in byways:
+			names.append(area[1])
+	return names
+
+
+## 먼 총의 자리들: 긴 길의 양 끝과 그 짝.
+func _long_posts() -> Array:
+	var posts: Array = []
+	for lane: Array in long_lanes:
+		for post: Vector3 in [lane[0], lane[1], mirror(lane[0]), mirror(lane[1])]:
+			if not posts.any(func(at: Vector3) -> bool: return at.distance_to(post) < 1.0):
+				posts.append(post)
+	return posts
 
 
 ## 상대편 짝의 자리.
@@ -301,7 +337,7 @@ func add_box(center: Vector3, size: Vector3, kind: String, yaw := 0.0) -> void:
 	_shadows.append([center, size, yaw])
 	if kind.ends_with(UNSEEN):
 		return
-	var model := Surfaces.prop(kind, size)
+	var model := Crates.prop(kind, size, center)
 	if model != null:
 		model.position = center
 		model.rotation_degrees.y = yaw

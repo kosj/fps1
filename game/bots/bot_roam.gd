@@ -1,7 +1,7 @@
 extends RefCounted
 ## 맡은 자리가 없는 봇이 어디로 갈지. 아무 데나 떠돌지 않고, 싸움이 난 쪽으로 통로를 나눠 간다.
 ## - 최근에 우리 편이 적을 본 곳 가까이를 좋아하고, 다른 봇이 이미 가는 곳은 피한다.
-## - 먼 길은 세 통로(왼쪽, 가운데, 오른쪽) 가운데 덜 붐비는 곳으로 돌아간다.
+## - 먼 길은 세 통로(왼쪽, 가운데, 오른쪽)와 맵이 고른 옆길 가운데 덜 붐비는 곳으로 돌아간다.
 ## - 멀리 보는 총(저격총, 기관총)은 전망 좋은 자리에 한동안 자리 잡는다.
 ## - 산탄총은 싸움이 난 곳 가까이에서 멀리서는 안 보이는 모퉁이를 골라 잠깐씩 기다린다(lurk).
 
@@ -17,6 +17,8 @@ const FAR := 46.0
 const LANE_FROM := 24.0
 ## 통로의 가운데 지점을 기억해 두는 칸(m).
 const LANE_CELL := 6.0
+## 네 번째 통로의 번호: 맵이 고른 옆길(maps/arena_base.gd의 byways).
+const ASIDE := 3
 ## 갈 곳을 고를 때 지점을 이만큼 건너뛰며 본다(시작은 아무 데나). 다 보지 않아도 고르는 데 충분하다.
 const SAMPLE := 3
 const STAY_MIN := 7.0
@@ -32,6 +34,9 @@ const SHY := 2.0
 const WIDE := 4500.0
 
 var _points: Array = []
+## 옆길의 지점들과, 먼 총의 자리들(없는 맵이면 비어 있다).
+var _byways: Array = []
+var _posts: Array = []
 var _cover: CoverMap
 var _size := Vector2(60.0, 80.0)
 ## 팀 -> 최근에 본 적의 자리들([위치, 시각]).
@@ -45,7 +50,10 @@ var _until := {}
 
 
 func use_map(map: Node3D, cover: CoverMap) -> void:
+	var graph: Dictionary = map.call("nav_graph") if map.has_method("nav_graph") else {}
 	_points = map.call("nav_points")
+	_byways = (graph.get("byways", []) as Array).map(func(at: int) -> Vector3: return _points[at])
+	_posts = graph.get("posts", [])
 	_cover = cover
 	var size: Variant = map.get("arena_size")
 	_lane_points.clear()
@@ -124,9 +132,9 @@ func plan(id: int, team: int, view: BotView, courage: float, now: float) -> Dict
 	return {"spot": best, "via": lane_point(id, view.feet, best), "hold": false}
 
 
-## 저격 자리: 전망 좋은 곳 가운데 toward에서 알맞게 떨어지고 다른 봇이 없는 곳.
+## 저격 자리: 전망 좋은 곳과 긴 길의 끝 가운데 toward에서 알맞게 떨어지고 다른 봇이 없는 곳.
 func perch(id: int, toward: Vector3) -> Vector3:
-	var choices: Array = _cover.overlooks(10) if _cover != null else _points
+	var choices: Array = _cover.overlooks(10) + _posts if _cover != null else _points
 	var best: Vector3 = choices[0] if not choices.is_empty() else toward
 	var best_value := -INF
 	for point: Vector3 in choices:
@@ -158,14 +166,15 @@ func lane_point(id: int, from: Vector3, to: Vector3) -> Vector3:
 	var straight := from.distance_to(to)
 	if straight < LANE_FROM or _points.is_empty():
 		return Vector3.INF
-	var counts := [0, 0, 0]
+	var counts := [0, 0, 0, 0]
 	for other: int in _lanes:
 		if other != id:
 			counts[_lanes[other]] += 1
 	var best := Vector3.INF
 	var best_cost := INF
-	for lane in 3:
-		var point := _lane_middle(lane, (from.z + to.z) * 0.5)
+	for lane in (counts.size() if not _byways.is_empty() else ASIDE):
+		var point := _lane_middle(lane, (from.z + to.z) * 0.5) if lane < ASIDE else \
+			_byways[randi() % _byways.size()] as Vector3
 		var detour := (from.distance_to(point) + point.distance_to(to)) / maxf(straight, 1.0)
 		if detour > 1.7:
 			continue

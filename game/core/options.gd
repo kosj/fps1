@@ -34,6 +34,7 @@ const ALL := {
 	"crosshair_color": ["crosshair/color", "white",
 		["white", "green", "cyan", "yellow", "magenta", "orange"]],
 	"crosshair_dot": ["crosshair/dot", true, [false, true]],
+	"damage_numbers": ["hud/damage_numbers", false, [false, true]],
 	"palette": ["access/palette", "standard", ["standard", "blue_orange", "blue_yellow"]],
 	"calm_flashes": ["access/reduce_flashes", false, [false, true]],
 	"camera_shake": ["video/camera_shake", true, [false, true]],

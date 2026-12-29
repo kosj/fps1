@@ -48,6 +48,13 @@ func is_flinching() -> bool:
 	return _flinch_left > 0.0
 
 
+## 쓰러지는 동작의 이름. push는 밀리는 쪽(아바타 기준, 정면은 -Z).
+static func fall_clip(push_to: Vector3, headshot: bool) -> String:
+	if headshot:
+		return "head"
+	return "front" if push_to.z < -0.2 else "back"
+
+
 ## 움찔한 정도(0~1): 빠르게 밀렸다가 천천히 돌아온다. since는 맞은 뒤 지난 시간(초).
 static func flinch_curve(since: float) -> float:
 	if since < 0.0 or since >= FLINCH_TIME:

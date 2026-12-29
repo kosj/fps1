@@ -11,9 +11,9 @@ extends Node
 ## 메뉴: menu(처음 하는 사람), menu_again(다시 온 사람), menu_custom(규칙 화면),
 ## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭. 긴 탭은 _end도), loadout,
 ## loadout_kit(장비와 킬스트릭), loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
-## 경기: start(CLICK TO PLAY), hud, hud_<색>(색 조합마다), ads(홀로그래픽 + 소음기 + 확장 탄창),
-## ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
-## death_follow(1초 뒤), scoreboard, pause, result.
+## 경기: start(CLICK TO PLAY), hud, calls(팀 신호), call_wheel(말 바퀴), hud_<색>(색 조합마다),
+## ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike,
+## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
 ## 화면 하나하나의 배치 검사는 tests/ui/ui_check.tscn이 한다. 여기서는 실제 경기 위에 얹힌 모습을 본다.
 ## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
 ## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).
@@ -112,6 +112,11 @@ func _ready() -> void:
 			[0.1, _fit.bind(RIFLE_BUILD)],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
+			[0.1, _call_team],
+			[0.7, _snap.bind("calls")],
+			[0.1, _wheel.bind(true)],
+			[0.5, _snap.bind("call_wheel")],
+			[0.1, _wheel.bind(false)],
 			[0.1, _palette.bind("blue_orange")],
 			[0.6, _snap.bind("hud_blue_orange")],
 			[0.1, _palette.bind("blue_yellow")],
@@ -247,6 +252,36 @@ func _brief() -> void:
 
 
 ## 정조준을 켜거나 끈다. 터치 조작은 입력 액션이 아니라 화면의 AIM 단추만 읽는다.
+## 내가 보는 곳을 핑하고, 우리 편 봇 하나가 적을 알리고 하나가 도움을 청한 것처럼 보인다.
+func _call_team() -> void:
+	var player: Node3D = _game.call("local_player")
+	if player == null:
+		return
+	var radio := _game.get_node("TeamRadio")
+	radio.call("say", 0)
+	var mates := _bots(true)
+	var ahead := -player.global_transform.basis.z
+	var side := ahead.cross(Vector3.UP)
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
+	radio.call("tell", [mates[0], 0, peers[mates[0]].name, "",
+		player.global_position + ahead * 22.0 + side * 6.0])
+	radio.call("tell", [mates[1], 6, peers[mates[1]].name, "", player.global_position - ahead * 14.0])
+
+
+## 말 바퀴를 열어 오른쪽을 가리킨다.
+func _wheel(on: bool) -> void:
+	var player: Node = _game.call("local_player")
+	if player == null:
+		return
+	var calls: Object = (player.get("input") as Object).get("calls")
+	if on:
+		calls.call("press")
+		calls.call("tick", 1.0)
+		calls.call("steer", Vector2(40.0, 0.0))
+	else:
+		calls.call("cancel")
+
+
 func _aim(on: bool) -> void:
 	var player: Node = _game.call("local_player")
 	if player == null:
@@ -340,7 +375,7 @@ func _fill_hud() -> void:
 		var team := peers[1].team
 		rules.get("tags").call("drop", feet + ahead * 4.0 + side * 0.8, 1 - team)
 		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
-	hud.call("show_hit", true, false)
+	hud.call("show_hit", true, false, 46.0, false)
 	hud.call("flash_damage")
 	hud.get("crosshair").set("damage_marks", [[0.8, 1.0]])
 

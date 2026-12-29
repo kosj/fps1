@@ -71,6 +71,8 @@ var base_speed := float(UNSET)
 var base_frags := UNSET
 ## 생존의 저거넛인지.
 var boss := false
+## 남에게 보이는 남다른 모습(net_protocol.gd의 Look): 중화기병, 저거넛, 감염자.
+var look := 0
 ## 봇이 받은 두 벌의 로드아웃과, 지금 것을 들었을 때의 킬과 데스(bot_loadout.gd). 사람은 빈 목록.
 var kit: Array = []
 var kit_kills := 0

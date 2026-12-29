@@ -320,13 +320,11 @@ jobs:
 
   # 크롬이 아닌 브라우저 엔진: 경기가 시작되고, 오류가 없고, 그림이 나오고, 소리가 필터를 거쳐 스피커까지 가는지.
   # 크롬도 같은 검사를 돌린다. 이 기계에서 WebGL2를 못 켜는 엔진은 SKIP으로 적힌다(tests/web/engine_check.mjs).
-  # Firefox와 WebKit은 아직 러너에서 도는 것을 본 적이 없어, 실패해도 빨갛게 보일 뿐 배포를 막지 않는다. 한 번
-  # 통과한 것을 보면 continue-on-error 줄을 지운다.
+  # 셋 가운데 하나라도 실패하면 배포하지 않는다. 멈추면 10분 뒤에 끝난다.
   engines:
     needs: build
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.engine != 'chromium' }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -349,14 +347,21 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.66.1
           npx playwright install --with-deps ${{ matrix.engine }}
-          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1-mesa-dri
+          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1-mesa-dri pulseaudio
       - name: Play and listen
         run: |
           mkdir -p build/live
           python3 tests/web/pages_server.py build/site 8125 > build/live/requests.log 2>&1 &
           sleep 1
-          # Firefox와 WebKit은 가상 화면에 창을 띄운다: 화면 없이는 WebGL2나 초점이 없다. 그림은 Mesa가 CPU로 칠한다.
-          run=""; [ ${{ matrix.engine }} = chromium ] || run='env HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24"'
+          # Firefox는 화면이 없으면 WebGL2가, 소리 장치가 없으면 도는 AudioContext가 없다. 가상 화면에 창을 띄우고
+          # (그림은 Mesa가 CPU로 칠한다) 소리는 아무 데도 나가지 않는 장치로 보낸다. WebKit은 창을 띄우면 멈춘다.
+          run=""
+          if [ ${{ matrix.engine }} = firefox ]; then
+            pulseaudio --start --exit-idle-time=-1
+            pactl load-module module-null-sink sink_name=quiet
+            pactl set-default-sink quiet
+            run='env HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24"'
+          fi
           eval "REQUIRE=chromium $run node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }}" | tee engine.txt
           head -n 1 engine.txt >> "$GITHUB_STEP_SUMMARY"
           # 건너뛴 엔진은 초록으로 지나가지 않고 노란 경고로 남는다. 크롬은 건너뛸 수 없다.

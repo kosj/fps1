@@ -10,6 +10,9 @@ const ViewModel := preload("res://game/weapons/view_model.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Crosshair := preload("res://game/ui/crosshair.gd")
+const HitMarker := preload("res://game/ui/hit_marker.gd")
+const ShotPunch := preload("res://game/player/shot_punch.gd")
+const SideGlow := preload("res://game/weapons/side_glow.gd")
 const CameraShake := preload("res://game/player/camera_shake.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
@@ -188,9 +191,58 @@ func test_the_aimed_flash_stays_below_the_sight_line() -> String:
 	return ""
 
 
+## 정조준하고 쏠 때 총구 옆으로 번지는 빛은 어느 총, 어느 조준경, 어느 자세에서도 조준선 위로 올라오지 않는다.
+func test_the_side_glow_stays_under_the_sight_line() -> String:
+	var shown := 0
+	for id in Armory.WEAPONS.size():
+		var gap := float((Armory.WEAPONS[id] as Resource).get("sight_height"))
+		for aimed: float in [0.0, 0.5, 0.8, 1.0]:
+			for size: float in [1.0, SideGlow.QUIET, SideGlow.CALM]:
+				var form := SideGlow.shape(gap, aimed, size)
+				if form.y > 0.0 and form.x + form.z > gap - 0.01:
+					return "weapon %d glows %.3f m high under a %.3f m sight" % [
+						id, form.x + form.z, gap]
+				shown += int(form.y > 0.0 and aimed == 1.0 and size == 1.0)
+	if shown < Armory.PRIMARIES.size():
+		return "only %d guns glow when aimed" % shown
+	return "" if SideGlow.shape(0.08, 0.0, 1.0).y == 0.0 else "it also shows from the hip"
+
+
+## 쏠 때의 충격은 쏜 바로 다음 화면이 가장 크고 0.08~0.12초 안에 사라진다. 연사해도 쌓이지 않고, 조준점은 그대로다.
+func test_the_camera_answers_every_shot_and_settles() -> String:
+	for data: WeaponData in Armory.WEAPONS:
+		if data.blade:
+			continue
+		if data.shot_return < 0.08 or data.shot_return > 0.12:
+			return "%s takes %.2f s to settle" % [data.display_name, data.shot_return]
+		var punch := ShotPunch.new()
+		var peak := 0.0
+		for shot in 12:
+			punch.fire(data.recoil_pattern[mini(shot, data.recoil_pattern.size() - 1)],
+				data.shot_roll_deg, data.shot_fov_deg, data.shot_return)
+			var first := punch.update(1.0 / 60.0)
+			peak = maxf(peak, absf(first.x))
+			if absf(first.x) < deg_to_rad(data.shot_roll_deg) * 0.95 or first.y <= 0.0:
+				return "%s: shot %d does not show at once" % [data.display_name, shot]
+			var ahead := Basis.from_euler(Vector3(0.0, 0.0, first.x)) * Vector3.FORWARD
+			if not ahead.is_equal_approx(Vector3.FORWARD):
+				return "%s: the roll moves the aim point" % data.display_name
+			for frame in ceili(data.fire_interval * 60.0) - 1:
+				punch.update(1.0 / 60.0)
+		if peak > deg_to_rad(data.shot_roll_deg) * 1.001:
+			return "%s: the roll builds up over a burst" % data.display_name
+		for frame in ceili(data.shot_return * 60.0) + 1:
+			punch.update(1.0 / 60.0)
+		if punch.update(1.0 / 60.0) != Vector2.ZERO:
+			return "%s: still tilted after %.2f s" % [data.display_name, data.shot_return]
+	var rifle: WeaponData = Armory.WEAPONS[0]
+	var shotgun: WeaponData = Armory.WEAPONS[2]
+	return "" if shotgun.shot_roll_deg > rifle.shot_roll_deg * 3.0 else "a shotgun kicks like a rifle"
+
+
 ## 왼손은 덮개를 아래에서 감싸 쥔다: 손바닥이 밑면에 닿고, 엄지와 손가락이 양옆으로 올라온다.
 func test_the_support_hand_closes_around_every_long_gun() -> String:
-	var arms := (ViewModel.ARMS as PackedScene).instantiate()
+	var arms := (load(ViewModel.ARMS) as PackedScene).instantiate()
 	var glove := arms.find_child("arm_l", true, false) as MeshInstance3D
 	var points := _points(glove)
 	arms.free()
@@ -257,7 +309,7 @@ func test_crosshair_gap_matches_the_spread() -> String:
 		return "2 degrees took %.1f pixels" % near
 	if Crosshair.gap_pixels(2.0, 40.0, height) <= near * 2.0:
 		return "zooming in should widen the same angle on screen"
-	if Crosshair.kill_scale(1.0) < 1.4 or Crosshair.kill_scale(0.5) != 1.0:
+	if HitMarker.kill_scale(1.0) < 1.4 or HitMarker.kill_scale(0.5) != 1.0:
 		return "the kill marker should pop and settle"
 	return ""
 
@@ -318,11 +370,11 @@ func test_bullets_passing_the_ear_are_noticed() -> String:
 
 func test_bodies_fall_away_from_the_shot() -> String:
 	# 아바타 기준: 정면은 -Z. 앞에서 맞으면 뒤(+Z)로 밀린다.
-	if RemoteAvatar.fall_clip(Vector3.BACK, false) != "back":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.BACK, false) != "back":
 		return "shot from the front should fall backwards"
-	if RemoteAvatar.fall_clip(Vector3.FORWARD, false) != "front":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.FORWARD, false) != "front":
 		return "shot from behind should fall forwards"
-	if RemoteAvatar.fall_clip(Vector3.RIGHT, true) != "head":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.RIGHT, true) != "head":
 		return "a headshot should have its own fall"
 	if BodyMotion.flinch_curve(0.0) != 0.0 or BodyMotion.flinch_curve(1.0) != 0.0:
 		return "a flinch should start and end at rest"
@@ -333,7 +385,7 @@ func test_bodies_fall_away_from_the_shot() -> String:
 
 ## 병사 모델에서 쓰러지는 동작 셋이 만들어지고, 끝에는 몸이 땅에 누워 있다.
 func test_fall_clips_lie_down_on_this_skeleton() -> String:
-	var body := RemoteAvatar.SOLDIER.instantiate() as Node3D
+	var body := (load(RemoteAvatar.SOLDIER) as PackedScene).instantiate() as Node3D
 	var skeleton := body.find_child("Skeleton3D", true, false) as Skeleton3D
 	var library := DeathClips.build(skeleton, "Armature/Skeleton3D")
 	var problem := ""

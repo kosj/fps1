@@ -10,6 +10,7 @@ const Grenades := preload("res://game/combat/grenades.gd")
 const Vitals := preload("res://game/match/vitals.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
+const HitCue := preload("res://game/combat/hit_cue.gd")
 const SoundTable := preload("res://game/audio/sound_table.gd")
 const Participant := preload("res://game/net/participant.gd")
 const MatchFlow := preload("res://game/net/match_flow.gd")
@@ -33,6 +34,8 @@ var _grenades: Grenades
 var _thrown := 0
 ## 지금 쏘는 한 번에 맞은 사람들: id -> [피해 합, 헤드샷, 맞은 자리]. 산탄 여러 알을 한 번으로 묶는다.
 var _shot_hits := {}
+## 이번 한 번이 피해를 주지 않는 몸(방금 리스폰한 적, 헤드샷만 세는 규칙에서 몸통)에 닿았는지.
+var _shot_blocked := false
 
 
 func _init(session: SessionApi) -> void:
@@ -89,8 +92,9 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	var best_id: int = found[0]
 	var distance: float = found[1]
 	var headshot: bool = found[2]
-	_show_shot(peers[shooter_id], origin, direction, wall, distance if best_id != 0 else -1.0)
+	_show_shot(peers[shooter_id], origin, direction, wall, distance if best_id != 0 else found[4])
 	if best_id == 0 or (bool(custom.value("headshots")) and not headshot):
+		_shot_blocked = _shot_blocked or best_id != 0 or float(found[4]) >= 0.0
 		return
 	stats["server_hits"] += 1
 	var amount: float = WeaponState.damage_at(shooter.weapon.data, distance, headshot, found[3])
@@ -110,10 +114,23 @@ func _rewind_tick() -> float:
 ## 한 번 쏜 탄이 모두 지나갔다. 맞은 사람마다 피해와 맞힘 알림을 한 번씩만 준다.
 func _on_shot_resolved(shooter_id: int) -> void:
 	var hits := _shot_hits
+	if hits.is_empty() and _shot_blocked:
+		_tell_blocked(shooter_id, false)
 	_shot_hits = {}
+	_shot_blocked = false
 	for id: int in hits:
 		var hit: Array = hits[id]
 		apply_damage(shooter_id, id, hit[0], hit[1], hit[2])
+
+
+## 때린 사람에게 막혔다고 알린다(회색 표시와 둔한 소리). 접속한 사람의 총은 그 화면이 스냅샷을 보고 스스로
+## 알리므로(match_view.gd의 touch) 보내지 않는다.
+func _tell_blocked(id: int, by_melee: bool) -> void:
+	var entry: Participant = _session.peers()[id]
+	if entry.kind == "local":
+		entry.player.show_hit(false, false, 0.0)
+	elif entry.kind == "peer" and by_melee:
+		_session.send_to(id, "_rpc_hit", [false, false, Vector3.ZERO, 0.0, false])
 
 
 ## 이 화면에 보이는 사람이 쏜 탄의 줄과 탄착. body_distance는 사람에 맞은 거리(아니면 -1).
@@ -146,7 +163,9 @@ func apply_damage(
 	var target_entry: Participant = peers[target_id]
 	var target = target_entry.player
 	var from: Vector3 = shooter.global_position if source == FROM_SHOOTER else source
-	Assists.note(target_entry, shooter_id, minf(amount, target.health), _seconds())
+	var dealt := minf(amount, target.health)
+	var armored := HitCue.is_armored(target.health, target.max_health)
+	Assists.note(target_entry, shooter_id, dealt, _seconds())
 	target.health = maxf(target.health - amount, 0.0)
 	target_entry.since_damage = 0.0
 	target_entry.hurt_by = shooter_id
@@ -163,9 +182,9 @@ func apply_damage(
 		return
 	_drain(shooter_entry, target_entry, amount)
 	if shooter_entry.kind == "peer":
-		_session.send_to(shooter_id, "_rpc_hit", [headshot, killed, at])
+		_session.send_to(shooter_id, "_rpc_hit", [headshot, killed, at, dealt, armored])
 	elif shooter_entry.kind == "local":
-		shooter.show_hit(headshot, killed)
+		shooter.show_hit(headshot, killed, dealt, armored)
 		Effects.hit_puff(_session, at)
 
 
@@ -192,11 +211,18 @@ func explode(owner_id: int, at: Vector3, kind: String) -> void:
 			_session.stats["flashed"] += 1
 			_blind(peers[hit[0]], hit[0], hit[1])
 		return
+	var tally: Array = (_session.stats["lethals"] as Dictionary).get_or_add(kind, [0, 0, 0])
+	tally[0] += 1
 	for hit: Array in Authority.blast_hits(peers, owner_id, at, kind, friendly):
+		var target: Participant = peers[hit[0]]
 		# 앞의 피해로 이미 쓰러진 사람은 건너뛴다.
-		if peers[hit[0]].player.alive:
-			_session.stats["blast_hits"] += 1
-			apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind, at)
+		if not target.player.alive:
+			continue
+		_session.stats["blast_hits"] += 1
+		apply_damage(owner_id, hit[0], hit[1], false, hit[2], kind, at)
+		if target.team != peers[owner_id].team:
+			tally[1] += 1
+			tally[2] += int(not target.player.alive)
 
 
 func _blind(entry: Participant, id: int, amount: float) -> void:
@@ -228,6 +254,8 @@ func _on_killed(
 		shooter_entry.kills += 1
 		flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
 		_reward(shooter_entry, rules.custom)
+		if shooter_entry.avatar != null:
+			shooter_entry.avatar.got_kill()
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else null, target_entry)
 	var how := [cause, int(shooter_entry.player.weapon.weapon_id())]
@@ -285,7 +313,11 @@ func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
 		return
 	var hit := Authority.melee_target(peers, id, origin, direction,
 		_session.rules().custom.friendly_fire(), _rewind_tick())
-	if not hit.is_empty():
+	if hit.is_empty():
+		return
+	if int(hit[0]) == 0:
+		_tell_blocked(id, true)
+	else:
 		_session.stats["melee_hits"] += 1
 		var player = peers[id].player
 		player.melee_busy = player.MELEE_BUSY

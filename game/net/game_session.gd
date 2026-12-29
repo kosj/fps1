@@ -130,6 +130,10 @@ func _ready() -> void:
 		# 링크(?connect=, ?bots=, ?rules=)로 들어왔다가 나온 뒤에는 다시 시작하지 않고 시작 화면을 보여 준다.
 		for key: String in ["connect", "bots", "rules"]:
 			_args.erase(key)
+	if not Connector.next.is_empty():
+		# 봇과 놀며 기다리던 공용 서버가 깨어나 JOIN을 눌렀다(pause_menu.gd).
+		_args["connect"] = Connector.next
+		Connector.next = ""
 	if _args.has("perf"):
 		add_child(PerfLog.new())
 	_exit_after = float(_args.get("exit-after", "0"))
@@ -354,8 +358,10 @@ func _add_pause_menu() -> void:
 	_pause.menu_requested.connect(_return_to_menu)
 	_pause.colors_changed.connect(_recolor_avatars)
 	_pause.custom_rules = func(): return _rules.custom if _rules.custom.custom else null
+	_pause.standings = _view.standings
 	if mode == Mode.CLIENT:
 		_pause.propose = _propose
+		_pause.mute = $TeamRadio.hush
 	add_child(_pause)
 
 
@@ -628,6 +634,7 @@ func _tick_authority(delta: float) -> void:
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry.avatar != null:
 			entry.avatar.follow(player)
+			entry.avatar.set_look(entry.look)
 	if mode == Mode.SERVER:
 		_server.tick(delta)
 	elif _local != null:
@@ -799,9 +806,14 @@ func _on_connection_lost(reason: String) -> void:
 
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
-	var reach := _view.avatar_distance(origin, direction)
-	if _local.weapon.resolve_visual_only(origin, direction, reach):
-		_view.show_own_hit(self, origin + direction * reach, _local.global_position, false, false)
+	var touched := _view.touch(origin, direction)
+	if not _local.weapon.resolve_visual_only(origin, direction, touched[0]):
+		return
+	if touched[1]:
+		_local.show_hit(false, false, 0.0)
+	else:
+		_view.show_own_hit(
+			self, origin + direction * float(touched[0]), _local.global_position, false, false)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -810,14 +822,18 @@ func _rpc_snapshot(data: PackedByteArray, changes: Array) -> void:
 		_client.on_snapshot(data, changes)
 
 
+## 내 공격이 at에 맞았다. dealt는 준 피해, armored는 방탄복에 맞았는지. dealt가 0이면 막힌 것이다(근접).
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
+func _rpc_hit(headshot: bool, killed: bool, at: Vector3, dealt: float, armored: bool) -> void:
 	if mode != Mode.CLIENT or _local == null:
+		return
+	if dealt <= 0.0:
+		_local.show_hit(false, false, 0.0)
 		return
 	stats["hits"] += 1
 	if killed:
 		stats["kills"] += 1
-	_local.show_hit(headshot, killed)
+	_local.show_hit(headshot, killed, dealt, armored)
 	_local.melee_busy = _local.MELEE_BUSY
 	_view.show_own_hit(self, at, _local.global_position, headshot, true)
 
@@ -836,12 +852,20 @@ func choose_primary(id: int) -> bool:
 		Armory.Attachments.saved_code(id), Armory.DEFAULT_PRIMARY)
 	if mode == Mode.CLIENT:
 		_rpc_loadout.rpc_id(1, code)
+		_report_badge()
 	elif mode == Mode.RANGE and _local != null:
 		_local.set_primary(code)
 		return true
 	elif _peers.has(LOCAL_ID):
 		return Authority.choose_primary(_peers[LOCAL_ID], code, _rules)
 	return false
+
+
+## 레벨, 칭호, 명함, 총의 위장이 바뀌었으면 서버에 다시 알린다(새 판을 시작할 때와 로드아웃을 고를 때).
+func _report_badge() -> void:
+	if _badge != CallingCard.mine():
+		_badge = CallingCard.mine()
+		_rpc_badge.rpc_id(1, _badge)
 
 
 ## 접속한 뒤에 로드아웃을 바꾼다. 너무 자주 보내면 듣지 않는다.
@@ -851,7 +875,6 @@ func _rpc_loadout(id: int) -> void:
 		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
 
 
-## 레벨, 칭호, 명함이 바뀌었으면 새 판을 시작할 때 다시 알린다.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_badge(badge: int) -> void:
 	if _server != null:
@@ -907,9 +930,7 @@ func _rpc_map(map_name: String) -> void:
 	var parts := CustomCode.split_map(map_name)
 	_use_rules(parts[1])
 	_change_map(parts[0])
-	if _badge != CallingCard.mine():
-		_badge = CallingCard.mine()
-		_rpc_badge.rpc_id(1, _badge)
+	_report_badge()
 
 
 @rpc("authority", "call_remote", "reliable")

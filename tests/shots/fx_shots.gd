@@ -185,7 +185,7 @@ func _look_at_zone(index: int) -> void:
 	if _zone != null:
 		_zone.queue_free()
 	var spot: Array = (_game.get("_map") as Node).call("capture_zones")[index]
-	_zone = ZoneMarker.new(str(spot[0]))
+	_zone = ZoneMarker.new()
 	_zone.position = spot[1]
 	_game.add_child(_zone)
 	_zone.call("set_state", (_game.get("_view") as Object).call("relative_color", 0) as Color, 0.6)
@@ -198,7 +198,7 @@ func _look_at_zone(index: int) -> void:
 func _show_zone(team: int, progress: float) -> void:
 	if _zone == null:
 		_face(true)
-		_zone = ZoneMarker.new("B")
+		_zone = ZoneMarker.new()
 		_game.add_child(_zone)
 		_zone.global_position = _ahead(5.0)
 	var view: Object = _game.get("_view")

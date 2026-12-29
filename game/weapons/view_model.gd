@@ -6,8 +6,10 @@ extends Node3D
 ## 재장전과 펌프·노리쇠의 순서는 reload_track.gd가 정하고, 여기서 총·탄창·두 손의 위치로 바꾼다.
 ## 모델은 tools/asset_pipeline/build_weapons.py로 만든 GLB이고, 없으면 임시 상자 모델을 쓴다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const Spring := preload("res://game/core/spring.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
 const ThrowRig := preload("res://game/weapons/throw_rig.gd")
@@ -78,8 +80,10 @@ const ACTION_TRAVEL := 0.035
 const HAND_TRAVEL := 0.075
 ## 손으로 넘기는 총(펌프, 볼트액션)은 쏜 뒤 이만큼 있다가 넘긴다(player_audio.gd의 소리와 같은 값).
 const CYCLE_DELAY := 0.24
-const ARMS := preload("res://game/weapons/models/arms.glb")
+const ARMS := "res://game/weapons/models/arms.glb"
 const Effects := preload("res://game/fx/effects.gd")
+const SideGlow := preload("res://game/weapons/side_glow.gd")
+const Options := preload("res://game/core/options.gd")
 const EJECT_TIME := 0.09
 const EJECT_PORT := Vector3(0.03, 0.02, -0.08)
 
@@ -104,6 +108,8 @@ var _equip_total := 1.0
 var _flash_left := 0.0
 var _muzzle_light: OmniLight3D
 var _muzzle_mesh: Node3D
+## 정조준하고 쏠 때 총구 양옆으로 번지는 빛.
+var _glow: SideGlow
 var _shells: CPUParticles3D
 var _eject_left := 0.0
 var _model: Node3D
@@ -235,6 +241,9 @@ func kick(kick_deg: Vector2) -> void:
 	if _data != null:
 		var gap := _data.sight_height - _muzzle_mesh.position.y
 		_muzzle_mesh.scale = Vector3.ONE * flash_scale(_muzzle_mesh.scale.x, gap, aim_blend)
+		var glow := SideGlow.QUIET if _data.suppressed else 1.0
+		glow *= SideGlow.CALM if Options.on("calm_flashes") else 1.0
+		_glow.flash(_muzzle_mesh.position, gap, aim_blend, glow)
 
 
 ## 총구 화염의 배율. gap은 총구에서 조준선까지의 높이(m), aimed는 정조준한 정도(0~1).
@@ -288,6 +297,7 @@ func _process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	var flashing := _flash_left > 0.0
 	_muzzle_mesh.visible = flashing
+	_glow.visible = _glow.visible and flashing
 	_eject_left = maxf(_eject_left - delta, 0.0)
 	_shells.emitting = _eject_left > 0.0
 	_muzzle_light.light_energy = _flash_energy if flashing else 0.0
@@ -451,6 +461,8 @@ func _build_placeholder_rifle() -> void:
 	var polymer := StandardMaterial3D.new()
 	polymer.albedo_color = Color(0.22, 0.23, 0.2)
 	polymer.roughness = 0.8
+	HeldDepth.apply(metal)
+	HeldDepth.apply(polymer)
 
 	_add_part(Vector3(0.0, 0.0, -0.15), Vector3(0.06, 0.09, 0.5), metal, _placeholder)
 	_add_part(Vector3(0.0, 0.01, -0.55), Vector3(0.025, 0.025, 0.3), metal, _placeholder)
@@ -468,7 +480,7 @@ func muzzle_global() -> Vector3:
 
 func _place_arms() -> void:
 	if _arm_right == null:
-		var arms := ARMS.instantiate() as Node3D
+		var arms := AssetPack.scene(ARMS).instantiate() as Node3D
 		add_child(arms)
 		_arm_right = arms.find_child("arm_r", true, false) as Node3D
 		_arm_left = arms.find_child("arm_l", true, false) as Node3D
@@ -511,6 +523,7 @@ func _build_hand_shell() -> Node3D:
 		material.albedo_color = part[3]
 		material.metallic = part[4]
 		material.roughness = 0.45
+		HeldDepth.apply(material)
 		tube.material = material
 		var placed := MeshInstance3D.new()
 		placed.mesh = tube
@@ -535,8 +548,15 @@ func _aim_arm(arm: Node3D, elbow: Vector3, hand: Vector3, roll_deg: float) -> vo
 func _build_muzzle_flash() -> void:
 	_muzzle_mesh = Effects.muzzle_flash()
 	_muzzle_mesh.position = MUZZLE_POSITION
+	# 남의 총구 화염과 함께 쓰는 재질이라, 깊이를 누를 내 것은 따로 만든다.
+	var glare := (_muzzle_mesh as MeshInstance3D).material_override.duplicate() as Material
+	HeldDepth.apply(glare)
+	(_muzzle_mesh as MeshInstance3D).material_override = glare
 	add_child(_muzzle_mesh)
+	_glow = SideGlow.new((_muzzle_mesh as MeshInstance3D).material_override)
+	add_child(_glow)
 	_shells = Effects.shell_ejector()
+	HeldDepth.apply((_shells.mesh as PrimitiveMesh).material)
 	_shells.position = EJECT_PORT
 	add_child(_shells)
 

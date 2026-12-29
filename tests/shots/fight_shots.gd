@@ -1,6 +1,6 @@
 extends Node
 ## 총격 연출 캡처: 실제 봇 대전(depot)에서 적을 앞에 세워 두고, 조준선(소총·산탄총), 쏘는 순간,
-## 맞힘·킬 마커와 킬 로그, 피격 방향, 발밑 수류탄 경고, 신관을 태우는 고리, 벽 앞에서 물린 총을 찍는다.
+## 맞힘·킬 마커와 킬 로그, 피격 방향, 발밑 수류탄 경고, 신관을 태우는 고리, 벽에 붙어 선 긴 총들을 찍는다.
 ##
 ##   xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 60 \
 ##     res://tests/shots/fight_shots.tscn -- --out=/tmp/fight
@@ -51,7 +51,11 @@ func _make_plan() -> Array:
 		[315, "marker_kill"], [320, _release.bind("aim")], [330, _press.bind("grenade")], [400, "cook"],
 		[402, _release.bind("grenade")], [405, "throw"], [480, _place.bind(0, 7, 14.0)],
 		[520, "hip_lmg"], [522, _press.bind("aim")], [570, "aim_lmg"], [571, _release.bind("aim")],
-		[600, _face_wall], [640, "wall"], [650, _hurt], [653, "hurt"], [654, _quit],
+		[600, _face_wall], [640, "wall"], [650, _hurt], [653, "hurt"],
+		[660, _press.bind("aim")], [700, "wall_aim"], [701, _release.bind("aim")],
+		[702, _swap.bind(6)], [760, "wall_dmr"], [762, _swap.bind(3)], [820, "wall_sniper"],
+		[822, _swap.bind(2)], [880, "wall_shotgun"], [881, _press.bind("fire")],
+		[883, "wall_fire"], [884, _release.bind("fire")], [885, _quit],
 	]
 
 
@@ -150,6 +154,11 @@ func _face_wall() -> void:
 	if not wall.is_empty():
 		var at: Vector3 = wall["position"]
 		_player.global_position = Vector3(at.x, _player.global_position.y, at.z) - toward * 0.55
+
+
+## 그 자리에 선 채 주무기만 바꿔 든다.
+func _swap(weapon: int) -> void:
+	_player.call("set_primary", weapon)
 
 
 func _press(action: String) -> void:

@@ -15,6 +15,7 @@ extends RefCounted
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Participant := preload("res://game/net/participant.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const DEFAULT_WAVES := 10
 const FIRST_BREAK := 6.0
 const BREAK_TIME := 10.0
@@ -38,7 +39,7 @@ const WAVES := [
 const LOOP_FROM := 3
 const PER_LOOP := 8
 ## 병과: guns는 [무기, 부착물 빌드] 후보(-1이면 원래 로드아웃), speed와 health는 배율,
-## throws는 수류탄을 던지는 버릇(없으면 난이도대로), frags는 들고 나오는 수.
+## throws는 수류탄을 던지는 버릇(없으면 난이도대로), frags는 들고 나오는 수, look은 남에게 보이는 모습.
 const KINDS := {
 	"scout": {"guns": [[4, 0], [1, 0]], "speed": 1.05, "health": 0.7},
 	"soldier": {"guns": [[-1, 0]], "speed": 1.0, "health": 1.0},
@@ -46,8 +47,10 @@ const KINDS := {
 	"marksman": {"guns": [[3, 0], [6, 0]], "speed": 1.0, "health": 0.9},
 	"grenadier": {"guns": [[1, 0], [0, 0]], "speed": 1.0, "health": 1.0, "throws": 2.5, "frags": 4},
 	"blade": {"guns": [[5, 0]], "speed": 1.3, "health": 0.6},
-	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2},
-	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 5.5},
+	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2,
+		"look": Protocol.Look.HEAVY},
+	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 5.5,
+		"look": Protocol.Look.BOSS},
 }
 ## 병과의 체력 배율이 곱해지는 값. 규칙의 체력(health)은 지키는 쪽에만 쓴다: 셋이서 여럿을 막는다.
 const ENEMY_HEALTH := 100.0
@@ -211,6 +214,7 @@ func _arm(entry: Participant, kind: String) -> void:
 		entry.base_speed = player.speed_scale
 		entry.base_frags = player.frags_per_life
 	entry.boss = kind == "boss"
+	entry.look = int(values.get("look", Protocol.Look.PLAIN))
 	entry.primary = _gun(values["guns"], entry.chosen())
 	entry.max_health = ENEMY_HEALTH * float(values["health"]) * (FRAIL if level == "easy" else 1.0)
 	player.speed_scale = entry.base_speed * float(values["speed"])

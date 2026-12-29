@@ -19,7 +19,7 @@ const TABS := {
 		Settings.UI_SCALE, "auto_full", "fps_cap", "vsync", Settings.SHOW_FPS],
 	"audio": ["audio/master", "audio/effects", "audio/voice", "audio/music", Mixer.SMALL_KEY],
 	"hud": ["crosshair_shape", "crosshair_color", "crosshair_size", "crosshair_width",
-		"crosshair_dot", "palette", "calm_flashes", "camera_shake", "hints"],
+		"crosshair_dot", "damage_numbers", "palette", "calm_flashes", "camera_shake", "hints"],
 }
 
 
