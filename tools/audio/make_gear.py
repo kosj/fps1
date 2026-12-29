@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""총을 다루는 소리를 만든다: 탄창, 노리쇠, 덮개, 탄띠, 산탄, 무기 꺼내기, 조준, 빈 총, 남은 탄 신호, 다침, 수류탄 튐.
+"""총을 다루는 소리를 만든다: 탄창, 노리쇠, 덮개, 탄띠, 산탄, 무기 꺼내기, 조준, 빈 총, 남은 탄 신호, 다침, 수류탄 튐, 탄피.
 
   python3 tools/audio/make_gear.py <라이브러리>/"Master Tracks" <VARCO 원본 폴더> game/audio/sfx [이름...]
 
@@ -111,6 +111,22 @@ GEAR = {
                 "hit": 0.0, "body": -20, "level": -20},
     "bounce_3": {"layers": [["#bounce_1", 0.0, 0.12, 0.0, 0, 1.12], ["#bounce_1", 0.02, 0.10, 0.065, -7, 1.2]],
                  "hit": 0.0, "body": -14, "level": -23},
+    # 내 총이 뱉은 탄피가 떨어지는 소리(casings.gd): 콘크리트와 쇠, 나무, 흙과 눈. 원본의 쇳소리가 10 kHz 위라 조금
+    # 느리게 돌려 소총 탄피의 크기로 낮췄다. 흙에서는 한 번만 툭 하고 만다. 아주 작게 나므로 quality(기본 3)를 낮췄다.
+    "casing_hard_1": {"layers": [["@casing_hard_2", 3.111, 0.56, 0.0, 0, 0.70]], "hit": 0.0, "body": -20, "level": -26,
+                      "quality": 0},
+    "casing_hard_2": {"layers": [["@casing_hard_3", 0.058, 0.62, 0.0, 0, 0.76]], "hit": 0.0, "body": -20, "level": -26,
+                      "quality": 0},
+    "casing_hard_3": {"layers": [["@casing_hard_3", 7.401, 0.50, 0.0, 0, 0.70]], "hit": 0.0, "body": -20, "level": -26,
+                      "quality": 0},
+    "casing_wood_1": {"layers": [["@casing_hard_2", 0.055, 0.40, 0.0, 0, 0.78]], "hit": 0.0, "body": -8, "level": -26,
+                      "quality": 0},
+    "casing_wood_2": {"layers": [["@casing_hard_5", 0.055, 0.32, 0.0, 0, 0.78]], "hit": 0.0, "body": -8, "level": -26,
+                      "quality": 0},
+    "casing_soft_1": {"layers": [["@casing_soft_4", 3.183, 0.13, 0.0, 0, 0.72]], "hit": 0.0, "body": -4, "level": -30,
+                      "low": 6500, "quality": 0},
+    "casing_soft_2": {"layers": [["@casing_soft_1", 3.341, 0.12, 0.0, 0, 0.72]], "hit": 0.0, "body": -4, "level": -30,
+                      "low": 6500, "quality": 0},
 }
 # 다친 소리의 다른 두 가지: 흙에 박히는 소리와 장비 소리를 hurt.ogg의 대역에 맞춘 것. [원본, 시작 초]
 HURTS = {"hurt_2": [["@dirt_thud_5", 1.76], ["@gear_fall_5", 1.74]],
@@ -174,7 +190,7 @@ def main():
     only = set(sys.argv[4:])
     for name, row in GEAR.items():
         if not only or name in only:
-            save(gear(folders, row), folders[2] / (name + ".ogg"))
+            save(gear(folders, row), folders[2] / (name + ".ogg"), row.get("quality", 3))
     for name, rows in HURTS.items():
         if not only or name in only:
             save(hurt(folders, rows), folders[2] / (name + ".ogg"))

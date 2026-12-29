@@ -9,7 +9,7 @@ const NEW := -1
 ## 소리가 끝날 때까지 이만큼(dB) 작아지는 것으로 본다. 거의 끝난 소리부터 끊으려는 어림값이다.
 const FADE := 45.0
 ## 한 사람이 같은 종류로 동시에 낼 수 있는 수. 적지 않은 종류는 한도가 없다.
-const CAPS := {"shot": 3, "far": 3, "room": 1, "reload": 2}
+const CAPS := {"shot": 3, "far": 3, "room": 1, "reload": 2, "casing": 2}
 ## 좌우를 이보다 세게 벌린다(1이면 오른쪽 끝의 소리도 왼쪽 귀에 6 dB 작게만 들린다).
 const PANNING := 1.5
 

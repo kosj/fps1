@@ -98,15 +98,18 @@ func _hands(key: String, sound: AudioStream) -> void:
 		WorldSound.wobble(row["wobble"]), {"rank": int(row.get("rank", _rank())), "kind": key})
 
 
-## 총소리. quiet는 소음기: 작은 소리가 가까이서만 들린다.
+## 총소리. quiet는 소음기: 총마다 다른 작은 소리가 가까이서만 들린다.
 func shot(quiet: bool) -> void:
-	var name := "quiet" if quiet else Table.shot_set(_data)
+	var name := Table.shot_set(_data)
 	if name.is_empty():
 		swing()
 		return
+	var row := Table.quiet(_data) if quiet else []
+	if quiet:
+		name = row[0]
 	var gun := Table.gun(_data)
 	_fired[gun] = int(_fired.get(gun, 0)) + 1
-	WorldSound.shot(self, name, global_position + CHEST, ally)
+	WorldSound.shot(self, name, global_position + CHEST, ally, row)
 	if _data.get("cycle_sound") != null:
 		_cycle_left = CYCLE_DELAY
 

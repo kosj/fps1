@@ -41,6 +41,7 @@ const SUITES := {
 	"audio_gate": preload("res://tests/test_audio_gate.gd"),
 	"din": preload("res://tests/test_din.gd"),
 	"callouts": preload("res://tests/test_callouts.gd"),
+	"casings": preload("res://tests/test_casings.gd"),
 	"audio": preload("res://tests/test_audio.gd"),
 	"custom": preload("res://tests/test_custom.gd"),
 	"match_flow": preload("res://tests/test_match_flow.gd"),

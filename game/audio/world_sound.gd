@@ -100,8 +100,10 @@ static func _far_share(from: Node, point: Vector3, more: float, fade: Vector2) -
 
 
 ## 다른 사람의 총소리. 가까우면 날카로운 소리, 멀면 울리는 소리, 그 사이는 섞는다. from은 쏜 사람의
-## 노드(사람마다 자리의 한도가 있다). ally는 우리 편.
-static func shot(from: Node, name: String, point: Vector3, ally := false) -> void:
+## 노드(사람마다 자리의 한도가 있다). ally는 우리 편. quiet는 소음기를 단 총의 Table.QUIET 줄(크기와 높낮이).
+static func shot(
+	from: Node, name: String, point: Vector3, ally := false, quiet: Array = []
+) -> void:
 	if not _heard(from) or not Table.SHOTS.has(name):
 		return
 	var row: Dictionary = Table.SHOTS[name]
@@ -109,8 +111,13 @@ static func shot(from: Node, name: String, point: Vector3, ally := false) -> voi
 	var note := {"rank": Table.RANK_ALLY if ally else Table.RANK_SHOT, "kind": "shot",
 		"hidden": hidden_share(from, point)}
 	if str(row["far"]).is_empty():
-		play(from, _pick_shot(name, row, false), point, Table.QUIET_RANGE, row["db"] + side,
-			wobble(0.03), note)
+		var db: float = row["db"] + side
+		var pitch_of_gun := 1.0
+		if quiet.size() == 4:
+			db += float(quiet[2])
+			pitch_of_gun = quiet[3]
+		play(from, _pick_shot(name, row, false), point, Table.QUIET_RANGE, db,
+			pitch_of_gun * wobble(0.03), note)
 		return
 	var mix := _far_share(from, point, WALL_DISTANCE * float(note["hidden"]), Table.CROSSFADE)
 	var pitch := wobble(0.03)

@@ -31,7 +31,7 @@ FILES = [
     ("sfx/back_shot_", -25.0, -19.5, 4), ("sfx/back_step", -25.5, -22.5, 15),
     ("sfx/far_explosion", -19.0, -17.0, 5), ("sfx/far_", -21.0, -16.5, 20), ("sfx/tail_", -16.0, -12.0, 40), ("sfx/room_", -24.0, -16.5, 20),
     ("sfx/rl_", -27.0, -18.5, 260), ("sfx/pouch", -30.0, -28.0, 200), ("sfx/grip", -30.0, -28.0, 60),
-    ("sfx/aim_", -32.0, -29.0, 80), ("sfx/equip", -27.0, -22.5, 260),
+    ("sfx/casing_soft", -31.0, -29.0, 15), ("sfx/casing_", -27.0, -25.0, 15), ("sfx/aim_", -32.0, -29.0, 80), ("sfx/equip", -27.0, -22.5, 260),
     ("sfx/step_dull", -29.5, -27.5, 30), ("sfx/step_", -25.0, -22.0, 15),
     ("sfx/impact_", -21.5, -18.0, 15), ("sfx/near_miss", -20.0, -18.0, 80),
     ("sfx/fall_", -20.0, -18.0, 30), ("sfx/amb_", -21.5, -18.5, 9999),
@@ -61,12 +61,14 @@ HEARD = {
     "own_auto_smg": -21.1, "own_dmr": -25.2, "own_last_rounds": -24.8, "own_lmg": -26.8, "own_pistol": -26.0,
     "own_revolver": -25.2, "enemy_revolver_10": -34.2, "enemy_revolver_60": -47.3,
     "reload_revolver_empty": -34.8, "reload_revolver_partial": -34.7,
-    "own_quiet": -36.4, "own_rifle": -28.9, "own_shotgun": -23.8, "own_smg": -29.9, "own_sniper": -21.2,
+    "own_quiet_dmr": -32.8, "own_quiet_lmg": -33.5, "own_quiet_rifle": -35.5, "own_quiet_shotgun": -31.6,
+    "own_quiet_smg": -36.2, "own_quiet_sniper": -29.6, "own_rifle": -28.9, "own_shotgun": -23.8, "own_smg": -29.9, "own_sniper": -21.2,
     # 남의 총
     "ally_rifle_10": -39.3, "dmr_back_10": -36.7, "dmr_front_10": -32.9, "enemy_auto_rifle_10": -27.9,
     "enemy_dmr_10": -34.0, "enemy_dmr_60": -46.8, "enemy_lmg_10": -33.9, "enemy_lmg_60": -46.2,
-    "enemy_pistol_10": -35.5, "enemy_pistol_60": -48.8, "enemy_quiet_10": -43.9, "enemy_quiet_20": -55.3,
-    "enemy_quiet_5": -35.9, "enemy_rifle_10": -35.4, "enemy_rifle_20": -40.4, "enemy_rifle_30": -42.3,
+    "enemy_pistol_10": -35.5, "enemy_pistol_60": -48.8, "enemy_quiet_rifle_10": -43.5,
+    "enemy_quiet_rifle_20": -54.7, "enemy_quiet_rifle_5": -35.4, "enemy_quiet_smg_10": -44.1,
+    "enemy_quiet_sniper_10": -40.1, "enemy_rifle_10": -35.4, "enemy_rifle_20": -40.4, "enemy_rifle_30": -42.3,
     "enemy_rifle_39": -44.1, "enemy_rifle_41": -44.6, "enemy_rifle_5": -30.9, "enemy_rifle_60": -47.8,
     "enemy_rifle_90": -51.7, "enemy_rifle_corner_10": -38.5, "enemy_rifle_right_10": -36.0,
     "enemy_rifle_wall_10": -42.5, "enemy_shotgun_10": -33.6, "enemy_shotgun_60": -46.2, "enemy_smg_10": -36.6,
@@ -78,7 +80,7 @@ HEARD = {
     "enemy_reload_smg_4": -37.3, "enemy_reload_sniper_4": -36.9, "enemy_slide_5": -32.4,
     "enemy_swing_3": -33.6, "equip_dmr": -36.3, "equip_knife": -37.4, "equip_lmg": -34.2,
     "equip_pistol": -37.5, "equip_rifle": -36.2, "equip_shotgun": -34.1, "equip_smg": -37.4,
-    "equip_sniper": -34.2, "own_step": -41.4, "reload_dmr_empty": -30.6, "reload_dmr_partial": -33.2,
+    "equip_sniper": -34.2, "own_step": -41.4, "own_casing_hard": -40.9, "own_casing_soft": -45.2, "own_casing_wood": -41.3, "reload_dmr_empty": -30.6, "reload_dmr_partial": -33.2,
     "reload_lmg_empty": -29.4, "reload_lmg_partial": -30.2, "reload_pistol_empty": -31.6,
     "reload_pistol_partial": -34.5, "reload_rifle_empty": -30.2, "reload_rifle_partial": -33.2,
     "reload_shotgun_empty": -29.1, "reload_shotgun_partial": -29.5, "reload_smg_empty": -30.4,
@@ -139,7 +141,8 @@ STEP_DOWN = 0.4
 # 거리를 귀로 알 수 있으려면 이 차례로 작아져야 한다.
 ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["own_auto_rifle", "enemy_auto_rifle_10"],
-         ["step_5", "step_10", "step_15"], ["enemy_quiet_5", "enemy_quiet_10", "enemy_quiet_20"],
+         ["step_5", "step_10", "step_15"], ["enemy_quiet_rifle_5", "enemy_quiet_rifle_10", "enemy_quiet_rifle_20"],
+         ["own_rifle", "own_quiet_rifle"], ["own_sniper", "own_quiet_sniper"], ["own_smg", "own_quiet_smg"],
          ["step_5", "step_walk_5"], ["step_5", "step_ally_5"], ["step_10", "step_wall_10"],
          ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
          ["explosion_8", "airstrike_20"], ["explosion_8", "explosion_40", "explosion_60"],
@@ -152,6 +155,8 @@ RELOAD_LATE = 50
 SMOOTH_FRAME = 40
 GUNS = ("rifle", "smg", "lmg", "dmr", "pistol", "revolver", "shotgun", "sniper")
 GUNS_APART = 3.5
+FAR_APART = 2.2
+QUIET_APART = 4.5
 SIDES_APART = 3.0
 ROOMS_APART = 3.0
 # 산탄총은 쏜 뒤 0.2초부터 펌프 소리가 울림을 덮어 울림의 크기로는 가를 수 없다. 대신 음색이 이만큼 달라야 한다
@@ -339,7 +344,20 @@ def check_guns():
     apart, one, two = min((unlike(tones[a], tones[b]), a, b)
                           for i, a in enumerate(GUNS) for b in GUNS[i + 1:])
     print("the two most alike guns: %s and %s, %.1f dB apart" % (one, two, apart))
-    return [] if apart >= GUNS_APART else ["%s and %s sound alike (%.1f dB)" % (one, two, apart)]
+    problems = [] if apart >= GUNS_APART else ["%s and %s sound alike (%.1f dB)" % (one, two, apart)]
+    # 멀리서는 far_ 파일만, 소음기를 달면 shot_quiet_ 파일만 들린다. 거기서도 총이 갈려야 한다.
+    for start, least in (("far_", FAR_APART), ("shot_quiet_", QUIET_APART)):
+        rows = {}
+        for path in sorted((ROOT / "sfx").glob(start + "*.ogg")):
+            if "explosion" not in path.stem:
+                rows.setdefault(re.sub(r"_\d$", "", path.stem), []).append(octaves(read(path)))
+        rows = {name: np.mean(made, axis=0) for name, made in rows.items()}
+        apart, one, two = min((float(np.sqrt(((rows[a] - rows[b]) ** 2).mean())), a, b)
+                              for a in rows for b in rows if a < b)
+        print("the two most alike %s* sounds: %s and %s, %.1f dB apart" % (start, one, two, apart))
+        if apart < least:
+            problems.append("%s and %s sound alike (%.1f dB)" % (one, two, apart))
+    return problems
 
 
 def shot_curves():
