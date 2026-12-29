@@ -2,7 +2,7 @@ extends CanvasLayer
 ## 경기 중에 조작이 멈추면 뜨는 화면. 두 가지다.
 ## - 아직 시작 전(마우스를 못 잡았거나 결과 화면 다음): CLICK TO PLAY. 방식과 맵, 이기는 법, 주요 키를
 ##   보이고 아무 데나 누르면 시작한다.
-## - 그 밖(Esc, 일시 정지 단추): PAUSED. 왼쪽에 할 일, 오른쪽에 조작법·로드아웃·설정.
+## - 그 밖(Esc, 일시 정지 단추): PAUSED. 왼쪽에 할 일, 오른쪽에 이 판(이기는 법과 점수판)·조작법·로드아웃·설정.
 ## 결과 화면(hud/result_screen.gd)의 단추도 여기서 듣는다: 로드아웃을 고르면 이 화면이 그 위에 뜬다.
 ## 네트워크 대전은 멈추지 않으므로 화면만 가리고 조작을 쉰다. 설정은 바꾸는 대로 내 플레이어에 적용한다.
 
@@ -22,6 +22,7 @@ const LoadoutView := preload("res://game/ui/menu/loadout_view.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
 const SettingsSection := preload("res://game/ui/menu/settings_section.gd")
 const ControlsHelp := preload("res://game/ui/menu/controls_help.gd")
+const MatchPage := preload("res://game/ui/menu/match_page.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const ProposeSection := preload("res://game/ui/menu/propose_section.gd")
 const LiveSettings := preload("res://game/ui/menu/live_settings.gd")
@@ -36,7 +37,7 @@ const GRACE := 0.6
 const CAPTURE_TIME := 2.4
 const CAPTURE_EVERY := 0.3
 const TABS := [
-	["controls", "CONTROLS"], ["loadout", "LOADOUT"], ["settings", "SETTINGS"],
+	["match", "MATCH"], ["controls", "CONTROLS"], ["loadout", "LOADOUT"], ["settings", "SETTINGS"],
 ]
 const LEAVE := "LEAVE MATCH"
 const LEAVE_SURE := "SURE? LEAVE"
@@ -54,6 +55,10 @@ var choose_primary := Callable()
 var custom_rules := Callable()
 ## 다음 판의 규칙 코드를 서버에 제안하는 함수. 접속했을 때만 있고, 그때 PROPOSE 탭이 생긴다.
 var propose := Callable()
+## 지금의 순위를 돌려주는 함수(match_view.gd의 standings).
+var standings := Callable()
+## 우리 편 한 사람의 신호를 끄거나 다시 듣는 함수. 접속했을 때만 있다.
+var mute := Callable()
 ## 봇과 놀며 기다리는 공용 서버(ONLINE 판의 BOT MATCH WHILE YOU WAIT). 기다리지 않으면 null.
 var waited_server: ServerProbe
 var resume_button: Button
@@ -74,6 +79,8 @@ var _capture_left := 0.0
 var _capture_next := 0.0
 ## 결과 화면에서 LOADOUT을 눌러 연 상태.
 var _opened := false
+## 신호를 끈 사람(match_page.gd).
+var _muted := {}
 ## 공용 서버가 깨어났다고 알렸는지.
 var _told := false
 
@@ -181,7 +188,7 @@ func _on_visibility_changed() -> void:
 	if player != null and player.hud != null:
 		player.hud.behind_menu = visible
 	if visible:
-		_tab = "loadout" if _opened else "controls"
+		_tab = "loadout" if _opened else str(_first_tabs()[0][0])
 		_build()
 	elif _root != null:
 		remove_child(_root)
@@ -383,7 +390,8 @@ func _actions(side: float, tall: bool) -> Control:
 	var tabs: BoxContainer = UiStyle.row(2) if tall else UiStyle.column(2)
 	list.add_child(tabs)
 	var group := ButtonGroup.new()
-	for tab: Array in TABS + ([["propose", "PROPOSE"]] if _may_propose() else []):
+	var names := _first_tabs() + ([["propose", "PROPOSE"]] if _may_propose() else [])
+	for tab: Array in names:
 		var button := Button.new()
 		button.text = tab[1]
 		button.theme_type_variation = "TabButton" if tall or short else "NavButton"
@@ -394,6 +402,8 @@ func _actions(side: float, tall: bool) -> Control:
 		button.custom_minimum_size.y = UiScreen.tap(40.0)
 		button.pressed.connect(show_tab.bind(tab[0]))
 		tabs.add_child(button)
+		if tall and names.size() > 4:
+			MenuKit.tighten(button)
 		_tabs[tab[0]] = button
 	var last: BoxContainer = UiStyle.row(8) if tall else UiStyle.column(6)
 	last.size_flags_vertical = Control.SIZE_EXPAND_FILL if not tall else Control.SIZE_FILL
@@ -450,7 +460,12 @@ func _leave_button() -> Button:
 	return leave
 
 
-## 오른쪽 판을 바꾼다(controls, loadout, settings).
+## 사격장에는 순위가 없다.
+func _first_tabs() -> Array:
+	return TABS if _info().has("mode") else TABS.slice(1)
+
+
+## 오른쪽 판을 바꾼다(match, controls, loadout, settings).
 func show_tab(tab: String) -> void:
 	_tab = tab
 	if _content == null or _built_briefing:
@@ -459,6 +474,11 @@ func show_tab(tab: String) -> void:
 	MenuKit.clear(_content)
 	_settings = null
 	match tab:
+		"match":
+			var page := MatchPage.new(_canvas, _room, _info(), _standings)
+			page.mute = mute
+			page.muted = _muted
+			_content.add_child(page)
 		"loadout":
 			var player = _player()
 			var held: int = player.primary if player != null else Armory.DEFAULT_PRIMARY
@@ -477,6 +497,13 @@ func show_tab(tab: String) -> void:
 			_content.add_child(ProposeSection.new(_room, _next_state, propose))
 		_:
 			_content.add_child(ControlsHelp.new(_canvas, _room, _touch()))
+
+
+func _standings() -> Dictionary:
+	var now: Dictionary = standings.call() if standings.is_valid() else {}
+	if not now.is_empty() and _info().has("own"):
+		now["totals"] = [_info()["own"], _info()["other"]]
+	return now
 
 
 ## 지금 열려 있는 판의 내용.

@@ -358,8 +358,10 @@ func _add_pause_menu() -> void:
 	_pause.menu_requested.connect(_return_to_menu)
 	_pause.colors_changed.connect(_recolor_avatars)
 	_pause.custom_rules = func(): return _rules.custom if _rules.custom.custom else null
+	_pause.standings = _view.standings
 	if mode == Mode.CLIENT:
 		_pause.propose = _propose
+		_pause.mute = $TeamRadio.hush
 	add_child(_pause)
 
 

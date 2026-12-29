@@ -236,7 +236,7 @@ func show_zones(parent: Node, hud, map: Node, states: Array) -> void:
 		_announce_zones(states)
 	while _markers.size() < zones.size():
 		var zone: Array = zones[_markers.size()]
-		var marker := ZoneMarker.new(str(zone[0]))
+		var marker := ZoneMarker.new()
 		marker.position = zone[1]
 		parent.add_child(marker)
 		_markers.append(marker)
@@ -490,17 +490,33 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 	_own_id = own_id
 	_check_own_row(rows, own_id)
 	var shown := (force and not _death_focus()) or Input.is_action_pressed("scoreboard")
-	var lines: Array = []
-	if shown:
-		for row: Array in rows:
-			var id := int(row[0])
-			var player_name := str(names.get(id, name_of(id, -1)))
-			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
-				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row), MatchScore.row_ping(row), MatchScore.row_badge(row)])
+	var lines := _score_lines() if shown else []
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
+
+
+## 지금의 순위(일시 정지 화면의 MATCH). friends는 신호를 끌 수 있는 접속한 우리 편 [번호, 이름].
+func standings() -> Dictionary:
+	if _rows.is_empty():
+		return {}
+	var friends: Array = []
+	for row: Array in _rows:
+		if int(row[0]) != _own_id and int(row[1]) == own_team and not bool(row[4]) and not is_solo():
+			friends.append([int(row[0]), str(names.get(int(row[0]), ""))])
+	return {"lines": _score_lines(), "team": own_team, "solo": is_solo(), "friends": friends,
+		"objective": MatchScore.objective_title(_current_mode(_kill_confirmed))}
+
+
+func _score_lines() -> Array:
+	var lines: Array = []
+	for row: Array in _rows:
+		var id := int(row[0])
+		var player_name := str(names.get(id, name_of(id, -1)))
+		lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == _own_id,
+			bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
+			MatchScore.row_assists(row), MatchScore.row_ping(row), MatchScore.row_badge(row)])
+	return lines
 
 
 ## 점수판의 내 줄에서 오른 것에 경험치를 준다: 도움, 점령전의 점령 수, 감염에서 버틴 시간(목표 칸).
