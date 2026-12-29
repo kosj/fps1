@@ -70,13 +70,13 @@ static func _frame(size: Vector3, style: int) -> Sculpt:
 			var step := size.y / 4.0
 			for index in 4:
 				var slat := Vector3(0.0, -half.y + step * (index + 0.5), deep)
-				work.plate(turn * slat, Vector3(span, step - 0.055, PROUD), Color.WHITE, turn)
+				work.plate(turn * slat, Vector3(span, step * 0.52, PROUD), Color.WHITE, turn)
 	# 뚜껑: 가장자리 둘과 가로지르는 널 둘
 	var lay := Basis(Vector3.RIGHT, -PI * 0.5)
 	var lid := half.y - PROUD * 0.5 - 0.002
 	for index in 4:
 		var share := (index / 3.0 - 0.5) if style == 1 else ((index + 0.5) / 4.0 - 0.5)
-		var wide := 0.13 if style == 1 else size.z / 4.0 - 0.04
+		var wide := 0.13 if style == 1 else size.z * 0.14
 		var z := share * (size.z - (wide if style == 1 else 0.0))
 		var board := Vector3(size.x - POST * 0.1, wide, PROUD)
 		work.plate(Vector3(0.0, lid, z), board, Color.WHITE, lay)

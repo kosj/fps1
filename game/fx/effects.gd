@@ -14,8 +14,8 @@ const SCORCH_TIME := 25.0
 const SMOKE_COLOR := Color(0.62, 0.56, 0.50)
 ## 터진 자리에 깔리는 옅은 재.
 const ASH := Color(0.80, 0.77, 0.72)
-## 불덩이의 네 갈래(위로 하나, 옆으로 셋)가 뻗는 정도.
-const LOBES: Array[float] = [1.0, 0.85, 0.35, 0.6]
+## 불덩이의 네 갈래(위로 하나, 옆으로 셋)가 뻗는 정도. 끝의 0은 가운데에 남는 덩이다.
+const LOBES: Array[float] = [0.85, 0.9, 0.35, 0.6, 0.0]
 ## 튀어 나가는 잔해가 끌고 가는 연기: 줄기 수, 줄기마다의 덩이 수, 덩이 사이의 시간(초).
 const TRAILS := 6
 const TRAIL_PUFFS := 13
@@ -246,19 +246,19 @@ static func _blast(parent: Node, hub: FxHub, point: Vector3, size: float) -> voi
 	_trails(hub, at, size, share)
 	if ground[1]:
 		_ground_burst(hub, ground[0], color, size, share)
-	# 불덩이는 공이 아니라 크기가 다른 네 갈래로 터진다: 하나는 위로, 셋은 옆으로.
+	# 불덩이는 공이 아니라 크기가 다른 네 갈래로 터진다: 하나는 위로, 셋은 옆으로. 다섯째 덩이는 속을 메운다.
 	var spun := randf() * TAU
-	for index in ceili(11 * share):
-		var lobe := index % 4
+	for index in ceili(12 * share):
+		var lobe := index % LOBES.size()
 		var reach: float = LOBES[lobe]
 		var way := Vector3.UP
 		if lobe > 0:
 			way = Vector3(1.0, 0.35, 0.0).rotated(Vector3.UP, spun + TAU * lobe / 3.0)
 		hub.emit(
-			at + way * 0.5 * reach * size + _scatter(0.15 * size),
-			way * 6.4 * reach * size + _scatter(1.6 * size) + Vector3.UP * 1.8 * size,
+			at + way * 0.5 * reach * size + _scatter(0.3 * size),
+			way * 5.2 * reach * size + _scatter(1.6 * size) + Vector3.UP * 1.8 * size,
 			Vector2(randf_range(0.0, 0.05), randf_range(0.45, 0.85)),
-			Vector2(0.75, lerpf(0.9, 2.3, reach) * randf_range(0.85, 1.15)) * size,
+			Vector2(0.75, lerpf(1.3, 2.3, reach) * randf_range(0.8, 1.2)) * size,
 			Vector2i(FxHub.FIRE, 8), Color(0.36, 0.31, 0.27, 1.0),
 			Vector3(-0.5, 5.0, randf_range(-1.0, 1.0)), 1.35
 		)
