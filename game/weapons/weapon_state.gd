@@ -67,6 +67,8 @@ func try_fire() -> bool:
 	cancel_reload()
 	ammo -= 1
 	cooldown += data.fire_interval
+	# 잠깐 쉬었다 쏘면 반동 순서도 쉰 만큼 뒤로 물러난다. 끊어 쏘기가 다 쉬었을 때만 이득이 되지 않게 한다.
+	shot_index = roundi(shot_index * _kept())
 	last_kick = kick_at(data, shot_index)
 	shot_index += 1
 	since_last_shot = 0.0
@@ -105,9 +107,13 @@ func cancel_reload() -> void:
 
 ## 이어 쏜 만큼 벌어진 정도(0~BLOOM_SHOTS). 쏘기를 멈추면 반동 순서가 처음으로 돌아올 때까지 고르게 준다.
 func bloom() -> float:
+	return minf(shot_index, BLOOM_SHOTS) * _kept()
+
+
+## 이어 쏜 것이 아직 남은 몫: 연사하는 동안은 1, 멈추면 recoil_reset_time에 0이 된다.
+func _kept() -> float:
 	var rest := maxf(data.recoil_reset_time - data.fire_interval * BLOOM_KEPT, 0.01)
-	var kept := clampf((data.recoil_reset_time - since_last_shot) / rest, 0.0, 1.0)
-	return minf(shot_index, BLOOM_SHOTS) * kept
+	return clampf((data.recoil_reset_time - since_last_shot) / rest, 0.0, 1.0)
 
 
 ## 이번 발의 퍼짐에 쓸 난수. 서버와 클라이언트가 같은 값(입력 번호)을 주면 같은 자리에 박힌다.
