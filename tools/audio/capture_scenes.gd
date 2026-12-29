@@ -25,7 +25,7 @@ const FAR_SHOOTERS := [
 ## 소음기를 다는 총(attachments.gd). 주무기만 단다.
 const SUPPRESSED := ["rifle", "smg", "lmg", "dmr", "shotgun", "sniper"]
 ## 상황 묶음의 이름. run()에 일부만 넘길 수 있다.
-const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "reloads", "world",
+const PARTS := ["own_guns", "other_guns", "rear", "rooms", "bodies", "mouths", "reloads", "world",
 	"interface", "voices", "duck", "beds", "crowd", "fight", "small", "menu"]
 
 
@@ -250,6 +250,20 @@ func _bodies() -> void:
 		await _grab("enemy_equip_%s_5" % gun, func() -> void: hands.call("_hands", "equip",
 			WorldSound.stream(Table.SFX + str(Table.GEAR[gun]["equip"]) + ".ogg")), 1.3)
 	_avatar.position = Vector3(0.0, 0.0, 200.0)
+
+
+## 사람의 목소리: 맞은 적의 신음과 비명, 우리 편이 외치는 말, 내 신음. 세 목소리의 변형을 다 들려준다.
+func _mouths() -> void:
+	for row: Array in [["cry", "hurt", 5], ["cry", "hurt", 15], ["cry", "death", 5], ["cry", "death", 15],
+			["call", "reload", 8], ["call", "reload", 25], ["call", "grenade", 8], ["call", "down", 8],
+			["own_cry", "hurt", 0]]:
+		var count := Table.VOICES.size() * int(Table.LINES[row[1]])
+		var said := [0]
+		var gap := 1.8 if row[1] in ["death", "reload"] else 1.0
+		await _grab("%s_%s_%d" % row, func() -> void: _repeat(count, gap, func() -> void:
+			WorldSound.speak(_scene, [said[0] % Table.VOICES.size(), 1.0], row[1], row[0],
+				Vector3(0.0, 1.55, -row[2]))
+			said[0] += 1), count * gap)
 
 
 ## 모든 총의 재장전을 처음부터 끝까지: 탄이 남았을 때와 다 비웠을 때, 그리고 4 m 앞의 적이 할 때.

@@ -27,7 +27,7 @@ PEAK_LIMIT = -1.0
 # 파일 이름의 앞머리 → (가장 작은, 가장 큰 음량, 가장 늦은 시작 ms). 먼저 맞는 줄을 쓴다.
 # 말은 센 음절이 뒤에 오기도 하므로(Revenge, Defend) 가장 큰 소리가 아니라 말이 들리기 시작하는 때를 잰다.
 FILES = [
-    ("voice/", -18.0, -16.0, 130), ("sfx/shot_quiet", -25.0, -22.5, 4), ("sfx/shot_", -23.5, -18.0, 4),
+    ("voice/people/", -20.5, -18.5, 130), ("voice/", -18.0, -16.0, 130), ("sfx/shot_quiet", -25.0, -22.5, 4), ("sfx/shot_", -23.5, -18.0, 4),
     ("sfx/back_shot_", -25.0, -19.5, 4), ("sfx/back_step", -25.5, -22.5, 15),
     ("sfx/far_explosion", -19.0, -17.0, 5), ("sfx/far_", -21.0, -16.5, 20), ("sfx/tail_", -16.0, -12.0, 40), ("sfx/room_", -24.0, -16.5, 20),
     ("sfx/rl_", -27.0, -18.5, 260), ("sfx/pouch", -30.0, -28.0, 200), ("sfx/grip", -30.0, -28.0, 60),
@@ -87,6 +87,9 @@ HEARD = {
     "reload_smg_partial": -34.1, "reload_sniper_empty": -32.2, "reload_sniper_partial": -34.3,
     "step_10": -41.6, "step_15": -47.5, "step_5": -34.8, "step_ally_5": -41.5, "step_back_5": -37.2,
     "step_front_5": -34.1, "step_walk_5": -41.4, "step_wall_10": -47.0,
+    # 사람의 목소리
+    "call_down_8": -33.8, "call_grenade_8": -34.0, "call_reload_25": -54.6, "call_reload_8": -33.9,
+    "cry_death_15": -46.3, "cry_death_5": -32.3, "cry_hurt_15": -47.3, "cry_hurt_5": -33.3, "own_cry_hurt_0": -37.7,
     # 맵
     "airstrike_20": -23.6, "bounce_5": -35.9, "crowd_20": -17.2, "crowd_32": -15.7, "crowd_blast": -18.6,
     "explosion_8": -18.2, "explosion_roofed_8": -16.9, "flashbang_8": -26.0, "impact_10": -39.1,
@@ -147,6 +150,8 @@ ORDER = [["enemy_rifle_%d" % away for away in (5, 10, 20, 30, 41, 60, 90)],
          ["enemy_rifle_10", "enemy_rifle_corner_10", "enemy_rifle_wall_10"], ["enemy_rifle_10", "ally_rifle_10"],
          ["explosion_8", "airstrike_20"], ["explosion_8", "explosion_40", "explosion_60"],
          ["explosion_8", "explosion_wall_12"], ["small_step_10", "step_10"], ["own_auto_rifle", "small_own_auto_rifle"]]
+ORDER += [["cry_hurt_5", "cry_hurt_15"], ["cry_death_5", "cry_death_15"], ["call_reload_8", "call_reload_25"],
+          ["enemy_rifle_5", "cry_death_5"], ["player_hurt", "own_cry_hurt_0"], ["voice_grenade", "call_reload_8"]]
 ORDER += [["enemy_%s_%d" % (key, away) for away in (5, 12)] for key in ("pin", "throw", "vault", "jump", "flesh")]
 
 

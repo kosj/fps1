@@ -1,4 +1,6 @@
-# 아나운서 음성
+# 목소리
+
+## 아나운서
 
 VARCO Sound 음성 합성(varco_text_to_speech, 목소리 David)으로 여러 줄을 한 번에 읽힌 뒤, `tools/audio/make_voice.py`가
 줄마다 자르고 다듬었다. 차분한 교신(BATCHES)은 높이의 가운데를 98 Hz로 맞추고 오르내림을 4분의 3으로 줄였다.
@@ -15,6 +17,7 @@ Fury를 fairy로 듣는다). 원본 ID는 `tools/audio/SOURCES.md`에 있다.
 | start_hp | Go! Take the hardpoint! | 하드포인트 시작 |
 | start_ffa | Free for all! Trust no one! | 개인전 시작 |
 | start_gun | Gun game! New kill, new weapon! | 건 게임 시작 |
+| start_bomb | One life each! Plant the bomb, or stop them! | 폭탄전 시작 |
 | start_surv | Hold your ground! Survive! | 생존 시작 |
 | victory | Victory! Outstanding work! | 이김 |
 | defeat | Defeat. We'll take the next one. | 짐 |
@@ -50,6 +53,8 @@ Fury를 fairy로 듣는다). 원본 ID는 `tools/audio/SOURCES.md`에 있다.
 | uav_ready | UAV ready. | UAV를 얻음 |
 | counter_uav_ready | Counter UAV ready. | 카운터 UAV를 얻음 |
 | airstrike_ready | Airstrike ready. | 공습을 얻음 |
+| resupply_ready | Resupply ready. | 보급을 얻음 |
+| carpet_ready | Carpet strike ready. | 융단 폭격을 얻음 |
 | uav_friendly | Friendly UAV online. | 우리 UAV |
 | uav_enemy | Enemy UAV spotted. | 적 UAV |
 | counter_uav_friendly | Friendly counter UAV online. | 우리 카운터 UAV |
@@ -78,3 +83,18 @@ Fury를 fairy로 듣는다). 원본 ID는 `tools/audio/SOURCES.md`에 있다.
 
 자주 나오는 말은 뜻이 같은 다른 표현이 `_2`로 하나 더 있고 번갈아 쓴다(`announcer.gd`의 TAKES, 대사는
 `make_voice.py`의 표).
+
+## 싸우는 사람들 (`people/`)
+
+세 사람(a, b, c)이 저마다 신음 셋, 비명 셋, 외치는 말 다섯을 낸다. 파일 이름은 `<사람>_<말>_<번호>.ogg`다. 신음과 비명은
+사람을 녹음한 CC0 자료, 말은 VARCO Sound 음성 합성이고, `tools/audio/make_people.py`가 자르고 다듬은 뒤 사람 목소리의
+범위(높이, 포먼트, 길이)인지 잰다. 원본은 `tools/audio/SOURCES.md`에 있다. 누가 언제 입을 여는지는
+`game/audio/soldier_voice.gd`가 정한다. 신음과 비명은 누구나 내고, 말은 우리 편만 한다.
+
+| 말 | 대사 | 쓰는 때 |
+|---|---|---|
+| hurt 1~3 | (신음) | 맞음. 나도 작게 낸다 |
+| death 1~3 | (비명) | 쓰러짐. 머리에 맞으면 내지 않는다 |
+| reload 1~2 | Reloading! / Cover me, reloading! | 우리 편이 장전을 시작함 |
+| grenade_1 | Grenade out! | 우리 편이 수류탄의 핀을 뽑음 |
+| down 1~2 | Enemy down! / Got him! | 우리 편이 적을 쓰러뜨림 |
