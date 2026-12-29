@@ -59,6 +59,7 @@ const SUITES := {
 	"prediction": preload("res://tests/test_prediction.gd"),
 	"look": preload("res://tests/test_look.gd"),
 	"layout": preload("res://tests/test_layout.gd"),
+	"spawns": preload("res://tests/test_spawns.gd"),
 	"gun_motion": preload("res://tests/test_gun_motion.gd"),
 	"soldier": preload("res://tests/test_soldier.gd"),
 }

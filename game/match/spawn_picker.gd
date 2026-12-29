@@ -2,6 +2,10 @@ extends RefCounted
 ## 리스폰 위치 선택. 후보마다 점수를 매겨 가장 좋은 곳을 고른다.
 ## - 가까운 적, 적에게 보이는 자리, 방금 누가 죽은 자리, 팀원이 서 있거나 방금 쓴 자리를 피한다.
 ## - 팀이 있는 방식은 자기 진영을 쓰되, 진영이 뚫려 모두 위험하면 상대 진영의 빈 곳으로 뒤집힌다.
+## - 뒤쪽 스폰도 서쪽과 동쪽 무리로 나누어 몫을 둔다(BACK_SHARE). 한 구석에서만 나오면 그 앞이 막힌다.
+## - 갇힌 팀(최근 목숨 LIVES개의 가운데 값이 SHORT_LIFE초보다 짧다)은 두 팀의 진영을 통째로 맞바꾼다(_swapped).
+##   한 팀만 옮기면 상대가 되살아나는 자리 한가운데에 떨어지지만, 상대는 이미 우리 진영에 들어와 있으므로
+##   맞바꾸면 두 팀 모두 자기편 곁에서 나온다. 다음에 또 갇히면 다시 맞바꾼다.
 ## - 진영은 뒤쪽 스폰과 서로 다른 옆길에 있는 앞쪽 스폰 무리들(맵이 번호를 매긴다)이다. 앞쪽은 판이 자리를
 ##   잡은 뒤에만, 적이 나가는 길목에 붙어 있지 않을 때 쓴다. 한 무리의 앞이 막히면 다른 무리에서 나온다.
 ## - 어디서 나올지 외워서 기다리지 못하게, 앞쪽 무리는 쓸 때마다 점수가 깎이고 몫도 정해져 있다: 팀의
@@ -31,6 +35,11 @@ const DEATH_RADIUS := 10.0
 const DEATH_PENALTY := 12.0
 ## 상대 진영의 자리를 고를 때 깎는 점수.
 const AWAY_PENALTY := 55.0
+## 갇힌 팀: 최근 목숨 LIVES개의 가운데 값이 SHORT_LIFE초보다 짧은 팀. 상대 진영을 PINNED_AWAY만 깎고 견주어,
+## 그쪽이 나으면 진영을 맞바꾼다. 앞쪽 스폰은 더 쳐주지 않는다(길목을 잡힌 팀을 그 앞으로 보내는 셈이다).
+const LIVES := 6
+const SHORT_LIFE := 8.0
+const PINNED_AWAY := 20.0
 const LUCK := 9.0
 ## 나가는 길목(스폰이 바라보는 쪽 EXIT m 앞)에서 이 거리 안에 있는 적 하나마다 깎는 점수(셋까지).
 const EXIT := 6.0
@@ -49,6 +58,16 @@ const BIRTHS := 10
 const GROUP_SHARE := 4
 const GROUP_TIRED := 4.0
 const GROUP_FULL := 120.0
+## 뒤쪽 스폰의 서쪽 무리와 동쪽 무리의 번호, 몫, 깎는 점수. 뒤쪽은 마지막 피난처라 앞쪽보다 훨씬 덜 깎는다:
+## 한쪽이 정말 위험하면 몫을 넘겨서라도 다른 쪽에서 나온다.
+const WEST := -1
+const EAST := -2
+const BACK_SHARE := 6
+const BACK_TIRED := 2.0
+const BACK_FULL := 24.0
+## 팀이 최근 BIRTHS번 가운데 같은 자리(SAME_SPOT m 안)에서 나온 횟수마다 깎는 점수.
+const SAME_SPOT := 1.0
+const SPOT_TIRED := 5.0
 ## 목표에 가까운 자리에 더하는 점수: GOAL_NEAR m보다 가까우면(그 위에 서서 태어나면) 주지 않고,
 ## GOAL_FAR m까지 멀어지며 줄어든다.
 const GOAL_NEAR := 9.0
@@ -60,8 +79,13 @@ var _clock := 0.0
 ## 방금 쓴 자리와 죽은 자리: [위치, 시각].
 var _used: Array = []
 var _deaths: Array = []
-## 팀 → 최근에 태어난 무리의 번호들(0은 뒤쪽 스폰).
+## 팀 → 최근에 태어난 [무리의 번호, 자리]들.
 var _births := {}
+## 사람(Participant의 번호) → 태어난 시각, 팀 → 최근 목숨들의 길이(초).
+var _born := {}
+var _lives := {}
+## 두 팀이 진영을 맞바꾸었는지.
+var _swapped := false
 
 
 func tick(delta: float) -> void:
@@ -72,13 +96,35 @@ func reset() -> void:
 	_used.clear()
 	_deaths.clear()
 	_births.clear()
+	_born.clear()
+	_lives.clear()
+	_swapped = false
 	_clock = 0.0
 
 
-func note_death(at: Vector3) -> void:
+## victim이 at에서 쓰러졌다. 얼마나 살았는지도 적어, 갇힌 팀을 알아본다.
+func note_death(at: Vector3, victim: Participant = null) -> void:
 	_deaths.append([at, _clock])
 	if _deaths.size() > 24:
 		_deaths.pop_front()
+	if victim == null or not _born.has(victim.get_instance_id()):
+		return
+	var lives: Array = _lives.get_or_add(victim.team, [])
+	lives.append(_clock - float(_born[victim.get_instance_id()]))
+	if lives.size() > LIVES:
+		lives.pop_front()
+
+
+## 이 팀이 갇혀 있는지: 최근 목숨들이 나오자마자 끝났다.
+func pinned(team: int) -> bool:
+	var lives: Array = _lives.get(team, []).duplicate()
+	lives.sort()
+	return lives.size() == LIVES and (lives[LIVES / 2 - 1] + lives[LIVES / 2]) * 0.5 < SHORT_LIFE
+
+
+## 두 팀이 진영을 맞바꾼 상태인지.
+func swapped() -> bool:
+	return _swapped
 
 
 ## 이 팀이 향할 곳: [위치, 점수]. 점령전은 우리가 가진(빼앗기고 있지 않은) 거점, 하드포인트는 지금 열린 곳
@@ -109,57 +155,78 @@ func choose(
 			continue
 		var list := allies if peers[other].team == team else enemies
 		list.append(peers[other].player.global_position)
-	var best := Transform3D.IDENTITY
+	var home := 1 - team if _swapped and not open else team
+	var stuck := not open and pinned(team)
+	var best: Array = [Transform3D.IDENTITY, 0.0, 0]
 	var best_score := -INF
-	var best_group := 0
-	for spot: Array in _candidates(map, team, open):
+	for spot: Array in _candidates(map, home, open, PINNED_AWAY if stuck else AWAY_PENALTY):
 		var place: Transform3D = spot[0]
 		var score := float(spot[1]) + randf() * LUCK + _rate(place.origin, enemies, allies)
 		score += _pull(place.origin, aims) - _pressure(place, enemies)
-		var group: int = spot[2]
-		if group > 0:
-			score += FRONT_DRAW - _front_risk(place.origin, enemies)
+		if int(spot[2]) > 0:
+			score += (0.0 if stuck else FRONT_DRAW) - _front_risk(place.origin, enemies)
 			score -= FRONT_PENALTY if _clock < FRONT_DELAY else 0.0
-			score -= 0.0 if open else _tired(team, group)
+		score -= 0.0 if open else _tired(team, spot[2], place.origin)
 		if score <= best_score:
 			continue
 		score -= SIGHT_PENALTY * _watchers(map, place.origin, enemies)
 		if score > best_score:
-			best = place
+			best = spot
 			best_score = score
-			best_group = group
+	var at: Vector3 = (best[0] as Transform3D).origin
+	if stuck and float(best[1]) < 0.0:
+		_swap_sides()
 	if not open:
-		_note_birth(team, best_group)
-	_used.append([best.origin, _clock])
+		_note_birth(team, best[2], at)
+	if peers.has(id):
+		_born[peers[id].get_instance_id()] = _clock
+	_used.append([at, _clock])
 	if _used.size() > 16:
 		_used.pop_front()
-	return best
+	return best[0]
 
 
-func _note_birth(team: int, group: int) -> void:
+## 두 팀의 진영을 맞바꾼다. 새 진영에서의 기록을 처음부터 다시 모은다.
+func _swap_sides() -> void:
+	_swapped = not _swapped
+	_births.clear()
+	_lives.clear()
+
+
+func _note_birth(team: int, group: int, at: Vector3) -> void:
 	var births: Array = _births.get_or_add(team, [])
-	births.append(group)
+	births.append([group, at])
 	if births.size() > BIRTHS:
 		births.pop_front()
 
 
-## 이 팀이 방금까지 앞쪽 무리 group을 쓴 만큼 깎는 점수. 몫을 다 쓰면 다른 길이 정말 없을 때만 나온다.
-func _tired(team: int, group: int) -> float:
-	var count: int = _births.get(team, []).count(group)
-	return GROUP_FULL if count >= GROUP_SHARE else GROUP_TIRED * count
+## 이 팀이 방금까지 이 무리와 이 자리를 쓴 만큼 깎는 점수. 앞쪽 무리는 몫을 다 쓰면 다른 길이 정말 없을 때만 나온다.
+func _tired(team: int, group: int, at: Vector3) -> float:
+	var count := 0
+	var cost := 0.0
+	for birth: Array in _births.get(team, []):
+		count += 1 if int(birth[0]) == group else 0
+		cost += SPOT_TIRED if at.distance_to(birth[1]) < SAME_SPOT else 0.0
+	if group > 0:
+		return cost + (GROUP_FULL if count >= GROUP_SHARE else GROUP_TIRED * count)
+	return cost + (BACK_FULL if count >= BACK_SHARE else BACK_TIRED * count)
 
 
-## 후보: [자리, 처음 점수, 무리의 번호(0은 뒤쪽, 상대 진영의 앞쪽 무리는 10을 더한다)].
-static func _candidates(map: Node3D, team: int, open: bool) -> Array:
+## 후보: [자리, 처음 점수, 무리의 번호(앞쪽은 1과 2, 뒤쪽은 WEST와 EAST, 상대 진영의 것은 10만큼 더 멀리)].
+## home은 지금 이 팀이 쓰는 진영, away_cost는 상대 진영의 자리에서 깎는 점수.
+static func _candidates(map: Node3D, home: int, open: bool, away_cost: float) -> Array:
 	var own: Array = range(int(map.call("spawn_count")))
 	if not open and map.has_method("spawn_indices_for"):
-		own = map.call("spawn_indices_for", team)
+		own = map.call("spawn_indices_for", home)
 	var spots: Array = []
 	for index in int(map.call("spawn_count")):
 		var group: int = map.call("spawn_group", index) if map.has_method("spawn_group") else 0
+		var place: Transform3D = map.call("spawn_point", index)
 		var away := not own.has(index)
-		group += 10 if away and group > 0 else 0
-		spots.append([map.call("spawn_point", index), -AWAY_PENALTY if away else 0.0, group])
+		if group == 0:
+			group = WEST if place.origin.x < 0.0 else EAST
+		group += 10 * signi(group) if away else 0
+		spots.append([place, -away_cost if away else 0.0, group])
 	if open and map.has_method("nav_points"):
 		for point: Vector3 in map.call("nav_points"):
 			# 맵 가운데를 보고 선다.
