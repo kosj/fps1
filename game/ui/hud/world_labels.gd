@@ -5,7 +5,7 @@ extends Control
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const WorldLabel := preload("res://game/ui/hud/world_label.gd")
-const NAME_SIZE := 14
+const NAME_SIZE := UiStyle.SIZE_XS
 const MARK_SIZE := 20
 ## 이보다 먼 아군은 이름 대신 화살표(m).
 const NAME_RANGE := 45.0

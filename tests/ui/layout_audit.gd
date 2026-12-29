@@ -11,6 +11,7 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const ContrastAudit := preload("res://tests/ui/contrast_audit.gd")
 const SLACK := 1.5
 
+## 휴대폰에서는 11 CSS px가 되는 크기로 올린다(ui_check.gd).
 var min_font := 14
 var min_target := 0.0
 var problems := PackedStringArray()
