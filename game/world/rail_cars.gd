@@ -170,7 +170,7 @@ static func _engine_cab(work: Sculpt, size: Vector3, cab: float, deck: float) ->
 	var center := Vector3(0, 0, -half.z + cab * 0.5)
 	work.box(center + Vector3(0, deck + 0.6, 0), Vector3(size.x, 1.2, cab), PAINT)
 	work.box(center + Vector3(0, deck + 0.42, 0), Vector3(size.x + 0.03, 0.2, cab + 0.03), CREAM)
-	work.box(center + Vector3(0, deck + 1.72, 0), Vector3(size.x - 0.1, 1.06, cab - 0.1), GLASS)
+	work.pane(center + Vector3(0, deck + 1.72, 0), Vector3(size.x - 0.1, 1.06, cab - 0.1), GLASS)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 0.0, 1.0]:
 			work.box(
