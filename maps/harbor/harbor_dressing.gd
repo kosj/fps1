@@ -81,15 +81,15 @@ static func add_sea_and_land(parent: Node3D) -> void:
 
 ## 컨테이너 크레인: 경기장 남북의 안벽에 둘씩. 가까운 것은 붐을 바다 위로 뻗고, 먼 것은 붐을 들었다.
 ## 다리는 모두 경기장 벽 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
-## 크레인 네 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
+## 한쪽의 두 대씩 메시 하나로 합친다. 넷을 다 합치면 등 뒤의 두 대(13.6k 삼각형)까지 늘 그린다.
 static func add_cranes(parent: Node3D) -> void:
-	var work := Sculpt.new()
 	for side: float in [-1.0, 1.0]:
+		var work := Sculpt.new()
 		for far: bool in [false, true]:
 			var z := side * (96.0 if far else 58.0)
 			work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 9.0, 0.0, z)))
 			_crane(work, far)
-	work.finish(parent, "Cranes", 0.7, true)
+		work.finish(parent, "CranesNorth" if side < 0.0 else "CranesSouth", 0.7, true)
 
 
 ## 크레인 하나(가운데 바닥이 원점, +x가 바다 쪽). raised면 붐을 세운다. 하늘을 등지고 서므로 부재마다
