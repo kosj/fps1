@@ -12,7 +12,7 @@ extends RefCounted
 ##   탄창과 수류탄을 채운다.
 ## - 융단 폭격: 정밀 공습과 같은 식으로 여섯 발씩 두 줄, 모두 열두 발이 떨어진다.
 ## - 봇은 쓸모 있을 때까지 아껴 둔다: UAV는 우리 UAV가 없을 때, 카운터 UAV는 상대 UAV가 떠 있을 때, 공습은
-##   방금 본 적이 지붕 없는 곳에 있을 때(bot_memory.gd의 strike_spot).
+##   방금 본 적이나 적이 선 거점이 지붕 없는 곳에 있을 때(bot_memory.gd의 strike_spots).
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)에서만 돌고, 클라이언트는 status_for 결과를 받는다.
 
 const Participant := preload("res://game/net/participant.gd")
@@ -313,7 +313,7 @@ func _drop_bombs(delta: float) -> Array:
 	return bombs
 
 
-## 공습을 노릴 곳. 사람은 조준한 곳, 봇은 방금 본 적이 있는 곳(지붕 아래면 기다린다).
+## 공습을 노릴 곳. 사람은 조준한 곳, 봇은 방금 본 적이나 적이 선 거점(모두 지붕 아래면 기다린다).
 func _strike_points_for(entry: Participant, carpet: bool) -> Array:
 	var player = entry.player
 	if not player is Node3D or not (player as Node3D).is_inside_tree():
@@ -327,8 +327,8 @@ func _strike_points_for(entry: Participant, carpet: bool) -> Array:
 		var head := body.get_node_or_null("Head") as Node3D
 		var aim := -(head if head != null else body).global_transform.basis.z
 		return strike_points(player.eye_position(), aim, aim, ray, carpet)
-	var spot: Vector3 = entry.bot.memory.strike_spot()
-	if spot == Vector3.INF or ray.call(spot + Vector3.UP * 1.5, Vector3.UP) != null:
-		return []
-	return strike_points(
-		spot + Vector3.UP * 30.0, Vector3.DOWN, spot - body.global_position, ray, carpet)
+	for spot: Vector3 in entry.bot.memory.strike_spots():
+		if ray.call(spot + Vector3.UP * 1.5, Vector3.UP) == null:
+			return strike_points(
+				spot + Vector3.UP * 30.0, Vector3.DOWN, spot - body.global_position, ray, carpet)
+	return []

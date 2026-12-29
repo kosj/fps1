@@ -62,7 +62,7 @@ var hurt_by := 0
 var mates: Array = []
 var dangers: Array = []
 
-## 할 일: 종류, 자리, 벗어나도 되는 거리(m), 서두를지, 살필 곳들.
+## 할 일: 종류, 자리, 벗어나도 되는 거리(m), 서두를지, 살필 곳들(비었으면 봇이 고른다).
 var order := Order.ROAM
 var spot := Vector3.ZERO
 var leash := 0.0

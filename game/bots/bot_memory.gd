@@ -15,6 +15,8 @@ const BLINK_TIME := 0.5
 ## 공습을 부를 때 쓰는 기억의 길이(초)와, 함께 맞는다고 치는 거리(m).
 const STRIKE_MEMORY := 3.0
 const STRIKE_CROWD := 9.0
+## 적이 어디로 가고 있는지(drift)를 볼 때 속도를 고르는 시간(초). 좌우로 흔드는 것은 서로 지워진다.
+const DRIFT_TIME := 0.8
 
 ## 알고 있는 적: id -> 기록(_blank의 이름표들).
 var known := {}
@@ -22,6 +24,9 @@ var known := {}
 var hint := Vector3.INF
 var hint_at := -100.0
 var hint_level := 0
+## 적이 서 있는 거점(다투는 중이거나 상대가 차지하는 중). 없으면 INF. 화면에도 보이는 것이라 누구나 안다.
+## bot_orders.gd가 채운다.
+var zone := Vector3.INF
 
 var _rng: RandomNumberGenerator
 var _skill: BotSkill
@@ -38,6 +43,7 @@ func _init(rng: RandomNumberGenerator, skill: BotSkill) -> void:
 
 func clear() -> void:
 	known.clear()
+	zone = Vector3.INF
 	_attacker = 0
 	drop_hint()
 
@@ -125,6 +131,27 @@ func strike_spot() -> Vector3:
 	return best
 
 
+## 공습을 부를 만한 곳들, 좋은 차례로: 모여 있는 적, 적이 선 거점(떨어질 때까지 머무를 사람들이다), 혼자인 적.
+func strike_spots() -> Array:
+	var seen := strike_spot()
+	var spots := [] if zone == Vector3.INF else [zone]
+	if seen != Vector3.INF:
+		var crowd := 0
+		for id: int in known:
+			crowd += int(known[id]["met"] and seen.distance_to(known[id]["feet"]) < STRIKE_CROWD)
+		spots.insert(0 if crowd > 1 else spots.size(), seen)
+	return spots
+
+
+## 이 적이 time초 뒤에 있을 만한 곳. 벽 너머는 아니다: 막혀 있으면 지금 자리.
+func ahead(view: BotView, id: int, time: float) -> Vector3:
+	var record: Dictionary = known[id]
+	var feet: Vector3 = record["feet"]
+	var there: Vector3 = feet + record["drift"] * time
+	var free := view.clear(feet + Vector3.UP * 0.9, there + Vector3.UP * 0.9)
+	return there if free else feet
+
+
 ## 죽인 적이나 죽은 적은 잊는다.
 func forget(id: int) -> void:
 	known.erase(id)
@@ -140,6 +167,8 @@ func _see(view: BotView, row: Array) -> void:
 	record["visible"] = true
 	record["feet"] = row[1]
 	record["velocity"] = row[2]
+	record["drift"] = (record["drift"] as Vector3).lerp(
+		row[2], clampf(view.delta / DRIFT_TIME, 0.0, 1.0))
 	record["height"] = row[3]
 	record["facing"] = row[4]
 	record["shielded"] = row[6]
@@ -206,6 +235,6 @@ func _note(view: BotView, at: Vector3, error: float, level: int) -> void:
 static func _blank() -> Dictionary:
 	return {
 		"visible": false, "aware": 0.0, "met": false, "feet": Vector3.ZERO,
-		"velocity": Vector3.ZERO, "height": 1.1, "facing": false, "shielded": false, "blade": false,
-		"seen_at": -100.0, "act_at": 0.0,
+		"velocity": Vector3.ZERO, "drift": Vector3.ZERO, "height": 1.1, "facing": false,
+		"shielded": false, "blade": false, "seen_at": -100.0, "act_at": 0.0,
 	}

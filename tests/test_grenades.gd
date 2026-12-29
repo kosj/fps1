@@ -110,6 +110,39 @@ func test_bot_lifts_its_aim_to_lob_the_grenade() -> String:
 		else ""
 
 
+## 한쪽으로 걸어가는 적들에게는 앞질러 던지고, 제자리에서 좌우로 흔드는 적에게는 그 자리로 던진다.
+## 앞이 벽이면 벽 너머로 던지지 않는다.
+func test_bot_throws_ahead_of_a_walking_enemy() -> String:
+	for row: Array in [["walks", 4.0, 9.0], ["dances", -1.3, 1.3], ["walks to a wall", -0.1, 0.1]]:
+		var skill := BotSkill.new()
+		skill.throws = 10.0
+		var rng := RandomNumberGenerator.new()
+		var arm := BotArm.new(rng, skill)
+		var memory := BotMemory.new(rng, skill)
+		var view := BotView.new()
+		view.frags = 1
+		view.delta = 0.1
+		if row[0] == "walks to a wall":
+			view.sees = func(_from: Vector3, _to: Vector3) -> bool: return false
+		var at := Vector3(-6.0, 0.0, -20.0)
+		for step in 20:
+			var side := -1.0 if row[0] == "dances" and step % 4 > 1 else 1.0
+			var speed := Vector3(5.0 * side, 0.0, 0.0)
+			at += speed * view.delta
+			view.now += view.delta
+			view.enemies = [[1, at, speed, 1.2, true, true, false, false],
+				[2, at + Vector3.BACK, speed, 1.2, true, true, false, false]]
+			memory.update(view)
+		arm._wait = 0.0
+		view.now += 5.0
+		arm.consider(view, memory, 1, Vector3.INF)
+		var lead: float = arm._goal.x - at.x if row[0] != "walks to a wall" or arm._goal != Vector3.INF \
+			else 0.0
+		if not is_finite(lead) or lead < float(row[1]) or lead > float(row[2]):
+			return "an enemy that %s gets a grenade %.1f m ahead" % [row[0], lead]
+	return ""
+
+
 func test_grenades_in_flight_are_cleared_with_the_match() -> String:
 	var grenades := Grenades.new()
 	grenades.throw(1, Vector3.UP, Vector3.FORWARD, "frag")

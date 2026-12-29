@@ -222,6 +222,14 @@ func test_bots_call_strikes_only_on_enemies_they_have_seen() -> String:
 		memory.update(view)
 	if memory.strike_spot().distance_to(pair) > 5.0:
 		return "the strike should go to the pair, not %s" % memory.strike_spot()
+	# 적이 선 거점은 혼자인 적보다 먼저, 모여 있는 적보다는 나중이다.
+	memory.zone = Vector3(30.0, 0.0, 0.0)
+	if memory.strike_spots().size() != 2 or memory.strike_spots()[1] != memory.zone:
+		return "a pair in the open comes before the contested zone: %s" % [memory.strike_spots()]
+	memory.forget(3)
+	if memory.strike_spots()[0] != memory.zone:
+		return "the contested zone comes before a single enemy: %s" % [memory.strike_spots()]
+	memory.zone = Vector3.INF
 	view.enemies = []
 	view.now += BotMemory.STRIKE_MEMORY + 0.5
 	memory.update(view)

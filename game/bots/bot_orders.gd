@@ -82,6 +82,25 @@ func update(
 			teams[team].append(id)
 	for team: int in teams:
 		_assign(peers, views, rules, team, teams[team], now)
+		var zone := _enemy_zone(rules, team)
+		for id: int in teams[team]:
+			peers[id].bot.memory.zone = zone
+
+
+## 상대가 서 있는 거점의 가운데: 다투는 곳, 없으면 상대가 차지하는 곳. 없으면 INF.
+static func _enemy_zone(rules, team: int) -> Vector3:
+	if rules.hardpoint != null:
+		var hill = rules.hardpoint
+		var theirs: bool = hill.active >= 0 and (hill.contested or hill.holder == 1 - team)
+		return hill.centers[hill.active] if theirs else Vector3.INF
+	var found := Vector3.INF
+	if rules.domination != null:
+		for index in rules.domination.centers.size():
+			if rules.domination.contested.has(index):
+				return rules.domination.centers[index]
+			if int(rules.domination.capturing[index]) == 1 - team:
+				found = rules.domination.centers[index]
+	return found
 
 
 ## 일을 마친 봇 하나에게 다음 일을.
@@ -462,6 +481,8 @@ func _give(
 	view.leash = leash
 	view.urgent = urgent
 	view.hot = false
+	if not same:
+		view.watch = []
 	if same and not peers[id].bot.done:
 		return
 	view.via = via
