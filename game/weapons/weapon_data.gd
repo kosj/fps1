@@ -66,6 +66,13 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 ## 조준경이 화면을 가리는 총은 정조준 중에 모델을 숨긴다.
 @export var hide_when_aimed := false
 
+@export_group("Feel")
+## 쏠 때 화면이 받는 충격(game/player/shot_punch.gd): 옆으로 기우는 각도(도), 시야가 넓어지는 각도(도, 시야각 80 기준),
+## 돌아오는 시간(초). 조준점은 움직이지 않는다.
+@export var shot_roll_deg := 0.15
+@export var shot_fov_deg := 0.4
+@export var shot_return := 0.09
+
 @export_group("Damage")
 @export var damage := 28.0
 @export var min_damage := 18.0

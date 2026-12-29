@@ -24,7 +24,7 @@ const RULES := [
 	"res://game/weapons/weapon_controller.gd",
 ]
 ## 무기 데이터에서 보이고 들리는 것만 정하는 묶음(@export_group).
-const LOOKS := ["Sound", "Model"]
+const LOOKS := ["Sound", "Model", "Feel"]
 ## 맵이 배치를 적어 두는 변수(maps/arena_base.gd).
 const LAYOUT := [
 	"reflect", "half_pits", "center_pits", "half_boxes", "center_boxes", "half_rounds", "half_ramps",

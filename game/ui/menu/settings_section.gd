@@ -411,9 +411,9 @@ func _page_hud() -> Control:
 		"Your team stays blue. Pick orange or yellow if blue and red look alike to you.",
 		["Red", "Orange", "Yellow"]))
 	page.add_child(_rows.option("calm_flashes", "Reduce flashes",
-		"Flashbangs turn the screen grey instead of white, and damage glows softer."))
+		"Flashbangs turn the screen grey instead of white. Damage and muzzle glow are softer."))
 	page.add_child(_rows.option("camera_shake", "Camera shake",
-		"Hits and explosions move the view. Turn it off if it makes you uneasy."))
+		"Hits, blasts and your own shots move the view. Turn it off if it makes you uneasy."))
 	page.add_child(_rows.heading("Help"))
 	page.add_child(_rows.option("hints", "Tips while you play",
 		"Short tips the first time something new happens."))

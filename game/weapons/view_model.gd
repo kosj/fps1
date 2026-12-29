@@ -80,6 +80,8 @@ const HAND_TRAVEL := 0.075
 const CYCLE_DELAY := 0.24
 const ARMS := preload("res://game/weapons/models/arms.glb")
 const Effects := preload("res://game/fx/effects.gd")
+const SideGlow := preload("res://game/weapons/side_glow.gd")
+const Options := preload("res://game/core/options.gd")
 const EJECT_TIME := 0.09
 const EJECT_PORT := Vector3(0.03, 0.02, -0.08)
 
@@ -104,6 +106,8 @@ var _equip_total := 1.0
 var _flash_left := 0.0
 var _muzzle_light: OmniLight3D
 var _muzzle_mesh: Node3D
+## 정조준하고 쏠 때 총구 양옆으로 번지는 빛.
+var _glow: SideGlow
 var _shells: CPUParticles3D
 var _eject_left := 0.0
 var _model: Node3D
@@ -235,6 +239,9 @@ func kick(kick_deg: Vector2) -> void:
 	if _data != null:
 		var gap := _data.sight_height - _muzzle_mesh.position.y
 		_muzzle_mesh.scale = Vector3.ONE * flash_scale(_muzzle_mesh.scale.x, gap, aim_blend)
+		var glow := SideGlow.QUIET if _data.suppressed else 1.0
+		glow *= SideGlow.CALM if Options.on("calm_flashes") else 1.0
+		_glow.flash(_muzzle_mesh.position, gap, aim_blend, glow)
 
 
 ## 총구 화염의 배율. gap은 총구에서 조준선까지의 높이(m), aimed는 정조준한 정도(0~1).
@@ -288,6 +295,7 @@ func _process(delta: float) -> void:
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	var flashing := _flash_left > 0.0
 	_muzzle_mesh.visible = flashing
+	_glow.visible = _glow.visible and flashing
 	_eject_left = maxf(_eject_left - delta, 0.0)
 	_shells.emitting = _eject_left > 0.0
 	_muzzle_light.light_energy = _flash_energy if flashing else 0.0
@@ -536,6 +544,8 @@ func _build_muzzle_flash() -> void:
 	_muzzle_mesh = Effects.muzzle_flash()
 	_muzzle_mesh.position = MUZZLE_POSITION
 	add_child(_muzzle_mesh)
+	_glow = SideGlow.new((_muzzle_mesh as MeshInstance3D).material_override)
+	add_child(_glow)
 	_shells = Effects.shell_ejector()
 	_shells.position = EJECT_PORT
 	add_child(_shells)
