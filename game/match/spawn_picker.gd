@@ -82,9 +82,11 @@ func note_death(at: Vector3) -> void:
 
 
 ## 이 팀이 향할 곳: [위치, 점수]. 점령전은 우리가 가진(빼앗기고 있지 않은) 거점, 하드포인트는 지금 열린 곳
-## (곧 옮기면 다음 곳). rules는 MatchRules. 목표가 없는 방식이면 빈 목록.
+## (곧 옮기면 다음 곳). rules는 MatchRules. 목표가 없는 방식이거나, 상대를 크게 앞선 팀이면 빈 목록.
 static func goals(rules, team: int) -> Array:
 	var found: Array = []
+	if rules.behind == 1 - team:
+		return found
 	if rules.domination != null:
 		for index in rules.domination.centers.size():
 			var lost: bool = int(rules.domination.capturing[index]) == 1 - team

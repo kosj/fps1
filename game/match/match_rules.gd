@@ -2,7 +2,7 @@ extends RefCounted
 ## 경기 방식별 규칙을 한곳에 모은다.
 ## - 팀 데스매치(tdm): 킬마다 1점, 6명이면 45점, 10명부터 75점.
 ## - 점령전(dom): 거점 A·B·C를 차지해 점수, 200점(game/match/domination.gd). 맵에 거점이 있어야 한다.
-## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 25점, 10명이면 40점(game/match/dog_tags.gd).
+## - 킬 컨펌드(kc): 쓰러진 자리의 군번줄을 주워야 1점, 6명이면 20점, 10명이면 30점(game/match/dog_tags.gd).
 ## - 하드포인트(hp): 거점 하나만 열려 45초마다 옮기고, 혼자 잡은 팀이 초당 1점, 100점
 ##   (game/match/hardpoint.gd). 맵에 거점이 있어야 한다.
 ## - 개인전(ffa, 모두가 적이고 킬마다 1점, 8명이면 20점)과 건 게임(gun, game/match/gun_game.gd)은
@@ -14,6 +14,9 @@ extends RefCounted
 ##   사람들이 투표로 다른 판을 고르면(next_vote.gd) 그 판만 그렇게 하고 차례는 그대로 간다.
 ## - 커스텀 게임에서만: 생존(surv, game/match/survival.gd), 감염(inf, game/match/infection.gd: 쓰러진
 ##   생존자가 감염자 팀으로 넘어간다), 섬멸전(elim, game/match/elimination.gd: 라운드마다 목숨 하나).
+## 거점을 두고 싸우는 두 방식(dom, hp)에서 크게 뒤진 팀은 조금 돕는다(behind): 빨리 되살아나고, 봇이 한 명 더
+## 공격하며(bot_orders.gd), 앞선 팀은 가진 거점 곁에서 나오는 이득을 잃는다(spawn_picker.gd). 체력과 피해는
+## 건드리지 않는다. 사람이 섞인 판에서도 똑같다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Catalog := preload("res://maps/catalog.gd")
@@ -34,7 +37,7 @@ const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
 ## (어떤 인원이든 한 판이 4~6분이 되게 텔레메트리로 정했다).
 const TDM_PER_PLAYER := 7.5
-const KC_PER_PLAYER := 4.0
+const KC_PER_PLAYER := 3.0
 const FFA_PER_PLAYER := 2.5
 ## 참가자 수와 상관없는 목표 점수(감염은 시간으로만 끝난다).
 const FIXED_LIMITS := {
@@ -42,6 +45,10 @@ const FIXED_LIMITS := {
 	"surv": Survival.DEFAULT_WAVES, "elim": Elimination.WIN_ROUNDS, "inf": 0,
 	"bomb": Elimination.WIN_ROUNDS,
 }
+## 목표 점수의 이만큼 뒤지면 크게 뒤진 것이다. 그 팀은 되살아나는 시간이 이만큼으로 준다.
+const BEHIND := 0.25
+const BEHIND_RESPAWN := 0.75
+const NOBODY := -1
 const MIN_KILL_LIMIT := 20
 const MIN_SOLO_LIMIT := 10
 const MAX_KILL_LIMIT := 75
@@ -62,6 +69,8 @@ var rotating := false
 ## 목표 점수를 정할 때의 참가자 수. 판을 시작할 때 센다(판 도중에 목표가 바뀌지 않게).
 var players := 6
 var match_index := 0
+## 거점을 두고 싸우는 방식에서 크게 뒤진 팀. 없으면 NOBODY.
+var behind := NOBODY
 ## 세션이 읽고 끈다: 팀이 바뀐 사람이 있는지(몸의 색을 다시 칠한다)와, 모두를 세워 둘 시간(초).
 var teams_changed := false
 var hold_time := 0.0
@@ -76,6 +85,7 @@ func setup(game_mode: String, map: Node) -> void:
 		match_index = 0
 		game_mode = rotation_mode(0)
 	mode = "tdm"
+	behind = NOBODY
 	domination = null
 	tags = null
 	if hardpoint != null:
@@ -240,6 +250,8 @@ func update(
 		hardpoint.tick(peers, delta, team_scores)
 		stats["hill_time"] = int(_hill_before + hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
+	if domination != null or hardpoint != null:
+		behind = _far_behind(team_scores)
 	if infection != null:
 		teams_changed = infection.tick(peers, delta, team_scores) or teams_changed
 		stats["infected"] = infection.turned
@@ -251,6 +263,14 @@ func update(
 			_revive(peers)
 		team_scores[0] = survival.cleared
 		team_scores[1] = survival.remaining(peers)
+
+
+## 크게 뒤진 팀(없으면 NOBODY).
+func _far_behind(team_scores: Array) -> int:
+	var gap := int(team_scores[0]) - int(team_scores[1])
+	if absi(gap) < score_limit() * BEHIND:
+		return NOBODY
+	return 1 if gap > 0 else 0
 
 
 ## 라운드로 하는 방식의 한 틱. 새 라운드면 모두를 잠깐 세워 둔다.
@@ -325,6 +345,7 @@ func _credit_captures(owners_before: Array, peers: Dictionary[int, Participant])
 
 
 func reset() -> void:
+	behind = NOBODY
 	if domination != null:
 		domination.reset()
 	if tags != null:
@@ -342,15 +363,18 @@ func begin(peers: Dictionary[int, Participant]) -> void:
 	if survival != null:
 		survival.begin(peers)
 	if elimination != null:
+		elimination.use_rules(custom)
 		elimination.begin(peers)
 	if infection != null:
-		infection.length = float(custom.value("time"))
+		infection.use_rules(custom)
 
 
-## 쓰러진 사람이 다시 나올 때까지의 시간(초).
-func respawn_delay() -> float:
+## 쓰러진 사람이 다시 나올 때까지의 시간(초). team은 그 사람의 팀.
+func respawn_delay(team := NOBODY) -> float:
 	var delay := float(custom.value("respawn"))
-	return delay if infection == null else maxf(delay + infection.rest(), minf(delay, 1.0))
+	if infection != null:
+		return maxf(delay + infection.rest(), minf(delay, 1.0))
+	return delay * BEHIND_RESPAWN if team != NOBODY and team == behind else delay
 
 
 ## 클라이언트에 보낼 거점 상태(점령전이 아니면 빈 목록).

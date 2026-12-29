@@ -3,9 +3,12 @@ extends RefCounted
 ## 경기 규칙 연결, 화면이 방식 바뀜을 따라가는지.
 
 const Hardpoint := preload("res://game/match/hardpoint.gd")
+const BotOrders := preload("res://game/bots/bot_orders.gd")
+const Domination := preload("res://game/match/domination.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Participant := preload("res://game/net/participant.gd")
+const SpawnPicker := preload("res://game/match/spawn_picker.gd")
 const People := preload("res://tests/people.gd")
 const ZONES := [
 	["A", Vector3(-20.0, 0.0, 0.0)], ["B", Vector3.ZERO], ["C", Vector3(20.0, 0.0, 0.0)],
@@ -95,6 +98,56 @@ func test_hill_moves_on_with_a_warning() -> String:
 	if hill.activations != 4:
 		return "expected 4 activations, got %d" % hill.activations
 	return ""
+
+
+## 목표의 1/4을 뒤지면 빨리 되살아나고 앞선 팀은 거점 곁에서 나오는 이득을 잃는다. 따라붙으면 원래대로다.
+func test_the_team_far_behind_gets_a_little_help() -> String:
+	var map := FakeMap.new()
+	var rules := MatchRules.new()
+	rules.setup("hp", map)
+	var peers := People.crowd({1: _entry(0, Vector3(40.0, 0.0, 0.0))})
+	rules.hardpoint.active = 1
+	var gap := int(rules.score_limit() * MatchRules.BEHIND)
+	var delay := rules.respawn_delay()
+	var message := ""
+	for row: Array in [[[gap - 3, 0], MatchRules.NOBODY], [[gap, 0], 1], [[20, 20 + gap], 0]]:
+		rules.update(0.1, peers, row[0], {})
+		var behind: int = row[1]
+		if rules.behind != behind:
+			message = "at %s team %d counts as far behind" % [row[0], rules.behind]
+			break
+		for team in 2:
+			var quick := rules.respawn_delay(team) < delay
+			var pulled := not SpawnPicker.goals(rules, team).is_empty()
+			if quick != (team == behind) or pulled != (behind != 1 - team):
+				message = "at %s team %d: quick %s, near the hill %s" % [row[0], team, quick, pulled]
+	rules.setup("tdm", null)
+	rules.update(0.1, peers, [0, 60], {})
+	if message.is_empty() and rules.behind != MatchRules.NOBODY:
+		message = "team deathmatch should not help anyone"
+	map.free()
+	return message
+
+
+## 봇의 공습은 상대가 선 거점을 노린다: 다투는 곳이 먼저, 다음은 상대가 차지하는 곳. 우리만 있는 곳은 아니다.
+func test_bots_know_which_zone_the_enemy_stands_on() -> String:
+	var rules := MatchRules.new()
+	rules.hardpoint = Hardpoint.new(ZONES)
+	rules.hardpoint.active = 2
+	rules.hardpoint.holder = 0
+	if BotOrders._enemy_zone(rules, 0) != Vector3.INF \
+			or BotOrders._enemy_zone(rules, 1) != ZONES[2][1]:
+		return "only the team that wants the hill back should strike it"
+	rules.hardpoint = null
+	rules.domination = Domination.new(ZONES)
+	if BotOrders._enemy_zone(rules, 0) != Vector3.INF:
+		return "nobody stands on a zone yet"
+	rules.domination.capturing[0] = 1
+	if BotOrders._enemy_zone(rules, 0) != ZONES[0][1] \
+			or BotOrders._enemy_zone(rules, 1) != Vector3.INF:
+		return "red is taking A"
+	rules.domination.contested[1] = true
+	return "" if BotOrders._enemy_zone(rules, 1) == ZONES[1][1] else "B is fought over"
 
 
 func test_rules_and_view_switch_in_and_out_of_hardpoint() -> String:

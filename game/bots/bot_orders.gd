@@ -8,6 +8,7 @@ extends RefCounted
 ## - 생존: 우리 편은 사람 둘레를 지키고, 적은 맡은 몫대로 몰려온다.
 ## - 감염: 생존자는 함께 버티고, 감염자는 가장 가까운 생존자를 쫓는다.
 ## - 폭탄전: 이 스크립트를 잇는 bomb_orders.gd가 나눈다.
+## 거점을 두고 싸우는 방식에서 크게 뒤진 팀(MatchRules.behind)은 한 명을 더 공격에 보낸다.
 ## 자리만 정한다. 싸우고 숨는 것은 봇이 스스로 판단한다(combat_bot.gd).
 
 const BotRoam := preload("res://game/bots/bot_roam.gd")
@@ -102,9 +103,9 @@ func _assign(
 ) -> void:
 	match rules.mode:
 		"dom":
-			_domination(peers, views, rules.domination, team, ids, now)
+			_domination(peers, views, rules.domination, team, ids, now, rules.behind == team)
 		"hp":
-			_hardpoint(peers, views, rules.hardpoint, team, ids, now)
+			_hardpoint(peers, views, rules.hardpoint, team, ids, now, rules.behind == team)
 		"kc":
 			_tags(peers, views, rules.tags, team, ids, now)
 		"surv":
@@ -130,7 +131,8 @@ func _assign(
 
 
 func _domination(
-	peers: Dictionary[int, Participant], views: Dictionary, zones, team: int, ids: Array, now: float
+	peers: Dictionary[int, Participant], views: Dictionary, zones, team: int, ids: Array, now: float,
+	behind := false
 ) -> void:
 	var held: Array = []
 	var wanted: Array = []
@@ -153,6 +155,8 @@ func _domination(
 	if held.size() + threatened.size() <= 1:
 		for index: int in wanted:
 			slots.append(["attack", index])
+	elif behind and not held_all:
+		slots.append(["attack", wanted[0]])
 	if ids.size() >= 4 or held_all:
 		for index: int in held:
 			slots.append(["defend", index])
@@ -179,7 +183,8 @@ func _domination(
 
 
 func _hardpoint(
-	peers: Dictionary[int, Participant], views: Dictionary, hill, team: int, ids: Array, now: float
+	peers: Dictionary[int, Participant], views: Dictionary, hill, team: int, ids: Array, now: float,
+	behind := false
 ) -> void:
 	if hill.centers.is_empty():
 		return
@@ -190,7 +195,7 @@ func _hardpoint(
 	var order := ids.duplicate()
 	order.sort_custom(func(a: int, b: int) -> bool:
 		return _gap(peers, a, center) < _gap(peers, b, center))
-	var within := maxi(ceili(ids.size() * (0.5 if holding else 0.67)), 1)
+	var within := maxi(ceili(ids.size() * (0.5 if holding else 0.67)) + int(behind), 1)
 	var early := 0
 	for rank in order.size():
 		var id: int = order[rank]
