@@ -8,6 +8,7 @@ extends Node
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Participant := preload("res://game/net/participant.gd")
 const BOTS := 3
 const FIRST_BOT := 1000
 ## 찍기 전 이만큼의 프레임만 그린다(소프트웨어 렌더러에서 한 장이 몇 초 걸린다).
@@ -112,12 +113,12 @@ func _hold_everyone() -> void:
 	var soon := _plan.any(func(step: Array) -> bool:
 		return step[1] is String and absi(int(step[0]) - _tick) <= CALM_LEAD)
 	_player.set("health", 100.0 if soon else 1.0e6)
-	var peers: Dictionary = _game.call("peers")
+	var peers: Dictionary[int, Participant] = _game.call("peers")
 	for id: int in _spots:
-		if peers.has(id) and bool(peers[id]["player"].get("alive")):
-			peers[id]["player"].global_position = _spots[id]
-			peers[id]["player"].set("velocity", Vector3.ZERO)
-			peers[id]["player"].set("health", 100.0)
+		if peers.has(id) and bool(peers[id].player.get("alive")):
+			peers[id].player.global_position = _spots[id]
+			peers[id].player.set("velocity", Vector3.ZERO)
+			peers[id].player.set("health", 100.0)
 
 
 func _face(open: bool) -> void:

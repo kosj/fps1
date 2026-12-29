@@ -16,6 +16,8 @@ const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const KitPage := preload("res://game/ui/menu/kit_page.gd")
 const Sway := preload("res://game/weapons/sway.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 const EYE := Vector3(0.0, 1.6, 0.0)
 
 
@@ -46,11 +48,13 @@ class FakePlayer:
 		code = loadout
 
 
-static func _entry(team: int, picks: Array, at := Vector3.ZERO) -> Dictionary:
+static func _entry(team: int, picks: Array, at := Vector3.ZERO) -> Participant:
 	var player := FakePlayer.new()
 	player.streak_kinds = picks
 	player.global_position = at
-	return {"team": team, "kind": "local", "player": player, "swap_left": 1.0, "primary": 0}
+	return People.make({
+		"team": team, "kind": "local", "player": player, "swap_left": 1.0, "primary": 0,
+	})
 
 
 func test_every_kit_has_its_own_code_and_old_codes_keep_the_old_kit() -> String:
@@ -80,13 +84,13 @@ func test_the_server_clamps_a_made_up_kit() -> String:
 	var peers_entry := _entry(0, Killstreaks.DEFAULT)
 	for asked: int in [Attachments.CODE_COUNT, Attachments.CODE_COUNT * 9 + 3, -5]:
 		Authority.choose_primary(peers_entry, asked)
-		if Attachments.kit_of(int(peers_entry["wanted"])) != 0:
-			return "code %d got the kit %d" % [asked, Attachments.kit_of(int(peers_entry["wanted"]))]
+		if Attachments.kit_of(peers_entry.wanted) != 0:
+			return "code %d got the kit %d" % [asked, Attachments.kit_of(peers_entry.wanted)]
 	# 무기는 규칙이 바꿔도 장비는 고른 그대로다.
 	Authority.choose_primary(peers_entry, Attachments.pack(1, 5, 23))
-	peers_entry["primary"] = Armory.KNIFE
+	peers_entry.primary = Armory.KNIFE
 	Authority.arm(peers_entry)
-	var held: int = (peers_entry["player"] as FakePlayer).code
+	var held: int = (peers_entry.player as FakePlayer).code
 	if Attachments.primary_of(held) != Armory.KNIFE or Attachments.kit_of(held) != 23:
 		return "with a knife forced on you the kit became %d" % Attachments.kit_of(held)
 	var locked := Progression.allowed_code(Attachments.pack(7, 3, 23), 0)
@@ -138,15 +142,15 @@ func test_the_equipment_page_always_leaves_three_streaks() -> String:
 func test_you_earn_and_use_the_streaks_you_picked() -> String:
 	var streaks := Killstreaks.new()
 	var me := _entry(0, ["uav", "resupply", "carpet"])
-	var peers := {1: me}
+	var peers := People.crowd({1: me})
 	for kill in 8:
 		streaks.on_kill(me, _entry(1, Killstreaks.DEFAULT))
 	if Killstreaks.ready_list(me) != ["uav", "resupply", "carpet"]:
 		return "eight kills earned %s" % [Killstreaks.ready_list(me)]
 	# 한 바퀴는 가장 비싼 것(8킬)까지다: 9킬은 다시 첫 킬이다.
-	if Killstreaks.lap_kills(9, 0, me["player"].streak_kinds) != 1:
+	if Killstreaks.lap_kills(9, 0, me.player.streak_kinds) != 1:
 		return "the lap should last eight kills"
-	me["player"].streak_request = 2
+	me.player.streak_request = 2
 	streaks.tick(peers, 1.0 / 60.0)
 	if Killstreaks.ready_list(me) != ["uav", "carpet"] or streaks.used != 1:
 		return "the second button should call the resupply, left %s" % [Killstreaks.ready_list(me)]
@@ -156,18 +160,18 @@ func test_you_earn_and_use_the_streaks_you_picked() -> String:
 func test_a_resupply_heals_armors_and_refills_the_team_nearby() -> String:
 	var streaks := Killstreaks.new()
 	var me := _entry(0, ["uav", "counter_uav", "resupply"])
-	var peers := {
+	var peers := People.crowd({
 		1: me, 2: _entry(0, Killstreaks.DEFAULT, Vector3(8.0, 0.0, 0.0)),
 		3: _entry(0, Killstreaks.DEFAULT, Vector3(30.0, 0.0, 0.0)), 4: _entry(1, Killstreaks.DEFAULT),
-	}
+	})
 	Killstreaks.ready_list(me).append("resupply")
 	streaks.use(me, "resupply", 1, peers)
 	for id: int in [1, 2]:
-		var player: FakePlayer = peers[id]["player"]
+		var player: FakePlayer = peers[id].player
 		if player.health != 150.0 or player.weapon.filled != 1 or player.grenades != 1:
 			return "teammate %d has %.0f health and %d grenades" % [id, player.health, player.grenades]
 	for id: int in [3, 4]:
-		if peers[id]["player"].health != 40.0:
+		if peers[id].player.health != 40.0:
 			return "%d should have been left out" % id
 	# 방탄복은 저절로 줄지도 차지도 않고, 다른 회복이 깎지도 않는다.
 	if Vitals.regenerate(150.0, 100.0, 99.0, 1.0) != 150.0 or Vitals.heal(130.0, 20.0, 100.0) != 130.0:

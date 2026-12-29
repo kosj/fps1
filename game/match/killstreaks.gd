@@ -15,6 +15,8 @@ extends RefCounted
 ##   방금 본 적이 지붕 없는 곳에 있을 때(bot_memory.gd의 strike_spot).
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)에서만 돌고, 클라이언트는 status_for 결과를 받는다.
 
+const Participant := preload("res://game/net/participant.gd")
+
 ## 번호를 저장하고 주고받으므로 차례를 바꾸지 않고 뒤에만 붙인다.
 const KINDS := ["uav", "counter_uav", "airstrike", "resupply", "carpet"]
 const COST := {"uav": 3, "counter_uav": 4, "airstrike": 6, "resupply": 5, "carpet": 8}
@@ -71,18 +73,17 @@ var strikes: Array = []
 var _next_strike := 1
 
 
-## 킬 하나를 반영한다. 자살이나 사고사면 killer는 빈 사전.
-func on_kill(killer: Dictionary, victim: Dictionary) -> void:
-	victim["streak"] = 0
-	if killer.is_empty():
+## 킬 하나를 반영한다. 자살이나 사고사면 killer는 null.
+func on_kill(killer: Participant, victim: Participant) -> void:
+	victim.streak = 0
+	if killer == null:
 		return
-	var streak := int(killer.get("streak", 0)) + 1
-	killer["streak"] = streak
+	killer.streak += 1
 	if not enabled:
 		return
 	var picks := picks_of(killer)
 	for kind: String in picks:
-		if lap_kills(streak, extra_cost, picks) != int(COST[kind]) + extra_cost:
+		if lap_kills(killer.streak, extra_cost, picks) != int(COST[kind]) + extra_cost:
 			continue
 		var ready := ready_list(killer)
 		if not ready.has(kind):
@@ -97,8 +98,8 @@ func use_rules(custom) -> void:
 
 
 ## 이 참가자가 고른 킬스트릭 셋(싼 것부터, 버튼 칸의 차례). 살아 있는 몸이 든 것을 따른다.
-static func picks_of(entry: Dictionary) -> Array:
-	var picks: Variant = entry["player"].get("streak_kinds") if entry.has("player") else null
+static func picks_of(entry: Participant) -> Array:
+	var picks: Variant = entry.player.get("streak_kinds") if entry.player != null else null
 	return picks if picks is Array and not (picks as Array).is_empty() else DEFAULT
 
 
@@ -114,18 +115,18 @@ static func lap_kills(streak: int, extra := 0, picks: Array = DEFAULT) -> int:
 
 ## 한 틱: 효과 시간을 줄이고, 플레이어가 누른 킬스트릭 버튼(player.streak_request)과 봇의 킬스트릭을
 ## 처리한다. 이번 틱에 떨어진 공습 폭탄을 [부른 사람 id, 위치]로 돌려준다.
-func tick(peers: Dictionary, delta: float) -> Array:
+func tick(peers: Dictionary[int, Participant], delta: float) -> Array:
 	for left: Array in [uav_left, jam_left, counter_left]:
 		for team in left.size():
 			left[team] = maxf(float(left[team]) - delta, 0.0)
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		_make_room(int(entry["team"]))
-		var player = entry["player"]
+		var entry: Participant = peers[id]
+		_make_room(entry.team)
+		var player = entry.player
 		if not player.get("alive"):
 			player.set("streak_request", 0)
 			continue
-		if str(entry.get("kind", "")) == "bot":
+		if entry.kind == "bot":
 			var ready := ready_list(entry)
 			if ready.is_empty():
 				continue
@@ -142,13 +143,15 @@ func tick(peers: Dictionary, delta: float) -> Array:
 
 
 ## 얻어 둔 킬스트릭을 쓴다. 없거나(공습이면) 노릴 곳이 없으면 false.
-func use(entry: Dictionary, kind: String, id := 0, peers := {}) -> bool:
+func use(
+	entry: Participant, kind: String, id := 0, peers: Dictionary[int, Participant] = {}
+) -> bool:
 	var ready := ready_list(entry)
 	if not ready.has(kind):
 		return false
-	var team := int(entry["team"])
+	var team := entry.team
 	_make_room(team)
-	if kind == "uav" and str(entry.get("kind", "")) == "bot" and float(uav_left[team]) > 0.0:
+	if kind == "uav" and entry.kind == "bot" and float(uav_left[team]) > 0.0:
 		return false
 	if kind in STRIKES:
 		var points := _strike_points_for(entry, kind == "carpet")
@@ -172,35 +175,35 @@ func use(entry: Dictionary, kind: String, id := 0, peers := {}) -> bool:
 
 ## 봇이 지금 쓸지. 카운터 UAV는 상대 UAV가 떠 있을 때만(사람의 미니맵이 너무 자주 막히지 않게), 보급은
 ## 나나 곁의 우리 편이 다쳤을 때만 쓴다.
-func _bot_wants(entry: Dictionary, kind: String, peers: Dictionary) -> bool:
+func _bot_wants(entry: Participant, kind: String, peers: Dictionary[int, Participant]) -> bool:
 	if kind == "counter_uav":
-		return _others(uav_left, int(entry["team"])) > 0.0
-	return kind != "resupply" or _near_mates(entry, peers).any(func(mate: Dictionary) -> bool:
-		return mate["player"].health < _full_health(mate) * HURT)
+		return _others(uav_left, entry.team) > 0.0
+	return kind != "resupply" or _near_mates(entry, peers).any(func(mate: Participant) -> bool:
+		return mate.player.health < _full_health(mate) * HURT)
 
 
-static func _full_health(entry: Dictionary) -> float:
-	var own := float(entry.get("max_health", 0.0))
-	return own if own > 0.0 else float(entry["player"].max_health)
+static func _full_health(entry: Participant) -> float:
+	var own := entry.max_health
+	return own if own > 0.0 else float(entry.player.max_health)
 
 
 ## 보급이 닿는 사람들(부른 사람도 든다).
-static func _near_mates(entry: Dictionary, peers: Dictionary) -> Array:
-	var at: Vector3 = entry["player"].global_position
-	return peers.values().filter(func(other: Dictionary) -> bool:
-		return int(other["team"]) == int(entry["team"]) and other["player"].alive \
-			and at.distance_to(other["player"].global_position) <= SUPPLY_REACH)
+static func _near_mates(entry: Participant, peers: Dictionary[int, Participant]) -> Array:
+	var at: Vector3 = entry.player.global_position
+	return peers.values().filter(func(other: Participant) -> bool:
+		return other.team == entry.team and other.player.alive \
+			and at.distance_to(other.player.global_position) <= SUPPLY_REACH)
 
 
 ## 부른 사람과 가까운 우리 편의 체력, 방탄복, 탄, 수류탄을 채운다. 받은 횟수를 적어 화면에 알린다.
-static func _resupply(entry: Dictionary, peers: Dictionary) -> void:
-	for other: Dictionary in _near_mates(entry, peers):
-		var player = other["player"]
+static func _resupply(entry: Participant, peers: Dictionary[int, Participant]) -> void:
+	for other: Participant in _near_mates(entry, peers):
+		var player = other.player
 		player.health = _full_health(other) + ARMOR
 		player.weapon.fill_magazines()
 		player.grenades = maxi(player.grenades, player.frags_per_life)
 		player.flashes = maxi(player.flashes, player.flashes_per_life)
-		other["supplied"] = int(other.get("supplied", 0)) + 1
+		other.supplied += 1
 
 
 ## 공습을 예약한다. points는 폭탄이 떨어질 곳(차례대로).
@@ -236,8 +239,8 @@ static func strike_points(
 ## 한 참가자의 HUD 상태:
 ## [연속 킬, 준비된 킬스트릭(KINDS 순서 비트), 우리 UAV, 상대 UAV, 우리 미니맵 방해, 상대 미니맵 방해,
 ##  공습 목록([번호, 팀, 폭탄 지점들, 첫 폭탄까지 남은 시간]), 보급받은 횟수]. 시간은 남은 초.
-func status_for(entry: Dictionary) -> Array:
-	var team := int(entry["team"])
+func status_for(entry: Participant) -> Array:
+	var team := entry.team
 	_make_room(team)
 	var mask := 0
 	var ready := ready_list(entry)
@@ -249,11 +252,11 @@ func status_for(entry: Dictionary) -> Array:
 		strike_rows.append([strike[0], strike[2], strike[3], snappedf(float(strike[4]), 0.02)])
 	var own_uav := DURATION if radar == "always" else float(uav_left[team])
 	return [
-		int(entry.get("streak", 0)), mask,
+		entry.streak, mask,
 		0.0 if radar == "never" else snappedf(own_uav, 0.1),
 		snappedf(_others(uav_left, team), 0.1),
 		snappedf(jam_left[team], 0.1), snappedf(counter_left[team], 0.1), strike_rows,
-		int(entry.get("supplied", 0)),
+		entry.supplied,
 	]
 
 
@@ -281,21 +284,19 @@ func _make_room(team: int) -> void:
 
 
 ## 새 판: 효과와 공습, 모두의 연속 킬, 얻어 둔 킬스트릭을 지운다.
-func reset(peers: Dictionary) -> void:
+func reset(peers: Dictionary[int, Participant]) -> void:
 	uav_left = [0.0, 0.0]
 	jam_left = [0.0, 0.0]
 	counter_left = [0.0, 0.0]
 	strikes.clear()
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		entry["streak"] = 0
-		entry["streaks"] = []
+		var entry: Participant = peers[id]
+		entry.streak = 0
+		entry.streaks = []
 
 
-static func ready_list(entry: Dictionary) -> Array:
-	if not entry.has("streaks"):
-		entry["streaks"] = []
-	return entry["streaks"]
+static func ready_list(entry: Participant) -> Array:
+	return entry.streaks
 
 
 ## 때가 된 폭탄을 떨어뜨리고, 다 떨어진 공습은 1초 뒤 지운다(클라이언트가 끝까지 보게).
@@ -313,8 +314,8 @@ func _drop_bombs(delta: float) -> Array:
 
 
 ## 공습을 노릴 곳. 사람은 조준한 곳, 봇은 방금 본 적이 있는 곳(지붕 아래면 기다린다).
-func _strike_points_for(entry: Dictionary, carpet: bool) -> Array:
-	var player = entry["player"]
+func _strike_points_for(entry: Participant, carpet: bool) -> Array:
+	var player = entry.player
 	if not player is Node3D or not (player as Node3D).is_inside_tree():
 		return []
 	var body := player as Node3D
@@ -322,11 +323,11 @@ func _strike_points_for(entry: Dictionary, carpet: bool) -> Array:
 		var query := PhysicsRayQueryParameters3D.create(from, from + direction * 120.0, WORLD_MASK)
 		var hit := body.get_world_3d().direct_space_state.intersect_ray(query)
 		return hit["position"] if not hit.is_empty() else null
-	if str(entry.get("kind", "")) != "bot":
+	if entry.kind != "bot":
 		var head := body.get_node_or_null("Head") as Node3D
 		var aim := -(head if head != null else body).global_transform.basis.z
 		return strike_points(player.eye_position(), aim, aim, ray, carpet)
-	var spot: Vector3 = entry["bot"].memory.strike_spot()
+	var spot: Vector3 = entry.bot.memory.strike_spot()
 	if spot == Vector3.INF or ray.call(spot + Vector3.UP * 1.5, Vector3.UP) != null:
 		return []
 	return strike_points(

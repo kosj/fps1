@@ -7,6 +7,7 @@ extends RefCounted
 ## - 요청: 이름과 로드아웃 바꾸기는 ASK_GAP마다 한 번.
 
 const PeerLink := preload("res://game/net/peer_link.gd")
+const Participant := preload("res://game/net/participant.gd")
 const MAX_HUMANS := 12
 ## 접속하자마자 맵을 짓는 느린 휴대폰은 첫 인사가 몇 초 늦는다.
 const HELLO_TIME := 20.0
@@ -68,7 +69,7 @@ func hello(
 
 
 ## 한 틱. seconds는 지난 시간. 이번에 내보낼 사람의 [id, 이유] 목록(한 사람은 한 번만 나온다).
-func tick(peers: Dictionary, seconds: float) -> Array:
+func tick(peers: Dictionary[int, Participant], seconds: float) -> Array:
 	var gone: Array = []
 	for id: int in _waiting.keys():
 		_waiting[id] = float(_waiting[id]) - seconds
@@ -76,7 +77,7 @@ func tick(peers: Dictionary, seconds: float) -> Array:
 			_waiting.erase(id)
 			gone.append([id, NO_HELLO])
 	for id: int in peers:
-		var link: PeerLink = peers[id].get("link")
+		var link: PeerLink = peers[id].link
 		if link == null or _leaving.has(id):
 			continue
 		var reason := link.tick(seconds)
@@ -88,19 +89,18 @@ func tick(peers: Dictionary, seconds: float) -> Array:
 
 
 ## 접속한 사람이 모두 결과 화면에서 "계속"을 눌렀는지. 사람이 없으면 아니다.
-static func everyone_ready(peers: Dictionary) -> bool:
+static func everyone_ready(peers: Dictionary[int, Participant]) -> bool:
 	var links: Array = []
 	for id: int in peers:
-		var link: PeerLink = peers[id].get("link")
+		var link: PeerLink = peers[id].link
 		if link != null:
 			links.append(link)
 	return not links.is_empty() and links.all(func(link: PeerLink) -> bool: return link.ready)
 
 
 ## 이름, 로드아웃 같은 요청을 지금 받아도 되는지.
-static func may_ask(entry: Dictionary, what: String, now: float) -> bool:
-	var asked: Dictionary = entry.get_or_add("asked", {})
-	if now - float(asked.get(what, -ASK_GAP)) < ASK_GAP:
+static func may_ask(entry: Participant, what: String, now: float) -> bool:
+	if now - float(entry.asked.get(what, -ASK_GAP)) < ASK_GAP:
 		return false
-	asked[what] = now
+	entry.asked[what] = now
 	return true

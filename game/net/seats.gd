@@ -5,10 +5,11 @@ extends RefCounted
 ## 노드와 무관해 단위 테스트한다. 들이고 내보내는 일은 net_server.gd가 한다.
 
 const MatchScore := preload("res://game/match/match_score.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 다시 시도하는 쪽(connector.gd)이 표를 쓸 수 있는 시간(초).
 const KEEP := 60.0
 const TOKEN_BYTES := 16
-## 같은 판으로 돌아왔을 때 돌려주는 기록. 점수판의 것(MatchScore.MATCH_STATS)에 더한다.
+## 같은 판으로 돌아왔을 때 돌려주는 기록(participant.gd의 칸 이름). 점수판의 것(MatchScore.MATCH_STATS)에 더한다.
 const SAME_MATCH := ["hill_time", "held", "lives", "tier", "streak", "streaks"]
 ## 판이 바뀌었어도 남는 것: 규칙 제안을 얼마나 자주 하는지 세는 기록.
 const ALWAYS := ["joined", "proposed"]
@@ -34,12 +35,12 @@ func holder(token: String) -> int:
 
 
 ## 끊긴 사람의 기록을 맡는다. match_index는 지금 몇 번째 판인지, score는 그 팀의 점수(개인전). 맡았으면 true.
-func hold(id: int, entry: Dictionary, match_index: int, score: int, now: float) -> bool:
+func hold(id: int, entry: Participant, match_index: int, score: int, now: float) -> bool:
 	if not _tokens.has(id):
 		return false
 	_held[_tokens[id]] = {
-		"match": match_index, "until": now + KEEP, "team": int(entry["team"]), "score": score,
-		"alive": bool(entry["player"].alive), "respawn": float(entry["respawn"]),
+		"match": match_index, "until": now + KEEP, "team": entry.team, "score": score,
+		"alive": bool(entry.player.alive), "respawn": entry.respawn,
 		"stats": _copy(entry, MatchScore.MATCH_STATS + SAME_MATCH), "always": _copy(entry, ALWAYS),
 	}
 	_tokens.erase(id)
@@ -66,16 +67,16 @@ func count(now: float) -> int:
 
 
 ## 맡아 둔 기록을 새 참가자 기록에 되돌린다. 같은 판이면 true: 팀과 자리는 부른 쪽이 정한다.
-static func give_back(entry: Dictionary, kept: Dictionary, match_index: int) -> bool:
+static func give_back(entry: Participant, kept: Dictionary, match_index: int) -> bool:
 	if kept.is_empty():
 		return false
-	entry.merge(kept["always"], true)
+	_put(entry, kept["always"])
 	if int(kept["match"]) != match_index:
 		return false
-	entry.merge(kept["stats"], true)
+	_put(entry, kept["stats"])
 	# 죽어서 기다리다가 끊었다 들어와 바로 살아나지 못하게 한다.
-	entry["player"].alive = kept["alive"]
-	entry["respawn"] = kept["respawn"]
+	entry.player.alive = kept["alive"]
+	entry.respawn = kept["respawn"]
 	return true
 
 
@@ -85,10 +86,14 @@ func _drop_old(now: float) -> void:
 			_held.erase(token)
 
 
-static func _copy(entry: Dictionary, keys: Array) -> Dictionary:
+static func _copy(entry: Participant, keys: Array) -> Dictionary:
 	var copy := {}
 	for key: String in keys:
-		if entry.has(key):
-			var value: Variant = entry[key]
-			copy[key] = (value as Array).duplicate() if value is Array else value
+		var value: Variant = entry.get(key)
+		copy[key] = (value as Array).duplicate() if value is Array else value
 	return copy
+
+
+static func _put(entry: Participant, copy: Dictionary) -> void:
+	for key: String in copy:
+		entry.set(key, copy[key])

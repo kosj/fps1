@@ -12,6 +12,7 @@ const HillView := preload("res://game/match/hill_view.gd")
 const SpawnPicker := preload("res://game/match/spawn_picker.gd")
 const Hardpoint := preload("res://game/match/hardpoint.gd")
 const Domination := preload("res://game/match/domination.gd")
+const People := preload("res://tests/people.gd")
 
 
 class Body:
@@ -158,12 +159,12 @@ func test_area_names_stay_through_unnamed_gaps() -> String:
 
 ## attempts번 태어나게 해 보고 스폰 번호마다 몇 번 나왔는지 센다. warm이면 판이 자리를 잡은 뒤다.
 static func _picks(arena: Node3D, enemies: Array, aims: Array, warm: bool) -> Array:
-	var peers := {1: {"team": 0, "player": Body.new()}}
-	peers[1]["player"].alive = false
+	var peers := People.crowd({1: {"team": 0, "player": Body.new()}})
+	peers[1].player.alive = false
 	for at: Vector3 in enemies:
 		var enemy := Body.new()
 		enemy.global_position = at
-		peers[peers.size() + 1] = {"team": 1, "player": enemy}
+		peers[peers.size() + 1] = People.make({"team": 1, "player": enemy})
 	var counts := [0, 0, 0]
 	for attempt in 40:
 		var picker := SpawnPicker.new()
@@ -201,9 +202,9 @@ func test_no_side_lane_gives_most_of_the_spawns() -> String:
 	arena.half_spawns.append([Vector3(24.0, 0.0, 23.0), 0.0, true])
 	var enemy := Body.new()
 	enemy.global_position = Vector3(0.0, 0.0, -38.0)
-	var peers := {
+	var peers := People.crowd({
 		1: {"team": 0, "player": Body.new()}, 2: {"team": 1, "player": enemy},
-	}
+	})
 	var picker := SpawnPicker.new()
 	picker.tick(60.0)
 	var births: Array = []

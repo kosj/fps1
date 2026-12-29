@@ -11,15 +11,17 @@ enum Field {
 }
 
 const Roster := preload("res://game/match/roster.gd")
+const Participant := preload("res://game/net/participant.gd")
 
 
-## entry는 참가자 기록(authority.gd의 new_entry), clock은 MatchClock, next는 다음 판의 투표와 제안
+## entry는 참가자 기록(participant.gd), clock은 MatchClock, next는 다음 판의 투표와 제안
 ## (next_match.gd의 status_for).
 static func build(
-	entry: Dictionary, peers: Dictionary, rules, streaks, clock, team_scores: Array, next := {}
+	entry: Participant, peers: Dictionary[int, Participant], rules, streaks, clock,
+	team_scores: Array, next := {}
 ) -> Array:
-	var player = entry["player"]
-	var pair := Roster.score_pair(rules, team_scores, int(entry["team"]))
+	var player = entry.player
+	var pair := Roster.score_pair(rules, team_scores, entry.team)
 	var status: Array = []
 	status.resize(Field.size())
 	status[Field.HEALTH] = snappedf(player.health, 0.01)
@@ -29,9 +31,9 @@ static func build(
 	status[Field.GRENADES] = player.grenades
 	status[Field.FLASHES] = player.flashes
 	status[Field.LOADOUT] = player.loadout_code
-	status[Field.KILLS] = entry["kills"]
-	status[Field.DEATHS] = entry["deaths"]
-	status[Field.TEAM] = entry["team"]
+	status[Field.KILLS] = entry.kills
+	status[Field.DEATHS] = entry.deaths
+	status[Field.TEAM] = entry.team
 	status[Field.SCORE_A] = pair[0]
 	status[Field.SCORE_B] = pair[1]
 	status[Field.TIME] = snappedf(clock.time_left, 0.1)
@@ -40,8 +42,8 @@ static func build(
 	status[Field.STREAKS] = streaks.status_for(entry)
 	status[Field.TAGS] = rules.tag_status(entry)
 	status[Field.HILL] = rules.hill_status(entry)
-	status[Field.DEATH] = entry.get("death", [])
-	status[Field.LAST_KILL] = entry.get("last_kill", [])
+	status[Field.DEATH] = entry.death
+	status[Field.LAST_KILL] = entry.last_kill
 	status[Field.LIFE] = player.weapon.spread_seed
 	status[Field.EXTRA] = Roster.extra_status(rules, entry, peers, clock, team_scores)
 	status[Field.NEXT] = next

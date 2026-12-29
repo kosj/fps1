@@ -9,6 +9,7 @@ const MAIN_SCENE := preload("res://game/main.tscn")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const SpectateCam := preload("res://game/player/spectate_cam.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
+const Participant := preload("res://game/net/participant.gd")
 const ME := 1
 
 var _game: Node
@@ -27,7 +28,7 @@ func _physics_process(_delta: float) -> void:
 	_tick += 1
 	if _healthy and _tick > 20:
 		for id: int in _peers():
-			_peers()[id]["player"].health = 100.0
+			_peers()[id].player.health = 100.0
 	match _tick:
 		5:
 			var rules := CustomPresets.build({"mode": "elim", "allies": 3, "enemies": 4})
@@ -55,7 +56,7 @@ func _physics_process(_delta: float) -> void:
 		540:
 			_expect(_watched() == _first, "the view should stay a moment on a teammate who fell")
 		620:
-			_expect(_watched() != _first and bool(_peers()[_watched()]["player"].alive),
+			_expect(_watched() != _first and bool(_peers()[_watched()].player.alive),
 				"the view did not move on from a fallen teammate")
 			_end_round()
 		1080:
@@ -84,9 +85,9 @@ func _mark_shown() -> bool:
 
 
 func _kill(id: int) -> void:
-	var team := int(_peers()[id]["team"])
+	var team := _peers()[id].team
 	for other: int in _peers():
-		if int(_peers()[other]["team"]) != team:
+		if _peers()[other].team != team:
 			(_game.get("_combat") as Object).call("apply_damage", other, id, 5000.0, false, Vector3.ZERO)
 			return
 
@@ -96,9 +97,9 @@ func _check_watching() -> void:
 	_expect(_first != 0 and _camera() is SpectateCam, "3 s after death nobody is being watched")
 	if _first == 0:
 		return
-	var mate: Dictionary = _peers()[_first]
-	_expect(int(mate["team"]) == int(_peers()[ME]["team"]), "an enemy is being watched")
-	var gap: float = _camera().global_position.distance_to(mate["player"].global_position)
+	var mate: Participant = _peers()[_first]
+	_expect(mate.team == _peers()[ME].team, "an enemy is being watched")
+	var gap: float = _camera().global_position.distance_to(mate.player.global_position)
 	_expect(gap > 0.5 and gap < 5.0, "the camera is %.1f m from the teammate" % gap)
 	var hud: Node = _game.call("local_player").get("hud")
 	_expect(not bool(hud.get("_death").visible), "the death card is still up while spectating")
@@ -108,7 +109,7 @@ func _check_watching() -> void:
 func _end_round() -> void:
 	_healthy = false
 	for id: int in _peers():
-		if int(_peers()[id]["team"]) != int(_peers()[ME]["team"]):
+		if _peers()[id].team != _peers()[ME].team:
 			_kill(id)
 
 

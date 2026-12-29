@@ -5,6 +5,8 @@ extends RefCounted
 const DeathCam := preload("res://game/player/death_cam.gd")
 const DeathView := preload("res://game/net/death_view.gd")
 const SpectateCam := preload("res://game/player/spectate_cam.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakeBody:
@@ -13,16 +15,17 @@ class FakeBody:
 	var alive := true
 
 
-static func _peer(team: int, alive := true) -> Dictionary:
+static func _peer(team: int, alive := true) -> Participant:
 	var body := FakeBody.new()
 	body.alive = alive
-	return {"player": body, "team": team, "avatar": null}
+	return People.make({"player": body, "team": team, "avatar": null})
 
 
 func test_only_living_teammates_can_be_watched() -> String:
-	var others := {1: _peer(0, false), 1000: _peer(0), 1001: _peer(0, false), 1002: _peer(1),
-		1003: _peer(0)}
-	var local = others[1]["player"]
+	var others := People.crowd({
+		1: _peer(0, false), 1000: _peer(0), 1001: _peer(0, false), 1002: _peer(1), 1003: _peer(0),
+	})
+	var local = others[1].player
 	var team := DeathView.watchable(local, others, false, 0, false)
 	if team != [1000, 1003]:
 		return "teammates to watch: %s" % [team]

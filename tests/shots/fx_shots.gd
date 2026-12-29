@@ -116,7 +116,7 @@ func _clear() -> void:
 	_spots.clear()
 	for id: int in (_game.call("peers") as Dictionary):
 		if id >= FIRST_BOT:
-			(_game.call("peers")[id]["player"] as Node3D).global_position = Vector3(0.0, -40.0, 0.0)
+			(_game.call("peers")[id].player as Node3D).global_position = Vector3(0.0, -40.0, 0.0)
 
 
 func _hold_everyone() -> void:

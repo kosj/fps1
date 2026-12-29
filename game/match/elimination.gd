@@ -7,6 +7,8 @@ extends RefCounted
 ## 폭탄을 두고 싸우는 방식(bomb_rules.gd)이 라운드의 뼈대를 물려받는다.
 ## 판정 권한이 있는 쪽에서만 돌고, 노드와 무관해 단위 테스트할 수 있다.
 
+const Participant := preload("res://game/net/participant.gd")
+
 const WIN_ROUNDS := 4
 const ROUND_TIME := 90.0
 ## 라운드가 끝나고 다음 라운드의 준비까지, 그리고 준비 시간(움직이지 못한다).
@@ -36,7 +38,7 @@ func fighting() -> bool:
 
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true(세션이 READY초 동안 모두를 세워 둔다).
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> bool:
 	if not fighting():
 		return _rest(peers, delta)
 	time_left -= delta
@@ -50,7 +52,7 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
 
 
 ## 쉬는 동안의 한 틱. 새 라운드를 시작하는 순간이면 true.
-func _rest(peers: Dictionary, delta: float) -> bool:
+func _rest(peers: Dictionary[int, Participant], delta: float) -> bool:
 	break_left -= delta
 	if break_left > 0.0:
 		return false
@@ -62,13 +64,13 @@ func _rest(peers: Dictionary, delta: float) -> bool:
 
 
 ## 팀마다 [서 있는 사람 수, 그 체력의 합, 모두의 수].
-static func _count(peers: Dictionary) -> Array:
+static func _count(peers: Dictionary[int, Participant]) -> Array:
 	var standing := [0, 0]
 	var health := [0.0, 0.0]
 	var members := [0, 0]
 	for id: int in peers:
-		var team := int(peers[id]["team"])
-		var player = peers[id]["player"]
+		var team := peers[id].team
+		var player = peers[id].player
 		members[team] += 1
 		if player.alive:
 			standing[team] += 1
@@ -84,17 +86,17 @@ func _finish(winner: int, team_scores: Array) -> void:
 
 
 ## 이번 라운드에 아직 나오지 않은 사람만 나온다.
-func admit(entry: Dictionary) -> bool:
-	if not fighting() or int(entry.get("round", 0)) == number:
+func admit(entry: Participant) -> bool:
+	if not fighting() or entry.round_in == number:
 		return false
-	entry["round"] = number
+	entry.round_in = number
 	return true
 
 
 ## 판이 시작할 때 이미 서 있는 사람들은 1라운드에 나온 것으로 센다.
-func begin(peers: Dictionary) -> void:
+func begin(peers: Dictionary[int, Participant]) -> void:
 	for id: int in peers:
-		peers[id]["round"] = number
+		peers[id].round_in = number
 
 
 ## 봇이 숨은 상대를 찾아 나설 때인지.
@@ -111,10 +113,10 @@ static func _judge(standing: Array, health: Array) -> int:
 
 
 ## 모두 처음 자리로: 서 있던 사람도 다시 나온다(죽은 것으로 세지 않는다).
-func _recall(peers: Dictionary) -> void:
+func _recall(peers: Dictionary[int, Participant]) -> void:
 	for id: int in peers:
-		peers[id]["player"].alive = false
-		peers[id]["respawn"] = 0.0
+		peers[id].player.alive = false
+		peers[id].respawn = 0.0
 
 
 ## 화면에 보낼 상태: [라운드, 남은 시간, 앞 라운드를 딴 팀, 쉬는 중인지].

@@ -10,6 +10,7 @@ const Progression := preload("res://game/core/progression.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Options := preload("res://game/core/options.gd")
 const KeyBindings := preload("res://game/core/key_bindings.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 모두 되돌리기를 시험할 때만 쓰는 파일(내 설정을 지우지 않는다).
 const RESET_STORE := "user://menu_smoke_reset.cfg"
 ## 로드아웃에서 저격총에 다는 것: 확장 탄창(붙박이 조준경이라 레드 닷은 무시된다).
@@ -103,22 +104,22 @@ func _physics_process(_delta: float) -> void:
 			player.set("require_mouse_capture", false)
 			# 시작 카운트다운 동안은 킬스트릭도 쓸 수 없으므로 끝낸다.
 			(_game.get("_clock") as Object).call("start", 600.0, 0.0)
-			var peers: Dictionary = _game.get("_peers")
+			var peers: Dictionary[int, Participant] = _game.get("_peers")
 			for kill in 3:
-				_game.get("_streaks").call("on_kill", peers[1], {})
+				_game.get("_streaks").call("on_kill", peers[1], Participant.new())
 		50:
 			Input.action_press("streak_1")
 		53:
 			Input.action_release("streak_1")
 		60:
-			var peers: Dictionary = _game.get("_peers")
+			var peers: Dictionary[int, Participant] = _game.get("_peers")
 			var status: Array = _game.get("_streaks").call("status_for", peers[1])
 			_expect(float(status[2]) > 0.0, "pressing 3 did not launch the UAV (%s)" % [status])
 			var hud: Node = _game.call("local_player").get("hud")
 			_expect(hud.get("minimap").get("_uav"), "the minimap did not switch to UAV mode")
 			# 공습: 6킬을 더 채우고 5번 키로 부른다.
 			for kill in 6:
-				_game.get("_streaks").call("on_kill", peers[1], {})
+				_game.get("_streaks").call("on_kill", peers[1], Participant.new())
 		64:
 			Input.action_press("streak_3")
 		67:

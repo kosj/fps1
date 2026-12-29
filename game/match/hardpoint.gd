@@ -12,6 +12,8 @@ extends RefCounted
 ##   한 팀이라도 점수를 얻는 시간이 전체의 절반을 조금 넘는다(3대3 62 %, 5대5 56 %).
 ## 노드와 무관한 순수 계산이라 서버와 로컬 대전이 함께 쓰고 단위 테스트할 수 있다.
 
+const Participant := preload("res://game/net/participant.gd")
+
 const RADIUS := 4.0
 const HEIGHT_TOLERANCE := 3.0
 ## 다섯 자리를 모두 여는 데 230초. 한 판(4~6분) 안에 적어도 한 바퀴를 돈다.
@@ -81,7 +83,7 @@ func inside(position: Vector3) -> bool:
 
 ## 한 틱: 시간이 다 되면 다음 자리로 옮기고, 안에 있는 사람을 세어 점수를 준다.
 ## 점수를 얻는 동안 안에 있던 사람의 기록(hill_time, 초)을 늘린다. team_scores를 그 자리에서 고친다.
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> void:
 	time_left -= delta
 	if time_left <= 0.0:
 		_step += 1
@@ -93,10 +95,10 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 		return
 	var present := [[], []]
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var player = entry["player"]
+		var entry: Participant = peers[id]
+		var player = entry.player
 		if player.alive and inside(player.global_position):
-			present[int(entry["team"])].append(entry)
+			present[entry.team].append(entry)
 	contested = not present[0].is_empty() and not present[1].is_empty()
 	holder = NEUTRAL
 	if contested or (present[0].is_empty() and present[1].is_empty()):
@@ -105,8 +107,8 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 	scores[holder] += delta
 	held_time += delta
 	team_scores[holder] = int(scores[holder])
-	for entry: Dictionary in present[holder]:
-		entry["hill_time"] = float(entry.get("hill_time", 0.0)) + delta
+	for entry: Participant in present[holder]:
+		entry.hill_time += delta
 
 
 func next_zone_at(step: int) -> int:
@@ -132,8 +134,8 @@ static func zones_of(map: Node) -> Array:
 
 
 ## 클라이언트에 보낼 상태: [열린 거점(-1), 다음 거점, 남은 시간, 점수 얻는 팀, 경합인지, 내 점령 시간(초)].
-func status_for(entry: Dictionary) -> Array:
+func status_for(entry: Participant) -> Array:
 	return [
 		active, next_zone(), snappedf(time_left, 0.1), holder, contested,
-		int(float(entry.get("hill_time", 0.0))),
+		int(entry.hill_time),
 	]

@@ -2,6 +2,8 @@ extends RefCounted
 ## 잠깐 끊긴 사람의 자리(game/net/seats.gd): 표, 맡아 두는 시간, 돌려주는 기록.
 
 const Seats := preload("res://game/net/seats.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class Body extends RefCounted:
@@ -20,9 +22,9 @@ func test_a_dropped_player_gets_the_same_match_back() -> String:
 	var kept := seats.claim(token, 130.0)
 	if not Seats.give_back(after, kept, 4):
 		return "the match was not given back"
-	if after["kills"] != 5 or after["deaths"] != 2 or after["assist_xp"] != 75 \
-			or after["streaks"] != ["uav"] or after["lives"] != 3:
-		return "came back as %s" % after
+	if after.kills != 5 or after.deaths != 2 or after.assist_xp != 75 \
+			or after.streaks != ["uav"] or after.lives != 3:
+		return "came back as %s" % People.text(after)
 	if int(kept["team"]) != 1 or int(kept["score"]) != 12:
 		return "team and score came back as %s" % kept
 	return "" if seats.claim(token, 131.0).is_empty() else "one ticket opened two seats"
@@ -47,18 +49,18 @@ func test_a_new_match_starts_from_zero() -> String:
 	if Seats.give_back(after, seats.claim(token, 5.0), 2):
 		return "an old score was put into a new match"
 	# 규칙을 제안한 지 얼마 안 됐다는 기록은 끊었다 들어와도 지워지지 않는다.
-	return "" if after["kills"] == 0 and after["proposed"] == 3 else "came back as %s" % after
+	return "" if after.kills == 0 and after.proposed == 3 else "came back as %s" % People.text(after)
 
 
 func test_reconnecting_does_not_revive() -> String:
 	var seats := Seats.new()
 	var token := seats.issue(7)
 	var dead := _entry({"respawn": 2.5})
-	dead["player"].alive = false
+	dead.player.alive = false
 	seats.hold(7, dead, 0, 0, 0.0)
 	var after := _entry({})
 	Seats.give_back(after, seats.claim(token, 1.0), 0)
-	return "" if not after["player"].alive and after["respawn"] == 2.5 else "came back alive"
+	return "" if not after.player.alive and after.respawn == 2.5 else "came back alive"
 
 
 func test_only_the_owner_of_a_ticket_gets_the_seat() -> String:
@@ -77,7 +79,7 @@ func test_only_the_owner_of_a_ticket_gets_the_seat() -> String:
 	return ""
 
 
-func _entry(more: Dictionary) -> Dictionary:
-	var entry := {"player": Body.new(), "team": 1, "respawn": 0.0}
-	entry.merge(more, true)
-	return entry
+func _entry(more: Dictionary) -> Participant:
+	var fields := {"player": Body.new(), "team": 1, "respawn": 0.0}
+	fields.merge(more, true)
+	return People.make(fields)

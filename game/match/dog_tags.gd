@@ -5,6 +5,8 @@ extends RefCounted
 ## 한 사람에 4점이고(열이면 40점) 시계가 5분에 끊는다(playlist.gd).
 ## 판정 권한이 있는 쪽에서만 돌고, 클라이언트는 status_for 결과로 군번줄을 그린다.
 
+const Participant := preload("res://game/net/participant.gd")
+
 const PICKUP_RADIUS := 1.5
 const PICKUP_HEIGHT := 2.2
 const LIFETIME := 30.0
@@ -19,14 +21,14 @@ var _next := 1
 
 
 ## 쓰러진 자리에 군번줄을 떨어뜨린다. killer(참가자 기록)는 봇이 자기가 쓰러뜨린 적부터 줍는 데 쓴다.
-func drop(at: Vector3, victim_team: int, killer := {}) -> void:
+func drop(at: Vector3, victim_team: int, killer: Participant = null) -> void:
 	tags.append([_next, at, victim_team, LIFETIME, killer])
 	_next += 1
 
 
 ## 한 틱: 시간이 다 된 군번줄을 지우고, 살아 있는 사람이 닿은 군번줄을 줍는다.
 ## 적 군번줄이면 그 팀 점수(team_scores)를 올리고, 주운 사람의 기록(confirms, denies)을 늘린다.
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> void:
 	var kept: Array = []
 	for tag: Array in tags:
 		tag[3] = float(tag[3]) - delta
@@ -34,26 +36,26 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> void:
 			expired += 1
 			continue
 		var taker := _taker(peers, tag[1])
-		if taker.is_empty():
+		if taker == null:
 			kept.append(tag)
 			continue
-		var team := int(taker["team"])
+		var team := taker.team
 		if team != int(tag[2]):
 			team_scores[team] = int(team_scores[team]) + 1
-			taker["confirms"] = int(taker.get("confirms", 0)) + 1
+			taker.confirms += 1
 			confirmed += 1
 		else:
-			taker["denies"] = int(taker.get("denies", 0)) + 1
+			taker.denies += 1
 			denied += 1
 	tags = kept
 
 
 ## 한 참가자에게 보낼 상태: [군번줄들([번호, 위치, 쓰러진 사람의 팀]), 내 확인 수, 내 거부 수].
-func status_for(entry: Dictionary) -> Array:
+func status_for(entry: Participant) -> Array:
 	var rows: Array = []
 	for tag: Array in tags:
 		rows.append([tag[0], tag[1], tag[2]])
-	return [rows, int(entry.get("confirms", 0)), int(entry.get("denies", 0))]
+	return [rows, entry.confirms, entry.denies]
 
 
 ## 새 판(맵이 바뀌면 다른 자리가 되므로 군번줄도 지운다).
@@ -61,14 +63,14 @@ func reset() -> void:
 	tags.clear()
 
 
-func _taker(peers: Dictionary, at: Vector3) -> Dictionary:
+func _taker(peers: Dictionary[int, Participant], at: Vector3) -> Participant:
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var player = entry["player"]
+		var entry: Participant = peers[id]
+		var player = entry.player
 		if not player.alive:
 			continue
 		var feet: Vector3 = player.global_position
 		var flat := Vector2(feet.x - at.x, feet.z - at.z).length()
 		if flat <= PICKUP_RADIUS and absf(feet.y - at.y) <= PICKUP_HEIGHT:
 			return entry
-	return {}
+	return null

@@ -7,6 +7,7 @@ extends RefCounted
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 단계마다의 무기: [무기 번호, 조준경, 총구, 탄창]. 가벼운 총에서 시작해 무기 종류가 번갈아 바뀌고 칼로 끝난다.
 ## 주무기 여섯이 부착물을 바꿔 가며 세 번쯤 나온다. 그래서 같은 총도 앞 단계와 다르게 다룬다.
 const LADDER := [
@@ -33,11 +34,11 @@ static func title(tier: int) -> String:
 
 ## 킬 하나를 반영한다: 죽인 사람은 한 단계 오르고, 칼이나 개머리판에 죽은 사람은 내려간다.
 ## 두 사람의 새 단계를 [죽인 사람, 죽은 사람]으로 돌려준다.
-static func on_kill(killer: Dictionary, victim: Dictionary, cause: String) -> Array:
-	var up := int(killer.get("tier", 0)) + 1
-	var down := int(victim.get("tier", 0))
+static func on_kill(killer: Participant, victim: Participant, cause: String) -> Array:
+	var up := killer.tier + 1
+	var down := victim.tier
 	if cause == "melee":
 		down = maxi(down - 1, 0)
-	killer["tier"] = up
-	victim["tier"] = down
+	killer.tier = up
+	victim.tier = down
 	return [up, down]

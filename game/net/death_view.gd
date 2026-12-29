@@ -29,12 +29,12 @@ var _lost_for := 0.0
 
 
 ## 볼 수 있는 사람: 살아 있는 우리 편. solo면 살아 있는 모두.
-## others는 클라이언트면 원격 아바타(id -> RemoteAvatar), 아니면 참가자 목록(id -> 항목).
+## others는 클라이언트면 원격 아바타(id -> RemoteAvatar), 아니면 참가자들(id -> Participant).
 static func watchable(local, others: Dictionary, avatars: bool, team: int, solo: bool) -> Array:
 	var found: Array = []
 	for id: int in others:
-		var body = others[id] if avatars else others[id]["player"]
-		var side := int(body.get_meta("team", -1)) if avatars else int(others[id]["team"])
+		var body = others[id] if avatars else others[id].player
+		var side: int = body.get_meta("team", -1) if avatars else others[id].team
 		if body != local and bool(body.get("alive")) and (solo or side == team):
 			found.append(id)
 	return found
@@ -56,7 +56,7 @@ func follow(view, local, others: Dictionary, avatars: bool, info: Array, over: b
 func watched_body(others: Dictionary, avatars: bool) -> Node3D:
 	if watched == 0 or not others.has(watched):
 		return null
-	return others[watched] if avatars else others[watched]["player"]
+	return others[watched] if avatars else others[watched].player
 
 
 static func _is_out(view) -> bool:
@@ -99,7 +99,7 @@ static func _nearest(local, ids: Array, others: Dictionary, avatars: bool) -> in
 	var best := 0
 	var best_gap := INF
 	for id: int in ids:
-		var body = others[id] if avatars else others[id]["player"]
+		var body = others[id] if avatars else others[id].player
 		var gap: float = body.global_position.distance_to(local.global_position)
 		if gap < best_gap:
 			best = id
@@ -111,7 +111,7 @@ static func _nearest(local, ids: Array, others: Dictionary, avatars: bool) -> in
 static func _body(other, avatars: bool) -> Node3D:
 	if avatars:
 		return other
-	return other["avatar"] if other["avatar"] != null else other["player"]
+	return other.avatar if other.avatar != null else other.player
 
 
 func _look_at(local, body: Node3D) -> void:
@@ -145,7 +145,7 @@ func _show_killer(view, local, others: Dictionary, avatars: bool, info: Array) -
 	_death_cam.others = others
 	death_cams += 1
 	local.get_parent().add_child(_death_cam)
-	var killer: Node3D = others[killer_id] if avatars else others[killer_id]["player"]
+	var killer: Node3D = others[killer_id] if avatars else others[killer_id].player
 	_death_cam.start(eye.global_transform, local.global_position, eye.fov, killer,
 		view.name_of(killer_id, -1), view.hud_color(int(info[6])))
 	_death_cam.make_current()

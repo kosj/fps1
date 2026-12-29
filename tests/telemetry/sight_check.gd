@@ -16,6 +16,7 @@ const Session := preload("res://game/net/game_session.gd")
 const Sight := preload("res://game/net/sight.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Participant := preload("res://game/net/participant.gd")
 const RTTS := [6, 12]
 const KEEP := 40
 ## 이만큼(틱) 보이지 않다가 보이면 새로 나타난 것이다.
@@ -54,7 +55,7 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_tick += 1
-	var peers: Dictionary = _session.peers()
+	var peers: Dictionary[int, Participant] = _session.peers()
 	var space := get_viewport().world_3d.direct_space_state
 	var now := _session.tick_number()
 	var from := Time.get_ticks_usec()
@@ -68,7 +69,7 @@ func _physics_process(_delta: float) -> void:
 	_spent += Time.get_ticks_usec() - from
 	if now % Protocol.SNAPSHOT_INTERVAL == 0:
 		for id: int in peers:
-			peers[id]["fired"] = false
+			peers[id].fired = false
 	var sent := _last_sent
 	for id: int in peers:
 		if not sent.has(id):
@@ -86,14 +87,14 @@ func _physics_process(_delta: float) -> void:
 		_report()
 
 
-func _remember(peers: Dictionary, sent: Dictionary) -> void:
+func _remember(peers: Dictionary[int, Participant], sent: Dictionary) -> void:
 	var state := {}
 	var seen := {}
 	var ids := peers.keys()
 	for id: int in peers:
-		var player = peers[id]["player"]
+		var player = peers[id].player
 		state[id] = [player.eye_position(), player.global_position, player.is_low(), player.alive,
-			int(peers[id]["team"])]
+			peers[id].team]
 		seen[id] = Array(sent[id]).map(func(index: int) -> int: return ids[index])
 	_past.append(state)
 	_sent.append(seen)
@@ -102,7 +103,9 @@ func _remember(peers: Dictionary, sent: Dictionary) -> void:
 		_sent.pop_front()
 
 
-func _count(peers: Dictionary, sent: Dictionary, space: PhysicsDirectSpaceState3D) -> void:
+func _count(
+	peers: Dictionary[int, Participant], sent: Dictionary, space: PhysicsDirectSpaceState3D
+) -> void:
 	var state: Dictionary = _past.back()
 	var ids := peers.keys()
 	for id: int in peers:

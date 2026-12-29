@@ -45,6 +45,7 @@ const PerfLog := preload("res://game/core/perf_log.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
+const Participant := preload("res://game/net/participant.gd")
 const DEFAULT_MAP_NAME := "depot"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
@@ -124,9 +125,8 @@ var _exit_after := 0.0
 var _bot: ScriptBot
 var _local = null
 # 판정 권한이 있는 쪽(서버, 로컬 대전)의 참가자 목록.
-# id -> 기록. 처음의 칸은 Authority.new_entry가 만들고, 판의 규칙마다 제 칸을 더한다. 접속한 사람의 입력과
-# 확인 번호는 link(peer_link.gd)에 있다.
-var _peers := {}
+# id -> 기록(participant.gd). 접속한 사람의 입력과 확인 번호는 link(peer_link.gd)에 있다.
+var _peers: Dictionary[int, Participant] = {}
 var _clock := MatchClock.new()
 var _director := BotDirector.new()
 ## 서버에 접속한 쪽의 예측과 보간. 접속했을 때만 있다.
@@ -270,7 +270,7 @@ func _use_rules(custom: CustomRules) -> void:
 	_streaks.use_rules(custom)
 	if _local != null and mode == Mode.CLIENT:
 		_local.apply_rules(custom)
-	for entry: Dictionary in _peers.values():
+	for entry: Participant in _peers.values():
 		Authority.use_rules(entry, custom)
 
 
@@ -323,7 +323,7 @@ func _start_from_args() -> void:
 	else:
 		mode = Mode.LOCAL_MATCH
 		if not _args.has("spectate"):
-			_local = add_participant(LOCAL_ID, "local")["player"]
+			_local = add_participant(LOCAL_ID, "local").player
 			SessionSetup.start_xp(self, _view, _local, _args)
 		flow.add_bots(bots)
 
@@ -360,8 +360,8 @@ func _start_local(map_name: String, game_mode: String, bots: int) -> void:
 		return
 	mode = Mode.LOCAL_MATCH
 	_set_game_mode(game_mode)
-	_local = add_participant(LOCAL_ID, "local")["player"]
-	_peers[LOCAL_ID]["badge"] = CallingCard.mine()
+	_local = add_participant(LOCAL_ID, "local").player
+	_peers[LOCAL_ID].badge = CallingCard.mine()
 	Authority.choose_primary(_peers[LOCAL_ID], SessionSetup.loadout(_args), _rules)
 	SessionSetup.start_xp(self, _view, _local, _args)
 	flow.add_bots(bots)
@@ -548,7 +548,7 @@ func _rpc_2_link(news: Dictionary) -> void:
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
-func add_participant(id: int, kind: String) -> Dictionary:
+func add_participant(id: int, kind: String) -> Participant:
 	var team := Roster.team_for(_rules, kind, id - BOT_ID, _peers, mode == Mode.LOCAL_MATCH)
 	var player = _spawn_player(kind == "local", 0)
 	if kind != "local":
@@ -561,7 +561,7 @@ func add_participant(id: int, kind: String) -> Dictionary:
 	if mode == Mode.LOCAL_MATCH and kind != "local":
 		var avatar := RemoteAvatar.new()
 		player.add_child(avatar)
-		entry["avatar"] = avatar
+		entry.avatar = avatar
 	_peers[id] = entry
 	Roster.enlist(_rules, entry, _team_scores)
 	Authority.arm(entry)
@@ -575,7 +575,7 @@ func add_participant(id: int, kind: String) -> Dictionary:
 func remove_participant(id: int) -> bool:
 	if not _peers.has(id):
 		return false
-	_peers[id]["player"].queue_free()
+	_peers[id].player.queue_free()
 	_peers.erase(id)
 	_director.remove_bot(id)
 	return true
@@ -589,32 +589,33 @@ func map_name() -> String:
 func _on_participant_fired(_kick: Vector2, id: int) -> void:
 	if not _peers.has(id):
 		return
-	var entry: Dictionary = _peers[id]
-	entry["fired"] = true
-	var quiet: bool = entry["player"].weapon.data.suppressed
-	entry["fired_at"] = int(entry.get("fired_at", 0)) if quiet else Time.get_ticks_msec()
-	entry["protected"] = 0.0
-	entry["swap_left"] = 0.0
-	if entry["avatar"] != null:
-		entry["avatar"].follow(entry["player"])
-		entry["avatar"].play_shot(quiet)
+	var entry: Participant = _peers[id]
+	entry.fired = true
+	var quiet: bool = entry.player.weapon.data.suppressed
+	if not quiet:
+		entry.fired_at = Time.get_ticks_msec()
+	entry.protected = 0.0
+	entry.swap_left = 0.0
+	if entry.avatar != null:
+		entry.avatar.follow(entry.player)
+		entry.avatar.play_shot(quiet)
 
 
 ## 태어날 자리로 옮긴다. 개인전, 생존의 적, 감염자는 맵 전체에서 고른다.
-func place(entry: Dictionary, id: int) -> void:
-	var team := int(entry["team"])
-	_place_at(entry["player"], _spawns.choose(_map, _peers, id, team,
+func place(entry: Participant, id: int) -> void:
+	var team := entry.team
+	_place_at(entry.player, _spawns.choose(_map, _peers, id, team,
 		Roster.spawns_anywhere(_rules, team), SpawnPicker.goals(_rules, team)))
 
 
 func _recolor_avatars() -> void:
 	if _peers.has(LOCAL_ID):
-		_view.own_team = int(_peers[LOCAL_ID]["team"])
+		_view.own_team = _peers[LOCAL_ID].team
 	for id: int in _peers:
-		var avatar: RemoteAvatar = _peers[id]["avatar"]
+		var avatar: RemoteAvatar = _peers[id].avatar
 		if avatar != null:
-			avatar.set_color(_view.relative_color(int(_peers[id]["team"])))
-			avatar.set_tag(_peers[id]["name"], int(_peers[id]["team"]) == _view.own_team)
+			avatar.set_color(_view.relative_color(_peers[id].team))
+			avatar.set_tag(_peers[id].name, _peers[id].team == _view.own_team)
 
 
 ## 클라이언트가 보낸 입력을 받는다. 보낸 쪽을 믿지 않고 형식, 순서, 양을 모두 검사한다.
@@ -640,15 +641,15 @@ func _tick_authority(delta: float) -> void:
 	_director.tick(_peers, _rules, _grenades, _streaks, delta)
 	var frozen := _clock.frozen()
 	for id: int in _peers:
-		var entry: Dictionary = _peers[id]
-		var player = entry["player"]
+		var entry: Participant = _peers[id]
+		var player = entry.player
 		if not player.alive and (not frozen or _rules.elimination != null):
-			entry["respawn"] = float(entry["respawn"]) - delta
-			if float(entry["respawn"]) <= 0.0 and Roster.may_respawn(_rules, entry):
+			entry.respawn -= delta
+			if entry.respawn <= 0.0 and Roster.may_respawn(_rules, entry):
 				flow.respawn(id, entry)
 		player.health = Vitals.regenerate(player.health, Authority.max_health(entry),
-			float(entry["since_damage"]), delta, _rules.custom.regen())
-		match str(entry["kind"]):
+			entry.since_damage, delta, _rules.custom.regen())
+		match entry.kind:
 			"peer":
 				_server.simulate(entry, delta, frozen, _combat)
 			"bot":
@@ -666,8 +667,8 @@ func _tick_authority(delta: float) -> void:
 				player.simulate(cmd, delta)
 		_combat.check_fall(id, entry)
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
-		if entry["avatar"] != null:
-			entry["avatar"].follow(player)
+		if entry.avatar != null:
+			entry.avatar.follow(player)
 	if mode == Mode.SERVER:
 		_server.tick(delta)
 	elif _local != null:
@@ -686,7 +687,7 @@ func _start_new_match() -> void:
 		_use_rules(plan["rules"])
 	flow.open_match(_map, plan["mode"], changed)
 	if mode == Mode.LOCAL_MATCH and _peers.has(LOCAL_ID):
-		_peers[LOCAL_ID]["badge"] = CallingCard.mine()
+		_peers[LOCAL_ID].badge = CallingCard.mine()
 	if _server != null:
 		_server.announce_match(plan["map"])
 
@@ -705,7 +706,7 @@ func _propose(code: String) -> void:
 		_rpc_propose.rpc_id(1, code)
 
 
-func status_of(entry: Dictionary) -> Array:
+func status_of(entry: Participant) -> Array:
 	return MatchStatus.build(entry, _peers, _rules, _streaks, _clock, _team_scores,
 		flow.next.status_for(entry, map_name(), _peers))
 
@@ -735,7 +736,7 @@ func _on_grenade_exploded(owner_id: int, at: Vector3, kind: String) -> void:
 
 ## 살아 있는 참가자의 몸(붙은 점착 폭탄이 따라간다). 없거나 쓰러졌으면 null.
 func _body_of(id: int) -> Node3D:
-	var body: Node3D = _peers[id]["player"] if _peers.has(id) else null
+	var body: Node3D = _peers[id].player if _peers.has(id) else null
 	if mode == Mode.CLIENT:
 		body = _local if id == multiplayer.get_unique_id() else _client.avatars.get(id)
 	return body if body != null and body.get("alive") else null
@@ -744,7 +745,7 @@ func _body_of(id: int) -> Node3D:
 # 아래는 session_combat.gd가 부른다.
 
 
-func peers() -> Dictionary:
+func peers() -> Dictionary[int, Participant]:
 	return _peers
 
 

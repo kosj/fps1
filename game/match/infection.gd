@@ -12,6 +12,7 @@ extends RefCounted
 ## 점수판의 왼쪽은 남은 생존자, 오른쪽은 감염자 수다. 판정 권한이 있는 쪽에서만 돈다.
 
 const Armory := preload("res://game/weapons/armory.gd")
+const Participant := preload("res://game/net/participant.gd")
 const SURVIVORS := 0
 const INFECTED := 1
 const OUTBREAK := 12.0
@@ -72,7 +73,7 @@ func team_for_new() -> int:
 
 
 ## 한 틱. 첫 감염자를 고르고, 남은 사람 수를 점수판에 적는다. 팀이 바뀐 사람이 있으면 true.
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> bool:
 	var changed := false
 	if outbreak_left > 0.0:
 		outbreak_left = maxf(outbreak_left - delta, 0.0)
@@ -84,12 +85,12 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
 		_spread += delta
 	var alive := survivors(peers)
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		if int(entry["team"]) == INFECTED:
+		var entry: Participant = peers[id]
+		if entry.team == INFECTED:
 			# 감염자는 수류탄을 던지지 못한다. 섬광탄 하나로 버티는 곳을 연다.
-			entry["player"].grenades = 0
-		elif entry["player"].alive and spreading():
-			entry["held"] = float(entry.get("held", 0.0)) + delta
+			entry.player.grenades = 0
+		elif entry.player.alive and spreading():
+			entry.held += delta
 	if spreading() and alive.size() == 1 and not _last_stand:
 		_last_stand = true
 		_brace(peers[alive[0]])
@@ -100,34 +101,34 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
 
 
 ## 아직 감염되지 않고 살아 있는 사람들의 id.
-func survivors(peers: Dictionary) -> Array:
+func survivors(peers: Dictionary[int, Participant]) -> Array:
 	var found: Array = []
 	for id: int in peers:
-		if int(peers[id]["team"]) == SURVIVORS and peers[id]["player"].alive:
+		if peers[id].team == SURVIVORS and peers[id].player.alive:
 			found.append(id)
 	return found
 
 
-func is_over(peers: Dictionary) -> bool:
+func is_over(peers: Dictionary[int, Participant]) -> bool:
 	return spreading() and peers.size() > 1 and survivors(peers).is_empty()
 
 
-func winner(peers: Dictionary) -> int:
+func winner(peers: Dictionary[int, Participant]) -> int:
 	return INFECTED if survivors(peers).is_empty() else SURVIVORS
 
 
 ## 쓰러진 사람이 다시 나올 때: 생존자였으면 감염자가 된다. 무기를 정한다.
-func turn(entry: Dictionary) -> void:
+func turn(entry: Participant) -> void:
 	if not spreading():
 		return
-	if int(entry["team"]) == SURVIVORS:
-		entry["team"] = INFECTED
+	if entry.team == SURVIVORS:
+		entry.team = INFECTED
 		turned += 1
 		_quiet = 0.0
-	entry["max_health"] = infected_health(
-		entry["player"].max_health * pace(ahead()), _share, _quiet)
-	var armed: bool = entry.get("carrier", false) and turned <= _carriers
-	entry["primary"] = CARRIER_WEAPON if armed else Armory.KNIFE
+	entry.max_health = infected_health(
+		entry.player.max_health * pace(ahead()), _share, _quiet)
+	var armed: bool = entry.carrier and turned <= _carriers
+	entry.primary = CARRIER_WEAPON if armed else Armory.KNIFE
 
 
 ## 감염자의 체력. share는 지금 감염된 비율, quiet는 마지막 감염 뒤 흐른 시간(초).
@@ -164,26 +165,26 @@ func last_stand() -> bool:
 
 
 ## 첫 감염자: 봇이 있으면 봇 가운데서 고른다(혼자 하는 사람이 시작하자마자 감염되면 심심하다).
-func _break_out(peers: Dictionary) -> void:
+func _break_out(peers: Dictionary[int, Participant]) -> void:
 	var pool := peers.keys().filter(
-		func(id: int) -> bool: return str(peers[id]["kind"]) == "bot")
+		func(id: int) -> bool: return peers[id].kind == "bot")
 	if pool.is_empty():
 		pool = peers.keys()
 	for number in clampi(roundi(float(peers.size()) / PER_CARRIER), 1, pool.size()):
 		var id: int = pool[_rng.randi_range(0, pool.size() - 1)]
 		pool.erase(id)
-		var entry: Dictionary = peers[id]
+		var entry: Participant = peers[id]
 		_carriers += 1
-		entry["carrier"] = true
-		entry["team"] = INFECTED
+		entry.carrier = true
+		entry.team = INFECTED
 		turned += 1
-		entry["primary"] = CARRIER_WEAPON
-		entry["player"].alive = false
-		entry["respawn"] = 0.0
+		entry.primary = CARRIER_WEAPON
+		entry.player.alive = false
+		entry.respawn = 0.0
 
 
-func _brace(entry: Dictionary) -> void:
-	entry["max_health"] = LAST_STAND_HEALTH
-	entry["player"].health = LAST_STAND_HEALTH
-	entry["player"].weapon.reset()
-	entry["player"].grenades = maxi(entry["player"].grenades, 1)
+func _brace(entry: Participant) -> void:
+	entry.max_health = LAST_STAND_HEALTH
+	entry.player.health = LAST_STAND_HEALTH
+	entry.player.weapon.reset()
+	entry.player.grenades = maxi(entry.player.grenades, 1)

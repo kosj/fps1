@@ -6,6 +6,8 @@ const SpawnPicker := preload("res://game/match/spawn_picker.gd")
 const Roster := preload("res://game/match/roster.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakePlayer:
@@ -85,15 +87,15 @@ func test_status_tells_the_client_about_the_flow() -> String:
 	var rules := MatchRules.new()
 	rules.setup("tdm", null)
 	var clock := MatchClock.new()
-	var entry := {"team": 0, "player": FakePlayer.new(), "respawn": 2.0}
+	var entry := People.make({"team": 0, "player": FakePlayer.new(), "respawn": 2.0})
 	clock.start(60.0)
-	var extra := Roster.extra_status(rules, entry, {1: entry}, clock, [0, 0])
+	var extra := Roster.extra_status(rules, entry, People.crowd({1: entry}), clock, [0, 0])
 	if float(extra.get("start", 0.0)) != 5.0 or extra.has("next") or extra.has("respawn"):
 		return "countdown status is wrong: %s" % [extra]
-	entry["player"].alive = false
+	entry.player.alive = false
 	_run(clock, 5.1)
 	_run(clock, 0.1, true)
-	extra = Roster.extra_status(rules, entry, {1: entry}, clock, [3, 1])
+	extra = Roster.extra_status(rules, entry, People.crowd({1: entry}), clock, [3, 1])
 	if extra.get("winner") != 0 or not extra.has("next") or float(extra["respawn"]) != 2.0:
 		return "result status is wrong: %s" % [extra]
 	if not ModeLine.goal("tdm", 45).contains("45") or ModeLine.title("hp") != "HARDPOINT":
@@ -105,16 +107,18 @@ func test_solo_teams_follow_the_live_mode() -> String:
 	# 공개 서버가 팀 데스매치에서 개인전으로 넘어갔다가 돌아온다.
 	var rules := MatchRules.new()
 	rules.rotating = true
-	var peers := {}
+	var peers := People.crowd()
 	for id: int in [1000, 1001, 7, 1002, 8]:
-		peers[id] = {"kind": "peer" if id < 1000 else "bot", "team": id % 2, "primary": 0,
-			"player": FakePlayer.new()}
+		peers[id] = People.make({
+			"kind": "peer" if id < 1000 else "bot", "team": id % 2, "primary": 0,
+			"player": FakePlayer.new(),
+		})
 	var scores := [0, 0]
 	rules.next_match(null, "ffa")
 	Roster.regroup(rules, peers, 1000, false)
-	for entry: Dictionary in peers.values():
+	for entry: Participant in peers.values():
 		Roster.enlist(rules, entry, scores)
-	var teams := peers.values().map(func(entry: Dictionary) -> int: return entry["team"])
+	var teams := peers.values().map(func(entry: Participant) -> int: return entry.team)
 	teams.sort()
 	if teams != [0, 1, 2, 3, 4] or scores != [0, 0, 0, 0, 0]:
 		return "everyone should be alone: teams %s, scores %s" % [teams, scores]
@@ -123,38 +127,38 @@ func test_solo_teams_follow_the_live_mode() -> String:
 	rules.next_match(null, "kc")
 	Roster.regroup(rules, peers, 1000, false)
 	var counts := [0, 0]
-	for entry: Dictionary in peers.values():
-		if int(entry["team"]) > 1:
-			return "team %d is left over from the free-for-all" % int(entry["team"])
-		counts[entry["team"]] += 1
-	return "" if absi(counts[0] - counts[1]) <= 1 and peers[7]["team"] != peers[8]["team"] \
+	for entry: Participant in peers.values():
+		if entry.team > 1:
+			return "team %d is left over from the free-for-all" % entry.team
+		counts[entry.team] += 1
+	return "" if absi(counts[0] - counts[1]) <= 1 and peers[7].team != peers[8].team \
 		else "teams are uneven after the free-for-all: %s" % [counts]
 
 
 func test_spawns_avoid_enemies_and_stacking() -> String:
 	var map := FakeMap.new()
 	var picker := SpawnPicker.new()
-	var peers := {}
+	var peers := People.crowd()
 	for id in 6:
 		var player := FakePlayer.new()
 		player.alive = false
-		peers[id] = {"team": id % 2, "player": player}
+		peers[id] = People.make({"team": id % 2, "player": player})
 	# 판을 시작할 때처럼 한꺼번에 태어나도 같은 팀이 한 자리에 겹치지 않는다.
 	for id in 6:
 		var at := picker.choose(map, peers, id, id % 2, false).origin
-		peers[id]["player"].global_position = at
-		peers[id]["player"].alive = true
+		peers[id].player.global_position = at
+		peers[id].player.alive = true
 		if signf(at.x) != (-1.0 if id % 2 == 0 else 1.0):
 			map.free()
 			return "team %d started on the wrong side" % (id % 2)
 		for other in id:
-			if (peers[other]["player"].global_position as Vector3).distance_to(at) < 1.0:
+			if (peers[other].player.global_position as Vector3).distance_to(at) < 1.0:
 				map.free()
 				return "two players started on the same spot"
 	# 우리 진영에 적이 모두 들어와 있으면 반대편에서 나온다.
 	for id: int in [1, 3, 5]:
-		peers[id]["player"].global_position = Vector3(-20.0, 0.0, id * 2.0)
-	peers[0]["player"].alive = false
+		peers[id].player.global_position = Vector3(-20.0, 0.0, id * 2.0)
+	peers[0].player.alive = false
 	picker.reset()
 	var flipped := 0
 	for attempt in 20:
