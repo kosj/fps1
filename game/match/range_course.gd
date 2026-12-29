@@ -89,7 +89,8 @@ func _on_exploded(_owner: int, at: Vector3, kind: String) -> void:
 		if amount <= 0.0 or not dummy.is_alive() or _is_blocked(dummy, at, chest):
 			continue
 		_blasting = true
-		_player.show_hit(false, dummy.apply_damage(amount, false))
+		amount = minf(amount, dummy.health)
+		_player.show_hit(false, dummy.apply_damage(amount, false), amount)
 		_blasting = false
 
 

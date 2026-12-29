@@ -408,8 +408,8 @@ func set_crosshair(spread_deg: float, aim_blend: float, fov: float, scope := 0.0
 	_crosshair.scope_blend = scope
 
 
-func show_hit(headshot: bool, killed: bool) -> void:
-	_crosshair.flash_hit(headshot, killed)
+func show_hit(headshot: bool, killed: bool, dealt: float, armored: bool) -> void:
+	_crosshair.flash_hit(headshot, killed, dealt, armored)
 
 
 func _process(delta: float) -> void:

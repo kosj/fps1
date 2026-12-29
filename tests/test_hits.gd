@@ -144,6 +144,61 @@ func test_dead_and_protected_players_are_not_hit() -> String:
 	return "" if int(_shoot(peers)[0]) == 0 else "hit a dead player"
 
 
+## 방금 리스폰한 적에 쏘면 막혔다고 알고, 그 뒤에 선 적은 그대로 맞는다.
+func test_a_shielded_enemy_is_reported_but_not_a_shield_for_others() -> String:
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -10.0))})
+	if float(_shoot(peers)[4]) >= 0.0:
+		return "an ordinary hit was called blocked"
+	peers[2].protected = 0.5
+	var shot := _shoot(peers)
+	if int(shot[0]) != 0 or absf(float(shot[4]) - 9.7) > 0.4:
+		return "a shot into a fresh spawn came back as %s" % [shot]
+	if float(_shoot(peers, 100.0, false, 5.0)[4]) >= 0.0:
+		return "blocked by someone behind a wall"
+	peers[3] = _peer(1, Vector3(0.0, 0.0, -20.0))
+	return "" if int(_shoot(peers)[0]) == 3 else "a fresh spawn stopped a bullet meant for another"
+
+
+## 온라인에서는 서버의 답을 기다리지 않고 내 화면이 피와 "막혔다" 가운데 하나를 고른다. 서버와 같은 규칙이다.
+func test_the_client_tells_a_fresh_spawn_from_a_real_target() -> String:
+	var eye := Vector3(0.0, 1.0, 0.0)
+	var fresh := [Vector3(0.0, 0.0, -10.0), false, true]
+	var target := [Vector3(0.0, 0.0, -20.0), false, false]
+	var alone := HitMath.first_touched([fresh], eye, Vector3.FORWARD, false)
+	if absf(float(alone[0]) - 9.7) > 0.4 or not alone[1]:
+		return "a fresh spawn came back as %s" % [alone]
+	for bodies: Array in [[fresh, target], [target, fresh]]:
+		var both := HitMath.first_touched(bodies, eye, Vector3.FORWARD, false)
+		if absf(float(both[0]) - 19.7) > 0.4 or both[1]:
+			return "the enemy behind a fresh spawn came back as %s" % [both]
+	if not HitMath.first_touched([target], eye, Vector3.FORWARD, true)[1]:
+		return "a body shot bleeds under the headshots-only rule"
+	var head := HitMath.first_touched([target], Vector3(0.0, 1.66, 0.0), Vector3.FORWARD, true)
+	if float(head[0]) < 0.0 or head[1]:
+		return "a head shot under the headshots-only rule came back as %s" % [head]
+	return "" if float(HitMath.first_touched([], eye, Vector3.FORWARD, false)[0]) < 0.0 \
+		else "touched nobody"
+
+
+## 맞힌 사람은 준 피해와, 상대가 보통보다 체력이 많은지(방탄복)를 함께 듣는다.
+func test_the_shooter_hears_how_much_a_hit_did() -> String:
+	for case: Array in [[150.0, 30.0, true], [100.0, 46.0, false], [60.0, 17.0, false]]:
+		var session := HurtSession.new()
+		for id: int in [1, 2]:
+			session.everyone[id] = _peer(id - 1, Vector3.ZERO)
+			session.everyone[id].kind = "peer"
+			(session.everyone[id].player as FakeBody).max_health = 100.0
+		(session.everyone[2].player as FakeBody).health = case[0]
+		SessionCombat.new(session).apply_damage(1, 2, case[1], false, Vector3.UP, "")
+		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == &"_rpc_hit")
+		session.free()
+		if told.size() != 1 or int(told[0][0]) != 1:
+			return "the shooter was told %d times" % told.size()
+		if told[0][2].slice(3) != [case[1], case[2]]:
+			return "%s health: told %s" % [case[0], told[0][2].slice(3)]
+	return ""
+
+
 func test_blast_needs_a_clear_line_and_spares_the_team() -> String:
 	var peers := People.crowd({
 		1: _peer(0, Vector3(0.0, 0.0, 2.0)), 2: _peer(1, Vector3(0.0, 0.0, -2.0)),
@@ -194,6 +249,43 @@ func test_melee_hits_where_the_target_was_seen() -> String:
 		return "the knife missed someone seen right in front"
 	return "" if Authority.melee_target(peers, 1, eye, Vector3.FORWARD, false, 106.0).is_empty() \
 		else "the knife hit a place the target had left"
+
+
+## 옆으로 35도쯤 벗어난 칼은 빗나가고, 조준점이 몸 위에 있으면 머리를 보든 배를 보든 닿는다.
+func test_melee_wants_the_enemy_near_the_crosshair() -> String:
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -1.8))})
+	var eye := Vector3(0.0, 1.6, 0.0)
+	for case: Array in [[0.0, true], [22.0, true], [35.0, false], [60.0, false]]:
+		for side: float in [-1.0, 1.0]:
+			var look := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(float(case[0]) * side))
+			if Authority.melee_target(peers, 1, eye, look).is_empty() == bool(case[1]):
+				return "%d degrees to the side: hit should be %s" % [case[0] * side, case[1]]
+	peers[2].history = [[100, Vector3(0.0, 0.0, -1.0), false]]
+	for height: float in [1.7, 1.1, 0.4]:
+		var look := (Vector3(0.0, height, -1.0) - eye).normalized()
+		if Authority.melee_target(peers, 1, eye, look).is_empty():
+			return "looking at %.1f m of a body one metre away missed" % height
+	return ""
+
+
+func test_melee_on_a_fresh_spawn_is_blocked() -> String:
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -1.2))})
+	peers[2].protected = 0.5
+	var eye := Vector3(0.0, 1.6, 0.0)
+	var found := Authority.melee_target(peers, 1, eye, Vector3.FORWARD)
+	if found.is_empty() or int(found[0]) != 0:
+		return "a knife into a fresh spawn came back as %s" % [found]
+	# 맞을 수 있는 적이 뒤에 있으면 그쪽을 때린다(누구를 먼저 보든).
+	for id: int in [3, 0]:
+		var crowd := peers.duplicate()
+		crowd[id] = _peer(1, Vector3(0.1, 0.0, -1.6))
+		if id == 0:
+			crowd.erase(2)
+			crowd[2] = peers[2]
+		found = Authority.melee_target(crowd, 1, eye, Vector3.FORWARD)
+		if not is_equal_approx((found[1] as Vector3).z, -1.6):
+			return "the knife stopped at the one it cannot hurt"
+	return ""
 
 
 func _ids(hits: Array) -> Array:

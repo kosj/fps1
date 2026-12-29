@@ -32,6 +32,7 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const HitCue := preload("res://game/combat/hit_cue.gd")
 const FieldKit := preload("res://game/match/field_kit.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 ## 예측 보정으로 생긴 위치 차이를 화면에서 풀어 주는 속도와, 보간하지 않고 바로 옮기는 거리.
@@ -540,14 +541,23 @@ func show_damage_from(from: Vector3, lost := 30.0) -> void:
 		_damage_sources.pop_front()
 
 
-func show_hit(headshot: bool, killed: bool) -> void:
+## 맞혔다: 표시와 소리. dealt는 준 피해(클수록 크게 보이고 들린다), armored는 방탄복에 맞았는지.
+## dealt가 0이면 닿았지만 막혔다는 뜻이다(방금 리스폰한 적).
+func show_hit(
+	headshot: bool, killed: bool, dealt := HitCue.USUAL, armored := false
+) -> void:
 	if not is_local:
 		return
-	hud.show_hit(headshot, killed)
+	if dealt <= 0.0:
+		if hud.crosshair.flash_blocked():
+			_play("blocked")
+		return
+	hud.show_hit(headshot, killed, dealt, armored)
+	var volume := 0.0 if killed else HitCue.tick_db(dealt)
 	if headshot:
-		_play("headshot")
+		_play("headshot", volume)
 	elif not killed:
-		_play("hit")
+		_play("armor" if armored else "hit", volume, HitCue.tick_pitch(dealt))
 	if killed:
 		_play("kill")
 
@@ -865,9 +875,9 @@ func _build_view() -> void:
 	weapon.weapon_changed.connect(_on_weapon_changed)
 
 
-func _play(key: String) -> void:
+func _play(key: String, volume_offset_db := 0.0, pitch := 1.0) -> void:
 	if _audio != null:
-		_audio.play(key)
+		_audio.play(key, volume_offset_db, pitch)
 
 
 func _on_fired(kick_deg: Vector2) -> void:

@@ -3,9 +3,10 @@ extends RefCounted
 ## - 머리: 서버 틱, 서버가 마지막으로 처리한 내 입력 번호, 입력 없이 대신 움직인 틱 수(peer_link.gd),
 ##   다른 참가자 수, 내 상태의 추가 칸 여부.
 ## - 내 상태(player.capture_state): 예측과 비교해야 하므로 위치와 속도를 32비트 그대로 보낸다.
-## - 다른 참가자 한 사람 16바이트: 번호, 위치(1 cm 단위), 방향, 고개 각도, 플래그, 팀.
+## - 다른 참가자 한 사람 16바이트: 번호, 위치(1 cm 단위), 방향, 고개 각도, 플래그, 팀과 리스폰 보호.
 ## 그 밖의 경기 상태는 match_status.gd의 달라진 칸으로 따로 간다.
 
+const Protocol := preload("res://game/net/net_protocol.gd")
 const POSITION_STEP := 0.01
 const PITCH_STEP := 0.0125
 const ROW_BYTES := 16
@@ -17,6 +18,9 @@ const MANTLE_BYTES := 28
 const FLAG_CROUCH := 1
 const FLAG_SPRINT := 2
 const FLAG_MANTLE := 4
+## 팀 칸(1바이트)의 맨 윗비트에는 FLAG_PROTECTED를 싣는다. 팀은 많아야 사람 수(개인전)라 7비트면 넉넉하다.
+const TEAM_MASK := 0x7F
+const TEAM_PROTECTED := 0x80
 
 
 ## others의 줄은 [id, 위치, 방향, 플래그, 팀, 고개 각도](Authority.snapshot_rows).
@@ -34,8 +38,10 @@ static func encode_rows(others: Array) -> PackedByteArray:
 		_put_position(buffer, row[1])
 		buffer.put_u16(int(wrapf(float(row[2]), 0.0, TAU) / TAU * 65535.0))
 		buffer.put_8(clampi(roundi(float(row[5]) / PITCH_STEP), -127, 127))
-		buffer.put_u16(int(row[3]))
-		buffer.put_u8(clampi(int(row[4]), 0, 255))
+		var flags := int(row[3])
+		buffer.put_u16(flags & 0xFFFF)
+		buffer.put_u8(clampi(int(row[4]), 0, TEAM_MASK)
+			| (TEAM_PROTECTED if (flags & Protocol.FLAG_PROTECTED) != 0 else 0))
 	return buffer.data_array
 
 
@@ -89,7 +95,10 @@ static func unpack(data: PackedByteArray) -> Array:
 		var yaw := wrapf(buffer.get_u16() / 65535.0 * TAU, -PI, PI)
 		var pitch := buffer.get_8() * PITCH_STEP
 		var flags := buffer.get_u16()
-		others.append([id, at, yaw, flags, buffer.get_u8(), pitch])
+		var team := buffer.get_u8()
+		if (team & TEAM_PROTECTED) != 0:
+			flags |= Protocol.FLAG_PROTECTED
+		others.append([id, at, yaw, flags, team & TEAM_MASK, pitch])
 	if has_more:
 		var more: Variant = buffer.get_var()
 		if more is Array:

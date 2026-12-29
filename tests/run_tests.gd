@@ -58,6 +58,7 @@ const SUITES := {
 	"governor": preload("res://tests/test_governor.gd"),
 	"server_load": preload("res://tests/test_server_load.gd"),
 	"hits": preload("res://tests/test_hits.gd"),
+	"hit_cue": preload("res://tests/test_hit_cue.gd"),
 	"prediction": preload("res://tests/test_prediction.gd"),
 	"look": preload("res://tests/test_look.gd"),
 	"layout": preload("res://tests/test_layout.gd"),

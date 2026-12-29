@@ -800,9 +800,14 @@ func _on_connection_lost(reason: String) -> void:
 
 func _client_resolve_shot(origin: Vector3, direction: Vector3) -> void:
 	stats["shots"] += 1
-	var reach := _view.avatar_distance(origin, direction)
-	if _local.weapon.resolve_visual_only(origin, direction, reach):
-		_view.show_own_hit(self, origin + direction * reach, _local.global_position, false, false)
+	var touched := _view.touch(origin, direction)
+	if not _local.weapon.resolve_visual_only(origin, direction, touched[0]):
+		return
+	if touched[1]:
+		_local.show_hit(false, false, 0.0)
+	else:
+		_view.show_own_hit(
+			self, origin + direction * float(touched[0]), _local.global_position, false, false)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -811,14 +816,18 @@ func _rpc_snapshot(data: PackedByteArray, changes: Array) -> void:
 		_client.on_snapshot(data, changes)
 
 
+## 내 공격이 at에 맞았다. dealt는 준 피해, armored는 방탄복에 맞았는지. dealt가 0이면 막힌 것이다(근접).
 @rpc("authority", "call_remote", "reliable")
-func _rpc_hit(headshot: bool, killed: bool, at: Vector3) -> void:
+func _rpc_hit(headshot: bool, killed: bool, at: Vector3, dealt: float, armored: bool) -> void:
 	if mode != Mode.CLIENT or _local == null:
+		return
+	if dealt <= 0.0:
+		_local.show_hit(false, false, 0.0)
 		return
 	stats["hits"] += 1
 	if killed:
 		stats["kills"] += 1
-	_local.show_hit(headshot, killed)
+	_local.show_hit(headshot, killed, dealt, armored)
 	_local.melee_busy = _local.MELEE_BUSY
 	_view.show_own_hit(self, at, _local.global_position, headshot, true)
 

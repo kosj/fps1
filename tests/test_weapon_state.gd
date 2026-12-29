@@ -56,6 +56,32 @@ func test_hip_fire_blooms_and_settles() -> String:
 	return "" if last == 0.0 else "the spread never settled"
 
 
+## 끊어 쏘면 쉰 만큼 반동 순서가 뒤로 물러난다: 짧게 쉬면 조금, 길게 쉬면 많이, 다 쉬면 처음부터.
+func test_a_pause_steps_the_recoil_back() -> String:
+	var data := _rifle()
+	data.magazine_size = 60
+	data.recoil_pattern = PackedVector2Array()
+	for step in 12:
+		data.recoil_pattern.append(Vector2(0.0, step))
+	var before := 99
+	for pause: float in [0.0, 0.18, 0.24, 0.3, 0.5]:
+		var state := WeaponState.new(data)
+		while state.shot_index < 10:
+			state.update(TICK)
+			state.try_fire()
+		for tick in roundi(pause / TICK):
+			state.update(TICK)
+		while not state.try_fire():
+			state.update(TICK)
+		var next := roundi(state.last_kick.y)
+		if pause == 0.0 and next != 10:
+			return "holding the trigger went from shot 10 to shot %d" % next
+		if next >= before and pause != 0.18 or next > before:
+			return "a %.2f s pause steps back to shot %d, a shorter one to %d" % [pause, next, before]
+		before = next
+	return "" if before == 0 else "a full rest starts at shot %d" % before
+
+
 func test_cannot_fire_when_empty() -> String:
 	var data := _rifle()
 	data.magazine_size = 1

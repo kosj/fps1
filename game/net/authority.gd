@@ -13,9 +13,10 @@ const WeaponPool := preload("res://game/match/weapon_pool.gd")
 const Participant := preload("res://game/net/participant.gd")
 ## 리스폰 뒤 이 시간(초) 안에, 아직 쏘지 않았으면 로드아웃을 바로 바꿀 수 있다.
 const SWAP_TIME := 6.0
-## 근접 공격: 닿는 거리(m), 시선에서 벗어나도 되는 각도(라디안), 피해(체력 100이라 한 번에 쓰러진다).
+## 근접 공격: 닿는 거리(m), 시선에서 벗어나도 되는 각도(라디안, 27.5도), 피해(체력 100이라 한 번에 쓰러진다).
+## 코앞에서는 각도보다 몸의 폭이 넓으므로, 조준점이 몸 위에 있으면 각도와 상관없이 닿는다.
 const MELEE_RANGE := 2.3
-const MELEE_CONE := 0.7
+const MELEE_CONE := 0.48
 const MELEE_DAMAGE := 100.0
 ## 발이 이 높이 아래면 맵 밖으로 떨어진 것이다(맵 바닥은 0 이상, tests/smoke/map_check가 확인한다).
 const KILL_HEIGHT := -3.0
@@ -27,7 +28,8 @@ static func fell_out(position: Vector3) -> bool:
 
 
 ## 총알이 reach 안에서 가장 먼저 맞는 상대를 찾는다. 상대 위치는 rewind_tick 시점으로 되감는다.
-## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부, 가슴 위쪽인지].
+## 돌려주는 값은 [맞은 id(없으면 0), 거리, 헤드샷 여부, 가슴 위쪽인지, 막힌 거리]. 방금 리스폰한 상대는 맞지 않고
+## 탄이 지나간다. 막힌 거리는 그런 상대에 닿은 거리(없으면 -1)이고, 쏜 사람에게 막혔다고 알리는 데 쓴다.
 static func find_target(
 	peers: Dictionary[int, Participant], shooter_id: int, origin: Vector3, direction: Vector3,
 	reach: float,
@@ -37,26 +39,30 @@ static func find_target(
 	var best_distance := reach
 	var best_headshot := false
 	var best_chest := false
+	var blocked := -1.0
 	var shooter_team := peers[shooter_id].team
 	for id: int in peers:
 		var entry: Participant = peers[id]
 		if id == shooter_id or not entry.player.alive:
 			continue
-		# 같은 팀(아군 사격을 켜지 않았으면)과 방금 리스폰한 상대는 맞지 않는다.
-		var ally := entry.team == shooter_team and not friendly_fire
-		if ally or entry.protected > 0.0:
+		# 같은 팀은 아군 사격을 켜지 않았으면 맞지 않는다.
+		if entry.team == shooter_team and not friendly_fire:
 			continue
 		var past: Array = HitMath.history_at(entry.history, rewind_tick)
 		if past.is_empty():
 			continue
 		var hit := HitMath.player_hit(origin, direction, past[0], past[1])
 		var distance: float = hit[0]
-		if distance >= 0.0 and distance < best_distance:
+		if distance < 0.0 or distance >= best_distance:
+			continue
+		if entry.protected > 0.0:
+			blocked = distance if blocked < 0.0 else minf(blocked, distance)
+		else:
 			best_id = id
 			best_distance = distance
 			best_headshot = hit[1]
 			best_chest = hit[2]
-	return [best_id, best_distance, best_headshot, best_chest]
+	return [best_id, best_distance, best_headshot, best_chest, blocked]
 
 
 ## 점수판 줄. 각 항목은 [id, 팀, 킬, 데스, 봇 여부, 이름, 점수, 목표, 도움, 도움 점수, 핑]이고 점수가 높은
@@ -111,6 +117,8 @@ static func snapshot_rows(peers: Dictionary[int, Participant]) -> Array:
 		flags |= int(player.weapon.data.build) << Protocol.BUILD_SHIFT
 		if player.weapon.aim_blend > 0.5:
 			flags |= Protocol.FLAG_AIMING
+		if peers[id].protected > 0.0:
+			flags |= Protocol.FLAG_PROTECTED
 		if peers[id].since_damage < Protocol.FLINCH_WINDOW:
 			flags |= Protocol.FLAG_HURT
 		var gun = player.weapon.get("state")
@@ -232,7 +240,8 @@ static func flash_hits(peers: Dictionary[int, Participant], owner_id: int, at: V
 
 
 ## 근접 공격에 맞는 적: 눈앞 MELEE_RANGE 안, 시선에서 MELEE_CONE 안, 벽에 막히지 않은 가장 가까운 적.
-## 상대 위치는 총처럼 rewind_tick 시점으로 되감는다. 없으면 빈 배열, 있으면 [id, 맞은 자리].
+## 상대 위치는 총처럼 rewind_tick 시점으로 되감는다. 없으면 빈 배열, 있으면 [id, 맞은 자리]. 닿은 사람이 방금
+## 리스폰해 맞지 않으면 id가 0이다.
 static func melee_target(
 	peers: Dictionary[int, Participant], id: int, origin: Vector3, direction: Vector3,
 	friendly_fire := false,
@@ -247,22 +256,39 @@ static func melee_target(
 		var ally := entry.team == team and not friendly_fire
 		if other == id or ally or not player.alive:
 			continue
-		if entry.protected > 0.0:
-			continue
 		var past: Array = HitMath.history_at(entry.history, rewind_tick)
 		if past.is_empty():
 			past = [player.global_position, player.is_low()]
 		var chest: Vector3 = past[0] + Vector3.UP * _chest(past[1])
 		var offset := chest - origin
 		var distance := offset.length()
-		if distance > best_distance or direction.dot(offset.normalized()) < cos(MELEE_CONE):
+		var shielded := entry.protected > 0.0
+		# 맞는 사람이 있으면 더 가까운 보호 중인 사람은 못 본 체한다.
+		if distance > (MELEE_RANGE if best.is_empty() or int(best[0]) == 0 else best_distance):
+			continue
+		if shielded and not best.is_empty():
+			continue
+		if not _melee_aimed(origin, direction, past[0], past[1]):
 			continue
 		var wall: Dictionary = player.weapon.world_ray(origin, offset.normalized(), 1)
 		if wall.is_empty() or origin.distance_to(wall["position"]) >= distance - 0.2:
-			best = [other, chest]
+			best = [0 if shielded else other, chest]
 			best_distance = distance
 	return best
 
+
+## 시선이 그 사람을 향하는지. 머리를 보든 배를 보든 같게, 몸의 세로 축에서 시선과 가장 가까운 높이로 잰다.
+static func _melee_aimed(origin: Vector3, direction: Vector3, feet: Vector3, low: bool) -> bool:
+	var flat := Vector2(feet.x - origin.x, feet.z - origin.z).length()
+	var level := Vector2(direction.x, direction.z).length()
+	var sees := origin.y + direction.y / maxf(level, 0.05) * flat
+	var top := HitMath.LOW_HEIGHT if low else HitMath.STAND_HEIGHT
+	var offset := Vector3(feet.x, clampf(sees, feet.y + 0.2, feet.y + top - 0.1), feet.z) - origin
+	var along := direction.dot(offset)
+	if along <= 0.0:
+		return false
+	var aside := sqrt(maxf(offset.length_squared() - along * along, 0.0))
+	return aside <= HitMath.BODY_RADIUS or along >= offset.length() * cos(MELEE_CONE)
 
 
 ## 참가자 한 명의 서버 쪽 기록(participant.gd). kind는 "local", "bot", "peer".

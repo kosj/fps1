@@ -20,6 +20,8 @@ var stats := {
 	"connects": 0,
 	"grenades": 0,
 	"blast_hits": 0,
+	## 다치게 하는 폭발마다 [터진 횟수, 맞힌 적의 수, 쓰러뜨린 적의 수](공습은 폭탄마다 한 번).
+	"lethals": {},
 	"flashed": 0,
 	"smokes": 0,
 	"melee_hits": 0,

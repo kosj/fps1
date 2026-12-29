@@ -10,7 +10,7 @@ signal impact(point: Vector3, normal: Vector3)
 signal traced(to: Vector3)
 ## 한 번 쏜 탄(산탄은 여러 발)의 판정이 모두 끝났다. 산탄의 피해를 하나로 묶을 때 쓴다.
 signal shot_resolved
-signal hit_confirmed(headshot: bool, killed: bool)
+signal hit_confirmed(headshot: bool, killed: bool, dealt: float)
 signal ammo_changed(ammo: int, magazine_size: int)
 signal reload_started(duration: float)
 signal reload_finished
@@ -65,8 +65,8 @@ var _switch_left := 0.0
 var _sprint_left := 0.0
 ## 퍼짐 난수에 쓰는 발사 번호. 온라인에서는 입력 번호를 써서, 탄 수가 어긋나도 서버와 같은 자리에 박힌다.
 var _shot_token := 0
-## 이번에 쏜 탄 가운데 맞은 것(사격장): [맞았는지, 헤드샷, 쓰러짐].
-var _shot_hit := [false, false, false]
+## 이번에 쏜 탄 가운데 맞은 것(사격장): [준 피해(0이면 못 맞힘), 헤드샷, 쓰러짐].
+var _shot_hit := [0.0, false, false]
 
 
 func setup(player: CharacterBody3D, weapons: Array) -> void:
@@ -251,7 +251,7 @@ func resolve_offline(origin: Vector3, direction: Vector3) -> void:
 	var amount: float = WeaponState.damage_at(data, origin.distance_to(point), headshot, chest)
 	var killed: bool = collider.call("apply_damage", amount)
 	hits_landed += 1
-	_shot_hit = [true, _shot_hit[1] or headshot, _shot_hit[2] or killed]
+	_shot_hit = [float(_shot_hit[0]) + amount, _shot_hit[1] or headshot, _shot_hit[2] or killed]
 
 
 ## 클라이언트 예측용 판정: 탄착 연출만 하고 피해는 서버 통보를 기다린다.
@@ -317,7 +317,7 @@ func _fire(cmd: InputCmd) -> void:
 	var aim := (-view.z).rotated(view.y, spread.x).rotated(view.x, spread.y).normalized()
 	var origin: Vector3 = _player.eye_position()
 	var cone := pellet_spread_deg()
-	_shot_hit = [false, false, false]
+	_shot_hit = [0.0, false, false]
 	for pellet in data.pellets:
 		var direction := aim
 		if data.pellets > 1:
@@ -325,8 +325,8 @@ func _fire(cmd: InputCmd) -> void:
 			direction = aim.rotated(view.y, offset.x).rotated(view.x, offset.y).normalized()
 		resolve_shot.call(origin, direction)
 	shot_resolved.emit()
-	if _shot_hit[0]:
-		hit_confirmed.emit(_shot_hit[1], _shot_hit[2])
+	if float(_shot_hit[0]) > 0.0:
+		hit_confirmed.emit(_shot_hit[1], _shot_hit[2], _shot_hit[0])
 
 	fired.emit(kick)
 	ammo_changed.emit(state.ammo, data.magazine_size)
