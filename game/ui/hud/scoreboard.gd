@@ -10,7 +10,7 @@ const MenuKit := preload("res://game/ui/menu_kit.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
-const COLUMN_WIDTH := 328.0
+const COLUMN_WIDTH := 334.0
 const MIN_COLUMN := 246.0
 const GAP := 18.0
 const PADDING := 14.0
@@ -208,7 +208,7 @@ func _row(cells: Array, widths: Array, line: Array, index: int) -> Control:
 	if me:
 		style = UiStyle.stripe_box(Color(UiStyle.own(), 0.14), UiStyle.own(), 3)
 	var plate := UiStyle.panel(UiStyle.margins(style, 8 if compact else 10,
-		-1 if compact else (0 if heading else 2)))
+		-1 if compact else (0 if heading else (1 if _titled else 2))))
 	var row := UiStyle.row(5)
 	plate.add_child(row)
 	var font_size := UiStyle.SIZE_S if compact else UiStyle.SIZE_M

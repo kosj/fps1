@@ -97,7 +97,7 @@ func _draw() -> void:
 		remove_meta("drawn")
 		return
 	var camera := get_viewport().get_camera_3d()
-	if camera == null:
+	if camera == null or wheel.is_shown():
 		return
 	var taken: Array = _markers.taken.duplicate()
 	for row: Array in _calls:
