@@ -576,7 +576,7 @@ func _fall() -> void:
 	if push_to.length_squared() < 0.0001:
 		push_to = stood.z
 	_fall_push = (stood.inverse() * push_to).normalized()
-	var clip := fall_clip(_fall_push, headshot)
+	var clip := BodyMotion.fall_clip(_fall_push, headshot)
 	# 뒤로 넘어지는 동작은 +Z(등 쪽)로, 앞으로 엎어지는 동작은 -Z로 쓰러진다.
 	var falls := Vector3.FORWARD if clip == "front" else Vector3.BACK
 	var off := falls.signed_angle_to(_fall_push, Vector3.UP)
@@ -592,13 +592,6 @@ func _fall() -> void:
 		_motion.pitch = 0.0
 		_motion.facing = false
 		_hold.let_go()
-
-
-## 쓰러지는 동작의 이름. push는 밀리는 쪽(아바타 기준, 정면은 -Z).
-static func fall_clip(push_to: Vector3, headshot: bool) -> String:
-	if headshot:
-		return "head"
-	return "front" if push_to.z < -0.2 else "back"
 
 
 ## 쓰러진 몸과 총. 다 보여 준 뒤 땅으로 가라앉아 사라진다.

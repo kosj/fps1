@@ -370,11 +370,11 @@ func test_bullets_passing_the_ear_are_noticed() -> String:
 
 func test_bodies_fall_away_from_the_shot() -> String:
 	# 아바타 기준: 정면은 -Z. 앞에서 맞으면 뒤(+Z)로 밀린다.
-	if RemoteAvatar.fall_clip(Vector3.BACK, false) != "back":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.BACK, false) != "back":
 		return "shot from the front should fall backwards"
-	if RemoteAvatar.fall_clip(Vector3.FORWARD, false) != "front":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.FORWARD, false) != "front":
 		return "shot from behind should fall forwards"
-	if RemoteAvatar.fall_clip(Vector3.RIGHT, true) != "head":
+	if RemoteAvatar.BodyMotion.fall_clip(Vector3.RIGHT, true) != "head":
 		return "a headshot should have its own fall"
 	if BodyMotion.flinch_curve(0.0) != 0.0 or BodyMotion.flinch_curve(1.0) != 0.0:
 		return "a flinch should start and end at rest"
