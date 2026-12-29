@@ -15,7 +15,6 @@ enum Mode { RANGE, LOCAL_MATCH, SERVER, CLIENT }
 const Protocol := preload("res://game/net/net_protocol.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
-const Effects := preload("res://game/fx/effects.gd")
 const Authority := preload("res://game/net/authority.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
 const MatchFlow := preload("res://game/net/match_flow.gd")
@@ -24,16 +23,12 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Armory := preload("res://game/weapons/armory.gd")
-const FrameGovernor := preload("res://game/core/frame_governor.gd")
-const GunModels := preload("res://game/weapons/gun_models.gd")
 const NetClient := preload("res://game/net/net_client.gd")
 const NetServer := preload("res://game/net/net_server.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
-const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Progression := preload("res://game/core/progression.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
-const Announcer := preload("res://game/audio/announcer.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
 const BotDirector := preload("res://game/bots/bot_director.gd")
@@ -41,9 +36,8 @@ const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const Roster := preload("res://game/match/roster.gd")
-const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const Settings := preload("res://game/core/settings.gd")
-const Options := preload("res://game/core/options.gd")
+const SessionSetup := preload("res://game/net/session_setup.gd")
 const SessionReport := preload("res://game/net/session_report.gd")
 const MainMenu := preload("res://game/ui/main_menu.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
@@ -80,6 +74,7 @@ static var _left_game := false
 var mode := Mode.LOCAL_MATCH
 var stats := {
 	"connected": false,
+	"connects": 0,
 	"grenades": 0,
 	"blast_hits": 0,
 	"flashed": 0,
@@ -129,13 +124,14 @@ var _exit_after := 0.0
 var _bot: ScriptBot
 var _local = null
 # 판정 권한이 있는 쪽(서버, 로컬 대전)의 참가자 목록.
-# id -> {kind("peer"|"bot"|"local"), player, team, bot, avatar, queue, last_seq, queued_seq,
-#        history, respawn, kills, deaths}
+# id -> 기록. 처음의 칸은 Authority.new_entry가 만들고, 판의 규칙마다 제 칸을 더한다. 접속한 사람의 입력과
+# 확인 번호는 link(peer_link.gd)에 있다.
 var _peers := {}
 var _clock := MatchClock.new()
 var _director := BotDirector.new()
 ## 서버에 접속한 쪽의 예측과 보간. 접속했을 때만 있다.
 var _client: NetClient
+var _connector: Connector
 ## 접속을 받는 쪽의 통신. 서버일 때만 있다.
 var _server: NetServer
 ## 지난번에 화면에 그린 상태(혼자 하는 경기).
@@ -161,19 +157,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	var window := get_tree().root
-	Settings.apply_ui_scale(window)
-	Options.apply_frame_rate()
-	var rescale := Settings.apply_ui_scale.bind(window)
-	if not window.size_changed.is_connected(rescale):
-		window.size_changed.connect(rescale)
 	_args = LaunchArgs.parse()
 	LaunchArgs.seed_luck(_args)
-	var governor := FrameGovernor.new()
-	governor.strained.connect(_on_strained)
-	add_child(governor)
-	if DisplayServer.get_name() != "headless":
-		GunModels.warm_up(Armory.WEAPONS.map(func(gun: Resource) -> String: return gun.model_path))
+	SessionSetup.open(self, _on_strained)
 	flow.args = _args
 	add_child(_grenades)
 	_grenades.exploded.connect(_on_grenade_exploded)
@@ -193,6 +179,8 @@ func _ready() -> void:
 		_bot = ScriptBot.new(str(_args["bot"]))
 		_bot.wants_vote = int(_args.get("vote", "-1"))
 		_bot.wants_rules = str(_args.get("propose", ""))
+		_bot.sees = _director.clear
+		_bot.way = func(from: Vector3) -> Array: return _director.stroll(from, _map)
 	var direct := LaunchArgs.starts_at_once(_args)
 	# 메뉴는 배경을 따로 그리므로 가벼운 맵만 깔아 둔다. 서버에 접속할 때도 맵은 서버가 알려 준다.
 	# 웹에서 아직 받지 않은 맵도 깔지 않는다. 바로 시작하는 주소(?map=harbor&bots=5)는 받은 뒤에 바꾼다.
@@ -336,7 +324,7 @@ func _start_from_args() -> void:
 		mode = Mode.LOCAL_MATCH
 		if not _args.has("spectate"):
 			_local = add_participant(LOCAL_ID, "local")["player"]
-			_start_xp()
+			SessionSetup.start_xp(self, _view, _local, _args)
 		flow.add_bots(bots)
 
 
@@ -374,8 +362,8 @@ func _start_local(map_name: String, game_mode: String, bots: int) -> void:
 	_set_game_mode(game_mode)
 	_local = add_participant(LOCAL_ID, "local")["player"]
 	_peers[LOCAL_ID]["badge"] = CallingCard.mine()
-	Authority.choose_primary(_peers[LOCAL_ID], _saved_primary(), _rules)
-	_start_xp()
+	Authority.choose_primary(_peers[LOCAL_ID], SessionSetup.loadout(_args), _rules)
+	SessionSetup.start_xp(self, _view, _local, _args)
 	flow.add_bots(bots)
 
 
@@ -385,7 +373,7 @@ func _start_range() -> void:
 	if _map.has_method("spawn_offline_targets"):
 		_map.call("spawn_offline_targets")
 	_local = _spawn_player(true, 0)
-	_local.set_primary(_saved_primary())
+	_local.set_primary(SessionSetup.loadout(_args))
 	var course := RangeCourse.new(_local, _grenades, _map)
 	course.start_requested.connect(_leave_range)
 	_local.add_child(course)
@@ -427,6 +415,10 @@ func _apply_quality() -> void:
 
 func _return_to_menu() -> void:
 	_left_game = true
+	if _client != null and not _client.away and _local != null:
+		_rpc_2_link.rpc_id(1, {"bye": true})
+		# 곧바로 끊으면 서버가 이 말과 끊긴 것을 한꺼번에 받아, 말은 읽지 않고 버린다.
+		await get_tree().create_timer(0.15).timeout
 	multiplayer.multiplayer_peer = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().reload_current_scene()
@@ -476,8 +468,9 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if _pause != null:
-		# 접속 중에는 접속 안내 화면(BACK 버튼)이 대신한다.
-		_pause.visible = _local != null and _pause.wanted(_local)
+		# 접속 중이거나 다시 붙는 동안에는 접속 안내 화면(BACK 버튼)이 대신한다.
+		_pause.visible = _local != null and not (_client != null and _client.away) \
+			and _pause.wanted(_local)
 	if not _started or mode != Mode.CLIENT:
 		return
 	_client.draw(Engine.get_physics_interpolation_fraction())
@@ -511,7 +504,7 @@ func _place_at(player, spawn: Transform3D) -> void:
 func next_cmd(delta: float) -> InputCmd:
 	if _bot == null:
 		return _local.gather_cmd()
-	var targets: Array = _client.target_positions() if _client != null else []
+	var targets: Array = _client.target_positions(_view.own_team) if _client != null else []
 	return _bot.make_cmd(delta, _local.eye_position(), targets)
 
 
@@ -527,18 +520,31 @@ func _start_server(port: int) -> void:
 		get_tree().quit(1)
 
 
-## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃, 명함(calling_card.gd)]. 이것을 받아야 판에 넣는다.
+## 접속한 사람의 첫 인사: [버전, 이름, 로드아웃, 그 밖의 것(NetClient.greeting)]. 이것을 받아야 판에 넣는다.
 ## 이름이 가장 앞이라 RPC 번호가 늘 0이다(고도는 이름순으로 번호를 매긴다). 그래서 다른 버전끼리도 통한다.
 @rpc("any_peer", "call_remote", "reliable")
-func _rpc_0_hello(version: int, wanted_name: String, loadout: int, badge := 0) -> void:
+func _rpc_0_hello(version: int, wanted_name: String, loadout: int, more: Dictionary = {}) -> void:
 	if _server != null:
-		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout, badge)
+		_server.welcome(multiplayer.get_remote_sender_id(), version, wanted_name, loadout, more)
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_1_refused(reason: String) -> void:
 	stats["refused"] = reason
+	_connector.stop()
 	_on_connection_lost(reason)
+
+
+## 접속 자체에 관한 소식. 서버는 자리 표(token)와 다시 시작한다는 것(restart)을, 클라이언트는 스스로 나간다는
+## 것(bye)을 알린다.
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_2_link(news: Dictionary) -> void:
+	if _server != null:
+		_server.take_news(multiplayer.get_remote_sender_id(), news)
+	elif _client != null:
+		_client.token = str(news.get("token", _client.token))
+		if news.has("restart"):
+			_connector.expect_restart()
 
 
 ## 참가자를 만들어 팀(Roster.team_for, 보통은 인원이 적은 쪽)에 넣는다.
@@ -787,23 +793,38 @@ func _start_client(address: String) -> void:
 	_client = NetClient.new(self, stats, _args.has("perf"))
 	_client.line = NetClient.TestLine.new(_args)
 	_client.speedhack = _args.has("speedhack")
-	var connector := Connector.new()
-	add_child(connector)
-	connector.connected.connect(_on_connected)
-	connector.failed.connect(_on_connection_lost)
-	connector.start(address)
+	_client.prepare(_args)
+	_connector = Connector.new()
+	add_child(_connector)
+	_connector.connected.connect(_on_connected)
+	_connector.dropped.connect(_on_dropped)
+	_connector.failed.connect(_on_connection_lost)
+	_connector.start(address)
 
 
+## 접속했다. 경기 중에 끊겼다가 다시 붙은 것이면 몸과 경험치는 그대로 쓴다. 몸과 총을 만드는 동안 느린 기기는
+## 몇 초 멈추므로 인사부터 한다.
 func _on_connected() -> void:
 	stats["connected"] = true
-	_local = _spawn_player(true, 0)
-	_local.weapon.resolve_shot = _client_resolve_shot
+	stats["connects"] += 1
 	_badge = CallingCard.mine()
 	_rpc_0_hello.rpc_id(1, int(_args.get("protocol", Protocol.VERSION)),
-		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), _saved_primary(),
-		_badge)
-	_start_xp()
+		Names.saved() if _bot == null else "Test-" + str(_args["bot"]), SessionSetup.loadout(_args),
+		_client.greeting().merged({"badge": _badge}))
 	print("connected as peer %d" % multiplayer.get_unique_id())
+	if _local == null:
+		_local = _spawn_player(true, 0)
+		_local.weapon.resolve_shot = _client_resolve_shot
+		SessionSetup.start_xp(self, _view, _local, _args)
+		if _args.has("cut-at"):
+			get_tree().create_timer(float(_args["cut-at"])).timeout.connect(_connector.drop)
+
+
+## 경기 중에 끊겼다. 다시 붙는 동안 멈춰 있고, 그사이 창을 닫아도 남게 경험치를 저장해 둔다.
+func _on_dropped() -> void:
+	_client.leave(_view)
+	if _view.xp != null:
+		_view.xp.flush()
 
 
 func _on_connection_lost(reason: String) -> void:
@@ -861,28 +882,6 @@ func choose_primary(id: int) -> bool:
 	elif _peers.has(LOCAL_ID):
 		return Authority.choose_primary(_peers[LOCAL_ID], code, _rules)
 	return false
-
-
-## 고른 주무기와 부착물(로드아웃 코드). 테스트용 스크립트 봇(--bot)은 설정 대신 --primary와
-## --build(부착물 빌드 코드), --kit(장비 코드)을 쓴다. 사람은 레벨이 모자라 잠긴 총을 고를 수 없다.
-func _saved_primary() -> int:
-	if _bot != null:
-		return Armory.Attachments.pack(
-			int(_args.get("primary", 0)), int(_args.get("build", 0)), int(_args.get("kit", 0)))
-	var saved := int(Settings.read(Settings.PRIMARY, Armory.DEFAULT_PRIMARY))
-	return Progression.allowed_code(
-		Armory.Attachments.saved_code(saved), Armory.DEFAULT_PRIMARY)
-
-
-## 경험치와 아나운서(연습장 제외). 테스트용 스크립트 봇과 화면 없는 실행은 경험치를 세기만 하고
-## 저장하지 않으며 아나운서도 없다.
-func _start_xp() -> void:
-	if _local != null:
-		var keep := _bot == null and DisplayServer.get_name() != "headless"
-		_view.xp = XpTracker.new(_local.hud, keep)
-		if keep:
-			_view.announcer = Announcer.new()
-			add_child(_view.announcer)
 
 
 ## 접속한 뒤에 로드아웃을 바꾼다. 너무 자주 보내면 듣지 않는다.

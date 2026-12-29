@@ -14,7 +14,7 @@ extends RefCounted
 ##   --room                      친구끼리 쓰는 방: 먼저 들어온 사람이 규칙을 정한다(docs/server.md)
 ##   --connect=127.0.0.1:7777    서버에 접속 (wss://host/path 형식도 가능, 웹은 주소창에 ?connect=...)
 ##   --map=res://...tscn         맵 지정
-##   --bot=strafer|shooter|runner 사람 대신 봇이 조작(자동 테스트)
+##   --bot=strafer|shooter|runner|thrower|hunter 사람 대신 봇이 조작(자동 테스트)
 ##   --vote=1 --propose=<코드>   그 봇이 다음 판 투표에서 고를 번호와, 제안할 규칙 코드(자동 테스트)
 ##   --net-delay-ms=50           나쁜 회선 흉내(자동 테스트). 흔들림과 막힘은 game/net/test_line.gd
 ##   --no-lagcomp                지연 보상 끄기(비교 테스트)
@@ -22,6 +22,9 @@ extends RefCounted
 ##   --speedhack                 입력을 두 배로 보낸다(서버가 막는지 보는 자동 테스트)
 ##   --match-seconds=90          한 판의 시간(자동 테스트)
 ##   --perf                      5초마다 프레임 시간과 통신량을 찍는다(웹은 ?perf=1)
+##   --print=<글자>              내용 지문(game/net/content_print.gd)을 셈하지 않고 이것으로 한다(자동 테스트)
+##   --cut-at=9                  접속하고 9초 뒤에 회선이 끊긴 척한다(다시 붙는지 보는 자동 테스트)
+##   --stop-file=<경로>          이 파일이 생기면 접속한 사람들에게 알리고 서버를 끈다(tools/serve.sh)
 ##   --exit-after=10             N초 뒤 통계를 출력하고 종료. --crash도 주면 인사 없이 죽는다(자동 테스트)
 ##   --expect-...                종료 시 검증할 조건(자동 테스트)
 

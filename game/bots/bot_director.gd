@@ -138,6 +138,11 @@ func clear(from: Vector3, to: Vector3) -> bool:
 	return _space.intersect_ray(_query).is_empty()
 
 
+## 맵의 아무 곳까지 걸어가는 길(접속한 사람을 흉내 내는 script_bot.gd의 hunter가 쓴다). 길이 없는 맵이면 빈 목록.
+func stroll(from: Vector3, map: Node) -> Array:
+	return navigator.path(from, map.call("nav_points").pick_random()) if navigator != null else []
+
+
 ## 새 판: 판마다 남는 것이 없게 한다.
 func reset() -> void:
 	_noises.clear()

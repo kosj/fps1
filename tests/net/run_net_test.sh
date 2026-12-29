@@ -5,14 +5,18 @@
 #   nolagcomp   같은 판에서 지연 보상을 끄면 거의 맞지 않는다(위의 검사가 지연 보상을 실제로 보는지)
 #   prediction  달리기, 슬라이딩, 점프, 앉기를 섞은 이동을 80ms 지연에서 예측한다
 #   rough       지연이 들쭉날쭉하고(지터) 가끔 0.4초씩 막히는 회선에서도 맞히고, 몸이 크게 튀지 않는다
-#   rejoin      접속한 사람이 갑자기 꺼지고 다시 들어온다. 서버는 자리를 비우고, 새 사람은 바로 싸운다
-#   door        버전이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
+#   rejoin      접속한 사람이 갑자기 꺼지고 다른 사람이 들어온다. 서버는 자리를 비우고, 새 사람은 바로 싸운다
+#   reconnect   싸우던 사람의 회선이 끊긴다. 스스로 다시 붙어 같은 판의 킬 수를 돌려받고 계속 싸운다. 메뉴로
+#               나간 사람의 자리는 맡아 두지 않는다
+#   restart     서버가 새로 뜬다(SIGTERM). 사람들에게 알리고 끝나며, 사람들은 새 서버를 기다렸다가 다시 붙는다
+#   door        버전이나 내용이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
 #   gear        고른 장비(점착 폭탄, 연막탄)를 서버가 던지고, 연기는 늦게 들어온 사람에게도 보인다
 #   vote        규칙을 제안하고 둘 다 준비를 누르면 다음 한 판만 그 규칙으로 한다
 #   room        친구끼리 쓰는 방: 먼저 온 사람의 규칙은 투표 없이 바로 새 판이 되고, 다른 사람의 것은 버린다
-#   soak        열두 명이 나쁜 회선으로 2분을 겨룬다: 보정, 낡은 화면, 서버의 틱 시간에 한도가 있다
+#   soak        열두 명이 나쁜 회선으로 맵을 뛰어다니며 2분을 겨룬다: 총으로 맞히고, 보정과 예측이 틀린 거리,
+#               낡은 화면, 서버의 틱 시간에 한도가 있다
 set -u
 GODOT="${GODOT:-godot}"
 VARIANT="${1:-lagcomp}"
@@ -36,8 +40,16 @@ launch() {
   WAITING+=($!)
   NAMES+=("$name")
 }
-server() { launch server --server --port="$PORT" "$@"; sleep "${WARM:-3}"; }
-client() { launch "$1" --connect="127.0.0.1:$PORT" "${@:2}"; }
+# 프로세스마다 내용 지문을 셈하면(CPU 1초쯤) 시작이 겹쳐 느려지므로 정해 준다. 셈하는 것은 door가 본다.
+server() { launch server --server --port="$PORT" --print=test "$@"; sleep "${WARM:-3}"; }
+client() { launch "$1" --connect="127.0.0.1:$PORT" --print=test "${@:2}"; }
+# 그 프로세스의 기록에 글이 나올 때까지(길어야 30초) 기다린다. 바쁜 컴퓨터에서는 시작이 몇 초씩 늦는다.
+until_said() {
+  for _ in $(seq 120); do
+    grep -q "$2" "$OUT/$1.log" 2>/dev/null && return
+    sleep 0.25
+  done
+}
 
 problem() { STATUS=1; echo "FAIL: $1"; }
 # 모두 끝난 뒤 기록에서 더 볼 것(검사마다 바꾼다). 기록은 프로세스가 끝나야 다 쓰인다.
@@ -91,10 +103,11 @@ prediction)
 
 rough)
   # 막힌 동안 서버가 몸을 대신 움직이므로(peer_link.gd) 풀릴 때마다 조금씩 맞춘다. 횟수는 늘어도 저마다 작아야
-  # 하고(--max-error), 막힌 동안이 아니면 화면이 낡지 않아야 한다.
+  # 하고(--max-error: 0.4초를 막혀도 몸은 한 걸음 안에서 맞는다), 막힌 동안이 아니면 화면이 낡지 않아야 한다.
   server $FLAT --exit-after=30 --expect-players=2 --max-rejected=0
   LINE="--net-delay-ms=30 --net-jitter-ms=50 --net-stall-ms=400"
-  client strafer --map=$MAP --bot=strafer $LINE --exit-after=25 --max-stale=20 --max-corrections=60
+  client strafer --map=$MAP --bot=strafer $LINE --exit-after=25 --max-stale=20 --max-corrections=60 \
+    --max-error=3
   sleep 1
   client shooter --map=$MAP --bot=shooter $LINE --exit-after=23 --max-stale=20 \
     --expect-remote-moving --expect-hit-ratio=0.5
@@ -104,8 +117,8 @@ rejoin)
   server $FLAT --exit-after=36 --expect-players=2
   client strafer --map=$MAP --bot=strafer --net-delay-ms=50 --exit-after=31
   # 두 번째 사람은 들어와서 뛰다가 인사도 없이 죽는다(그래서 finish로 기다리지 않는다).
-  "$GODOT" --headless -- --connect="127.0.0.1:$PORT" --map=$MAP --bot=thrower --net-delay-ms=50 \
-    --exit-after=5 --crash > "$OUT/dropped.log" 2>&1
+  "$GODOT" --headless -- --connect="127.0.0.1:$PORT" --print=test --map=$MAP --bot=thrower \
+    --net-delay-ms=50 --exit-after=5 --crash > "$OUT/dropped.log" 2>&1
   client back --map=$MAP --bot=shooter --net-delay-ms=50 --exit-after=16 --expect-remote-moving \
     --expect-hits=3
   # 순서대로 둘이 들어오고, 하나가 나가고, 다시 하나가 들어와야 한다.
@@ -116,11 +129,52 @@ rejoin)
   }
   finish ;;
 
+reconnect)
+  server $FLAT --exit-after=36 --expect-players=2
+  client strafer --map=$MAP --bot=strafer --net-delay-ms=50 --exit-after=31
+  client shooter --map=$MAP --bot=shooter --net-delay-ms=50 --exit-after=28 --cut-at=14 \
+    --expect-connects=2 --expect-hits=5 --expect-remote-moving
+  # 둘이 다른 편이 된 다음에 온다. 먼저 오면 쏘는 사람이 움직이는 사람과 한편이 되어 쏠 적이 없다.
+  until_said server "joined (2 players)"
+  timeout 60 "$GODOT" --headless --script res://tests/net/leave.gd -- --connect="127.0.0.1:$PORT" \
+    --print=test --map=$MAP --bot=thrower > "$OUT/leaver.log" 2>&1
+  verify() {
+    grep -q "keeping the seat" "$OUT/server.log" || problem "the server did not keep the seat"
+    grep -qE "left \([0-9]+ players\)$" "$OUT/server.log" || problem "the server kept the seat of one who left"
+    grep -qE "back in the same match: [1-9][0-9]* kills" "$OUT/server.log" || problem "the kills were not given back"
+  }
+  finish ;;
+
+restart)
+  # Dockerfile과 같은 방법으로 띄운 서버를 호스팅처럼 끄고, 같은 포트에 다시 띄운다.
+  export PORT
+  BOTS=2 GAME_MODE=tdm tools/serve.sh --print=test $FLAT > "$OUT/old.log" 2>&1 &
+  OLD=$!
+  WAITING+=("$OLD")
+  NAMES+=(old)
+  until_said old "server listening"
+  client runner --map=$MAP --bot=runner --net-delay-ms=50 --exit-after=30 --expect-connects=2
+  until_said old "joined"
+  sleep 4
+  kill -TERM "$OLD"
+  until_said old "telling 1 players"
+  sleep 3
+  server $FLAT --bots=2 --exit-after=20 --expect-players=3
+  verify() {
+    grep -q "telling 1 players" "$OUT/old.log" || problem "the old server did not say goodbye"
+    grep -q "trying again" "$OUT/runner.log" || problem "the client did not try again"
+  }
+  finish ;;
+
 door)
-  # 두 배 빠르기로 2초를 앞서면 쫓아낸다. 그때까지 넘친 입력(2초면 100개 남짓)은 버려진다.
-  server $FLAT --exit-after=16 --expect-players=1 --expect-rejected=50
-  client old --map=$MAP --bot=runner --protocol=1 --exit-after=8 --expect-refused=out_of_date
-  client cheat --map=$MAP --bot=runner --speedhack --exit-after=10 --expect-refused=too_fast
+  # 두 배 빠르기로 2초를 앞서면 쫓아낸다. 그때까지 넘친 입력(2초면 100개 남짓)은 버려진다. 돌려보낸 사람은
+  # 곧바로 끝나므로 시간은 넉넉히 둔다(바쁜 컴퓨터에서는 지문을 셈하는 데 10초가 넘는다).
+  server $FLAT --exit-after=36 --expect-players=1 --expect-rejected=50
+  client old --map=$MAP --bot=runner --protocol=1 --exit-after=30 --expect-refused=out_of_date
+  # 지문을 스스로 셈한 사람은 "test"라고 적은 서버와 내용이 다르다. 형식의 번호만 같다.
+  launch other --connect="127.0.0.1:$PORT" --map=$MAP --bot=runner --exit-after=30 \
+    --expect-refused=out_of_date
+  client cheat --map=$MAP --bot=runner --speedhack --exit-after=30 --expect-refused=too_fast
   finish ;;
 
 custom)
@@ -195,18 +249,22 @@ soak)
   # 자리가 찬 판(12명). 회선은 저마다 다르고(지연 20~75ms, 지터 25ms), 넷에 하나는 가끔 막힌다. 한도는
   # 넉넉히 잡은 것이다(혼자 겨루는 rough는 낡은 화면 5 %, 보정 20번). 프로세스가 제 속도로 돌지 못했으면 한도는
   # 보지 않고(session_report.gd의 fair) 접속, 킬, 버려진 입력, 스크립트 오류만 본다.
+  # 바쁜 컴퓨터에서는 열셋이 뜨는 데만 2분이 걸린다: STARTING으로 그만큼 기다려 준다.
   LONG="${SECONDS_LONG:-120}"
-  LIMIT=$((LONG * 2 + 60))
+  STARTING="${STARTING:-20}"
+  LIMIT=$((LONG * 2 + 40 + STARTING))
   export LIMIT
-  WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + 20)) \
-    --expect-players=12 --expect-kills=3 --max-late=10 --max-tick-ms="${MAX_TICK_MS:-8}"
+  WARM=5 server --map=depot --mode=dom --bots=5 --no-countdown --exit-after=$((LONG + STARTING)) \
+    --expect-players=12 --expect-kills=10 --expect-server-hits=60 --max-late=10 \
+    --max-tick-ms="${MAX_TICK_MS:-8}"
   # 실제로는 저마다 다른 기계에 있을 열두 명이 서버의 CPU를 빼앗지 않게 양보시킨다.
-  YIELD=10
-  KINDS=(shooter runner strafer thrower)
+  YIELD="${YIELD:-10}"
+  # 절반은 맵을 뛰어다니며 보이는 적을 쏜다. 나머지는 막 달리고, 좌우로 흔들고, 수류탄을 던진다.
+  KINDS=(hunter runner hunter strafer hunter thrower)
   for index in $(seq 0 11); do
     stall=0
     [ $((index % 4)) = 3 ] && stall=300
-    client "p$index" --bot="${KINDS[$((index % 4))]}" --name="Soak$index" --exit-after="$LONG" \
+    client "p$index" --bot="${KINDS[$((index % 6))]}" --exit-after="$LONG" --max-error="${MAX_ERROR:-3}" \
       --net-delay-ms=$((20 + index * 5)) --net-jitter-ms=25 --net-stall-ms=$stall --net-stall-every=8
     sleep 0.3
   done

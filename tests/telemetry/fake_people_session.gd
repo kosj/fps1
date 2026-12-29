@@ -15,8 +15,10 @@ func join(index: int) -> void:
 	flow.fill_with_bots(1)
 	var entry := add_participant(id, "peer")
 	entry["link"] = NetServer.PeerLink.new(_tick)
-	var kind: String = ["shooter", "runner", "strafer", "thrower"][index % 4]
-	_drivers[id] = [ScriptBot.new(kind), 0]
+	var bot := ScriptBot.new(["hunter", "runner", "hunter", "thrower"][index % 4])
+	bot.sees = _director.clear
+	bot.way = func(from: Vector3) -> Array: return _director.stroll(from, _map)
+	_drivers[id] = [bot, 0]
 	people += 1
 
 

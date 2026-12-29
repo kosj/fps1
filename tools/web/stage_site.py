@@ -40,13 +40,16 @@ BACKDROP = Path("game/ui/maps/backdrop.jpg")
 # 압축해서 보내는 크기의 한도: 첫 화면까지, 맵 하나, 첫 화면부터 첫 경기까지(시작 + 가장 큰 맵), 뒤에서 받는 것.
 BUDGET_MB = {"boot": 21.5, "map": 14.0, "first match": 34.0, "later": 14.0}
 # 페이지는 시작 팩을 <이름>.pck로 미리 받아 두고, 엔진이 시작하기 전까지 기다린다. 맵 팩은 게임이
-# window.fps1.fetch로 부탁할 때, 나머지는 background가 하나씩 받는다(game/core/asset_pack.gd).
+# window.fps1.fetch로 부탁할 때, 나머지는 background가 하나씩 받는다(game/core/asset_pack.gd). print는 서버와 견주는
+# 내용 지문이다(game/net/content_print.gd). lightest는 받을 것이 가장 적은 맵: 처음 온 사람에게 먼저 고른다.
 PRELOAD = """
 const PACK_URLS = %(urls)s;
 const PACK_SIZES = %(sizes)s;
 window.fps1 = {
   maps: %(maps)s,
   later: %(later)s,
+  print: %(print)s,
+  lightest: %(lightest)s,
   state: {},
   got: {},
   told: {},
@@ -231,6 +234,9 @@ def page(html: str, out: Path, engine_rel: str, version_rel: str, packs: dict, l
         "sizes": json.dumps(sizes),
         "maps": json.dumps(listed["maps"]),
         "later": json.dumps(listed["later"]),
+        "print": json.dumps(listed["print"]),
+        "lightest": json.dumps(min(
+            listed["maps"], key=lambda name: sum(sizes[pack] for pack in listed["maps"][name]))),
         "boot": json.dumps(BOOT_PACKS),
     }
     html = html.replace(anchor, anchor + preload)

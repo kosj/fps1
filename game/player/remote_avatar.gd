@@ -28,6 +28,7 @@ const SOLDIER := preload("res://game/player/models/soldier.glb")
 ## 무기 칸 순서. game/player/player.gd의 기본 무장과 같다.
 const Armory := preload("res://game/weapons/armory.gd")
 const MAX_SAMPLES := 40
+const MAX_GAP := 30
 ## 모델 원본 키(약 1m)를 히트 판정 키에 맞추는 배율.
 const MODEL_HEIGHT := 1.0
 const BLEND_TIME := 0.18
@@ -323,11 +324,33 @@ func set_pose(is_low: bool, is_alive: bool) -> void:
 func push(
 	tick: int, at: Vector3, yaw: float, is_low: bool, is_alive: bool, view_pitch := 0.0
 ) -> void:
-	if not _samples.is_empty() and tick <= int(_samples.back()[0]):
-		return
+	if not _samples.is_empty():
+		if tick <= int(_samples.back()[0]):
+			return
+		# 한동안 오지 않다가(벽 뒤에 있었다) 다시 왔으면 그 사이를 잇지 않는다.
+		if tick - int(_samples.back()[0]) > MAX_GAP:
+			_samples.clear()
 	_samples.append([tick, at, yaw, is_low, is_alive, view_pitch])
 	if _samples.size() > MAX_SAMPLES:
 		_samples.pop_front()
+
+
+## 서버가 이 사람을 보내지 않는 동안(보이지도 들리지도 않는다. game/net/sight.gd) 숨어 쉰다. 다시 보낼 때는 옛
+## 자리에서 미끄러져 오지 않고 새 자리(at)에 선다.
+func rest(on: bool, at := Vector3.ZERO) -> void:
+	visible = not on
+	set_process(not on)
+	if _model != null:
+		_model.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
+	_samples.clear()
+	_has_last = false
+	if not on:
+		position = at
+
+
+## 쓰러진 몸을 아직 보여 주는 중인지.
+func is_lying() -> bool:
+	return not alive and _dead_time < DEATH_SHOW_TIME
 
 
 ## render_tick 시점의 모습으로 갱신한다. 최신 스냅샷보다 앞서면 예측하지 않고 최신 위치에 둔다.

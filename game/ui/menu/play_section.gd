@@ -243,7 +243,7 @@ func _map_grid() -> Control:
 		columns = 3
 	var grid := _grid(columns)
 	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var saved := str(Settings.read(Settings.MAP, "depot"))
+	var saved := str(Settings.read(Settings.MAP, AssetPack.first_map("depot")))
 	for index in names.size():
 		grid.add_child(_map_card(names[index], titles[index], names[index] == saved))
 	if _maps.get_pressed_button() == null:

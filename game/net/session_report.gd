@@ -5,7 +5,7 @@ extends RefCounted
 ## 실제 시간의 이만큼도 돌지 못했으면(다른 프로그램이 CPU를 쓰느라) 회선과 서버의 품질은 판단하지 않는다.
 const FAIR_SPEED := 0.9
 ## 컴퓨터가 바쁘면 나빠지는 한도.
-const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late"]
+const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late", "max-error"]
 
 
 ## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어가 바닥에서 움직인 폭(없으면 음수).
@@ -60,6 +60,8 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-rejected", "rejected_inputs", "rejected inputs")
 	_at_least(failures, args, stats, "expect-kills", "total_kills", "kills")
 	_at_least(failures, args, stats, "expect-hits", "hits", "hits")
+	_at_least(failures, args, stats, "expect-server-hits", "server_hits", "hits by guns")
+	_at_least(failures, args, stats, "expect-connects", "connects", "connections")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")
 	_at_least(failures, args, stats, "expect-smokes", "smokes", "smoke clouds heard of")
@@ -90,8 +92,8 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 		if stale > float(args["max-stale"]):
 			failures.append("stale %.1f %% of the time (limit %s)" % [stale, args["max-stale"]])
 	for limit: Array in [["max-tick-ms", "tick_ms"], ["max-late", "late_share"],
-			["max-rejected", "rejected_inputs"]]:
-		# 서버의 한 틱에 드는 평균 시간(ms), 늦게 시작한 틱의 비율(%), 버린 입력의 수.
+			["max-rejected", "rejected_inputs"], ["max-error", "max_error"]]:
+		# 서버의 한 틱의 일(ms, 기다린 시간은 뺀다), 늦게 시작한 틱의 비율(%), 버린 입력의 수, 예측이 가장 크게 틀린 거리(m).
 		if args.has(limit[0]) and float(stats.get(limit[1], 0.0)) > float(args[limit[0]]):
 			failures.append("%s is %s (limit %s)" % [limit[1], stats[limit[1]], args[limit[0]]])
 	var shots := int(stats["shots"])

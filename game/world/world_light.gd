@@ -4,6 +4,8 @@ extends Node3D
 ##
 ## - 맵 그림자: 움직이지 않는 구조물은 맵을 연 뒤 한 번만 그린다. 매 프레임 비용이 없어 휴대폰도 쓴다.
 ## - 병사 그림자: 카메라 둘레만 작은 지도로 매 프레임 그린다(저사양에서는 끈다. 발밑 그림자가 대신한다).
+## - 웹은 그리고 있는 그림을 같은 셰이더가 붙들고 있기만 해도(읽지 않아도) 그 그리기를 버린다. 그래서 맵 지도는
+##   다 그린 뒤에 건네고, 병사 지도는 옮겨 적은 사본을 건넨다.
 ## - 간접광: tools/lighting/bake_light.gd가 구운 maps/<맵>/<맵>_light.png. 배치가 바뀌어 낡았으면 쓰지 않는다.
 ##
 ## 메뉴 배경처럼 맵이 둘 떠 있으면 나중에 들어온 맵의 빛을 쓰고, 나가면 앞의 것으로 돌아간다.
@@ -38,7 +40,11 @@ var bounce := Color(0.5, 0.48, 0.44)
 var _sun: DirectionalLight3D
 var _volume: ImageTexture3D
 var _static_view: SubViewport
+## 맵 그림자 지도를 다 그렸는지. 그 전에는 그림자가 없는 흰 점을 대신 건넨다.
+var _static_drawn := false
+var _blank: ImageTexture
 var _actor_view: SubViewport
+var _actor_copy: SubViewport
 var _actor_camera: Camera3D
 var _sun_frame := Vector4.ZERO
 
@@ -115,8 +121,23 @@ static func cast_actor(instance: GeometryInstance3D) -> void:
 
 ## 맵 구조물이 다 놓인 뒤 부른다: 다음 프레임에 맵 그림자를 한 번 그린다.
 func redraw() -> void:
-	if _static_view != null:
-		_static_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if _static_view == null:
+		return
+	_static_drawn = false
+	_apply_if_shown()
+	_static_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	if not RenderingServer.frame_post_draw.is_connected(_on_static_drawn):
+		RenderingServer.frame_post_draw.connect(_on_static_drawn, CONNECT_ONE_SHOT)
+
+
+func _on_static_drawn() -> void:
+	_static_drawn = true
+	_apply_if_shown()
+
+
+func _apply_if_shown() -> void:
+	if not _stack.is_empty() and _stack.back() == self:
+		_apply()
 
 
 ## 배치(상자 목록)와 해의 방향으로 만든 값. 구운 간접광이 지금 배치의 것인지 확인한다.
@@ -198,6 +219,9 @@ func _build_static_view() -> void:
 	var low := Settings.low_graphics()
 	_static_view = _shadow_view(LOW_STATIC_SIZE if low else STATIC_SIZE, STATIC_LAYER)
 	_static_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var white := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+	white.fill(Color.WHITE)
+	_blank = ImageTexture.create_from_image(white)
 	# 경기장 상자의 여덟 꼭짓점이 모두 들어가는 가장 작은 정사각형.
 	var axes := _sun.global_basis.orthonormalized()
 	var box := AABB()
@@ -222,6 +246,18 @@ func _build_actor_view() -> void:
 	_actor_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_actor_camera = _actor_view.get_child(0) as Camera3D
 	_actor_camera.size = ACTOR_SPAN
+	# 형제 화면은 붙인 차례대로 그려진다: 같은 프레임에 병사 지도 다음, 게임 화면보다 먼저.
+	_actor_copy = SubViewport.new()
+	_actor_copy.size = _actor_view.size
+	_actor_copy.disable_3d = true
+	_actor_copy.gui_disable_input = true
+	_actor_copy.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var page := Sprite2D.new()
+	page.texture = _actor_view.get_texture()
+	page.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	page.centered = false
+	_actor_copy.add_child(page)
+	add_child(_actor_copy)
 
 
 ## 해 쪽에서 직교 투영으로 내려다보며 깊이를 색으로 담는 화면.
@@ -265,12 +301,12 @@ func _apply() -> void:
 	var axes := _sun.global_basis.orthonormalized()
 	var values := {
 		"sun_right": axes.x, "sun_up": axes.y, "sun_back": axes.z, "sun_frame": _sun_frame,
-		"sun_map": _static_view.get_texture().get_rid(),
+		"sun_map": (_static_view.get_texture() if _static_drawn else _blank).get_rid(),
 		"bounce_light": Vector3(bounce.r, bounce.g, bounce.b),
 		"actor_frame": Vector4.ZERO, "air_light": _air_light(),
 	}
 	if _actor_view != null:
-		values["actor_map"] = _actor_view.get_texture().get_rid()
+		values["actor_map"] = _actor_copy.get_texture().get_rid()
 	var cells := volume_cells(arena)
 	values["volume_scale"] = Vector3.ZERO
 	if _volume != null:
