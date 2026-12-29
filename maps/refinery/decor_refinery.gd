@@ -89,8 +89,8 @@ const HALF := [
 	["tarp_pile", Vector3(-4.4, 2.5, 20.6), 90.0, HEAT],
 	["cable_reel", Vector3(-24.2, 2.5, 8.0), 20.0],
 	["cartons", Vector3(-1.6, 2.5, 11.6), 10.0],
-	["drum", Vector3(26.8, 2.5, 3.4), 0.0, Color(0.55, 0.62, 0.70)],
-	["drum", Vector3(26.1, 2.5, 3.5), 40.0, Color(0.70, 0.52, 0.34)],
+	["drum", Vector3(29.0, 2.5, 1.6), 0.0, Color(0.55, 0.62, 0.70)],
+	["drum", Vector3(28.3, 2.5, 1.7), 40.0, Color(0.70, 0.52, 0.34)],
 ]
 
 const OLD_WHITE := Color(0.92, 0.91, 0.88, 0.7)
@@ -123,7 +123,7 @@ const HALF_MARKS := [
 	# 벽과 상자
 	["streak", Vector3(10.79, 5.2, 14.9), -90.0, Vector2(2.4, 1.8), Color(1, 1, 1, 0.7), true],
 	["streak", Vector3(16.8, 5.0, 7.79), 180.0, Vector2(2.4, 2.0), Color(1, 1, 1, 0.7), true],
-	["leak", Vector3(25.4, 1.5, 7.79), 180.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
+	["leak", Vector3(19.7, 1.5, 7.79), 180.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(27.21, 1.5, 11.6), 90.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
 	["posters", Vector3(-29.4, 1.6, 28.09), 180.0, Vector2(1.3, 1.3), Color.WHITE, true],
 	["posters", Vector3(18.4, 1.6, 29.69), 180.0, Vector2(1.3, 1.3), Color.WHITE, true],
