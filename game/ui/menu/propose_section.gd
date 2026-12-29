@@ -77,7 +77,7 @@ func refresh() -> void:
 	var rules = CustomCode.decode(code_edit.text) if code_edit.text.length() \
 		<= RulesProposal.MAX_CODE else null
 	var room_host: Array = next.get("host", [])
-	send_button.text = "PROPOSE" if room_host.is_empty() else "START"
+	MenuKit.rename(send_button, "PROPOSE" if room_host.is_empty() else "START")
 	send_button.disabled = rules == null or not proposal.is_empty() or next.has("special") \
 		or not room_host.is_empty() and not room_host[1]
 	var told := str(next.get("told", "")) if _sent else ""

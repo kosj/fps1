@@ -97,13 +97,15 @@ function readLevel() {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function check(playwright, name) {
-  const options = { headless: true };
+  // HEADED=1: 창을 띄운다(xvfb-run 아래에서). 화면 없는 Firefox에는 WebGL2가 없고, 화면 없는 WebKit의 창은 초점을 얻지 못한다.
+  const options = { headless: process.env.HEADED !== '1' };
   if (name === 'chromium') {
     options.args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
     if (process.env.CHROME) options.executablePath = process.env.CHROME;
   }
   // 그래픽 카드가 없는 기계에서도 소프트웨어로 WebGL을 그린다.
-  if (name === 'firefox') options.firefoxUserPrefs = { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true, 'media.autoplay.default': 0 };
+  if (name === 'firefox') options.firefoxUserPrefs = { 'webgl.force-enabled': true, 'webgl.disabled': false,
+    'webgl.disable-fail-if-major-performance-caveat': true, 'media.autoplay.default': 0 };
   let browser;
   try { browser = await playwright[name].launch(options); } catch (error) {
     return { skip: `not installed or does not start (${String(error).split('\n')[0]})` };

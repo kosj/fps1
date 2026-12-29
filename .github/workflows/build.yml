@@ -349,12 +349,15 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright@1.66.1
           npx playwright install --with-deps ${{ matrix.engine }}
+          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1-mesa-dri
       - name: Play and listen
         run: |
           mkdir -p build/live
           python3 tests/web/pages_server.py build/site 8125 > build/live/requests.log 2>&1 &
           sleep 1
-          REQUIRE=chromium node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }} | tee engine.txt
+          # Firefox와 WebKit은 가상 화면에 창을 띄운다: 화면 없이는 WebGL2나 초점이 없다. 그림은 Mesa가 CPU로 칠한다.
+          run=""; [ ${{ matrix.engine }} = chromium ] || run='env HEADED=1 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s "-screen 0 1280x720x24"'
+          eval "REQUIRE=chromium $run node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }}" | tee engine.txt
           head -n 1 engine.txt >> "$GITHUB_STEP_SUMMARY"
           # 건너뛴 엔진은 초록으로 지나가지 않고 노란 경고로 남는다. 크롬은 건너뛸 수 없다.
           sed -n 's/^SKIP/::warning::skipped/p' engine.txt

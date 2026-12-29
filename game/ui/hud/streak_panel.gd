@@ -113,8 +113,11 @@ func ready_text(kind: String) -> String:
 	var slot := kinds.find(kind)
 	if slot < 0:
 		return ""
-	var how := "TAP" if touch_mode else "PRESS %s" % KeyCap.key_of("streak_%d" % (slot + 1))
-	return "%s READY  ·  %s" % [Killstreaks.TITLES[kind], how]
+	if touch_mode:
+		# 휴대폰의 점수판 아래는 좁다. 한 줄에 들어가게 짧게 적는다.
+		return "%s READY · TAP" % str(Killstreaks.TITLES[kind]).trim_prefix("PRECISION ")
+	return "%s READY  ·  PRESS %s" % [Killstreaks.TITLES[kind],
+		KeyCap.key_of("streak_%d" % (slot + 1))]
 
 
 func cue(cue_name: String) -> void:
