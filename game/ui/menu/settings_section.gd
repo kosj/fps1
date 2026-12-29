@@ -404,6 +404,8 @@ func _page_hud() -> Control:
 	page.add_child(_rows.option("crosshair_size", "Size", "Length of the lines."))
 	page.add_child(_rows.option("crosshair_width", "Thickness", "Width of the lines."))
 	page.add_child(_rows.option("crosshair_dot", "Centre dot", "A small dot at the exact aim point."))
+	page.add_child(_rows.option("damage_numbers", "Damage numbers",
+		"Show how much damage your hits did, next to the crosshair."))
 	page.add_child(_rows.heading("Easier to see"))
 	page.add_child(_rows.option("palette", "Enemy colour",
 		"Your team stays blue. Pick orange or yellow if blue and red look alike to you.",

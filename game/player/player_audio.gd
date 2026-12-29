@@ -13,6 +13,8 @@ const SFX := Table.SFX
 ## 소리 이름 → [파일 이름들, 음량(dB), 동시에 낼 수 있는 수, 높낮이 흔들림].
 const SOUNDS := {
 	"hit": [["hitmarker"], -8.0, 4, 0.04],
+	"armor": [["hitmarker"], -8.0, 4, 0.03],
+	"blocked": [["hitmarker"], -13.0, 2, 0.0],
 	"headshot": [["headshot"], -8.0, 4, 0.03],
 	"kill": [["kill"], -8.0, 2, 0.0],
 	"dry": [["dry"], -12.0, 2, 0.03],
@@ -33,6 +35,8 @@ const SOUNDS := {
 	"heart": [["heart"], -13.0, 1, 0.0],
 	"reload": [[], -11.0, 4, 0.02],
 }
+## 같은 파일을 다른 높낮이로 내는 것: 방탄복에 맞은 것은 쇳소리처럼 높게, 막힌 것은 둔하게 낮게.
+const PITCHES := {"armor": 1.45, "blocked": 0.55}
 ## 저음이 안 나는 작은 스피커에서 반쯤 사라지는 소리를 작은 스피커 모드(mixer.gd)에서 이만큼 키운다.
 const SMALL_LIFT := {"heart": 5.0, "kill": 2.0}
 ## 표면마다 다른 내 발소리의 음량. 적의 발소리보다 작게 들려야 한다.
@@ -130,7 +134,7 @@ func _process(delta: float) -> void:
 		_look_around()
 
 
-func play(key: String, volume_offset_db := 0.0) -> void:
+func play(key: String, volume_offset_db := 0.0, pitch := 1.0) -> void:
 	if key == "step":
 		_play_step()
 		return
@@ -148,7 +152,7 @@ func play(key: String, volume_offset_db := 0.0) -> void:
 		player.stream = streams[WorldSound.next_variant("own_" + key, streams.size())]
 	if player.stream == null:
 		return
-	player.pitch_scale = WorldSound.wobble(SOUNDS[key][3])
+	player.pitch_scale = WorldSound.wobble(SOUNDS[key][3]) * pitch * float(PITCHES.get(key, 1.0))
 	player.volume_db = float(SOUNDS[key][1]) + volume_offset_db
 	if SMALL_LIFT.has(key) and Mixer.small_speakers():
 		player.volume_db += float(SMALL_LIFT[key])

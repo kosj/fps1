@@ -45,3 +45,6 @@ const BUILD_SHIFT := 10
 const BUILD_MASK := 31
 ## 장전하고 있다. 가까이 있는 사람에게 장전 소리를 들려준다.
 const FLAG_RELOADING := 32768
+## 방금 태어나 아직 맞지 않는다(vitals.gd의 SPAWN_PROTECTION). 쏜 사람에게 피 대신 "막혔다"를 보인다.
+## 플래그의 16비트가 다 차서, 바이트로는 팀 칸의 맨 윗비트로 간다(snapshot_codec.gd).
+const FLAG_PROTECTED := 65536

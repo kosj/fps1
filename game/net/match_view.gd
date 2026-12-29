@@ -290,18 +290,16 @@ func show_kill(
 	)
 
 
-## 광선이 화면의 살아 있는 적 아바타에 닿는 거리. 없으면 -1. 내 탄의 줄을 몸에서 끊는 데 쓴다.
-func avatar_distance(origin: Vector3, direction: Vector3) -> float:
-	var nearest := -1.0
+## 내 탄(광선)이 화면의 살아 있는 적에 닿는 곳: [거리(없으면 -1), 막혔는지]. 탄의 줄을 몸에서 끊고, 피를 보일지
+## 정한다.
+func touch(origin: Vector3, direction: Vector3) -> Array:
+	var bodies: Array = []
 	for id: int in _avatars:
 		var avatar: RemoteAvatar = _avatars[id]
-		if not avatar.alive or int(avatar.get_meta("team", -1)) == own_team:
-			continue
-		var found := HitMath.player_hit(origin, direction, avatar.global_position, avatar.low)
-		var distance: float = found[0]
-		if distance >= 0.0 and (nearest < 0.0 or distance < nearest):
-			nearest = distance
-	return nearest
+		if avatar.alive and int(avatar.get_meta("team", -1)) != own_team:
+			bodies.append(
+				[avatar.global_position, avatar.low, bool(avatar.get_meta("shielded", false))])
+	return HitMath.first_touched(bodies, origin, direction, bool(custom.value("headshots")))
 
 
 ## 내가 쏜 탄이 맞았다. 화면의 몸(at)에 닿은 순간(confirmed가 false)에는 서버의 답을 기다리지 않고 피가 튀고
@@ -547,6 +545,7 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		avatar.push(tick, row[1], row[2], is_low, is_alive, row[5])
 		avatar.set_color(relative_color(int(row[4])))
 		avatar.set_meta("team", int(row[4]))
+		avatar.set_meta("shielded", (flags & Protocol.FLAG_PROTECTED) != 0)
 		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
 		avatar.aiming = (flags & Protocol.FLAG_AIMING) != 0
 		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK,

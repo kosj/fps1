@@ -340,7 +340,7 @@ func _fill_hud() -> void:
 		var team := peers[1].team
 		rules.get("tags").call("drop", feet + ahead * 4.0 + side * 0.8, 1 - team)
 		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
-	hud.call("show_hit", true, false)
+	hud.call("show_hit", true, false, 46.0, false)
 	hud.call("flash_damage")
 	hud.get("crosshair").set("damage_marks", [[0.8, 1.0]])
 

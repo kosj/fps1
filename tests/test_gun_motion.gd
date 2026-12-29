@@ -10,6 +10,7 @@ const ViewModel := preload("res://game/weapons/view_model.gd")
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const Crosshair := preload("res://game/ui/crosshair.gd")
+const HitMarker := preload("res://game/ui/hit_marker.gd")
 const CameraShake := preload("res://game/player/camera_shake.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
@@ -257,7 +258,7 @@ func test_crosshair_gap_matches_the_spread() -> String:
 		return "2 degrees took %.1f pixels" % near
 	if Crosshair.gap_pixels(2.0, 40.0, height) <= near * 2.0:
 		return "zooming in should widen the same angle on screen"
-	if Crosshair.kill_scale(1.0) < 1.4 or Crosshair.kill_scale(0.5) != 1.0:
+	if HitMarker.kill_scale(1.0) < 1.4 or HitMarker.kill_scale(0.5) != 1.0:
 		return "the kill marker should pop and settle"
 	return ""
 

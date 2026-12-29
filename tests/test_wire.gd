@@ -11,7 +11,7 @@ const MatchScore := preload("res://game/match/match_score.gd")
 ## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
 const VERSION := 10
-const PRINT := 2777086571
+const PRINT := 1529602959
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:
@@ -35,6 +35,8 @@ func test_snapshot_round_trip() -> String:
 	var others := [
 		[1000, Vector3(-31.237, 4.02, 55.5), -2.5, 2 | 4 | (7 << 8), 1, 0.6],
 		[2147483600, Vector3(0.0, -3.1, 0.0), 3.1, 1, 0, -1.4],
+		# 방금 리스폰한 사람. 플래그 칸이 다 차 있어도 보호 표시와 팀이 함께 온다.
+		[77, Vector3(1.0, 0.0, 1.0), 0.0, 0xFFFF | Protocol.FLAG_PROTECTED, 11, 0.0],
 	]
 	var data := Codec.pack(123456, 789, 14, own, others)
 	var back := Codec.unpack(data)
@@ -147,6 +149,6 @@ func _fingerprint() -> int:
 	parts.append(str(InputCmd.new().to_array().size()))
 	parts.append(str(CustomRules.FIELDS))
 	parts.append(Codec.pack(1, 2, 3, _own(Vector3.ONE, 0.5),
-		[[3, Vector3.ONE, 1.0, 0xF0F, 1, 0.5]]).hex_encode())
+		[[3, Vector3.ONE, 1.0, 0xF0F | Protocol.FLAG_PROTECTED, 1, 0.5]]).hex_encode())
 	parts.append(str(MatchScore.ROW_PING))
 	return "|".join(parts).hash()

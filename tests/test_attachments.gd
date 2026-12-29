@@ -225,6 +225,11 @@ func test_suppressed_shots_are_flagged_in_snapshots() -> String:
 		return "the attachments did not reach the other players"
 	if (loud_flags & Protocol.FLAG_HURT) == 0 or (quiet_flags & Protocol.FLAG_HURT) != 0:
 		return "only the player who was just hit should flinch"
+	peers[peers.keys()[0]].protected = 0.4
+	rows = Authority.snapshot_rows(peers)
+	if (int(rows[0][3]) & Protocol.FLAG_PROTECTED) == 0 \
+			or (int(rows[1][3]) & Protocol.FLAG_PROTECTED) != 0:
+		return "only the player who just spawned should be marked as protected"
 	return ""
 
 
