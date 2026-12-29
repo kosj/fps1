@@ -59,6 +59,15 @@ static func pin(seen: Vector2, behind: bool, area: Vector2, oval: Vector2,
 	return [half + from / maxf(length, 0.001), true]
 
 
+## 카메라의 옆면(깊이 0)에 놓인 점은 화면 좌표가 없어 엔진이 오류를 낸다. 그런 점만 살짝 앞으로 옮긴다.
+## eye는 카메라의 자리와 방향, near는 그 카메라가 보기 시작하는 거리.
+static func off_plane(eye: Transform3D, near: float, world: Vector3) -> Vector3:
+	var ahead := -eye.basis.z
+	if absf(ahead.dot(world - eye.origin)) > near:
+		return world
+	return world + ahead * near * 2.5
+
+
 ## 겹치는 가장자리 표시를 위아래로 떼어 놓는다(같은 쪽에 있는 거점 둘이 한 자리에 붙는다).
 ## taken은 이미 놓은 자리들. 화면 위쪽이면 아래로, 아래쪽이면 위로 밀되, 조준선에 가까워지면 반대로 민다.
 static func clear_of(at: Vector2, taken: Array, area: Vector2) -> Vector2:
@@ -90,7 +99,8 @@ func _draw() -> void:
 	if camera == null:
 		return
 	for spot: Array in spots:
-		var world: Vector3 = spot[1] + Vector3.UP * LIFT
+		var world := off_plane(camera.global_transform, camera.near,
+			spot[1] + Vector3.UP * LIFT)
 		var distance := camera.global_position.distance_to(spot[1])
 		if distance < INSIDE:
 			continue

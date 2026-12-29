@@ -143,6 +143,21 @@ func test_objective_markers_stay_on_screen() -> String:
 	return ""
 
 
+## 카메라 바로 옆(깊이 0)의 점에는 화면 좌표가 없어, 구하려 하면 엔진이 오류를 낸다.
+func test_a_marker_exactly_beside_the_camera_has_a_place() -> String:
+	var eye := Transform3D(Basis(Vector3.UP, 0.7), Vector3(4.0, 1.6, -2.0))
+	for depth: float in [-0.04, -0.02, 0.0, 0.02, 0.04]:
+		var beside := eye * Vector3(20.0, 1.0, -depth)
+		var moved := eye.affine_inverse() * ObjectiveMarkers.off_plane(eye, 0.05, beside)
+		if -moved.z <= 0.05 or -moved.z > 0.2 or not is_equal_approx(moved.x, 20.0):
+			return "a point %.2f m ahead went to %s" % [depth, moved]
+	for depth: float in [-3.0, 3.0]:
+		var clear := eye * Vector3(20.0, 1.0, -depth)
+		if ObjectiveMarkers.off_plane(eye, 0.05, clear) != clear:
+			return "a point %.0f m ahead must stay where it is" % depth
+	return ""
+
+
 func test_objective_markers_do_not_cover_each_other() -> String:
 	var area := Vector2(1280, 720)
 	var taken: Array = []

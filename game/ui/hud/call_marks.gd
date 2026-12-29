@@ -105,7 +105,8 @@ func _draw() -> void:
 		var distance := camera.global_position.distance_to(spot)
 		if distance < NEAR:
 			continue
-		var world := spot + Vector3.UP * (ObjectiveMarkers.LIFT if row[4] else LIFT)
+		var world := ObjectiveMarkers.off_plane(camera.global_transform, camera.near,
+			spot + Vector3.UP * (ObjectiveMarkers.LIFT if row[4] else LIFT))
 		var placed := ObjectiveMarkers.pin(camera.unproject_position(world),
 			camera.is_position_behind(world), size, ObjectiveMarkers.OVAL, _markers.ring)
 		var at: Vector2 = placed[0]
