@@ -22,6 +22,8 @@ const TONE := 0.72
 
 ## 땅보다 낮은 수로 바닥에 선 것이면 참: 재질이 튄 흙을 땅이 아니라 수로 바닥에서부터 잰다.
 var sunk := false
+## 유리면 참: 재질이 하늘과 땅을 비춘다(paint.gdshaderinc). pane과 lens가 켰다 끈다.
+var _glazed := false
 var _vertices := PackedVector3Array()
 var _normals := PackedVector3Array()
 var _colors := PackedColorArray()
@@ -52,6 +54,78 @@ func box(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -
 		_quad(first, first + 1, first + 2, first + 3)
 
 
+## 하늘이 비치는 유리 상자. 창과 유리문에 쓴다.
+func pane(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
+	_glazed = true
+	box(center, size, color, turn)
+	_glazed = false
+
+
+## 볼록한 등 유리: way 쪽으로 부푼 낮은 돔.
+func lens(center: Vector3, way: Vector3, radius: float, color: Color) -> void:
+	_glazed = true
+	var turn := _aim(way)
+	var first := _vertices.size()
+	const SIDES := 10
+	for ring in 3:
+		var share := ring / 2.0
+		for index in SIDES:
+			var angle := TAU * index / SIDES
+			var out := turn * Vector3(cos(angle), sin(angle), 0.0)
+			var spot := out * radius * (1.0 - share) + turn.z * radius * 0.45 * sqrt(share)
+			_add(center + spot, (out * (1.0 - share) + turn.z * (0.5 + share)).normalized(), color)
+	for ring in 2:
+		for index in SIDES:
+			var next := (index + 1) % SIDES
+			var spot := first + ring * SIDES
+			_quad(spot + index, spot + next, spot + SIDES + next, spot + SIDES + index)
+	_glazed = false
+
+
+## 모서리를 비스듬히 깎은 상자. 깎은 면이 빛을 따로 받아 얇은 철판을 접은 것처럼 보인다(삼각형 마흔넷).
+func bevelled(
+	center: Vector3, size: Vector3, cut: float, color: Color, turn := Basis.IDENTITY
+) -> void:
+	var half := size * 0.5
+	var inner := half - Vector3.ONE * cut
+	for axis in 3:
+		var u := (axis + 1) % 3
+		var v := (axis + 2) % 3
+		for side: float in [-1.0, 1.0]:
+			var out := Vector3.ZERO
+			out[axis] = side
+			# 넓은 면
+			var corners: Array = []
+			for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				var spot := out * half
+				spot[u] = corner.x * side * inner[u]
+				spot[v] = corner.y * inner[v]
+				corners.append(center + turn * spot)
+			patch(corners, color)
+			# 이 면(axis)과 다음 축의 면이 만나는 모서리
+			for other: float in [-1.0, 1.0]:
+				var edge: Array = []
+				for step: Vector2 in [Vector2(0, -1), Vector2(1, -1), Vector2(1, 1), Vector2(0, 1)]:
+					var spot := Vector3.ZERO
+					spot[axis] = side * (inner[axis] if step.x > 0.0 else half[axis])
+					spot[u] = other * (half[u] if step.x > 0.0 else inner[u])
+					spot[v] = step.y * side * other * inner[v]
+					edge.append(center + turn * spot)
+				patch(edge, color)
+	for corner in 8:
+		var way := Vector3(
+			1.0 if corner & 1 else -1.0, 1.0 if corner & 2 else -1.0, 1.0 if corner & 4 else -1.0
+		)
+		var points: Array = []
+		for axis in 3:
+			var spot := inner * way
+			spot[axis] = half[axis] * way[axis]
+			points.append(center + turn * spot)
+		if way.x * way.y * way.z < 0.0:
+			points.reverse()
+		patch(points, color)
+
+
 ## 면에 붙은 판: 뒷면이 없는 상자(삼각형 열). turn의 z가 바깥 방향이다.
 func plate(center: Vector3, size: Vector3, color: Color, turn := Basis.IDENTITY) -> void:
 	var half := size * 0.5
@@ -74,6 +148,17 @@ func face(center: Vector3, size: Vector2, color: Color, turn := Basis.IDENTITY) 
 	_quad(first, first + 1, first + 2, first + 3)
 
 
+## 꼭짓점을 바깥에서 봤을 때 반시계 방향으로 적은 면(셋이면 세모, 넷이면 네모). 천과 비스듬한 판에 쓴다.
+func patch(corners: Array, color: Color) -> void:
+	var first := _vertices.size()
+	var normal := ((corners[1] - corners[0]) as Vector3).cross(corners[2] - corners[0]).normalized()
+	for corner: Vector3 in corners:
+		_add(corner, normal, color)
+	_triangle(first, first + 1, first + 2)
+	if corners.size() > 3:
+		_triangle(first, first + 2, first + 3)
+
+
 ## 두 점을 잇는 네모 각재.
 func beam(from: Vector3, to: Vector3, thick: float, color: Color, deep := 0.0) -> void:
 	var size := Vector3(thick, deep if deep > 0.0 else thick, from.distance_to(to))
@@ -86,6 +171,26 @@ func tube(
 ) -> void:
 	var turn := _aim(to - from)
 	var last := radius if end < 0.0 else end
+	_shell(from, to, Vector2(radius, last), color, sides)
+	_cap(from, turn, radius, -turn.z, color, sides)
+	_cap(to, turn, last, turn.z, color, sides)
+
+
+## 한쪽 끝(from)이 다른 것에 박힌 관: 그쪽 뚜껑을 만들지 않는다. 바퀴처럼 많은 것에 쓴다.
+func stub(
+	from: Vector3, to: Vector3, radius: float, color: Color, end := -1.0, sides := 10
+) -> void:
+	var last := radius if end < 0.0 else end
+	_shell(from, to, Vector2(radius, last), color, sides)
+	var turn := _aim(to - from)
+	_cap(to, turn, last, turn.z, color, sides)
+
+
+## 관의 옆면만. 두 끝이 다른 것에 묻혀 보이지 않을 때 쓴다. wide는 두 끝의 반지름.
+func _shell(from: Vector3, to: Vector3, wide: Vector2, color: Color, sides: int) -> void:
+	var turn := _aim(to - from)
+	var radius := wide.x
+	var last := wide.y
 	var slope := (radius - last) / maxf(from.distance_to(to), 0.001)
 	var first := _vertices.size()
 	for index in sides + 1:
@@ -97,8 +202,6 @@ func tube(
 	for index in sides:
 		var spot := first + index * 2
 		_quad(spot, spot + 2, spot + 3, spot + 1)
-	_cap(from, turn, radius, -turn.z, color, sides)
-	_cap(to, turn, last, turn.z, color, sides)
 
 
 ## 네 줄 기둥과 지그재그 가새로 짠 격자탑. wide는 [아래 폭, 위 폭].
@@ -156,7 +259,7 @@ func ring(
 		var angle := TAU * index / 12.0
 		var spot := center + (turn.x * cos(angle) + turn.y * sin(angle)) * radius
 		var paint := stripe if stripe.a > 0.0 and index % 3 == 0 else color
-		tube(last, spot, thick, paint, -1.0, 6)
+		_shell(last, spot, Vector2(thick, thick), paint, 6)
 		last = spot
 
 
@@ -178,15 +281,25 @@ func finish(
 
 ## 모은 모양의 메시(여러 번 놓을 것은 MultiMesh에 넣는다).
 func mesh() -> ArrayMesh:
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = _vertices
-	arrays[Mesh.ARRAY_NORMAL] = _normals
-	arrays[Mesh.ARRAY_COLOR] = _colors
-	arrays[Mesh.ARRAY_INDEX] = _indices
 	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays())
 	return made
+
+
+## 메시의 자료. 정점마다 값을 더 붙이는 쪽(breeze.gd)이 쓴다.
+func arrays() -> Array:
+	var made: Array = []
+	made.resize(Mesh.ARRAY_MAX)
+	made[Mesh.ARRAY_VERTEX] = _vertices
+	made[Mesh.ARRAY_NORMAL] = _normals
+	made[Mesh.ARRAY_COLOR] = _colors
+	made[Mesh.ARRAY_INDEX] = _indices
+	return made
+
+
+## 지금까지 더한 정점의 수.
+func count() -> int:
+	return _vertices.size()
 
 
 func triangles() -> int:
@@ -221,7 +334,7 @@ func _cap(
 func _add(point: Vector3, normal: Vector3, color: Color) -> void:
 	_vertices.append(_place * point)
 	_normals.append((_tilt * normal).normalized())
-	var foot := 0.0 if sunk else 1.0
+	var foot := 0.5 if _glazed else (0.0 if sunk else 1.0)
 	_colors.append(Color(color.r * TONE, color.g * TONE, color.b * TONE, foot))
 
 

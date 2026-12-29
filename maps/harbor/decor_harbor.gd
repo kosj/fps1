@@ -9,6 +9,9 @@ const Sculpt := preload("res://game/world/sculpt.gd")
 const Vehicles := preload("res://game/world/vehicles.gd")
 const Ferry := preload("res://maps/harbor/harbor_ferry.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Breeze := preload("res://game/world/breeze.gd")
+const Plumes := preload("res://game/world/plumes.gd")
+const HarborDressing := preload("res://maps/harbor/harbor_dressing.gd")
 
 ## 적 색과 헷갈리지 않게 녹슨 갈색에 가까운 붉은 칠이다.
 const RED := Color(0.40, 0.20, 0.15)
@@ -18,6 +21,7 @@ const DARK := Color(0.12, 0.13, 0.15)
 const ROPE := Color(0.56, 0.47, 0.32)
 const LIFE := Color(0.74, 0.30, 0.12)
 const GLOW := Color(1.0, 0.93, 0.74)
+const SEA_FLAG := Color(0.10, 0.34, 0.42)
 
 ## 관제탑(maps/harbor/harbor.gd의 CENTER_OBJECTS): 기둥 3.4 m, 유리 방 5.6 m, 지붕 6.4 m.
 const TOWER := Vector3(-17.0, 0.0, 0.0)
@@ -181,6 +185,30 @@ static func build(map: Node3D) -> void:
 	work.at(Transform3D(Basis.IDENTITY, TOWER))
 	_tower_top(work)
 	work.finish(map, "ControlTower", 0.6)
+	_stir(map)
+
+
+## 움직이는 것: 도는 레이더 셋, 깃발, 돛대의 신호기 줄, 크레인에 매달린 틀, 갈매기, 뱃고동 굴뚝의 옅은 연기.
+static func _stir(map: Node3D) -> void:
+	var breeze := Breeze.new()
+	var up := Vector3.UP
+	breeze.at(Transform3D(Basis.IDENTITY, TOWER))
+	breeze.work.box(up * 19.95, Vector3(4.2, 0.55, 0.3), RED)
+	breeze.work.box(up * 19.95 + Vector3(0, 0, 0.17), Vector3(4.0, 0.4, 0.06), WHITE)
+	breeze.spin(Vector3.ZERO, 1.5)
+	breeze.flag(Vector3(2.4, 18.9, 2.4), Vector2(1.9, 1.1), [SEA_FLAG, WHITE, SEA_FLAG])
+	breeze.at(Transform3D.IDENTITY)
+	Ferry.stir(breeze)
+	HarborDressing.hang_spreaders(breeze)
+	breeze.birds(Vector3(24.0, 30.0, -8.0), 26.0, 7)
+	breeze.birds(Vector3(-30.0, 36.0, 30.0), 30.0, 4)
+	breeze.finish(map)
+	var plumes := Plumes.new()
+	for z: float in [-9.4, 9.4]:
+		plumes.smoke(Vector3(32.8, 13.5, z), Vector2(0.35, 2.6), 9.0, 8.0, Color(0.40, 0.40, 0.42, 0.34))
+	var ship := Vector3(118.0, 27.0, -45.0)
+	plumes.smoke(ship, Vector2(2.0, 13.0), 34.0, 22.0, Color(0.3, 0.3, 0.32, 0.5))
+	plumes.finish(map)
 
 
 ## 창고 벽의 문(바닥에 닿은 것)이나 창(띄운 것). 앞이 +z다.
@@ -188,7 +216,7 @@ static func _door(work: Sculpt, size: Vector2, lift: float) -> void:
 	var middle := Vector3(0.0, lift + size.y * 0.5, 0.0)
 	work.box(middle, Vector3(size.x + 0.16, size.y + 0.16, 0.06), WHITE.darkened(0.35))
 	if lift > 0.0:
-		work.box(middle, Vector3(size.x, size.y, 0.08), Color(0.07, 0.10, 0.13))
+		work.pane(middle, Vector3(size.x, size.y, 0.08), Color(0.07, 0.10, 0.13))
 		work.box(middle, Vector3(0.06, size.y, 0.1), WHITE.darkened(0.35))
 		var sill := middle - Vector3.UP * size.y * 0.56
 		work.box(sill, Vector3(size.x + 0.3, 0.07, 0.2), WHITE.darkened(0.2))
@@ -237,15 +265,11 @@ static func _tower_side(work: Sculpt) -> void:
 	work.box(Vector3(0.0, 15.1, 3.22), Vector3(6.5, 0.64, 0.05), RED)
 
 
-## 지붕 위: 돌림대에 얹은 레이더, 안테나, 붉은 등.
+## 지붕 위: 레이더의 돌림대(도는 막대는 _stir), 안테나, 붉은 등.
 static func _tower_top(work: Sculpt) -> void:
 	var up := Vector3.UP
 	work.lattice(up * ROOF_TOP, up * 19.4, Vector2(1.3, 0.6), 0.09, WHITE, 5)
 	work.box(up * 19.5, Vector3(0.9, 0.2, 0.9), STEEL)
-	work.box(up * 19.95, Vector3(4.2, 0.55, 0.3), RED, Basis(up, 0.5))
-	work.box(
-		up * 19.95 + Basis(up, 0.5) * Vector3(0, 0, 0.17), Vector3(4.0, 0.4, 0.06), WHITE, Basis(up, 0.5)
-	)
 	for spot: Vector3 in [Vector3(2.4, 0, 2.4), Vector3(-2.4, 0, -2.4), Vector3(2.4, 0, -2.4)]:
 		work.tube(spot + up * ROOF_TOP, spot + up * 19.0, 0.05, WHITE, 0.02, 6)
 	work.tube(up * 20.2, up * 21.8, 0.06, WHITE, 0.03, 6)

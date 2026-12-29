@@ -12,6 +12,10 @@ const HOLE_TIME := 14.0
 const SCORCH_TIME := 25.0
 ## 폭발의 연기: 흙이 섞인 갈색 회색. 불꽃이 꺼진 뒤의 색이라 검지 않다.
 const SMOKE_COLOR := Color(0.62, 0.56, 0.50)
+## 터진 자리에 깔리는 옅은 재.
+const ASH := Color(0.80, 0.77, 0.72)
+## 불덩이의 네 갈래(위로 하나, 옆으로 셋)가 뻗는 정도. 끝의 0은 가운데에 남는 덩이다.
+const LOBES: Array[float] = [0.85, 0.9, 0.35, 0.6, 0.0]
 ## 튀어 나가는 잔해가 끌고 가는 연기: 줄기 수, 줄기마다의 덩이 수, 덩이 사이의 시간(초).
 const TRAILS := 6
 const TRAIL_PUFFS := 13
@@ -242,12 +246,21 @@ static func _blast(parent: Node, hub: FxHub, point: Vector3, size: float) -> voi
 	_trails(hub, at, size, share)
 	if ground[1]:
 		_ground_burst(hub, ground[0], color, size, share)
-	for index in ceili(9 * share):
+	# 불덩이는 공이 아니라 크기가 다른 네 갈래로 터진다: 하나는 위로, 셋은 옆으로. 다섯째 덩이는 속을 메운다.
+	var spun := randf() * TAU
+	for index in ceili(12 * share):
+		var lobe := index % LOBES.size()
+		var reach: float = LOBES[lobe]
+		var way := Vector3.UP
+		if lobe > 0:
+			way = Vector3(1.0, 0.35, 0.0).rotated(Vector3.UP, spun + TAU * lobe / 3.0)
 		hub.emit(
-			at + _scatter(0.35 * size), _scatter(3.6 * size) + Vector3.UP * 2.6 * size,
-			Vector2(randf_range(0.0, 0.05), randf_range(0.5, 0.85)),
-			Vector2(0.8, randf_range(1.8, 2.8)) * size, Vector2i(FxHub.FIRE, 8),
-			Color(0.36, 0.31, 0.27, 1.0), Vector3(-0.5, 5.0, randf_range(-1.0, 1.0)), 1.35
+			at + way * 0.5 * reach * size + _scatter(0.3 * size),
+			way * 5.2 * reach * size + _scatter(1.6 * size) + Vector3.UP * 1.8 * size,
+			Vector2(randf_range(0.0, 0.05), randf_range(0.45, 0.85)),
+			Vector2(0.75, lerpf(1.3, 2.3, reach) * randf_range(0.8, 1.2)) * size,
+			Vector2i(FxHub.FIRE, 8), Color(0.36, 0.31, 0.27, 1.0),
+			Vector3(-0.5, 5.0, randf_range(-1.0, 1.0)), 1.35
 		)
 	for index in ceili(18 * share):
 		hub.emit(
@@ -301,6 +314,11 @@ static func _ground_burst(
 ) -> void:
 	# 먼지는 바닥보다 밝고 흙빛이다: 검은 아스팔트 위에서도 퍼지는 것이 보인다.
 	var dust := color.lerp(Color(0.68, 0.63, 0.56), 0.55)
+	# 그을음 밑에 옅은 재를 먼저 깐다. 검은 아스팔트에서는 이 밝은 테두리로 터진 자리가 보인다.
+	hub.mark(
+		at, Vector3.UP, 4.4 * size * randf_range(0.9, 1.1), FxHub.CINDER, SCORCH_TIME,
+		Color(color.lerp(ASH, 0.75), 0.5), randf() * TAU
+	)
 	hub.mark(
 		at, Vector3.UP, 3.0 * size * randf_range(0.9, 1.1), FxHub.SCORCH, SCORCH_TIME,
 		Color(0.75, 0.72, 0.68, 0.9), randf() * TAU, true

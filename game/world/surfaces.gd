@@ -82,6 +82,10 @@ const KINDS := {
 	"planks": {"map": "dark_planks", "tile": 0.5, "tint": Color(0.86, 0.8, 0.74), "mute": 0.3,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.6, "bevel": 0.015,
 		"wear": Color(0.44, 0.38, 0.32), "wear_amount": 0.5},
+	# 방의 마룻바닥: 벽과 같은 널이지만 밟혀서 밝고 바랬다.
+	"plank_floor": {"map": "dark_planks", "tile": 0.62, "tint": Color(1.12, 1.0, 0.86), "mute": 0.45,
+		"grime": Color(0.16, 0.13, 0.11), "grime_amount": 0.75, "wear": Color(0.5, 0.43, 0.35),
+		"wear_amount": 0.3},
 	"planks_far": {"map": "dark_planks", "tile": 0.3, "tint": Color(0.68, 0.64, 0.6), "mute": 0.4,
 		"grime": Color(0.11, 0.09, 0.08), "grime_amount": 0.5},
 	"roof_snow": {"map": "snow_02", "tile": 0.5, "tint": Color(0.96, 0.98, 1.02),
@@ -244,6 +248,34 @@ static func painted(roughness: float, metallic: float, far := false) -> ShaderMa
 		made.set_shader_parameter("roughness", roughness)
 		made.set_shader_parameter("metallic", metallic)
 		_cache[key] = made
+	return _cache[key]
+
+
+## 바람에 움직이는 장식(breeze.gd)의 재질: painted와 같은 칠에 정점의 움직임을 더했다.
+static func swaying() -> ShaderMaterial:
+	var key := "swaying" + _quality()
+	if not _cache.has(key):
+		_cache[key] = _shader("sway")
+		_cache[key].set_shader_parameter("roughness", 0.85)
+	return _cache[key]
+
+
+## 지평선의 산줄기(정점 색에 바위 결을 얹는다).
+static func ridge() -> ShaderMaterial:
+	if not _cache.has("ridge"):
+		var material := ShaderMaterial.new()
+		material.shader = load(SHADER_DIR + "ridge.gdshader")
+		material.set_shader_parameter("grunge", _use(GRUNGE))
+		_cache["ridge"] = material
+	return _cache["ridge"]
+
+
+## 물결치는 바다. shore는 안벽이 선 x(m).
+static func sea(shore: float) -> ShaderMaterial:
+	var key := "sea" + _quality()
+	if not _cache.has(key):
+		_cache[key] = _shader("sea")
+		_cache[key].set_shader_parameter("shore", shore)
 	return _cache[key]
 
 
