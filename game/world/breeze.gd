@@ -123,7 +123,7 @@ func sock(top: Vector3, length: float) -> void:
 ## 지붕의 도는 환기통. 움직이는 것이 보이게 날개를 밝고 어둡게 번갈아 칠한다.
 func ventilator(foot: Vector3, radius: float, speed: float) -> void:
 	const BLADES := 10
-	work.tube(foot, foot + Vector3.UP * radius * 1.1, radius * 0.72, STEEL, -1.0, 8)
+	work.stub(foot, foot + Vector3.UP * radius * 1.1, radius * 0.72, STEEL, -1.0, 8)
 	still()
 	var middle := foot + Vector3.UP * radius * 1.8
 	for blade in BLADES:

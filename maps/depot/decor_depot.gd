@@ -178,7 +178,7 @@ static func _stir(map: Node3D) -> void:
 		breeze.work.tube(pole, pole + Vector3.UP * 2.6, 0.04, GREY, 0.03, 6)
 		breeze.still()
 		breeze.flag(pole + Vector3.UP * 2.55, Vector2(1.7, 1.0), [FLAG, SAND, FLAG])
-		for z: float in [9.0, 16.0, 23.0]:
+		for z: float in [11.0, 21.0]:
 			breeze.ventilator(Vector3(12.8, HOUSE_ROOF, z), 0.42, 3.2 + z * 0.07)
 	breeze.at(Transform3D.IDENTITY)
 	breeze.birds(Vector3(4.0, 30.0, 0.0), 24.0, 5, Breeze.CROW)
@@ -275,5 +275,5 @@ static func _rail_yard(work: Sculpt, half: Transform3D) -> void:
 	work.box(Vector3(-24.5, 4.0, 36.68), Vector3(4.2, 0.16, 0.2), DARK)
 	work.box(Vector3(-26.0, 4.66, 38.4), Vector3(8.3, 0.16, 3.5), GREY)
 	for x: float in [-28.0, -24.0]:
-		work.tube(Vector3(x, 4.7, 38.4), Vector3(x, 5.4, 38.4), 0.28, GREY, -1.0, 10)
+		work.stub(Vector3(x, 4.7, 38.4), Vector3(x, 5.4, 38.4), 0.28, GREY, -1.0, 10)
 		work.tube(Vector3(x, 5.4, 38.4), Vector3(x, 5.6, 38.4), 0.4, DARK, 0.1, 10)
