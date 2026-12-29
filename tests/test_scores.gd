@@ -14,6 +14,8 @@ const Authority := preload("res://game/net/authority.gd")
 const Progression := preload("res://game/core/progression.gd")
 const Scoreboard := preload("res://game/ui/hud/scoreboard.gd")
 const ResultBanner := preload("res://game/ui/hud/result_banner.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakeMap:
@@ -28,17 +30,17 @@ class FakeBody:
 	var global_position := Vector3.ZERO
 
 
-static func _entry(team: int, at: Vector3, entry_name: String) -> Dictionary:
+static func _entry(team: int, at: Vector3, entry_name: String) -> Participant:
 	var body := FakeBody.new()
 	body.global_position = at
-	return {
+	return People.make({
 		"team": team, "player": body, "kills": 0, "deaths": 0, "kind": "bot", "name": entry_name,
-	}
+	})
 
 
 func test_score_counts_kills_and_objectives() -> String:
-	var entry := {"kills": 3, "deaths": 2, "captures": 1, "confirms": 2, "denies": 1,
-		"hill_time": 10.6}
+	var entry := People.make({"kills": 3, "deaths": 2, "captures": 1, "confirms": 2, "denies": 1,
+		"hill_time": 10.6})
 	var expected := (3 * Progression.KILL_XP + Progression.CAPTURE_XP + 2 * Progression.CONFIRM_XP
 		+ Progression.DENY_XP + 53)
 	if MatchScore.score_of(entry) != expected:
@@ -46,7 +48,7 @@ func test_score_counts_kills_and_objectives() -> String:
 	if MatchScore.objective_of(entry) != 1 + 2 + 1 + 10:
 		return "objective %d" % MatchScore.objective_of(entry)
 	MatchScore.reset(entry)
-	if MatchScore.score_of(entry) != 0 or int(entry["kills"]) != 0 or int(entry["deaths"]) != 0:
+	if MatchScore.score_of(entry) != 0 or entry.kills != 0 or entry.deaths != 0:
 		return "a new match should start every count at zero: %s" % [entry]
 	if MatchScore.objective_title("dom") != "CAPS" or MatchScore.objective_title("tdm") != "":
 		return "objective titles are wrong"
@@ -55,11 +57,11 @@ func test_score_counts_kills_and_objectives() -> String:
 
 func test_score_rows_sort_by_score_not_kills() -> String:
 	var fragger := _entry(0, Vector3.ZERO, "FRAGGER")
-	fragger["kills"] = 4
+	fragger.kills = 4
 	var holder := _entry(1, Vector3.ZERO, "HOLDER")
-	holder["kills"] = 2
-	holder["captures"] = 2
-	var rows := Authority.score_rows({1: fragger, 2: holder})
+	holder.kills = 2
+	holder.captures = 2
+	var rows := Authority.score_rows(People.crowd({1: fragger, 2: holder}))
 	if int(rows[0][0]) != 2 or rows[0].size() != MatchScore.ROW_BADGE + 1:
 		return "the objective player (600) should lead the kill player (400): %s" % [rows]
 	if MatchScore.row_score(rows[0]) != 600 or MatchScore.row_objective(rows[0]) != 2:
@@ -77,20 +79,20 @@ func test_capturing_a_zone_credits_the_players_inside() -> String:
 	var inside := _entry(0, Vector3(0.5, 0.0, 0.5), "INSIDE")
 	var outside := _entry(0, Vector3(10.0, 0.0, 0.0), "OUTSIDE")
 	var dead := _entry(0, Vector3.ZERO, "DEAD")
-	(dead["player"] as FakeBody).alive = false
+	(dead.player as FakeBody).alive = false
 	var enemy := _entry(1, Vector3(-20.0, 0.0, 0.0), "ENEMY")
-	var peers := {1: inside, 2: outside, 3: dead, 4: enemy}
+	var peers := People.crowd({1: inside, 2: outside, 3: dead, 4: enemy})
 	var scores := [0, 0]
 	var stats := {}
 	for step in 80:
 		rules.update(0.1, peers, scores, stats)
 	map.free()
-	if int(inside.get("captures", 0)) != 1:
-		return "the player on B should have one capture: %s" % [inside.get("captures")]
-	if int(outside.get("captures", 0)) != 0 or int(dead.get("captures", 0)) != 0:
+	if inside.captures != 1:
+		return "the player on B should have one capture: %s" % [inside.captures]
+	if outside.captures != 0 or dead.captures != 0:
 		return "only living players inside the zone capture it"
-	if int(enemy.get("captures", 0)) != 1:
-		return "the enemy alone on C should capture it once: %s" % [enemy.get("captures")]
+	if enemy.captures != 1:
+		return "the enemy alone on C should capture it once: %s" % [enemy.captures]
 	return ""
 
 
@@ -233,9 +235,11 @@ static func _texts(node: Node) -> Array:
 
 func test_assists_go_to_those_who_hurt_the_enemy_first() -> String:
 	var victim := _entry(1, Vector3.ZERO, "VICTIM")
-	var peers := {1: _entry(0, Vector3.ZERO, "KILLER"), 2: _entry(0, Vector3.ZERO, "HELPER"),
+	var peers := People.crowd({
+		1: _entry(0, Vector3.ZERO, "KILLER"), 2: _entry(0, Vector3.ZERO, "HELPER"),
 		3: _entry(0, Vector3.ZERO, "SCRATCH"), 4: _entry(0, Vector3.ZERO, "LATE"),
-		5: _entry(1, Vector3.ZERO, "MATE"), 6: victim}
+		5: _entry(1, Vector3.ZERO, "MATE"), 6: victim,
+	})
 	Assists.note(victim, 4, 60.0, 0.0)
 	Assists.note(victim, 2, 40.0, 14.0)
 	Assists.note(victim, 2, 35.0, 15.0)
@@ -244,15 +248,15 @@ func test_assists_go_to_those_who_hurt_the_enemy_first() -> String:
 	Assists.note(victim, 1, 25.0, 16.0)
 	Assists.settle(peers, 1, victim, 100.0, 16.0)
 	for id: int in [1, 3, 4, 5]:
-		if int(peers[id].get("assists", 0)) != 0:
-			return "%s should not get an assist" % peers[id]["name"]
-	if int(peers[2].get("assists", 0)) != 1 or int(peers[2]["assist_xp"]) != 65:
+		if peers[id].assists != 0:
+			return "%s should not get an assist" % peers[id].name
+	if peers[2].assists != 1 or peers[2].assist_xp != 65:
 		return "75 damage should be worth 65 points: %s" % [peers[2]]
 	if MatchScore.score_of(peers[2]) != 65 or Assists.xp_for(0.0) != 25 or Assists.xp_for(2.0) != 75:
 		return "assist points should count and stay between 25 and 75"
 	# 같은 피해가 다음 목숨에 또 세지면 안 된다.
 	Assists.settle(peers, 1, victim, 100.0, 17.0)
-	return "" if int(peers[2]["assists"]) == 1 else "an old wound gave a second assist"
+	return "" if peers[2].assists == 1 else "an old wound gave a second assist"
 
 
 func test_goals_of_the_other_modes_pay() -> String:

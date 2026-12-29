@@ -8,8 +8,9 @@ extends RefCounted
 ## 판이 바뀌면 모두 0부터 센다(reset).
 
 const Progression := preload("res://game/core/progression.gd")
+const Participant := preload("res://game/net/participant.gd")
 const HILL_SCORE_PER_SECOND := 5
-## 판마다 0으로 되돌리는 참가자 기록.
+## 판마다 0으로 되돌리는 참가자 기록(participant.gd의 칸 이름).
 const MATCH_STATS := [
 	"kills", "deaths", "captures", "confirms", "denies", "assists", "assist_xp",
 ]
@@ -31,32 +32,32 @@ const ROW_PING := 10
 const ROW_BADGE := 11
 
 
-static func score_of(entry: Dictionary) -> int:
+static func score_of(entry: Participant) -> int:
 	return (
-		int(entry.get("kills", 0)) * Progression.KILL_XP
-		+ int(entry.get("captures", 0)) * Progression.CAPTURE_XP
-		+ int(entry.get("confirms", 0)) * Progression.CONFIRM_XP
-		+ int(entry.get("denies", 0)) * Progression.DENY_XP
-		+ int(entry.get("assist_xp", 0))
-		+ int(float(entry.get("hill_time", 0.0)) * HILL_SCORE_PER_SECOND)
-		+ int(float(entry.get("held", 0.0)) * HELD_SCORE_PER_SECOND)
+		entry.kills * Progression.KILL_XP
+		+ entry.captures * Progression.CAPTURE_XP
+		+ entry.confirms * Progression.CONFIRM_XP
+		+ entry.denies * Progression.DENY_XP
+		+ entry.assist_xp
+		+ int(entry.hill_time * HILL_SCORE_PER_SECOND)
+		+ int(entry.held * HELD_SCORE_PER_SECOND)
 	)
 
 
 ## 지금 방식의 목표 기록. 판마다 0부터 세고 한 판에는 한 방식뿐이라 모두 더해도 된다.
-static func objective_of(entry: Dictionary) -> int:
+static func objective_of(entry: Participant) -> int:
 	return (
-		int(entry.get("captures", 0)) + int(entry.get("confirms", 0))
-		+ int(entry.get("denies", 0)) + int(float(entry.get("hill_time", 0.0)))
-		+ int(float(entry.get("held", 0.0)))
+		entry.captures + entry.confirms
+		+ entry.denies + int(entry.hill_time)
+		+ int(entry.held)
 	)
 
 
-static func reset(entry: Dictionary) -> void:
+static func reset(entry: Participant) -> void:
 	for key: String in MATCH_STATS:
-		entry[key] = 0
-	entry["hill_time"] = 0.0
-	entry["held"] = 0.0
+		entry.set(key, 0)
+	entry.hill_time = 0.0
+	entry.held = 0.0
 
 
 ## 점수판의 목표 칸 머리글. 팀 데스매치는 칸이 없다(빈 글자).

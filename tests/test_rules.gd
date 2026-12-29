@@ -10,6 +10,7 @@ const Names := preload("res://game/core/names.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const People := preload("res://tests/people.gd")
 const EYE := Vector3(0.0, 1.6, 0.0)
 
 
@@ -122,14 +123,14 @@ func test_loadout_is_a_primary_and_the_pistol() -> String:
 
 func test_primary_swaps_now_only_right_after_spawning() -> String:
 	var player := FakePlayer.new()
-	var entry := {"player": player, "swap_left": 2.0, "primary": 0}
+	var entry := People.make({"player": player, "swap_left": 2.0, "primary": 0})
 	if not Authority.choose_primary(entry, 3) or player.primary != 3:
 		return "a fresh spawn should switch weapons at once"
-	entry["swap_left"] = 0.0
-	if Authority.choose_primary(entry, 1) or player.primary != 3 or entry["primary"] != 1:
+	entry.swap_left = 0.0
+	if Authority.choose_primary(entry, 1) or player.primary != 3 or entry.primary != 1:
 		return "after the swap window the choice should wait for the next spawn"
 	player.alive = false
-	entry["swap_left"] = 2.0
+	entry.swap_left = 2.0
 	if Authority.choose_primary(entry, 2) or player.primary != 3:
 		return "a dead player should not switch until he respawns"
 	return ""
@@ -155,10 +156,10 @@ func test_names_are_cleaned() -> String:
 
 
 func test_server_renames_keep_names_unique() -> String:
-	var peers := {1: {"name": "Viper"}, 2: {"name": "P-2"}}
-	if not Names.rename(peers, 2, "Viper") or peers[2]["name"] != "Viper2":
-		return "a taken name was not made unique: %s" % peers[2]["name"]
-	if Names.rename(peers, 2, "###") or peers[2]["name"] != "Viper2":
+	var peers := People.crowd({1: {"name": "Viper"}, 2: {"name": "P-2"}})
+	if not Names.rename(peers, 2, "Viper") or peers[2].name != "Viper2":
+		return "a taken name was not made unique: %s" % peers[2].name
+	if Names.rename(peers, 2, "###") or peers[2].name != "Viper2":
 		return "an empty name should be refused"
 	if Names.rename(peers, 9, "Ghost"):
 		return "renaming someone who is not there should fail"

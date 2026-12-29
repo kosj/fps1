@@ -15,6 +15,8 @@ const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakePlayer:
@@ -33,9 +35,11 @@ class FakePlayer:
 		primary = code
 
 
-static func _entry(team: int, kind := "bot") -> Dictionary:
-	return {"team": team, "kind": kind, "player": FakePlayer.new(), "primary": 0, "bot": null,
-		"lives": -1, "respawn": 0.0}
+static func _entry(team: int, kind := "bot") -> Participant:
+	return People.make({
+		"team": team, "kind": kind, "player": FakePlayer.new(), "primary": 0, "bot": null,
+		"lives": -1, "respawn": 0.0,
+	})
 
 
 static func _rules(values: Dictionary) -> MatchRules:
@@ -129,14 +133,14 @@ func test_player_count_stays_within_the_cap() -> String:
 
 func test_free_for_all_gives_everyone_a_team() -> String:
 	var rules := _rules({"mode": "ffa", "enemies": 3})
-	var peers := {}
+	var peers := People.crowd()
 	var scores := [0, 0]
 	for id in 4:
 		var entry := _entry(Roster.team_for(rules, "local" if id == 0 else "bot", id, peers, true))
 		peers[id] = entry
 		Roster.enlist(rules, entry, scores)
-	if peers[3]["team"] != 3 or scores.size() != 4:
-		return "teams are %s" % [peers.values().map(func(e: Dictionary) -> int: return e["team"])]
+	if peers[3].team != 3 or scores.size() != 4:
+		return "teams are %s" % [peers.values().map(func(e: Participant) -> int: return e.team)]
 	rules.on_kill(scores, peers[2], peers[0], Vector3.ZERO)
 	rules.on_kill(scores, peers[2], peers[1], Vector3.ZERO)
 	rules.on_kill(scores, peers[0], peers[1], Vector3.ZERO)
@@ -150,14 +154,14 @@ func test_free_for_all_gives_everyone_a_team() -> String:
 
 func test_lives_decide_the_match() -> String:
 	var rules := _rules({"mode": "ffa", "enemies": 2, "lives": 1})
-	var peers := {1: _entry(0, "local"), 1000: _entry(1), 1001: _entry(2)}
+	var peers := People.crowd({1: _entry(0, "local"), 1000: _entry(1), 1001: _entry(2)})
 	var scores := [0, 0, 0]
 	for id: int in peers:
 		Roster.enlist(rules, peers[id], scores)
-	peers[1001]["player"].alive = false
+	peers[1001].player.alive = false
 	if Roster.may_respawn(rules, peers[1001]) or Roster.is_over(rules, peers, scores):
 		return "one of three is out, the match should go on"
-	peers[1000]["player"].alive = false
+	peers[1000].player.alive = false
 	if not Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 0:
 		return "the last one standing should win"
 	var spare := _rules({"mode": "tdm", "lives": 3})
@@ -174,22 +178,23 @@ func test_gun_game_climbs_and_the_knife_wins() -> String:
 	var me := _entry(0, "local")
 	var them := _entry(1)
 	var scores := [0, 0]
-	for entry: Dictionary in [me, them]:
+	for entry: Participant in [me, them]:
 		Roster.enlist(rules, entry, scores)
-	if me["primary"] != GunGame.code(0):
+	if me.primary != GunGame.code(0):
 		return "the first weapon is wrong"
 	for kill in GunGame.size() - 1:
 		rules.on_kill(scores, me, them, Vector3.ZERO)
-	if Attachments.primary_of(me["player"].primary) != Armory.KNIFE or scores[0] != GunGame.size() - 1:
+	if Attachments.primary_of(me.player.primary) != Armory.KNIFE or scores[0] != GunGame.size() - 1:
 		return "the last weapon should be the knife"
-	if Roster.is_over(rules, {1: me, 2: them}, scores):
+	if Roster.is_over(rules, People.crowd({1: me, 2: them}), scores):
 		return "the match should not end before the knife kill"
 	rules.on_kill(scores, them, me, Vector3.ZERO, "melee")
 	if scores != [GunGame.size() - 2, 1]:
 		return "a melee death should cost a tier: %s" % [scores]
 	rules.on_kill(scores, me, them, Vector3.ZERO)
 	rules.on_kill(scores, me, them, Vector3.ZERO, "melee")
-	return "" if Roster.is_over(rules, {1: me, 2: them}, scores) else "the knife kill should win"
+	var over := Roster.is_over(rules, People.crowd({1: me, 2: them}), scores)
+	return "" if over else "the knife kill should win"
 
 
 func test_weapon_rules_pick_the_weapon() -> String:
@@ -215,7 +220,7 @@ func test_weapon_rules_pick_the_weapon() -> String:
 
 func test_survival_waves_grow_and_end() -> String:
 	var rules := _rules({"mode": "surv", "score": 5, "lives": 1})
-	var peers := {1: _entry(0, "local")}
+	var peers := People.crowd({1: _entry(0, "local")})
 	for index in 4:
 		peers[1000 + index] = _entry(1)
 	for id: int in peers:
@@ -229,13 +234,13 @@ func test_survival_waves_grow_and_end() -> String:
 		rules.update(0.1, peers, scores, stats)
 		var standing := 0
 		for index in 4:
-			var entry: Dictionary = peers[1000 + index]
-			if not entry["player"].alive and Roster.may_respawn(rules, entry):
-				entry["player"].alive = true
-				bosses += 1 if entry["boss"] else 0
-			elif entry["player"].alive and step % 7 == 0:
-				entry["player"].alive = false
-			standing += 1 if entry["player"].alive else 0
+			var entry: Participant = peers[1000 + index]
+			if not entry.player.alive and Roster.may_respawn(rules, entry):
+				entry.player.alive = true
+				bosses += 1 if entry.boss else 0
+			elif entry.player.alive and step % 7 == 0:
+				entry.player.alive = false
+			standing += 1 if entry.player.alive else 0
 		most = maxi(most, standing)
 		if Roster.is_over(rules, peers, scores):
 			break
@@ -250,38 +255,38 @@ func test_survival_waves_grow_and_end() -> String:
 		return "the chosen difficulty should shift the waves"
 	if _rules({"mode": "surv", "difficulty": "hard"}).survival.level != "hard":
 		return "survival should know the chosen difficulty"
-	peers[1]["player"].alive = false
-	peers[1]["lives"] = 0
+	peers[1].player.alive = false
+	peers[1].lives = 0
 	var lost := _rules({"mode": "surv", "lives": 1})
 	return "" if Roster.is_over(lost, peers, scores) else "losing everyone should end the match"
 
 
 func test_clearing_a_wave_brings_the_team_back() -> String:
 	var rules := _rules({"mode": "surv", "lives": 1})
-	var peers := {1: _entry(0, "local"), 1000: _entry(0), 1001: _entry(1)}
+	var peers := People.crowd({1: _entry(0, "local"), 1000: _entry(0), 1001: _entry(1)})
 	for id: int in peers:
 		Roster.enlist(rules, peers[id], [0, 0])
 	rules.begin(peers)
 	rules.survival.break_left = 0.05
 	rules.update(0.1, peers, [0, 0], {})
 	rules.survival.waiting = 0
-	peers[1]["player"].alive = false
-	peers[1000]["player"].health = 20.0
+	peers[1].player.alive = false
+	peers[1000].player.health = 20.0
 	rules.update(0.1, peers, [0, 0], {})
 	if rules.survival.cleared != 1 or not Roster.may_respawn(rules, peers[1]):
 		return "a cleared wave should bring the fallen back"
-	if peers[1000]["player"].health != 100.0:
+	if peers[1000].player.health != 100.0:
 		return "a cleared wave should heal the team"
 	# 쉬움은 목숨을 둘씩 돌려준다. 처음 수를 넘지는 않는다.
 	for row: Array in [["easy", 0, 2], ["easy", 3, 4], ["normal", 0, 1]]:
 		rules = _rules({"mode": "surv", "lives": 5, "difficulty": row[0]})
 		rules.begin(peers)
-		peers[1]["lives"] = row[1]
+		peers[1].lives = row[1]
 		rules.survival.break_left = 0.0
 		rules.survival.waiting = 0
 		rules.update(0.1, peers, [0, 0], {})
-		if int(peers[1]["lives"]) != row[2]:
-			return "a wave on %s turned %d lives into %d" % [row[0], row[1], peers[1]["lives"]]
+		if peers[1].lives != row[2]:
+			return "a wave on %s turned %d lives into %d" % [row[0], row[1], peers[1].lives]
 	return ""
 
 
@@ -302,15 +307,15 @@ func test_mode_line_tells_the_state() -> String:
 
 func test_streaks_come_round_again_and_can_be_off() -> String:
 	var streaks := Killstreaks.new()
-	var me := {"team": 4, "player": FakePlayer.new(), "kind": "local"}
+	var me := People.make({"team": 4, "player": FakePlayer.new(), "kind": "local"})
 	for kill in 9:
-		streaks.on_kill(me, {})
-	if int(me["streak"]) != 9 or Killstreaks.lap_kills(9) != 3 or Killstreaks.lap_kills(12) != 6:
+		streaks.on_kill(me, People.make())
+	if me.streak != 9 or Killstreaks.lap_kills(9) != 3 or Killstreaks.lap_kills(12) != 6:
 		return "the second lap is wrong"
 	Killstreaks.ready_list(me).clear()
 	streaks.enabled = false
 	for kill in 6:
-		streaks.on_kill(me, {})
+		streaks.on_kill(me, People.make())
 	return "" if Killstreaks.ready_list(me).is_empty() else "killstreaks were off"
 
 

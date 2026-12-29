@@ -6,6 +6,8 @@ const BotSkill := preload("res://game/bots/bot_skill.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakePlayer:
@@ -14,8 +16,8 @@ class FakePlayer:
 	var streak_request := 0
 
 
-static func _entry(team: int, kind := "local") -> Dictionary:
-	return {"team": team, "kind": kind, "player": FakePlayer.new()}
+static func _entry(team: int, kind := "local") -> Participant:
+	return People.make({"team": team, "kind": kind, "player": FakePlayer.new()})
 
 
 func test_three_kills_earn_a_uav_and_four_a_counter_uav() -> String:
@@ -44,12 +46,12 @@ func test_dying_resets_the_count_but_keeps_earned_streaks() -> String:
 	for kill in 3:
 		streaks.on_kill(me, them)
 	streaks.on_kill(them, me)
-	if int(me["streak"]) != 0:
+	if me.streak != 0:
 		return "death should reset the kill count"
 	if Killstreaks.ready_list(me) != ["uav"]:
 		return "the earned UAV should survive death"
-	streaks.on_kill({}, them)
-	if int(them["streak"]) != 0:
+	streaks.on_kill(null, them)
+	if them.streak != 0:
 		return "a suicide should still reset the victim"
 	return ""
 
@@ -58,14 +60,14 @@ func test_using_a_uav_lights_up_my_team_for_thirty_seconds() -> String:
 	var streaks := Killstreaks.new()
 	var me := _entry(0)
 	var them := _entry(1)
-	var peers := {1: me, 2: them}
+	var peers := People.crowd({1: me, 2: them})
 	if streaks.use(me, "uav"):
 		return "a streak that was not earned should not fire"
 	for kill in 3:
 		streaks.on_kill(me, them)
-	(me["player"] as FakePlayer).streak_request = 1
+	(me.player as FakePlayer).streak_request = 1
 	streaks.tick(peers, 0.5)
-	if (me["player"] as FakePlayer).streak_request != 0:
+	if (me.player as FakePlayer).streak_request != 0:
 		return "the request should be consumed"
 	var mine := streaks.status_for(me)
 	var theirs := streaks.status_for(them)
@@ -99,11 +101,11 @@ func test_bots_use_streaks_as_soon_as_they_earn_them() -> String:
 	var victim := _entry(0)
 	for kill in 3:
 		streaks.on_kill(bot, victim)
-	streaks.tick({1: bot, 2: victim}, 0.0)
+	streaks.tick(People.crowd({1: bot, 2: victim}), 0.0)
 	if float(streaks.status_for(victim)[3]) <= 0.0:
 		return "a bot UAV should be up right away"
-	streaks.reset({1: bot, 2: victim})
-	if float(streaks.status_for(victim)[3]) != 0.0 or int(bot["streak"]) != 0:
+	streaks.reset(People.crowd({1: bot, 2: victim}))
+	if float(streaks.status_for(victim)[3]) != 0.0 or bot.streak != 0:
 		return "a new match should clear streaks"
 	return ""
 
@@ -178,7 +180,7 @@ func test_airstrike_needs_a_target_and_spares_the_streak_otherwise() -> String:
 	if not Killstreaks.ready_list(me).has("airstrike"):
 		return "six kills should earn an airstrike"
 	# 세계에 없는 가짜 플레이어는 노릴 곳이 없다: 쓰지 않고 남겨 둔다.
-	if streaks.use(me, "airstrike", 1, {1: me}):
+	if streaks.use(me, "airstrike", 1, People.crowd({1: me})):
 		return "an airstrike without a target should not fire"
 	if not Killstreaks.ready_list(me).has("airstrike") or not streaks.strikes.is_empty():
 		return "a failed airstrike should keep the streak"
@@ -190,7 +192,7 @@ func test_bots_do_not_stack_uavs() -> String:
 	var first := _entry(1, "bot")
 	var second := _entry(1, "bot")
 	var victim := _entry(0)
-	var peers := {1: first, 2: second, 3: victim}
+	var peers := People.crowd({1: first, 2: second, 3: victim})
 	for kill in 3:
 		streaks.on_kill(first, victim)
 		streaks.on_kill(second, victim)
@@ -230,7 +232,7 @@ func test_bots_save_counter_uav_for_an_enemy_uav() -> String:
 	var streaks := Killstreaks.new()
 	var bot := _entry(1, "bot")
 	var victim := _entry(0)
-	var peers := {1: bot, 2: victim}
+	var peers := People.crowd({1: bot, 2: victim})
 	for kill in 4:
 		streaks.on_kill(bot, victim)
 	streaks.tick(peers, 0.0)

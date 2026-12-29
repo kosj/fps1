@@ -83,7 +83,7 @@ static func sites_for(map: Node, team: int) -> Array:
 
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true.
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> bool:
 	if not fighting():
 		var fresh := _rest(peers, delta)
 		if fresh:
@@ -110,9 +110,9 @@ func status() -> Array:
 
 ## 화면에 보낼 폭탄의 상태: [공격팀, 놓인 자리(-1이면 아직), 폭탄 위치, 놓거나 해체한 정도(0~1),
 ## 누가 하는지(0 아무도, 1 나, 2 우리 편), 라운드가 끝난 까닭]. 상대가 하는 것은 알려 주지 않는다.
-func status_for(entry: Dictionary, peers: Dictionary) -> Array:
+func status_for(entry: Participant, peers: Dictionary[int, Participant]) -> Array:
 	var who := 0
-	if peers.has(worker) and int(peers[worker]["team"]) == int(entry["team"]):
+	if peers.has(worker) and peers[worker].team == entry.team:
 		who = 1 if is_same(peers[worker], entry) else 2
 	return [attackers, planted, bomb_at, snappedf(progress, 0.05) if who > 0 else 0.0, who,
 		how if not fighting() else ""]
@@ -148,7 +148,7 @@ func _open_round() -> void:
 
 
 ## 놓거나 해체하는 사람 하나의 진행. 하던 사람이 그만두면 다른 사람이 처음부터 한다.
-func _work(peers: Dictionary, delta: float) -> void:
+func _work(peers: Dictionary[int, Participant], delta: float) -> void:
 	if not peers.has(worker) or not _works(peers[worker]):
 		worker = 0
 		progress = 0.0
@@ -158,28 +158,28 @@ func _work(peers: Dictionary, delta: float) -> void:
 				break
 	if worker == 0:
 		return
-	var entry: Dictionary = peers[worker]
+	var entry: Participant = peers[worker]
 	progress += delta * pace / (PLANT_TIME if planted == NOWHERE else DEFUSE_TIME)
 	if progress < 1.0:
 		return
-	entry["captures"] = int(entry.get("captures", 0)) + 1
+	entry.captures += 1
 	progress = 0.0
 	worker = 0
 	if planted == NOWHERE:
-		planted = site_at(entry["player"].global_position)
-		bomb_at = entry["player"].global_position
+		planted = site_at(entry.player.global_position)
+		bomb_at = entry.player.global_position
 		plants += 1
 	else:
 		how = DEFUSED
 		defuses += 1
 
 
-func _works(entry: Dictionary) -> bool:
-	var player = entry["player"]
+func _works(entry: Participant) -> bool:
+	var player = entry.player
 	var held: int = player.held_buttons & (InputCmd.RELOAD | InputCmd.FIRE)
 	return player.alive and held == InputCmd.RELOAD \
 		and Vector2(player.velocity.x, player.velocity.z).length() < STILL \
-		and not job_at(int(entry["team"]), player.global_position).is_empty()
+		and not job_at(entry.team, player.global_position).is_empty()
 
 
 ## 라운드가 끝났으면 이긴 팀을 정한다.

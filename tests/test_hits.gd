@@ -5,37 +5,39 @@ const Authority := preload("res://game/net/authority.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
-const CustomRules := preload("res://game/match/custom_rules.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
 const HitEcho := preload("res://game/net/hit_echo.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakeSession:
-	extends Node
+	extends SessionApi
 	static var asked := 0
 
-	func peers() -> Dictionary:
+	func peers() -> Dictionary[int, Participant]:
 		asked += 1
 		return {}
 
 
 ## 세션 대신: 참가자와 규칙을 갖고, 접속한 사람에게 보낸 것을 적어 둔다.
 class HurtSession:
-	extends Node
-	var stats := {"blast_hits": 0, "melee_hits": 0, "server_shots": 0, "server_hits": 0}
-	var custom := CustomRules.new()
-	var everyone := {}
+	extends SessionApi
+	var plain := MatchRules.new()
+	var everyone: Dictionary[int, Participant] = {}
 	var sent: Array = []
 
-	func peers() -> Dictionary:
+	func peers() -> Dictionary[int, Participant]:
 		return everyone
 
-	func rules() -> HurtSession:
-		return self
+	func rules() -> MatchRules:
+		return plain
 
 	func tick_number() -> int:
 		return 100
 
-	func send_to(id: int, what: String, details: Array) -> void:
+	func send_to(id: int, what: StringName, details: Array) -> void:
 		sent.append([id, what, details])
 
 
@@ -64,13 +66,15 @@ class FakeBody:
 		return low
 
 
-func _peer(team: int, at: Vector3) -> Dictionary:
+func _peer(team: int, at: Vector3) -> Participant:
 	var body := FakeBody.new()
 	body.global_position = at
-	return {"team": team, "player": body, "protected": 0.0, "history": [[100, at, false]]}
+	return People.make({"team": team, "player": body, "protected": 0.0, "history": [[100, at, false]]})
 
 
-func _shoot(peers: Dictionary, tick := 100.0, friendly := false, reach := 100.0) -> Array:
+func _shoot(
+	peers: Dictionary[int, Participant], tick := 100.0, friendly := false, reach := 100.0
+) -> Array:
 	return Authority.find_target(peers, 1, Vector3(0.0, 1.0, 0.0), Vector3.FORWARD, reach, tick,
 		friendly)
 
@@ -88,9 +92,9 @@ func test_history_is_interpolated_and_clamped() -> String:
 
 
 func test_bullet_hits_where_the_target_was_seen() -> String:
-	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(5.0, 0.0, -10.0))}
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(5.0, 0.0, -10.0))})
 	# 100틱에는 총구 앞에 있었고 106틱에는 옆으로 5m 비켰다.
-	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -10.0), false],
+	peers[2].history = [[100, Vector3(0.0, 0.0, -10.0), false],
 		[106, Vector3(5.0, 0.0, -10.0), false]]
 	if int(_shoot(peers, 100.0)[0]) != 2:
 		return "missed the target the shooter saw"
@@ -118,8 +122,8 @@ func test_a_target_is_as_wide_from_every_direction() -> String:
 
 
 func test_bullet_takes_the_nearest_enemy() -> String:
-	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -20.0)),
-		3: _peer(1, Vector3(0.0, 0.0, -8.0)), 4: _peer(0, Vector3(0.0, 0.0, -4.0))}
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -20.0)),
+		3: _peer(1, Vector3(0.0, 0.0, -8.0)), 4: _peer(0, Vector3(0.0, 0.0, -4.0))})
 	var hit := _shoot(peers)
 	if int(hit[0]) != 3 or absf(float(hit[1]) - 7.7) > 0.4:
 		return "expected player 3 near 7.7 m, got %s" % [hit]
@@ -131,25 +135,27 @@ func test_bullet_takes_the_nearest_enemy() -> String:
 
 
 func test_dead_and_protected_players_are_not_hit() -> String:
-	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -10.0))}
-	peers[2]["protected"] = 0.5
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -10.0))})
+	peers[2].protected = 0.5
 	if int(_shoot(peers)[0]) != 0:
 		return "hit a player who had just spawned"
-	peers[2]["protected"] = 0.0
-	(peers[2]["player"] as FakeBody).alive = false
+	peers[2].protected = 0.0
+	(peers[2].player as FakeBody).alive = false
 	return "" if int(_shoot(peers)[0]) == 0 else "hit a dead player"
 
 
 func test_blast_needs_a_clear_line_and_spares_the_team() -> String:
-	var peers := {1: _peer(0, Vector3(0.0, 0.0, 2.0)), 2: _peer(1, Vector3(0.0, 0.0, -2.0)),
-		3: _peer(0, Vector3(1.0, 0.0, 0.0))}
+	var peers := People.crowd({
+		1: _peer(0, Vector3(0.0, 0.0, 2.0)), 2: _peer(1, Vector3(0.0, 0.0, -2.0)),
+		3: _peer(0, Vector3(1.0, 0.0, 0.0)),
+	})
 	var ids := _ids(Authority.blast_hits(peers, 1, Vector3.ZERO))
 	if ids != [1, 2]:
 		return "expected the thrower and the enemy, got %s" % [ids]
 	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO, "airstrike", true))
 	if ids != [2, 3]:
 		return "spared thrower with friendly fire: got %s" % [ids]
-	(peers[2]["player"] as FakeBody).weapon.wall_z = -1.0
+	(peers[2].player as FakeBody).weapon.wall_z = -1.0
 	ids = _ids(Authority.blast_hits(peers, 1, Vector3.ZERO))
 	if ids != [1]:
 		return "the blast went through a wall: %s" % [ids]
@@ -163,25 +169,25 @@ func test_blast_fades_with_distance() -> String:
 
 
 func test_melee_reaches_only_what_is_in_front() -> String:
-	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -1.5)),
-		3: _peer(1, Vector3(0.0, 0.0, 1.2))}
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(0.0, 0.0, -1.5)),
+		3: _peer(1, Vector3(0.0, 0.0, 1.2))})
 	var eye := Vector3(0.0, 1.6, 0.0)
 	var found := Authority.melee_target(peers, 1, eye, Vector3.FORWARD)
 	if found.is_empty() or int(found[0]) != 2:
 		return "expected to hit player 2 in front, got %s" % [found]
-	(peers[2]["player"] as FakeBody).weapon.wall_z = -0.7
+	(peers[2].player as FakeBody).weapon.wall_z = -0.7
 	if not Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty():
 		return "a knife went through a wall"
-	(peers[2]["player"] as FakeBody).weapon.wall_z = INF
-	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -4.0), false]]
+	(peers[2].player as FakeBody).weapon.wall_z = INF
+	peers[2].history = [[100, Vector3(0.0, 0.0, -4.0), false]]
 	return "" if Authority.melee_target(peers, 1, eye, Vector3.FORWARD).is_empty() \
 		else "a knife reached 4 m"
 
 
 func test_melee_hits_where_the_target_was_seen() -> String:
 	# 100틱에는 눈앞을 지나고 있었고 106틱에는 옆으로 빠져나갔다. 총처럼 본 자리로 되감는다.
-	var peers := {1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(2.6, 0.0, -1.5))}
-	peers[2]["history"] = [[100, Vector3(0.0, 0.0, -1.5), false],
+	var peers := People.crowd({1: _peer(0, Vector3.ZERO), 2: _peer(1, Vector3(2.6, 0.0, -1.5))})
+	peers[2].history = [[100, Vector3(0.0, 0.0, -1.5), false],
 		[106, Vector3(2.6, 0.0, -1.5), false]]
 	var eye := Vector3(0.0, 1.6, 0.0)
 	if Authority.melee_target(peers, 1, eye, Vector3.FORWARD, false, 100.0).is_empty():
@@ -213,13 +219,14 @@ func test_the_damage_mark_points_at_what_hurt_you() -> String:
 		var session := HurtSession.new()
 		for id: int in [1, 2]:
 			session.everyone[id] = _peer(id - 1, shooter_at if id == 1 else Vector3.ZERO)
-			session.everyone[id].merge({"kind": "peer", "avatar": null, "since_damage": 9.0})
+			session.everyone[id].kind = "peer"
+			session.everyone[id].since_damage = 9.0
 		var combat := SessionCombat.new(session)
 		if wanted[cause] == blast_at:
 			combat.explode(1, blast_at, cause)
 		else:
 			combat.apply_damage(1, 2, 20.0, false, Vector3.UP, cause)
-		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == "_rpc_damaged")
+		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == &"_rpc_damaged")
 		session.free()
 		if told.size() != 1 or int(told[0][0]) != 2:
 			return "%s: the victim was told %d times" % [cause, told.size()]

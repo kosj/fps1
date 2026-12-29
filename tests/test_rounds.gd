@@ -12,6 +12,8 @@ const Roster := preload("res://game/match/roster.gd")
 const Survival := preload("res://game/match/survival.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakeWeapon:
@@ -33,16 +35,18 @@ class FakePlayer:
 	var weapon := FakeWeapon.new()
 
 
-static func _entry(team: int, kind := "bot") -> Dictionary:
-	return {"team": team, "kind": kind, "player": FakePlayer.new(), "primary": 0, "bot": null,
-		"lives": -1, "respawn": 0.0}
+static func _entry(team: int, kind := "bot") -> Participant:
+	return People.make({
+		"team": team, "kind": kind, "player": FakePlayer.new(), "primary": 0, "bot": null,
+		"lives": -1, "respawn": 0.0,
+	})
 
 
 static func _start(values: Dictionary, bots: int) -> Array:
 	var rules := MatchRules.new()
 	rules.custom = CustomPresets.build(values)
 	rules.setup(str(rules.custom.value("mode")), null)
-	var peers := {}
+	var peers := People.crowd()
 	var scores := [0, 0]
 	for index in bots + 1:
 		var id := 999 + index if index > 0 else 1
@@ -56,21 +60,21 @@ static func _start(values: Dictionary, bots: int) -> Array:
 func test_the_infection_starts_with_a_bot_and_spreads() -> String:
 	var made := _start({"mode": "inf", "enemies": 7}, 7)
 	var rules: MatchRules = made[0]
-	var peers: Dictionary = made[1]
+	var peers: Dictionary[int, Participant] = made[1]
 	var scores: Array = made[2]
 	rules.update(1.0, peers, scores, {})
 	if scores != [8, 0]:
 		return "everyone should start as a survivor: %s" % [scores]
 	rules.update(Infection.OUTBREAK, peers, scores, {})
-	if scores != [7, 1] or int(peers[1]["team"]) != Infection.SURVIVORS or not rules.teams_changed:
+	if scores != [7, 1] or peers[1].team != Infection.SURVIVORS or not rules.teams_changed:
 		return "one bot should turn, scores %s" % [scores]
 	# 쓰러진 사람은 감염자로 돌아오고 칼을 든다.
-	peers[1]["player"].alive = false
+	peers[1].player.alive = false
 	if not Roster.may_respawn(rules, peers[1]):
 		return "the fallen should come back as infected"
-	peers[1]["player"].alive = true
-	if int(peers[1]["team"]) != Infection.INFECTED or int(peers[1]["primary"]) != Armory.KNIFE:
-		return "an infected should carry the knife, got %d" % int(peers[1]["primary"])
+	peers[1].player.alive = true
+	if peers[1].team != Infection.INFECTED or peers[1].primary != Armory.KNIFE:
+		return "an infected should carry the knife, got %d" % peers[1].primary
 	if Roster.team_for(rules, "peer", 5, peers, false) != Infection.INFECTED:
 		return "late joiners should be infected"
 	return ""
@@ -79,22 +83,22 @@ func test_the_infection_starts_with_a_bot_and_spreads() -> String:
 func test_the_last_survivor_gets_a_last_stand_and_time_decides() -> String:
 	var made := _start({"mode": "inf", "enemies": 3}, 3)
 	var rules: MatchRules = made[0]
-	var peers: Dictionary = made[1]
+	var peers: Dictionary[int, Participant] = made[1]
 	var scores: Array = made[2]
 	rules.update(Infection.OUTBREAK, peers, scores, {})
 	for id: int in peers:
 		if id != 1:
-			peers[id]["player"].alive = false
+			peers[id].player.alive = false
 			Roster.may_respawn(rules, peers[id])
-			peers[id]["player"].alive = true
+			peers[id].player.alive = true
 	rules.update(0.1, peers, scores, {})
-	if not rules.infection.last_stand() or peers[1]["player"].health < Infection.LAST_STAND_HEALTH:
+	if not rules.infection.last_stand() or peers[1].player.health < Infection.LAST_STAND_HEALTH:
 		return "the last survivor should get extra health"
 	if Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 0:
 		return "one survivor left at time up should win"
 	if Roster.is_tied(rules, peers, scores):
 		return "infected never goes to overtime"
-	peers[1]["player"].alive = false
+	peers[1].player.alive = false
 	if not Roster.is_over(rules, peers, scores) or Roster.winner(rules, peers, scores) != 1:
 		return "the infected should win when nobody is left"
 	return ""
@@ -103,14 +107,14 @@ func test_the_last_survivor_gets_a_last_stand_and_time_decides() -> String:
 func test_a_round_ends_when_one_team_is_down() -> String:
 	var made := _start({"mode": "elim", "allies": 1, "enemies": 2}, 3)
 	var rules: MatchRules = made[0]
-	var peers: Dictionary = made[1]
+	var peers: Dictionary[int, Participant] = made[1]
 	var scores: Array = made[2]
-	var team_two: Array = peers.keys().filter(func(id: int) -> bool: return peers[id]["team"] == 1)
+	var team_two: Array = peers.keys().filter(func(id: int) -> bool: return peers[id].team == 1)
 	rules.update(0.1, peers, scores, {})
-	peers[team_two[0]]["player"].alive = false
+	peers[team_two[0]].player.alive = false
 	if Roster.may_respawn(rules, peers[team_two[0]]):
 		return "nobody should respawn during a round"
-	peers[team_two[1]]["player"].alive = false
+	peers[team_two[1]].player.alive = false
 	rules.update(0.1, peers, scores, {})
 	if scores != [1, 0] or rules.elimination.fighting():
 		return "team 0 should win the round: %s" % [scores]
@@ -118,7 +122,7 @@ func test_a_round_ends_when_one_team_is_down() -> String:
 	if rules.elimination.number != 2 or rules.hold_time <= 0.0:
 		return "a new round with a short freeze should start"
 	for id: int in peers:
-		if peers[id]["player"].alive or not Roster.may_respawn(rules, peers[id]):
+		if peers[id].player.alive or not Roster.may_respawn(rules, peers[id]):
 			return "everyone should come back for round 2"
 		if Roster.may_respawn(rules, peers[id]):
 			return "only once per round"
@@ -128,10 +132,10 @@ func test_a_round_ends_when_one_team_is_down() -> String:
 func test_a_timed_out_round_goes_to_the_stronger_team() -> String:
 	var made := _start({"mode": "elim", "allies": 1, "enemies": 2}, 3)
 	var rules: MatchRules = made[0]
-	var peers: Dictionary = made[1]
+	var peers: Dictionary[int, Participant] = made[1]
 	var scores: Array = made[2]
 	for id: int in peers:
-		peers[id]["player"].health = 60.0 if int(peers[id]["team"]) == 0 else 80.0
+		peers[id].player.health = 60.0 if peers[id].team == 0 else 80.0
 	rules.update(Elimination.ROUND_TIME + 1.0, peers, scores, {})
 	if scores != [0, 1]:
 		return "more health left should win the round: %s" % [scores]
@@ -171,17 +175,17 @@ func test_every_wave_brings_something_else() -> String:
 func test_wave_soldiers_differ_and_get_their_speed_back() -> String:
 	var survival := Survival.new()
 	var entry := _entry(1)
-	entry["player"].speed_scale = 1.25
+	entry.player.speed_scale = 1.25
 	var seen := {}
 	for number: int in [7, 5, 6, 3, 1]:
 		survival.wave = number
 		survival.break_left = 0.01
-		survival.tick({1000: entry, 1: _entry(0)}, 0.1)
+		survival.tick(People.crowd({1000: entry, 1: _entry(0)}), 0.1)
 		if not survival.admit(entry):
 			return "wave %d let nobody in" % number
-		seen[number] = [Attachments.primary_of(entry["primary"]), entry["max_health"],
-			entry["player"].speed_scale, entry["player"].frags_per_life]
-		entry["player"].alive = false
+		seen[number] = [Attachments.primary_of(entry.primary), entry.max_health,
+			entry.player.speed_scale, entry.player.frags_per_life]
+		entry.player.alive = false
 	if int(seen[7][0]) != Armory.KNIFE or float(seen[7][2]) < 1.5:
 		return "blades should be fast and carry knives: %s" % [seen[7]]
 	if float(seen[5][1]) < 500.0 or float(seen[5][2]) >= 1.0:
@@ -193,19 +197,19 @@ func test_wave_soldiers_differ_and_get_their_speed_back() -> String:
 
 func test_the_second_juggernaut_comes_halfway() -> String:
 	var survival := Survival.new()
-	var peers := {1: _entry(0), 2: _entry(0), 3: _entry(0), 1000: _entry(1)}
+	var peers := People.crowd({1: _entry(0), 2: _entry(0), 3: _entry(0), 1000: _entry(1)})
 	survival.wave = 10
 	survival.break_left = 0.01
 	survival.tick(peers, 0.1)
 	var size := survival.waiting
 	var came: Array = []
 	for turn in size:
-		peers[1000]["player"].alive = false
+		peers[1000].player.alive = false
 		survival.tick(peers, 2.0)
 		if not survival.admit(peers[1000]):
 			return "enemy %d could not enter" % turn
-		peers[1000]["player"].alive = true
-		if bool(peers[1000]["boss"]):
+		peers[1000].player.alive = true
+		if peers[1000].boss:
 			came.append(turn)
 	if came.size() != 2 or came[0] != 0 or absi(int(came[1]) * 2 - size) > 1:
 		return "of %d enemies the juggernauts were number %s" % [size, came]
@@ -215,7 +219,7 @@ func test_the_second_juggernaut_comes_halfway() -> String:
 func test_refill_hands_grenades_back() -> String:
 	var made := _start({"mode": "tdm", "refill": 15.0, "frags": 2, "flashes": 1}, 1)
 	var rules: MatchRules = made[0]
-	var player = made[1][1]["player"]
+	var player = made[1][1].player
 	player.grenades = 0
 	player.flashes = 1
 	rules.update(14.0, made[1], made[2], {})
@@ -230,13 +234,13 @@ func test_refill_hands_grenades_back() -> String:
 func test_killstreaks_can_cost_less_and_the_radar_can_stay_on() -> String:
 	var streaks := Killstreaks.new()
 	streaks.use_rules(CustomPresets.build({"streak_cost": -1, "radar": "always"}))
-	var me := {"team": 0, "player": FakePlayer.new(), "kind": "local"}
-	streaks.on_kill(me, {})
-	streaks.on_kill(me, {})
+	var me := People.make({"team": 0, "player": FakePlayer.new(), "kind": "local"})
+	streaks.on_kill(me, People.make())
+	streaks.on_kill(me, People.make())
 	if Killstreaks.ready_list(me) != ["uav"]:
 		return "a UAV after two kills expected, got %s" % [Killstreaks.ready_list(me)]
 	for kill in 3:
-		streaks.on_kill(me, {})
+		streaks.on_kill(me, People.make())
 	if not Killstreaks.ready_list(me).has("airstrike"):
 		return "the airstrike should come after five kills"
 	if float(streaks.status_for(me)[2]) <= 0.0:
@@ -271,23 +275,23 @@ func test_bots_make_room_for_people() -> String:
 
 
 func test_the_bot_that_leaves_is_from_the_bigger_team() -> String:
-	var peers := {
+	var peers := People.crowd({
 		7: _member("peer", 0, true, 0), 1000: _member("bot", 0, true, 9),
 		1001: _member("bot", 0, true, 2), 1002: _member("bot", 1, true, 0),
-	}
+	})
 	if Roster.bot_to_leave(peers) != 1001:
 		return "the weakest bot of the bigger team should leave, not %d" % Roster.bot_to_leave(peers)
-	peers[1000]["player"].alive = false
+	peers[1000].player.alive = false
 	return "" if Roster.bot_to_leave(peers) == 1000 else "a dead bot should leave first"
 
 
 func test_teams_are_evened_when_people_leave() -> String:
 	var rules := MatchRules.new()
-	var peers := {
+	var peers := People.crowd({
 		1000: _member("bot", 0, true, 3), 7: _member("peer", 0, true, 0),
 		8: _member("peer", 0, true, 0), 9: _member("peer", 0, true, 0),
 		10: _member("peer", 1, true, 0),
-	}
+	})
 	if Roster.even_out(rules, peers, false) != [1000]:
 		return "the bot should change sides"
 	peers.erase(1000)
@@ -301,25 +305,25 @@ func test_teams_are_evened_when_people_leave() -> String:
 
 func test_survival_ends_when_every_defender_is_out() -> String:
 	var made := _start({"mode": "surv", "allies": 1, "enemies": 2, "lives": 1}, 3)
-	var peers: Dictionary = made[1]
+	var peers: Dictionary[int, Participant] = made[1]
 	for id: int in peers:
-		peers[id]["kind"] = "bot"
-		if int(peers[id]["team"]) == Survival.PLAYERS:
-			peers[id]["player"].alive = false
+		peers[id].kind = "bot"
+		if peers[id].team == Survival.PLAYERS:
+			peers[id].player.alive = false
 	if not Roster.is_over(made[0], peers, made[2]):
 		return "nobody is left to defend"
 	for id: int in peers.keys():
-		if int(peers[id]["team"]) == Survival.PLAYERS:
+		if peers[id].team == Survival.PLAYERS:
 			peers.erase(id)
 	if Roster.is_over(made[0], peers, made[2]):
 		return "an empty server should wait for people"
 	return ""
 
 
-static func _member(kind: String, team: int, alive: bool, kills: int) -> Dictionary:
+static func _member(kind: String, team: int, alive: bool, kills: int) -> Participant:
 	var entry := _entry(team, kind)
-	entry["player"].alive = alive
-	entry["kills"] = kills
+	entry.player.alive = alive
+	entry.kills = kills
 	return entry
 
 
@@ -330,15 +334,15 @@ func test_infected_get_tougher_when_the_infection_is_slow() -> String:
 	for turned: int in [6, 1]:
 		var made := _start({"mode": "inf", "enemies": 9, "time": 120}, 9)
 		var rules: MatchRules = made[0]
-		var peers: Dictionary = made[1]
+		var peers: Dictionary[int, Participant] = made[1]
 		rules.update(Infection.OUTBREAK, peers, made[2], {})
 		var ids: Array = peers.keys().filter(
-			func(id: int) -> bool: return int(peers[id]["team"]) == Infection.SURVIVORS)
+			func(id: int) -> bool: return peers[id].team == Infection.SURVIVORS)
 		for index in turned:
-			peers[ids[index]]["team"] = Infection.INFECTED
+			peers[ids[index]].team = Infection.INFECTED
 		rules.update(40.0, peers, made[2], {})
 		Roster.may_respawn(rules, peers[ids[0]])
-		healths.append(float(peers[ids[0]]["max_health"]))
+		healths.append(peers[ids[0]].max_health)
 		waits.append(rules.respawn_delay())
 	if healths[0] > healths[1] * 0.6:
 		return "health when fast and slow: %s" % [healths]

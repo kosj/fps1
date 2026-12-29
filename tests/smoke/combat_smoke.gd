@@ -9,6 +9,7 @@ extends Node
 const MAIN_SCENE := preload("res://game/main.tscn")
 const Settings := preload("res://game/core/settings.gd")
 const Options := preload("res://game/core/options.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 이 검사만 쓰는 설정 파일(내 설정은 그대로다).
 const STORE := "user://combat_smoke.cfg"
 const RIFLE := 0
@@ -114,7 +115,7 @@ func _aim(pitch: float) -> void:
 
 
 func _aim_at_chest() -> void:
-	var enemy: Node3D = _game.call("peers")[BOT]["player"]
+	var enemy: Node3D = _game.call("peers")[BOT].player
 	var eye: Vector3 = _player.call("eye_position")
 	var enemy_eye: Vector3 = enemy.call("eye_position")
 	var chest := lerpf(enemy.global_position.y, enemy_eye.y, CHEST)
@@ -178,27 +179,27 @@ func _face_open_space() -> void:
 
 ## 상대를 코앞에 세워 두고 가만히 있게 한다.
 func _place_enemy() -> void:
-	var peers: Dictionary = _game.call("peers")
+	var peers: Dictionary[int, Participant] = _game.call("peers")
 	if not peers.has(BOT) or _player == null:
 		return
-	peers[BOT]["protected"] = 0.0
+	peers[BOT].protected = 0.0
 	# 상대가 쏘는 총에 내가 먼저 쓰러지지 않게 한다. 봇이 한 발에 쓰러뜨리는 총도 들므로 체력으로는 모자란다.
 	for id: int in peers:
-		if peers[id]["player"] == _player:
-			peers[id]["protected"] = 1.0
-	var enemy: Node3D = peers[BOT]["player"]
+		if peers[id].player == _player:
+			peers[id].protected = 1.0
+	var enemy: Node3D = peers[BOT].player
 	if bool(enemy.get("alive")):
 		enemy.global_position = _player.global_position - _player.global_basis.z * RANGE
 		enemy.set("velocity", Vector3.ZERO)
 
 
 func _check_blast() -> void:
-	var peers: Dictionary = _game.call("peers")
-	var enemy: Node = peers[BOT]["player"]
+	var peers: Dictionary[int, Participant] = _game.call("peers")
+	var enemy: Node = peers[BOT].player
 	_expect(not enemy.get("alive"), "a point-blank blast left %.0f health" % enemy.get("health"))
 	var landed := int(_game.get("stats").get("server_hits", 0))
 	_expect(landed >= 5, "only %d pellets landed at %.0f m" % [landed, RANGE])
-	var body: Node = peers[BOT]["avatar"]
+	var body: Node = peers[BOT].avatar
 	_expect(str(body.get("_animation").get("current_animation")).begins_with("fall/"),
 		"the enemy did not play a fall")
 

@@ -17,6 +17,7 @@ extends RefCounted
 
 const Table := preload("res://game/audio/sound_table.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
+const Participant := preload("res://game/net/participant.gd")
 const WORLD_MASK := 1
 ## 짝마다 이만큼의 틱에 한 번 잰다(0.1초). 보이는 짝은 HOLD가 끝나 갈 때만 다시 잰다.
 const ROUND := 6
@@ -76,14 +77,14 @@ func _init() -> void:
 
 
 ## 한 틱. 소리를 새로 듣고(스냅샷을 만드는 틱에만. 쏘았다는 표시는 그 뒤에 지워진다), 이번 차례의 짝을 잰다.
-func tick(peers: Dictionary, now: int, space: PhysicsDirectSpaceState3D) -> void:
+func tick(peers: Dictionary[int, Participant], now: int, space: PhysicsDirectSpaceState3D) -> void:
 	_space = space
 	if now % Protocol.SNAPSHOT_INTERVAL == 0:
 		# 걷고 뛰는 소리는 차례마다 한 번이면 된다(HEARD 동안 남는다). 쏜 것은 놓치지 않는다.
 		var order := now / Protocol.SNAPSHOT_INTERVAL
 		for id: int in peers:
 			order += 1
-			if peers[id]["fired"] or order % LISTEN_EVERY == 0:
+			if peers[id].fired or order % LISTEN_EVERY == 0:
 				_listen(id, peers[id], now)
 	var turn := now % ROUND
 	if turn == 0 or _pairs.is_empty():
@@ -109,7 +110,7 @@ func reset() -> void:
 
 
 ## 이번 스냅샷에 쓸 자리와 소리를 적어 둔다. shown_to보다 먼저 한 번 부른다.
-func look(peers: Dictionary, now: int) -> void:
+func look(peers: Dictionary[int, Participant], now: int) -> void:
 	_ids = PackedInt64Array(peers.keys())
 	var count := _ids.size()
 	_teams.resize(count)
@@ -120,11 +121,11 @@ func look(peers: Dictionary, now: int) -> void:
 	_heard.clear()
 	_friends.clear()
 	for index in count:
-		var entry: Dictionary = peers[_ids[index]]
-		var team := int(entry["team"])
+		var entry: Participant = peers[_ids[index]]
+		var team := entry.team
 		var noise: Array = _noise.get(_ids[index], [0.0, 0])
 		_teams[index] = team
-		_places[index] = entry["player"].global_position
+		_places[index] = entry.player.global_position
 		_reaches[index] = float(noise[0]) * float(noise[0]) if int(noise[1]) >= now else 0.0
 		_friends[team] = int(_friends.get(team, 0)) | 1 << index
 		_order[_ids[index]] = index
@@ -137,14 +138,16 @@ func look(peers: Dictionary, now: int) -> void:
 
 
 ## viewer에게 보낼 참가자의 차례(peers의 순서) 목록. sees_all(팀)은 미니맵에 적이 모두 보이는 때인지.
-func shown_to(viewer: int, peers: Dictionary, sees_all: Callable) -> PackedInt32Array:
-	var entry: Dictionary = peers[viewer]
+func shown_to(
+	viewer: int, peers: Dictionary[int, Participant], sees_all: Callable
+) -> PackedInt32Array:
+	var entry: Participant = peers[viewer]
 	var me := int(_order[viewer])
 	var team := _teams[me]
 	var bits := int(_friends[team])
 	if sees_all.call(team):
 		bits = -1
-	elif entry["player"].alive:
+	elif entry.player.alive:
 		bits |= _enemies_of(me)
 	else:
 		bits |= _seen_by_the_dead(me, peers)
@@ -157,15 +160,15 @@ func shown_to(viewer: int, peers: Dictionary, sees_all: Callable) -> PackedInt32
 
 
 ## 죽은 사람: 쓰러진 자리와 살아 있는 우리 편이 보는 적, 자기를 죽인 사람. 볼 눈이 더 없으면 모두.
-func _seen_by_the_dead(me: int, peers: Dictionary) -> int:
-	var entry: Dictionary = peers[_ids[me]]
+func _seen_by_the_dead(me: int, peers: Dictionary[int, Participant]) -> int:
+	var entry: Participant = peers[_ids[me]]
 	var living := _living_friends(peers, _teams[me])
-	if living.is_empty() and int(entry.get("lives", -1)) == 0:
+	if living.is_empty() and entry.lives == 0:
 		return -1
 	var bits := _enemies_of(me)
 	for friend: int in living:
 		bits |= _enemies_of(int(_order[friend]))
-	var death: Array = entry.get("death", [])
+	var death: Array = entry.death
 	var killer := int(_order.get(int(death[0]), -1)) if not death.is_empty() else -1
 	return bits | 1 << killer if killer >= 0 else bits
 
@@ -182,10 +185,10 @@ func _enemies_of(eye: int) -> int:
 	return int(_heard[eye]) | int(_seen.get(eye, 0))
 
 
-func _living_friends(peers: Dictionary, team: int) -> Array:
+func _living_friends(peers: Dictionary[int, Participant], team: int) -> Array:
 	var friends: Array = []
 	for id: int in peers:
-		if int(peers[id]["team"]) == team and peers[id]["player"].alive:
+		if peers[id].team == team and peers[id].player.alive:
 			friends.append(id)
 	return friends
 
@@ -195,28 +198,28 @@ static func _pair(one: int, other: int) -> Vector2i:
 
 
 ## 그 눈으로 보는 것을 누군가에게 보내야 하는 참가자들.
-func _watchers(peers: Dictionary) -> Dictionary:
+func _watchers(peers: Dictionary[int, Participant]) -> Dictionary:
 	var watchers := {}
 	for id: int in peers:
-		if peers[id]["link"] == null and not watch_bots:
+		if peers[id].link == null and not watch_bots:
 			continue
 		watchers[id] = true
-		if not peers[id]["player"].alive:
-			for friend: int in _living_friends(peers, int(peers[id]["team"])):
+		if not peers[id].player.alive:
+			for friend: int in _living_friends(peers, peers[id].team):
 				watchers[friend] = true
 	return watchers
 
 
 ## 잴 짝: 서로 적이고, 다음 차례 전에 HOLD가 끝나는 것. 이미 서로 들리면 재지 않는다.
-func _list_pairs(peers: Dictionary, now: int) -> void:
+func _list_pairs(peers: Dictionary[int, Participant], now: int) -> void:
 	_pairs.clear()
 	var watchers := _watchers(peers)
 	var rows: Array = []
 	for id: int in peers:
-		var body = peers[id]["player"]
+		var body = peers[id].player
 		var noise: Array = _noise.get(id, [0.0, 0])
 		var reach := float(noise[0]) if int(noise[1]) >= now + ROUND else 0.0
-		rows.append([id, int(peers[id]["team"]), watchers.has(id), body.alive, body.global_position,
+		rows.append([id, peers[id].team, watchers.has(id), body.alive, body.global_position,
 			reach * reach])
 	for first in rows.size():
 		var one: Array = rows[first]
@@ -233,11 +236,11 @@ func _list_pairs(peers: Dictionary, now: int) -> void:
 
 
 ## 이 틱에 id가 내는 소리가 들리는 거리를 적는다. 소리가 그친 뒤에도 잠깐은 그대로 둔다.
-func _listen(id: int, entry: Dictionary, now: int) -> void:
-	var player = entry["player"]
+func _listen(id: int, entry: Participant, now: int) -> void:
+	var player = entry.player
 	var reach := 0.0
 	var lasts := HEARD
-	if entry["fired"]:
+	if entry.fired:
 		var quiet: bool = player.weapon.data.suppressed
 		reach = float(Table.QUIET_RANGE["max"]) if quiet else INF
 		lasts = HEARD if quiet else LOUD
@@ -262,9 +265,9 @@ static func _steps(player) -> float:
 
 
 ## 두 사람이 서로 보거나, 곧 볼 수 있는지. 값이 싼 것과 흔한 것부터 잰다.
-func _meet(one: Dictionary, other: Dictionary, pair: Vector2i, now: int) -> bool:
-	var a := _spot(pair.x, one["player"], now)
-	var b := _spot(pair.y, other["player"], now)
+func _meet(one: Participant, other: Participant, pair: Vector2i, now: int) -> bool:
+	var a := _spot(pair.x, one.player, now)
+	var b := _spot(pair.y, other.player, now)
 	return _clear(a[1], b[1]) or _meet_ahead(a, b) or _meet_parts(a[1], b[1], now)
 
 

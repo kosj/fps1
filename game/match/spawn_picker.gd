@@ -10,6 +10,8 @@ extends RefCounted
 ## - 개인전과 생존의 적은 맵 전체(스폰 자리와 이동 그래프 지점)에서 고른다.
 ## 판을 시작할 때도 같은 점수를 쓰므로 팀원이 한 점에 겹쳐 서지 않는다.
 
+const Participant := preload("res://game/net/participant.gd")
+
 const EYE := Vector3(0.0, 1.5, 0.0)
 const WORLD_MASK := 1
 ## 적이 이보다 멀면 더 멀어도 좋아지지 않는다(m).
@@ -97,15 +99,16 @@ static func goals(rules, team: int) -> Array:
 
 ## id가 태어날 자리. open이면 팀 진영을 따지지 않는다. aims는 goals()의 목록.
 func choose(
-	map: Node3D, peers: Dictionary, id: int, team: int, open: bool, aims: Array = []
+	map: Node3D, peers: Dictionary[int, Participant], id: int, team: int, open: bool,
+	aims: Array = []
 ) -> Transform3D:
 	var enemies: Array = []
 	var allies: Array = []
 	for other: int in peers:
-		if other == id or not peers[other]["player"].alive:
+		if other == id or not peers[other].player.alive:
 			continue
-		var list := allies if int(peers[other]["team"]) == team else enemies
-		list.append(peers[other]["player"].global_position)
+		var list := allies if peers[other].team == team else enemies
+		list.append(peers[other].player.global_position)
 	var best := Transform3D.IDENTITY
 	var best_score := -INF
 	var best_group := 0

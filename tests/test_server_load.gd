@@ -6,6 +6,8 @@ const SessionReport := preload("res://game/net/session_report.gd")
 const TestLine := preload("res://game/net/test_line.gd")
 const CpuQuota := preload("res://tests/telemetry/cpu_quota.gd")
 const SnapshotCodec := preload("res://game/net/snapshot_codec.gd")
+const PeerLink := preload("res://game/net/peer_link.gd")
+const People := preload("res://tests/people.gd")
 
 
 func test_a_busy_server_sheds_bots_and_takes_them_back() -> String:
@@ -46,7 +48,7 @@ func test_time_spent_waiting_for_the_cpu_is_not_work() -> String:
 func test_an_empty_server_is_not_measured() -> String:
 	var asked: Array = []
 	var load_log := _load(asked)
-	load_log.peers = {1000: {"link": null}}
+	load_log.peers = People.crowd({1000: {"link": null}})
 	for tick in 1800:
 		load_log._on_tick(9.0, 100.0)
 	var share: float = load_log.totals()["late_share"]
@@ -89,7 +91,7 @@ func test_chosen_rows_arrive_whole_and_in_order() -> String:
 
 func _load(asked: Array) -> ServerLoad:
 	var load_log := ServerLoad.new()
-	load_log.peers = {1: {"link": RefCounted.new()}, 1000: {"link": null}}
+	load_log.peers = People.crowd({1: {"link": PeerLink.new()}, 1000: {"link": null}})
 	load_log.bots_should_change.connect(func(by: int) -> void: asked.append(by))
 	return load_log
 

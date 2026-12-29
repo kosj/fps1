@@ -12,6 +12,7 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Authority := preload("res://game/net/authority.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const Participant := preload("res://game/net/participant.gd")
 const SAMPLE_TICKS := 30
 
 var _args := {}
@@ -49,12 +50,12 @@ func _physics_process(_delta: float) -> void:
 	elif not is_instance_id_valid(_map_id):
 		_save()
 		return
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if _tick == 10 and _args.has("equal"):
 		_share_guns(peers)
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var player: Node3D = entry["player"]
+		var entry: Participant = peers[id]
+		var player: Node3D = entry.player
 		var at := player.global_position
 		var alive := bool(player.get("alive"))
 		var health := float(player.get("health"))
@@ -64,25 +65,25 @@ func _physics_process(_delta: float) -> void:
 			_first_hurt.erase(id)
 		_health[id] = health
 		if alive and not bool(_was_alive.get(id, false)):
-			_spawns.append([_tick, int(entry["team"]), _xz(at)] + _threat(peers, id, at))
+			_spawns.append([_tick, entry.team, _xz(at)] + _threat(peers, id, at))
 			_born[id] = _tick
 		elif not alive and bool(_was_alive.get(id, false)):
 			_log_kill(peers, id, entry, at)
 		_was_alive[id] = alive
 		if alive and _tick % SAMPLE_TICKS == 0:
 			_samples.append([
-				int(entry["team"]), snappedf(at.x, 0.1), snappedf(at.z, 0.1), snappedf(at.y, 0.1),
+				entry.team, snappedf(at.x, 0.1), snappedf(at.z, 0.1), snappedf(at.y, 0.1),
 			])
 	if _tick >= _limit:
 		_save()
 
 
 ## 팀마다 주무기를 차례로 하나씩 나눠 준다. 부착물은 봇이 원래 받는 것을 그대로 쓴다.
-func _share_guns(peers: Dictionary) -> void:
+func _share_guns(peers: Dictionary[int, Participant]) -> void:
 	var given := {}
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var team := int(entry["team"])
+		var entry: Participant = peers[id]
+		var team := entry.team
 		var turn := int(given.get(team, 0))
 		given[team] = turn + 1
 		var step := turn + int(_args.get("seed", 0))
@@ -92,13 +93,13 @@ func _share_guns(peers: Dictionary) -> void:
 
 ## 태어난 순간의 위험: [가장 가까운 적까지 거리, 나를 볼 수 있는(벽이 안 가리는) 가장 가까운 적까지 거리].
 ## 없으면 -1.
-func _threat(peers: Dictionary, id: int, at: Vector3) -> Array:
+func _threat(peers: Dictionary[int, Participant], id: int, at: Vector3) -> Array:
 	var nearest := INF
 	var seen := INF
 	var solo := str(_args.get("mode", "tdm")) == "ffa"
 	for other: int in peers:
-		var body: Node3D = peers[other]["player"]
-		var same := int(peers[other]["team"]) == int(peers[id]["team"]) and not solo
+		var body: Node3D = peers[other].player
+		var same := peers[other].team == peers[id].team and not solo
 		if other == id or same or not bool(body.get("alive")):
 			continue
 		var distance := at.distance_to(body.global_position)
@@ -114,11 +115,13 @@ func _threat(peers: Dictionary, id: int, at: Vector3) -> Array:
 	]
 
 
-func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> void:
-	var info: Array = entry.get("death", [])
+func _log_kill(
+	peers: Dictionary[int, Participant], id: int, entry: Participant, at: Vector3
+) -> void:
+	var info: Array = entry.death
 	if info.size() < 7 or not peers.has(int(info[0])):
 		return
-	var killer: Node3D = peers[int(info[0])]["player"]
+	var killer: Node3D = peers[int(info[0])].player
 	_kills.append({
 		"tick": _tick, "victim": id, "killer": int(info[0]), "cause": str(info[1]),
 		"weapon": int(info[2]), "distance": int(info[4]), "headshot": bool(info[5]),
@@ -127,7 +130,7 @@ func _log_kill(peers: Dictionary, id: int, entry: Dictionary, at: Vector3) -> vo
 		"life": (_tick - int(_born.get(id, _tick))) / 60.0,
 		# 두 사람이 든 주무기: 무기마다 킬/데스를 낼 때 쓴다(권총이나 수류탄으로 잡아도 주무기로 센다).
 		"killer_primary": int(killer.get("primary")),
-		"victim_primary": int(entry["player"].get("primary")),
+		"victim_primary": int(entry.player.get("primary")),
 		"ttk": (_tick - int(_first_hurt.get(id, _tick))) / 60.0,
 	})
 	_first_hurt.erase(id)

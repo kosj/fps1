@@ -15,6 +15,7 @@ extends Node
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const HumanModel := preload("res://tests/telemetry/human_model.gd")
+const Participant := preload("res://game/net/participant.gd")
 const HUMAN_ID := 1000
 const Armory := preload("res://game/weapons/armory.gd")
 const Authority := preload("res://game/net/authority.gd")
@@ -67,11 +68,11 @@ func _physics_process(_delta: float) -> void:
 		clock.set("time_left", 200.0)
 		if _game.get("_rules").mode == "tdm":
 			_game.set("_team_scores", [0, 0])
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if _args.has("duel") and _tick <= 2:
 		for id: int in peers:
-			var gun := int(str(_args["duel"]).get_slice(",", int(peers[id]["team"])))
-			peers[id]["kit"] = [gun, gun]
+			var gun := int(str(_args["duel"]).get_slice(",", peers[id].team))
+			peers[id].kit = [gun, gun]
 			Authority.choose_primary(peers[id], gun)
 	for id: int in peers:
 		_watch(peers, id)
@@ -97,38 +98,38 @@ func _note_round(bomb: RefCounted) -> void:
 
 
 ## 생존의 물결을 막을 때마다 한 줄: 걸린 때와 그때까지 사람 흉내가 쓰러진 횟수.
-func _note_wave(survival: RefCounted, peers: Dictionary) -> void:
+func _note_wave(survival: RefCounted, peers: Dictionary[int, Participant]) -> void:
 	if survival == null or survival.cleared <= _round_noted:
 		return
 	_round_noted = survival.cleared
 	print("WAVE %d cleared at %.1f min, stand-in fell %d times" % [survival.cleared, _tick / 3600.0,
-		int(peers[HUMAN_ID]["deaths"]) if peers.has(HUMAN_ID) else 0])
+		peers[HUMAN_ID].deaths if peers.has(HUMAN_ID) else 0])
 
 
 ## 생존에서 사람 흉내가 목숨을 다 썼는지. 진짜 경기는 여기서 끝난다(roster.gd의 _humans_out). 사람 흉내는
 ## 봇 자리에 앉아 있어 그 규칙에 걸리지 않으므로 여기서 본다.
-func _human_out(peers: Dictionary) -> bool:
+func _human_out(peers: Dictionary[int, Participant]) -> bool:
 	if not _args.has("human") or _game.get("_rules").survival == null:
 		return false
-	return not peers[HUMAN_ID]["player"].alive and int(peers[HUMAN_ID]["lives"]) == 0
+	return not peers[HUMAN_ID].player.alive and peers[HUMAN_ID].lives == 0
 
 
 func _swap_in_human() -> void:
-	var entry: Dictionary = _game.get("_peers")[HUMAN_ID]
-	entry["player"].weapon.fired.disconnect(entry["bot"].on_fired)
+	var entry: Participant = _game.get("_peers")[HUMAN_ID]
+	entry.player.weapon.fired.disconnect(entry.bot.on_fired)
 	var human := HumanModel.new(int(_args.get("seed", "1")) * 31 + 7)
-	entry["bot"] = human
+	entry.bot = human
 	# 생존의 우리 편 봇은 사람 곁을 지킨다(bot_orders.gd의 _guard_people).
-	entry["leads"] = true
+	entry.leads = true
 	# 사람이 처음 드는 총으로. 봇의 주머니에서 저격총이 나온 판은 사람의 실력을 재지 못한다.
-	entry["kit"] = [Armory.PRIMARIES[0], Armory.PRIMARIES[0]]
-	Authority.choose_primary(entry, entry["kit"][0])
-	entry["player"].weapon.fired.connect(human.on_fired)
+	entry.kit = [Armory.PRIMARIES[0], Armory.PRIMARIES[0]]
+	Authority.choose_primary(entry, entry.kit[0])
+	entry.player.weapon.fired.connect(human.on_fired)
 
 
-func _watch(peers: Dictionary, id: int) -> void:
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
+func _watch(peers: Dictionary[int, Participant], id: int) -> void:
+	var entry: Participant = peers[id]
+	var player = entry.player
 	if not _was_alive.has(id):
 		player.weapon.fired.connect(_on_fired.bind(id))
 	var alive: bool = player.alive
@@ -137,8 +138,8 @@ func _watch(peers: Dictionary, id: int) -> void:
 		_gun(player.weapon.weapon_id())["time"] += 1
 		if player.horizontal_speed() < 0.4:
 			_still_ticks += 1
-		if entry["bot"] != null:
-			_mode_ticks[entry["bot"].mode] += 1
+		if entry.bot != null:
+			_mode_ticks[entry.bot.mode] += 1
 		_alone += _mate_gap(peers, id)
 		var cell := Vector2i(roundi(player.global_position.x / 4.0),
 			roundi(player.global_position.z / 4.0))
@@ -154,18 +155,18 @@ func _watch(peers: Dictionary, id: int) -> void:
 	_was_alive[id] = alive
 
 
-func _on_death(id: int, entry: Dictionary) -> void:
+func _on_death(id: int, entry: Participant) -> void:
 	_lives.append((_tick - int(_born.get(id, _tick))) / 60.0)
-	_gun(int(Armory.Attachments.primary_of(int(entry["primary"]))))["deaths"] += 1
-	var info: Array = entry.get("death", [])
+	_gun(int(Armory.Attachments.primary_of(entry.primary)))["deaths"] += 1
+	var info: Array = entry.death
 	if _args.has("log-kills"):
 		print("KILL %.1f s: %d (team %d) %s, lives %d" % [
-			_tick / 60.0, id, entry["team"], info, int(entry.get("lives", -1))])
+			_tick / 60.0, id, entry.team, info, entry.lives])
 	if info.size() < 7:
 		return
-	var killer: Dictionary = _game.get("_peers").get(int(info[0]), {})
-	if not killer.is_empty():
-		_gun(int(Armory.Attachments.primary_of(int(killer["primary"]))))["carried"] += 1
+	var killer: Participant = _game.get("_peers").get(int(info[0]))
+	if killer != null:
+		_gun(int(Armory.Attachments.primary_of(killer.primary)))["carried"] += 1
 	_causes[info[1]] = int(_causes.get(info[1], 0)) + 1
 	if str(info[1]) == "gun":
 		var gun := _gun(int(info[2]))
@@ -180,19 +181,19 @@ func _on_fired(_kick: Vector2, id: int) -> void:
 	var hits := int(_game.get("stats")["server_hits"])
 	var landed := hits > _hits_seen
 	_hits_seen = hits
-	var peers: Dictionary = _game.get("_peers")
-	var entry: Dictionary = peers[id]
-	if entry["bot"] == null:
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
+	var entry: Participant = peers[id]
+	if entry.bot == null:
 		return
 	if _args.has("human") and id == HUMAN_ID:
 		_human_shots += 1
 		_human_hits += int(landed)
 	var distance := 100.0
-	var target: int = entry["bot"].target
+	var target: int = entry.bot.target
 	if peers.has(target):
-		distance = entry["player"].global_position.distance_to(
-			peers[target]["player"].global_position)
-	var gun := _gun(entry["player"].weapon.weapon_id())
+		distance = entry.player.global_position.distance_to(
+			peers[target].player.global_position)
+	var gun := _gun(entry.player.weapon.weapon_id())
 	for band in BANDS.size():
 		if distance < BANDS[band]:
 			gun["shots"][band] += 1
@@ -207,13 +208,13 @@ func _gun(id: int) -> Dictionary:
 	return _guns[id]
 
 
-func _mate_gap(peers: Dictionary, id: int) -> float:
+func _mate_gap(peers: Dictionary[int, Participant], id: int) -> float:
 	var best := 60.0
 	for other: int in peers:
-		if other != id and int(peers[other]["team"]) == int(peers[id]["team"]) \
-				and peers[other]["player"].alive:
-			best = minf(best, peers[id]["player"].global_position.distance_to(
-				peers[other]["player"].global_position))
+		if other != id and peers[other].team == peers[id].team \
+				and peers[other].player.alive:
+			best = minf(best, peers[id].player.global_position.distance_to(
+				peers[other].player.global_position))
 	return best
 
 
@@ -227,9 +228,9 @@ func _report(finished: bool) -> void:
 		_args.get("difficulty", "normal"), minutes, kills / minutes, _game.get("_team_scores"),
 		" FINISHED" if finished else ""])
 	if _args.has("human"):
-		var human: Dictionary = _game.get("_peers")[HUMAN_ID]
+		var human: Participant = _game.get("_peers")[HUMAN_ID]
 		print("  HUMAN kills %d deaths %d accuracy %d%%" % [
-			human["kills"], human["deaths"], 100 * _human_hits / maxi(_human_shots, 1)])
+			human.kills, human.deaths, 100 * _human_hits / maxi(_human_shots, 1)])
 	print("  leader at every %d points (min): %s" % [MARK, _marks])
 	_ttks.sort()
 	_lives.sort()

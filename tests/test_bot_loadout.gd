@@ -6,6 +6,9 @@ const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const BotLoadout := preload("res://game/bots/bot_loadout.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const Participant := preload("res://game/net/participant.gd")
+const CombatBot := preload("res://game/bots/combat_bot.gd")
+const People := preload("res://tests/people.gd")
 const SHOTGUN := 2
 
 
@@ -17,16 +20,18 @@ class FakePlayer:
 
 
 ## 두 팀에 봇을 size명씩. solo면 저마다 다른 팀.
-static func _peers(size: int, solo := false) -> Dictionary:
-	var peers := {1: _entry(0, null)}
+static func _peers(size: int, solo := false) -> Dictionary[int, Participant]:
+	var peers := People.crowd({1: _entry(0, null)})
 	for index in size * 2:
-		peers[1000 + index] = _entry(index + 1 if solo else index % 2, RefCounted.new())
+		peers[1000 + index] = _entry(index + 1 if solo else index % 2, CombatBot.new(index))
 	return peers
 
 
-static func _entry(team: int, bot: Variant) -> Dictionary:
-	return {"team": team, "bot": bot, "player": FakePlayer.new(), "swap_left": 0.0, "kills": 0,
-		"deaths": 0}
+static func _entry(team: int, bot: CombatBot) -> Participant:
+	return People.make({
+		"team": team, "bot": bot, "player": FakePlayer.new(), "swap_left": 0.0, "kills": 0,
+		"deaths": 0,
+	})
 
 
 static func _rules(mode := "tdm") -> MatchRules:
@@ -36,12 +41,12 @@ static func _rules(mode := "tdm") -> MatchRules:
 
 
 ## 팀 -> 봇들이 든 총(차례대로).
-static func _guns(peers: Dictionary) -> Dictionary:
+static func _guns(peers: Dictionary[int, Participant]) -> Dictionary:
 	var found := {}
 	for id: int in peers:
-		if peers[id]["bot"] != null:
-			var team := int(peers[id]["team"])
-			found[team] = found.get(team, []) + [Attachments.primary_of(peers[id]["primary"])]
+		if peers[id].bot != null:
+			var team := peers[id].team
+			found[team] = found.get(team, []) + [Attachments.primary_of(peers[id].primary)]
 	return found
 
 
@@ -60,7 +65,7 @@ func test_every_primary_shows_up_within_two_matches() -> String:
 					seen[id] = true
 			if seen.size() != Armory.PRIMARIES.size():
 				return "seed %d: two matches of 3 v 3 showed only %s" % [number, seen.keys()]
-			if peers[1].has("kit"):
+			if not peers[1].kit.is_empty():
 				return "a person was handed a bot's gun"
 	return ""
 
@@ -91,33 +96,33 @@ func test_two_dry_lives_switch_to_the_second_gun() -> String:
 	var kit := BotLoadout.new("3")
 	var peers := _peers(1)
 	kit.deal(peers, _rules(), false, true)
-	var entry: Dictionary = peers[1000]
-	entry["kit"] = [0, 7]
-	entry["primary"] = 0
-	var before := int(entry["primary"])
-	entry["deaths"] = 1
+	var entry: Participant = peers[1000]
+	entry.kit = [0, 7]
+	entry.primary = 0
+	var before := entry.primary
+	entry.deaths = 1
 	kit.reconsider(entry, _rules())
-	if int(entry["primary"]) != before:
+	if entry.primary != before:
 		return "one death should not change the gun"
-	entry["kills"] = 1
-	entry["deaths"] = 2
+	entry.kills = 1
+	entry.deaths = 2
 	kit.reconsider(entry, _rules())
-	entry["deaths"] = 3
+	entry.deaths = 3
 	kit.reconsider(entry, _rules())
-	if int(entry["primary"]) != before:
+	if entry.primary != before:
 		return "a kill should earn the gun two more lives"
-	entry["deaths"] = 4
+	entry.deaths = 4
 	kit.reconsider(entry, _rules("gun"))
-	if int(entry["primary"]) != before:
+	if entry.primary != before:
 		return "gun game decides the weapon itself"
 	kit.reconsider(entry, _rules())
-	if Attachments.primary_of(int(entry["primary"])) == Attachments.primary_of(before):
+	if Attachments.primary_of(entry.primary) == Attachments.primary_of(before):
 		return "two lives without a kill should bring the other gun"
-	entry["kit"] = [SHOTGUN, 0]
-	entry["primary"] = SHOTGUN
-	entry["deaths"] = 5
+	entry.kit = [SHOTGUN, 0]
+	entry.primary = SHOTGUN
+	entry.deaths = 5
 	kit.reconsider(entry, _rules())
-	return "" if int(entry["primary"]) == 0 else "one dry life is enough to put a shotgun away"
+	return "" if entry.primary == 0 else "one dry life is enough to put a shotgun away"
 
 
 func test_a_bot_that_joins_late_leaves_the_others_alone() -> String:
@@ -126,7 +131,7 @@ func test_a_bot_that_joins_late_leaves_the_others_alone() -> String:
 	var rules := _rules("ffa")
 	kit.deal(peers, rules, false, true)
 	var before := _guns(peers)
-	peers[2000] = _entry(30, RefCounted.new())
+	peers[2000] = _entry(30, CombatBot.new(1))
 	kit.deal(peers, rules, false, false)
 	var after := _guns(peers)
 	if not after.has(30):

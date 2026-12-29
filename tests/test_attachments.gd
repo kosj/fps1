@@ -9,6 +9,7 @@ const Authority := preload("res://game/net/authority.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 const PlayerScript := preload("res://game/player/player.gd")
+const People := preload("res://tests/people.gd")
 const RIFLE := 0
 const SNIPER := 3
 
@@ -191,14 +192,14 @@ func test_player_and_server_record_the_build() -> String:
 	player.free()
 	if not result.is_empty():
 		return result
-	var entry := {"player": FakePlayer.new(), "swap_left": 2.0, "primary": 0}
+	var entry := People.make({"player": FakePlayer.new(), "swap_left": 2.0, "primary": 0})
 	Authority.choose_primary(entry, Attachments.pack(RIFLE, build))
-	if int(entry["primary"]) != Attachments.pack(RIFLE, build):
+	if entry.primary != Attachments.pack(RIFLE, build):
 		return "the server should keep the whole loadout code"
-	if (entry["player"] as FakePlayer).code != Attachments.pack(RIFLE, build):
+	if (entry.player as FakePlayer).code != Attachments.pack(RIFLE, build):
 		return "a fresh spawn should take the build at once"
 	Authority.choose_primary(entry, 99999)
-	if int(entry["primary"]) != Armory.DEFAULT_PRIMARY:
+	if entry.primary != Armory.DEFAULT_PRIMARY:
 		return "a broken code should fall back to the default rifle"
 	return ""
 
@@ -208,10 +209,10 @@ func test_suppressed_shots_are_flagged_in_snapshots() -> String:
 	loud.weapon.data = Armory.WEAPONS[RIFLE]
 	var quiet := FakeBody.new()
 	quiet.weapon.data = Attachments.apply(Armory.WEAPONS[1], Attachments.build_code(0, 1, 0))
-	var peers := {
+	var peers := People.crowd({
 		1: {"player": loud, "fired": true, "team": 0, "since_damage": 0.0},
 		2: {"player": quiet, "fired": true, "team": 1, "since_damage": 9.0},
-	}
+	})
 	var rows := Authority.snapshot_rows(peers)
 	var loud_flags := int(rows[0][3])
 	var quiet_flags := int(rows[1][3])
@@ -251,10 +252,12 @@ func test_the_sidearm_travels_with_the_loadout() -> String:
 	for index in Armory.SIDEARMS.size():
 		var build := Attachments.build_code(Attachments.RED_DOT, 0, 1, index)
 		var code := Attachments.pack(1, build)
-		var entry := {"player": FakePlayer.new(), "bot": null, "primary": 0, "since_damage": 999.0,
-			"respawn": 0.0, "fired": false, "swap_left": 0.0}
+		var entry := People.make({
+			"player": FakePlayer.new(), "bot": null, "primary": 0, "since_damage": 999.0,
+			"respawn": 0.0, "fired": false, "swap_left": 0.0,
+		})
 		Authority.choose_primary(entry, code)
-		var kept := int(entry["wanted"])
+		var kept := entry.wanted
 		if kept != code:
 			return "the server kept loadout %d instead of %d" % [kept, code]
 		var carried := Armory.loadout(1, Attachments.build_of(kept))

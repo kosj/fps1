@@ -33,20 +33,20 @@ func use_map(map: Node3D) -> void:
 		_views[id].navigator = navigator
 
 
-func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
+func tick(peers: Dictionary[int, Participant], rules, grenades, streaks, delta: float) -> void:
 	var from := Time.get_ticks_usec()
 	super(peers, rules, grenades, streaks, delta)
 	add("tick", from)
 
 
-func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+func command(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
 	var from := Time.get_ticks_usec()
 	var cmd := super(peers, id, rules, delta)
 	add("command", from)
 	return cmd
 
 
-func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+func _decide(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
 	var from := Time.get_ticks_usec()
 	var cmd := super(peers, id, rules, delta)
 	brains += 1
@@ -54,7 +54,7 @@ func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	return cmd
 
 
-func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+func _follow(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
 	var from := Time.get_ticks_usec()
 	var cmd := super(peers, id, rules, delta)
 	hands += 1
@@ -62,7 +62,7 @@ func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	return cmd
 
 
-func _look_around(peers: Dictionary, id: int) -> void:
+func _look_around(peers: Dictionary[int, Participant], id: int) -> void:
 	var from := Time.get_ticks_usec()
 	super(peers, id)
 	add("look", from)

@@ -12,6 +12,7 @@ extends RefCounted
 
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 코드의 가장 긴 길이(글자). 이보다 길면 읽어 보지도 않는다.
 const MAX_CODE := 96
 const SETTLE := 30.0
@@ -39,16 +40,16 @@ var _last := -GAP
 
 
 ## 제안을 받는다. 받아들였으면 빈 글자, 아니면 보낸 사람에게 보여 줄 이유.
-## entry는 보낸 사람의 기록("joined"는 들어온 시각, "proposed"는 마지막으로 제안한 판), now는 서버의
+## entry는 보낸 사람의 기록(joined는 들어온 시각, proposed는 마지막으로 제안한 판), now는 서버의
 ## 시각(초), match_number는 몇 번째 판인지, special은 지금이 제안으로 하는 판인지.
 func submit(
-	entry: Dictionary, id: int, text: String, now: float, match_number: int, special := false
+	entry: Participant, id: int, text: String, now: float, match_number: int, special := false
 ) -> String:
 	var refusals := [
 		[rules != null, TAKEN],
 		[special, NOT_NOW],
-		[now - float(entry.get("joined", 0.0)) < SETTLE, TOO_NEW],
-		[match_number - int(entry.get("proposed", -REST)) < REST, RESTING],
+		[now - entry.joined < SETTLE, TOO_NEW],
+		[match_number - entry.proposed < REST, RESTING],
 		[now - _last < GAP, TOO_SOON],
 	]
 	for refusal: Array in refusals:
@@ -57,7 +58,7 @@ func submit(
 	var read: CustomRules = CustomCode.decode(text) if text.length() <= MAX_CODE else null
 	if read == null:
 		return BAD_CODE
-	entry["proposed"] = match_number
+	entry.proposed = match_number
 	_last = now
 	rules = tamed(read)
 	code = CustomCode.encode(rules)

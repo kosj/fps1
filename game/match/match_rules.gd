@@ -28,6 +28,7 @@ const Elimination := preload("res://game/match/elimination.gd")
 const BombRules := preload("res://game/match/bomb_rules.gd")
 const Playlist := preload("res://game/match/playlist.gd")
 const Authority := preload("res://game/net/authority.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 메뉴와 공개 서버의 방식(나머지는 커스텀 게임에서만 한다).
 const MODES := Playlist.MODES
 ## 기본 목표 점수. 사람이 많을수록 킬이 빨리 쌓이므로 킬로 이기는 방식은 참가자 수에 맞춘다
@@ -195,32 +196,34 @@ func score_limit() -> int:
 ## 적을 쓰러뜨렸을 때(자살과 아군 사격 제외): 팀 데스매치와 개인전은 1점, 킬 컨펌드는 그 자리에
 ## 군번줄, 건 게임은 단계를 옮긴다. cause는 총이면 빈 글자(Authority.death_info의 원인).
 func on_kill(
-	team_scores: Array, killer: Dictionary, victim: Dictionary, at: Vector3, cause := ""
+	team_scores: Array, killer: Participant, victim: Participant, at: Vector3, cause := ""
 ) -> void:
-	var team := int(killer["team"])
+	var team := killer.team
 	if mode in ["tdm", "ffa"]:
 		team_scores[team] = int(team_scores[team]) + 1
 	elif mode == "gun":
 		var tiers := GunGame.on_kill(killer, victim, cause)
 		team_scores[team] = int(tiers[0])
-		team_scores[int(victim["team"])] = int(tiers[1])
+		team_scores[victim.team] = int(tiers[1])
 		if int(tiers[0]) < GunGame.size():
-			killer["primary"] = GunGame.code(tiers[0])
+			killer.primary = GunGame.code(tiers[0])
 			Authority.arm(killer)
 	elif tags != null:
-		tags.drop(at, int(victim["team"]), killer)
+		tags.drop(at, victim.team, killer)
 
 
 ## 한 틱(판이 진행 중일 때만): 거점 점령과 군번줄 줍기. team_scores와 stats를 그 자리에서 고친다.
-func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictionary) -> void:
+func update(
+	delta: float, peers: Dictionary[int, Participant], team_scores: Array, stats: Dictionary
+) -> void:
 	_refill(peers, delta)
 	if domination != null:
 		domination.pace = float(custom.value("capture"))
 		var positions := [[], []]
 		for id: int in peers:
-			var player = peers[id]["player"]
+			var player = peers[id].player
 			if player.alive:
-				positions[int(peers[id]["team"])].append(player.global_position)
+				positions[peers[id].team].append(player.global_position)
 		var owners_before := domination.owners.duplicate()
 		domination.update(delta, positions)
 		_credit_captures(owners_before, peers)
@@ -251,7 +254,9 @@ func update(delta: float, peers: Dictionary, team_scores: Array, stats: Dictiona
 
 
 ## 라운드로 하는 방식의 한 틱. 새 라운드면 모두를 잠깐 세워 둔다.
-func _tick_round(peers: Dictionary, delta: float, team_scores: Array, stats: Dictionary) -> void:
+func _tick_round(
+	peers: Dictionary[int, Participant], delta: float, team_scores: Array, stats: Dictionary
+) -> void:
 	var before := [bomb.plants, bomb.defuses, bomb.blasts] if bomb != null else []
 	if bomb != null:
 		bomb.pace = float(custom.value("capture"))
@@ -266,21 +271,21 @@ func _tick_round(peers: Dictionary, delta: float, team_scores: Array, stats: Dic
 
 
 ## 수류탄이 다시 채워지는 규칙: 다 쓴 사람은 정한 시간마다 하나씩 돌려받는다.
-func _refill(peers: Dictionary, delta: float) -> void:
+func _refill(peers: Dictionary[int, Participant], delta: float) -> void:
 	var wait := float(custom.value("refill"))
 	if wait <= 0.0:
 		return
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var player = entry["player"]
+		var entry: Participant = peers[id]
+		var player = entry.player
 		var short: bool = player.grenades < int(custom.value("frags")) \
 			or player.flashes < int(custom.value("flashes"))
 		if not player.alive or not short:
-			entry["refill"] = 0.0
+			entry.refill = 0.0
 			continue
-		entry["refill"] = float(entry.get("refill", 0.0)) + delta
-		if float(entry["refill"]) >= wait:
-			entry["refill"] = 0.0
+		entry.refill += delta
+		if entry.refill >= wait:
+			entry.refill = 0.0
 			player.grenades = mini(player.grenades + 1, maxi(int(custom.value("frags")), player.grenades))
 			player.flashes = mini(
 				player.flashes + 1, maxi(int(custom.value("flashes")), player.flashes))
@@ -288,35 +293,35 @@ func _refill(peers: Dictionary, delta: float) -> void:
 
 ## 물결을 막으면 우리 편은 목숨을 하나씩(쉬움이면 둘씩) 돌려받고(처음 수까지), 쓰러진 사람은 바로 돌아오고, 서 있던
 ## 사람은 체력과 수류탄을 채운다.
-func _revive(peers: Dictionary) -> void:
+func _revive(peers: Dictionary[int, Participant]) -> void:
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		if int(entry["team"]) != Survival.PLAYERS:
+		var entry: Participant = peers[id]
+		if entry.team != Survival.PLAYERS:
 			continue
-		if int(entry.get("lives", -1)) >= 0:
-			entry["lives"] = mini(
-				int(entry["lives"]) + survival.lives_back(), maxi(custom.spare_lives(), 1))
-		if not entry["player"].alive:
-			entry["respawn"] = 0.0
+		if entry.lives >= 0:
+			entry.lives = mini(
+				entry.lives + survival.lives_back(), maxi(custom.spare_lives(), 1))
+		if not entry.player.alive:
+			entry.respawn = 0.0
 			continue
-		var player = entry["player"]
+		var player = entry.player
 		player.health = custom.max_health()
 		player.grenades = maxi(player.grenades, int(custom.value("frags")))
 		player.flashes = maxi(player.flashes, int(custom.value("flashes")))
 
 
 ## 거점 주인이 바뀐 순간 그 거점 안에 살아 있던 새 주인 팀 사람에게 점령 1회를 준다(점수판 CAPS).
-func _credit_captures(owners_before: Array, peers: Dictionary) -> void:
+func _credit_captures(owners_before: Array, peers: Dictionary[int, Participant]) -> void:
 	for index in owners_before.size():
 		var team := int(domination.owners[index])
 		if team == Domination.NEUTRAL or team == int(owners_before[index]):
 			continue
 		for id: int in peers:
-			var entry: Dictionary = peers[id]
-			var player = entry["player"]
-			if int(entry["team"]) == team and player.alive \
+			var entry: Participant = peers[id]
+			var player = entry.player
+			if entry.team == team and player.alive \
 					and domination.zone_at(player.global_position) == index:
-				entry["captures"] = int(entry.get("captures", 0)) + 1
+				entry.captures += 1
 
 
 func reset() -> void:
@@ -333,7 +338,7 @@ func reset() -> void:
 
 
 ## 참가자가 모두 자리를 잡은 뒤(판의 시작).
-func begin(peers: Dictionary) -> void:
+func begin(peers: Dictionary[int, Participant]) -> void:
 	if survival != null:
 		survival.begin(peers)
 	if elimination != null:
@@ -354,15 +359,15 @@ func zone_state() -> Array:
 
 
 ## 클라이언트에 보낼 폭탄 상태(폭탄전이 아니면 빈 목록).
-func bomb_status(entry: Dictionary, peers: Dictionary) -> Array:
+func bomb_status(entry: Participant, peers: Dictionary[int, Participant]) -> Array:
 	return bomb.status_for(entry, peers) if bomb != null else []
 
 
 ## 클라이언트에 보낼 군번줄 상태(킬 컨펌드가 아니면 빈 목록).
-func tag_status(entry: Dictionary) -> Array:
+func tag_status(entry: Participant) -> Array:
 	return tags.status_for(entry) if tags != null else []
 
 
 ## 클라이언트에 보낼 하드포인트 상태(하드포인트가 아니면 빈 목록).
-func hill_status(entry: Dictionary) -> Array:
+func hill_status(entry: Participant) -> Array:
 	return hardpoint.status_for(entry) if hardpoint != null else []

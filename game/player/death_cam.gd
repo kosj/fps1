@@ -11,6 +11,7 @@ extends Camera3D
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const WorldLabel := preload("res://game/ui/hud/world_label.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 쓰러지는 데 걸리는 시간(초)과 쓰러진 눈높이(발에서 m), 그때 기우는 각도(도).
 const DROP_TIME := 0.45
 const DROP_EYE := 0.55
@@ -47,7 +48,7 @@ const WORLD_MASK := 1
 
 ## 죽고 나서 지난 시간(초).
 var elapsed := 0.0
-## 이 판의 사람들(match_view가 준다. 번호 → 아바타, 또는 {"player": 몸}).
+## 이 판의 사람들(match_view가 준다. 번호 → 아바타, 또는 Participant).
 var others := {}
 
 ## 죽인 사람(global_position이 있는 것: 플레이어나 원격 아바타).
@@ -196,7 +197,7 @@ func _step_aside(base: Vector3) -> void:
 func _bodies() -> Array[Vector3]:
 	var found: Array[Vector3] = []
 	for entry in others.values():
-		var body = entry["player"] if entry is Dictionary else entry
+		var body = entry.player if entry is Participant else entry
 		if is_instance_valid(body) and body != _target and body.alive:
 			found.append(body.global_position)
 	return found

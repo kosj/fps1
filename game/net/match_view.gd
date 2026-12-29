@@ -6,6 +6,7 @@ const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
+const Participant := preload("res://game/net/participant.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const AvatarPool := preload("res://game/net/avatar_pool.gd")
@@ -584,12 +585,12 @@ func track_others(local, others: Dictionary, avatars: bool) -> void:
 				int(avatar.get_meta("team", -1)) == own_team, avatar.get("alive"),
 				int(avatar.get_meta("fired_at", 0))])
 		else:
-			var entry: Dictionary = others[id]
-			var player: Node3D = entry["player"]
+			var entry: Participant = others[id]
+			var player: Node3D = entry.player
 			if player == local:
 				continue
 			rows.append([id, player.global_position, player.rotation.y,
-				int(entry["team"]) == own_team, player.get("alive"), int(entry.get("fired_at", 0))])
+				entry.team == own_team, player.get("alive"), entry.fired_at])
 	var center: Node3D = death_view.watched_body(others, avatars)
 	if center == null:
 		center = local
