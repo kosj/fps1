@@ -7,6 +7,7 @@ const Kit := preload("res://maps/arena_kit.gd")
 const Rooms := preload("res://game/world/rooms.gd")
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Furniture := preload("res://game/world/furniture.gd")
 
 const WALLS := ["plaster"]
 const CEILING := 2.95
@@ -98,6 +99,18 @@ const SACKS := [
 	[Vector3(5.8, 0.0, 23.0), -90.0, 4], [Vector3(13.4, 0.0, 9.8), 180.0, 2],
 	[Vector3(-12.2, 0.0, 21.7), 180.0, 3], [Vector3(16.4, 0.0, 22.5), 180.0, 3],
 ]
+## 맵의 상자(maps/compound/compound.gd)를 대신하는 가구: [상자의 바닥 가운데, 크기, 무엇인지].
+const FURNITURE := [
+	[Vector3(-2.8, 0.0, 2.6), Vector3(2.0, 1.2, 2.0), "counter"],
+	[Vector3(-7.0, 0.0, 4.8), Vector3(1.4, 1.0, 1.4), "oven"],
+	[Vector3(14.4, 0.0, 17.6), Vector3(3.0, 1.2, 1.2), "counter"],
+	[Vector3(7.6, 0.0, 11.8), Vector3(2.0, 1.2, 2.0), "bunk"],
+]
+## 벽을 따라 놓은 방석: [벽면의 바닥, 바라보는 각도(도), 개수].
+const CUSHIONS := [
+	[Vector3(-0.9, 0.0, 5.8), 180.0, 4], [Vector3(12.3, 0.0, 10.2), 0.0, 4],
+	[Vector3(-7.8, 0.0, -3.4), 90.0, 4], [Vector3(1.8, 0.0, 27.2), 180.0, 2],
+]
 ## 집과 집 사이의 전선: [한쪽 끝, 다른 쪽 끝, 늘어짐]. 모두 지붕 위나 머리 위다.
 const WIRES := [
 	[Vector3(5.4, 5.3, 18.9), Vector3(-10.0, 5.0, 21.9), 0.5],
@@ -135,6 +148,13 @@ static func build(map: Node3D) -> void:
 			_shelf(work, SHELVES[index], index)
 		for row: Array in SACKS:
 			_sacks(work, row)
+		for item: Array in FURNITURE:
+			_furnish(work, turn, item)
+		for row: Array in CUSHIONS:
+			var way := Basis(Vector3.UP, turn + deg_to_rad(row[1]))
+			work.at(Transform3D(way, Basis(Vector3.UP, turn) * (row[0] as Vector3)))
+			Furniture.cushions(work, row[2], [WINE, OCHRE, INDIGO])
+		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 		for wire: Array in WIRES:
 			_wire(work, wire[0], wire[1], wire[2])
 		for spout: Array in SPOUTS:
@@ -207,6 +227,18 @@ static func _ceilings(work: Sculpt) -> void:
 			var spot: Vector3 = hole[0]
 			var at := Vector3(spot.x, 0.0, spot.z) + turn * Vector3(0.0, 0.0, -THICK * 0.5)
 			work.box(at, Vector3((hole[1] as Vector2).x, 0.036, THICK + 0.1), SILL, turn)
+
+
+static func _furnish(work: Sculpt, turn: float, item: Array) -> void:
+	work.at(Transform3D(Basis(Vector3.UP, turn), Basis(Vector3.UP, turn) * (item[0] as Vector3)))
+	match item[2]:
+		"counter":
+			Furniture.counter(work, item[1], WINE)
+		"oven":
+			Furniture.oven(work, item[1])
+		"bunk":
+			Furniture.bunk(work, item[1], [INDIGO, OCHRE])
+	work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 
 
 static func _mat(work: Sculpt, item: Array) -> void:

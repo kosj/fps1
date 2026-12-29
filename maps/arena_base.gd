@@ -14,6 +14,7 @@ extends Node3D
 ##   보여야 하는 컨테이너, 상자, 차에 쓴다. 벽과 바닥판은 돌리지 않는다.
 
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Crates := preload("res://game/world/crates.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Ambience := preload("res://game/audio/ambience.gd")
 const Kit := preload("res://maps/arena_kit.gd")
@@ -301,7 +302,7 @@ func add_box(center: Vector3, size: Vector3, kind: String, yaw := 0.0) -> void:
 	_shadows.append([center, size, yaw])
 	if kind.ends_with(UNSEEN):
 		return
-	var model := Surfaces.prop(kind, size)
+	var model := Crates.prop(kind, size, center)
 	if model != null:
 		model.position = center
 		model.rotation_degrees.y = yaw

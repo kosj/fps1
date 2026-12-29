@@ -7,10 +7,12 @@ const Props := preload("res://game/world/props.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 const ContainerMarks := preload("res://game/world/container_marks.gd")
+const Sculpt := preload("res://game/world/sculpt.gd")
 const Rooms := preload("res://game/world/rooms.gd")
 const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 const DepotRooms := preload("res://maps/depot/depot_rooms.gd")
 const Snow := preload("res://maps/outpost/outpost_snow.gd")
+const OutpostDecor := preload("res://maps/outpost/decor_outpost.gd")
 const ArenaBase := preload("res://maps/arena_base.gd")
 const Turned := preload("res://maps/turned.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
@@ -77,16 +79,67 @@ func test_layout_hash_changes_with_boxes_and_sun() -> String:
 
 ## 스텐실 한 장에 모은 칸끼리 겹치면 회사 이름 옆에 엉뚱한 조각이 함께 찍힌다.
 func test_container_stencils_do_not_overlap() -> String:
-	var names: Array = ContainerMarks.CELLS.keys()
+	var cells: Dictionary = ContainerMarks.CELLS.duplicate()
+	for row: Array in [
+		[ContainerMarks.PAIR, ContainerMarks.PAIRS, 1], [ContainerMarks.TYPE, ContainerMarks.TYPES, 1],
+		[ContainerMarks.OWNER, ContainerMarks.LOGOS, 1], [ContainerMarks.NUM, 5, 2],
+	]:
+		var first: Rect2 = row[0]
+		cells["row %s" % first] = Rect2(first.position, first.size * Vector2(row[1], row[2]))
+	var names: Array = cells.keys()
 	var sheet := Rect2(Vector2.ZERO, Image.load_from_file(
 		ProjectSettings.globalize_path(ContainerMarks.ATLAS)).get_size())
 	for index in names.size():
-		var cell: Rect2 = ContainerMarks.CELLS[names[index]]
+		var cell: Rect2 = cells[names[index]]
 		if not sheet.encloses(cell):
 			return "%s leaves the sheet" % names[index]
 		for other in range(index + 1, names.size()):
-			if cell.intersects(ContainerMarks.CELLS[names[other]]):
+			if cell.intersects(cells[names[other]]):
 				return "%s overlaps %s" % [names[index], names[other]]
+	return ""
+
+
+## 나란히 놓인 컨테이너가 같은 회사, 같은 번호이면 찍어낸 것처럼 보인다.
+func test_neighbouring_containers_carry_different_names() -> String:
+	for title: String in ["depot", "harbor", "compound", "outpost", "refinery"]:
+		var placed: Array = []
+		for box: Array in _boxes(_map(title)):
+			if not str(box[2]).begins_with("container"):
+				continue
+			var chosen := ContainerMarks.pick(box[0], placed)
+			for other: Array in placed:
+				var away: float = (box[0] as Vector3).distance_to(other[0])
+				if other[2] == chosen[2]:
+					return "%s: two containers carry the number %d" % [title, chosen[2]]
+				if other[1] == chosen[1] and away < 4.0:
+					return "%s: same company %.1f m apart at %s" % [title, away, box[0]]
+			placed.append(chosen)
+	return ""
+
+
+## 깎은 상자와 등 유리의 면이 하나라도 안을 보면 그 자리가 뚫려 보인다.
+func test_bevelled_boxes_and_lenses_face_out() -> String:
+	var center := Vector3(3.0, 1.0, -2.0)
+	var box := Sculpt.new()
+	box.bevelled(center, Vector3(2.0, 0.7, 1.5), 0.08, Color.WHITE)
+	var glass := Sculpt.new()
+	glass.lens(center, Vector3.BACK, 0.1, Color.WHITE)
+	for work: Sculpt in [box, glass]:
+		var arrays := work.arrays()
+		var spots: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var order: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for index in range(0, order.size(), 3):
+			var a := spots[order[index]]
+			var b := spots[order[index + 1]]
+			var c := spots[order[index + 2]]
+			# 고도는 시계 방향이 앞면이다.
+			var out := (c - a).cross(b - a)
+			var middle := (a + b + c) / 3.0 - center
+			if out.length() < 0.0000001:
+				continue
+			if out.dot(middle) <= 0.0 or out.dot(normals[order[index]]) <= 0.0:
+				return "a face at %s looks inwards" % middle
 	return ""
 
 
@@ -135,6 +188,36 @@ func test_compound_fittings_hang_on_walls() -> String:
 		if not back or _solid(place * Vector3(0, -0.1, 0.12), boxes, map.ARENA):
 			faults.append("%s is off its wall" % item[0])
 	map.free()
+	return "; ".join(faults)
+
+
+## 상자의 겉모습을 대신하는 가구는 그 상자와 크기가 같고, 벽에 붙인 가구는 문과 창을 막지 않는다.
+func test_furniture_stands_in_for_boxes_or_hugs_a_wall() -> String:
+	var faults: PackedStringArray = []
+	var cabin: Array = OutpostDecor.WALL_BUNKS.duplicate()
+	cabin.append(OutpostDecor.COATS)
+	for look: Array in [
+		["outpost", [OutpostDecor.BUNK, OutpostDecor.STOVE, OutpostDecor.SHELF], cabin],
+		["compound", CompoundRooms.FURNITURE, CompoundRooms.CUSHIONS],
+	]:
+		var map := _map(look[0])
+		var boxes := _boxes(map)
+		for item: Array in look[1]:
+			var middle: Vector3 = item[0] + Vector3.UP * (item[1] as Vector3).y * 0.5
+			var twin: bool = map.half_boxes.any(func(box: Array) -> bool:
+				return middle.is_equal_approx(box[0]) and (item[1] as Vector3).is_equal_approx(box[1]))
+			if not twin:
+				faults.append("%s: no box under the furniture at %s" % [look[0], item[0]])
+		for row: Array in look[2]:
+			var place := Transform3D(Basis(Vector3.UP, deg_to_rad(row[1])), row[0])
+			var side: float = {2: 0.64, 3: 0.96, 4: 1.28}[row[2]]
+			for x: float in [-side, 0.0, side]:
+				for y: float in [0.3, 1.0]:
+					if not _solid(place * Vector3(x, y, -0.1), boxes, map.ARENA):
+						faults.append("%s: a gap behind the furniture at %s" % [look[0], row[0]])
+				if _solid(place * Vector3(x, 0.3, 0.2), boxes, map.ARENA):
+					faults.append("%s: furniture stuck in a box at %s" % [look[0], row[0]])
+		map.free()
 	return "; ".join(faults)
 
 
