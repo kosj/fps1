@@ -7,6 +7,7 @@
 #include "res://game/world/shaders/world_light.gdshaderinc"
 #ifndef THIRD_PERSON
 #include "res://game/world/shaders/camo.gdshaderinc"
+#include "res://game/world/shaders/held.gdshaderinc"
 #endif
 
 uniform sampler2D albedo_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -30,6 +31,9 @@ void vertex() {
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	model_position = VERTEX;
 	model_normal = NORMAL;
+#ifndef THIRD_PERSON
+	Z_CLIP_SCALE = HELD_DEPTH;
+#endif
 }
 
 void fragment() {

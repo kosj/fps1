@@ -8,6 +8,7 @@ extends Node3D
 
 const Spring := preload("res://game/core/spring.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
 const CylinderRig := preload("res://game/weapons/cylinder_rig.gd")
 const ThrowRig := preload("res://game/weapons/throw_rig.gd")
@@ -451,6 +452,8 @@ func _build_placeholder_rifle() -> void:
 	var polymer := StandardMaterial3D.new()
 	polymer.albedo_color = Color(0.22, 0.23, 0.2)
 	polymer.roughness = 0.8
+	HeldDepth.apply(metal)
+	HeldDepth.apply(polymer)
 
 	_add_part(Vector3(0.0, 0.0, -0.15), Vector3(0.06, 0.09, 0.5), metal, _placeholder)
 	_add_part(Vector3(0.0, 0.01, -0.55), Vector3(0.025, 0.025, 0.3), metal, _placeholder)
@@ -511,6 +514,7 @@ func _build_hand_shell() -> Node3D:
 		material.albedo_color = part[3]
 		material.metallic = part[4]
 		material.roughness = 0.45
+		HeldDepth.apply(material)
 		tube.material = material
 		var placed := MeshInstance3D.new()
 		placed.mesh = tube
@@ -535,8 +539,13 @@ func _aim_arm(arm: Node3D, elbow: Vector3, hand: Vector3, roll_deg: float) -> vo
 func _build_muzzle_flash() -> void:
 	_muzzle_mesh = Effects.muzzle_flash()
 	_muzzle_mesh.position = MUZZLE_POSITION
+	# 남의 총구 화염과 함께 쓰는 재질이라, 깊이를 누를 내 것은 따로 만든다.
+	var glare := (_muzzle_mesh as MeshInstance3D).material_override.duplicate() as Material
+	HeldDepth.apply(glare)
+	(_muzzle_mesh as MeshInstance3D).material_override = glare
 	add_child(_muzzle_mesh)
 	_shells = Effects.shell_ejector()
+	HeldDepth.apply((_shells.mesh as PrimitiveMesh).material)
 	_shells.position = EJECT_PORT
 	add_child(_shells)
 

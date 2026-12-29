@@ -4,6 +4,7 @@
 // COLOR.r 가림(자세마다 다르다), COLOR.g 부위(0 소매, 0.2 끝단, 0.4 장갑, 0.6 조임끈), COLOR.b 얼룩무늬의 자리.
 
 #include "res://game/world/shaders/world_light.gdshaderinc"
+#include "res://game/world/shaders/held.gdshaderinc"
 
 uniform sampler2D skin : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D relief : filter_linear_mipmap_anisotropic, repeat_disable, hint_default_white;
@@ -25,6 +26,7 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(mat3(MODEL_MATRIX) * NORMAL);
 	baked = COLOR.rgb;
+	Z_CLIP_SCALE = HELD_DEPTH;
 }
 
 // 높이가 0을 넘는 곳이 1. 경계는 화면의 화소 하나 폭이다.

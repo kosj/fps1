@@ -12,6 +12,7 @@ extends RefCounted
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
 const PARTS := preload("res://game/weapons/models/attachments.glb")
 ## 무기 번호별 조준경 자리: [레일 윗면 높이, 조준경 가운데의 z]. 가늠자 바로 앞(눈 쪽)에 둬서
 ## 정조준했을 때 창이 넉넉히 보이게 한다. 저격총은 붙박이 조준경이다.
@@ -194,5 +195,7 @@ static func _material(kind: String) -> Material:
 	made.shader = LENS
 	made.set_shader_parameter("dot_deg", 0.0 if kind == "glass" else DOT_DEG)
 	made.set_shader_parameter("ring_deg", RING_DEG if kind == "holo" else 0.0)
+	if kind != "glass":
+		HeldDepth.apply(made)
 	_materials[kind] = made
 	return made

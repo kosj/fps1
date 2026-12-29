@@ -3,6 +3,7 @@ extends Node3D
 ## 뛰거나 쏘면 흔들린다. 고른 장식은 모든 총에 함께 쓴다(설정 loadout/charm).
 ## 장식 하나는 줄까지 메시 하나, 재질은 모두가 하나를 함께 쓴다(그리기 한 번). 색은 꼭짓점에 넣는다.
 
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
 const Progression := preload("res://game/core/progression.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Spring := preload("res://game/core/spring.gd")
@@ -269,6 +270,7 @@ static func _shared_material() -> StandardMaterial3D:
 		_material.vertex_color_is_srgb = true
 		_material.metallic = 0.35
 		_material.roughness = 0.38
+		HeldDepth.apply(_material)
 	return _material
 
 
