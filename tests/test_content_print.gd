@@ -11,8 +11,8 @@ const Attachments := preload("res://game/weapons/attachments.gd")
 const Catalog := preload("res://maps/catalog.gd")
 ## 지금 VERSION에서 정해진 입력으로 계산한 이동과 피해의 지문. 아래 테스트가 실패하면 net_protocol.gd의
 ## VERSION을 올리고 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 9
-const TRACE := 3163222687
+const VERSION := 10
+const TRACE := 2529207725
 
 
 func test_changing_how_things_are_computed_needs_a_new_version() -> String:

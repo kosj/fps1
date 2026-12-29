@@ -3,7 +3,7 @@ extends RefCounted
 
 ## 서버와 클라이언트가 주고받는 형식의 번호. RPC, 스냅샷, 상태 칸, 규칙 코드의 뜻이 바뀌면 올린다.
 ## 접속할 때 서로 확인해, 다르면 새로 고치라고 알린다(tests/test_wire.gd가 형식이 바뀐 것을 알아챈다).
-const VERSION := 9
+const VERSION := 10
 const DEFAULT_PORT := 7777
 const TICK_RATE := 60
 ## 서버가 스냅샷을 보내는 간격(틱). 2틱이면 초당 30회.

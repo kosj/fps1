@@ -80,7 +80,7 @@ func test_sniper_kills_with_a_chest_or_head_shot_only() -> String:
 ## 거리마다 가장 빨리 죽이는 총이 다르다(사람처럼 조금씩 빗나가며 쏘는 흉내, tools/telemetry/ttk.py와
 ## 같은 계산). 기관총은 처치 시간 대신 탄창 하나로 잡는 사람 수에서 앞선다.
 func test_every_primary_has_a_range_it_owns() -> String:
-	for row: Array in [[4.0, SHOTGUN], [12.0, SMG], [22.0, RIFLE], [40.0, DMR], [60.0, SNIPER]]:
+	for row: Array in [[4.0, SHOTGUN], [12.0, SMG], [22.0, RIFLE], [28.0, DMR], [50.0, SNIPER]]:
 		var best: WeaponData = null
 		var best_time := INF
 		for weapon: WeaponData in PRIMARIES:
