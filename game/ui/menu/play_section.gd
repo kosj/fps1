@@ -2,7 +2,7 @@ extends VBoxContainer
 ## 시작 화면의 PLAY 판: 경기 방식 카드, 맵 카드(사진 위에 이름), 아래에 봇 수와 난이도, START MATCH.
 ## 카드 부분만 스크롤되고 START MATCH는 언제나 화면에 보인다. 고른 값은 설정에 저장해 다음에 그대로 보인다.
 ## 사격장(PRACTICE)은 넓은 화면에서는 경기 방식 줄의 오른쪽 끝에, 휴대폰에서는 START MATCH 옆에 있다.
-## 규칙이 따로 필요한 방식(생존, 감염, 섬멸)은 기본 여섯 가지 아래에 한 줄로 있다(MORE).
+## 나머지 방식(폭탄전, 생존, 감염, 섬멸)은 기본 여섯 가지 아래에 이름만 한 줄로 있고(MORE), 고르면 맨 윗줄에 설명이 나온다.
 ## 처음 하는 사람에게는 사격장을 한 번 권한다(offer). 제목 줄이 있는 화면에서는 시작 화면이 그 줄에 놓아
 ## 맵 카드가 밀려나지 않는다.
 
@@ -32,13 +32,17 @@ const MODES := [
 	["hp", "HARDPOINT", "bullseye", "Hold the moving zone. First to %d", "Moving zone to %d"],
 	["ffa", "FREE-FOR-ALL", "person-rifle", "No teams. First to %d kills", "No teams, %d kills"],
 	["gun", "GUN GAME", "ranking-star", "Every kill, a new weapon. %d tiers", "%d weapon tiers"],
-	["bomb", "SEARCH & DESTROY", "bomb", "Plant or defuse. First to %d rounds", "Bomb, %d rounds"],
 ]
-## 규칙이 따로 필요한 방식. 칸이 낮아 짧은 설명만 있다.
+## 나머지 방식.
 const MORE := [
-	["surv", "SURVIVAL", "shield-halved", "Hold out for 10 waves", "Hold out for 10 waves"],
-	["inf", "INFECTED", "person-running", "The fallen turn on you", "The fallen turn on you"],
-	["elim", "ELIMINATION", "users", "One life per round", "One life per round"],
+	["bomb", "SEARCH & DESTROY", "bomb", "Plant the bomb or stop it. One life a round, first to %d",
+		"Bomb, %d rounds"],
+	["surv", "SURVIVAL", "shield-halved", "Hold out for 10 waves with your team",
+		"Hold out for 10 waves"],
+	["inf", "INFECTED", "person-running", "The infected turn everyone they catch",
+		"The fallen turn on you"],
+	["elim", "ELIMINATION", "users", "One life per round. Wipe out the other team",
+		"One life per round"],
 ]
 ## 맵 카드의 한 줄 소개.
 const MAP_NOTES := {
@@ -47,6 +51,8 @@ const MAP_NOTES := {
 	"refinery": "Evening tanks and pipes",
 }
 const THUMBS := "res://game/ui/maps/%s.jpg"
+## 도움말에 적을 목표 점수의 사람 수.
+const DEFAULT_PEOPLE := 10
 ## 사격장을 권했는지.
 const OFFERED := "menu/range_offered"
 
@@ -62,6 +68,8 @@ var _difficulty := Settings.difficulty()
 var _teams: TeamPicture
 ## 방식 -> [설명 글자, 목표 점수가 들어갈 문구].
 var _goals := {}
+## 고른 방식의 설명(낮은 화면에는 없다).
+var _told: Label
 var _short := false
 var _squat := false
 var _room := 0.0
@@ -88,13 +96,14 @@ func _init(canvas: Vector2, room: float) -> void:
 	# 휴대폰을 UI 크기 1로 쓰면 넓지만 단추가 커서 높이가 모자란다.
 	_squat = not _short and _room >= 700.0 and UiScreen.tap(0.0) > 0.0
 	var more := _more_grid()
-	if not _short:
+	# 낮거나 좁은 화면에서는 맵이 먼저 보여야 하므로 맨 아래로 간다.
+	var last := _short or _room < 700.0
+	if not last:
 		cards.add_child(more)
-		if not _squat:
-			cards.add_child(UiStyle.caption("Map"))
+	if not _short and not _squat:
+		cards.add_child(UiStyle.caption("Map"))
 	cards.add_child(_map_grid())
-	# 낮은 화면에서는 맵이 먼저 보여야 하므로 맨 아래로 간다.
-	if _short:
+	if last:
 		cards.add_child(more)
 	add_child(_inset(_footer()))
 	_show_teams()
@@ -189,43 +198,43 @@ func _mode_grid() -> Control:
 	return grid
 
 
-## 나머지 방식 한 줄. 좁은 화면에서는 이름만 있다.
+## 나머지 방식 한 줄.
 func _more_grid() -> Control:
-	var grid := _grid(3)
+	var grid := _grid(4 if _room >= (860.0 if _short else 700.0) else 2)
 	var saved := str(Settings.read(Settings.GAME_MODE, "tdm"))
 	for mode: Array in MORE:
 		grid.add_child(_mode_card(mode, mode[0] == saved, true))
 	return grid
 
 
-## 방식 카드. slim이면 한 줄짜리다: 넓은 화면은 이름 옆에 설명, 좁은 화면은 이름만.
+## 방식 카드. slim이면 이름만 있는 한 줄짜리다. 낮은 화면은 설명이 나올 윗줄이 없어 짧은 설명을 붙인다.
 func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	var card := MenuKit.card_toggle(_modes, mode[0], on)
 	card.custom_minimum_size.y = UiScreen.tap(36.0 if slim else (50.0 if _short else 58.0))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var narrow := _room < 480.0
 	var little := _short or slim
-	var tight := slim and _room < 700.0 and not _short
-	var row := UiStyle.row(6 if tight else (9 if _short else 12))
-	MenuKit.fill(card, row, 8 if tight else 10, 4 if _short else 6)
+	var named := slim and not _short
+	var row := UiStyle.row(6 if named else (9 if _short else 12))
+	MenuKit.fill(card, row, 8 if named else 10, 4 if _short else 6)
 	var icon := UiStyle.icon(mode[2], UiStyle.SIZE_M if little else UiStyle.SIZE_L + 4, UiStyle.ACCENT)
-	icon.custom_minimum_size.x = 22.0 if _short or tight else 30.0
+	icon.custom_minimum_size.x = 22.0 if _short or named else 30.0
 	row.add_child(icon)
-	var text: BoxContainer = UiStyle.row(10) if slim and not _short else UiStyle.column(0)
-	if text.vertical:
-		text.alignment = BoxContainer.ALIGNMENT_CENTER
+	var text := UiStyle.column(0)
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text)
 	var small := _short or narrow or slim
 	var title := UiStyle.label(mode[1], UiStyle.SIZE_S if small else UiStyle.SIZE_M + 1,
 		Color.WHITE, UiStyle.display_font())
-	text.add_child(title if slim and not _short else MenuKit.trimmed(title))
-	if tight:
+	text.add_child(MenuKit.trimmed(title))
+	if named:
+		card.tooltip_text = _about(mode, DEFAULT_PEOPLE)
 		return card
 	# 낮거나 좁으면 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
 	var said: String = mode[4] if _short or narrow else mode[3]
 	var about := MenuKit.note(said, UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
-	if not slim:
+	if said.contains("%d"):
 		_goals[mode[0]] = [about, said]
 	text.add_child(MenuKit.trimmed(about) if little else about)
 	if little:
@@ -305,9 +314,12 @@ func _range_on_top() -> bool:
 func _mode_line() -> Control:
 	var line := UiStyle.row(8)
 	var title := UiStyle.caption("Game mode")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_END
 	line.add_child(title)
+	_told = MenuKit.trimmed(MenuKit.note("", UiStyle.ACCENT, UiStyle.SIZE_S))
+	_told.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_told.size_flags_vertical = Control.SIZE_SHRINK_END
+	line.add_child(_told)
 	if _range_on_top():
 		range_button.visible = offer == null
 		line.add_child(range_button)
@@ -397,3 +409,13 @@ func _show_teams() -> void:
 	for mode: String in _goals:
 		(_goals[mode][0] as Label).text = str(_goals[mode][1]) % MatchRules.score_limit_for(
 			mode, total)
+	if _told != null:
+		var extra := MORE.filter(func(mode: Array) -> bool: return mode[0] == mode_now)
+		_told.text = _about(extra[0], total) if not extra.is_empty() else ""
+
+
+## 방식의 설명. 사람 수에 따라 달라지는 목표 점수를 채운다.
+static func _about(mode: Array, people: int) -> String:
+	if not str(mode[3]).contains("%d"):
+		return mode[3]
+	return str(mode[3]) % MatchRules.score_limit_for(mode[0], people)
