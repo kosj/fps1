@@ -14,9 +14,9 @@ extends RefCounted
 ##   사람들이 투표로 다른 판을 고르면(next_vote.gd) 그 판만 그렇게 하고 차례는 그대로 간다.
 ## - 커스텀 게임에서만: 생존(surv, game/match/survival.gd), 감염(inf, game/match/infection.gd: 쓰러진
 ##   생존자가 감염자 팀으로 넘어간다), 섬멸전(elim, game/match/elimination.gd: 라운드마다 목숨 하나).
-## 거점을 두고 싸우는 두 방식(dom, hp)에서 크게 뒤진 팀은 조금 돕는다(behind): 빨리 되살아나고, 봇이 한 명 더
-## 공격하며(bot_orders.gd), 앞선 팀은 가진 거점 곁에서 나오는 이득을 잃는다(spawn_picker.gd). 체력과 피해는
-## 건드리지 않는다. 사람이 섞인 판에서도 똑같다.
+## 하드포인트에서 크게 뒤진 팀은 조금 돕는다(behind): 빨리 되살아나고, 봇이 한 명 더 공격하며(bot_orders.gd),
+## 앞선 팀은 열린 거점 곁에서 나오는 이득을 잃는다(spawn_picker.gd). 체력과 피해는 건드리지 않는다. 사람이
+## 섞인 판에서도 똑같다. 점령전에서는 스무 판을 재어 보니 나아지지 않아 넣지 않았다.
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)의 세션이 쓴다.
 
 const Catalog := preload("res://maps/catalog.gd")
@@ -69,7 +69,7 @@ var rotating := false
 ## 목표 점수를 정할 때의 참가자 수. 판을 시작할 때 센다(판 도중에 목표가 바뀌지 않게).
 var players := 6
 var match_index := 0
-## 거점을 두고 싸우는 방식에서 크게 뒤진 팀. 없으면 NOBODY.
+## 하드포인트에서 크게 뒤진 팀. 없으면 NOBODY.
 var behind := NOBODY
 ## 세션이 읽고 끈다: 팀이 바뀐 사람이 있는지(몸의 색을 다시 칠한다)와, 모두를 세워 둘 시간(초).
 var teams_changed := false
@@ -250,7 +250,7 @@ func update(
 		hardpoint.tick(peers, delta, team_scores)
 		stats["hill_time"] = int(_hill_before + hardpoint.held_time)
 		stats["hill_activations"] = hardpoint.activations
-	if domination != null or hardpoint != null:
+	if hardpoint != null:
 		behind = _far_behind(team_scores)
 	if infection != null:
 		teams_changed = infection.tick(peers, delta, team_scores) or teams_changed
