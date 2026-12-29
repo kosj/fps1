@@ -85,7 +85,7 @@ func _mark_shown() -> bool:
 
 
 func _kill(id: int) -> void:
-	var team := _peers()[id].team
+	var team: int = _peers()[id].team
 	for other: int in _peers():
 		if _peers()[other].team != team:
 			(_game.get("_combat") as Object).call("apply_damage", other, id, 5000.0, false, Vector3.ZERO)
