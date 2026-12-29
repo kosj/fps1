@@ -8,7 +8,7 @@ render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 uniform sampler2D grunge : filter_linear_mipmap, repeat_enable;
 
 void fragment() {
-	float broad = texture(grunge, UV * vec2(1.0, 0.35)).r;
-	float fine = texture(grunge, UV * vec2(4.3, 1.1) + broad * 0.06).g;
-	ALBEDO = painted_color(COLOR.rgb * (0.80 + 0.22 * broad + 0.20 * fine));
+	float broad = texture(grunge, vec2(UV.x + UV.y * 0.35, UV.y) * vec2(0.55, 0.8)).r;
+	float fine = texture(grunge, vec2(UV.x - UV.y * 0.5, UV.y) * vec2(2.3, 2.6)).g;
+	ALBEDO = painted_color(COLOR.rgb * (0.83 + 0.16 * broad + 0.18 * fine));
 }

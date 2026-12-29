@@ -295,6 +295,9 @@ UI 확인: `xvfb-run godot --rendering-driver opengl3 --resolution 1280x720 res:
   빛 굽기가 모두 따라갑니다. 컨테이너, 상자, 차에만 쓰고, 차처럼 꾸밈 스크립트가 그리는 것은 거기 각도도 같이 고칩니다.
 - 이름이 `_unseen`으로 끝나는 상자는 충돌만 있고 보이지 않습니다. 트럭, 화차, 바위처럼 상자가 아닌 것의 모습은 꾸밈 스크립트가 그립니다.
 - 기계 상자의 패널, 홀로 선 담의 기둥과 갓돌, 계단의 옆판은 `game/world/fittings.gd`가 모든 맵에 저절로 붙입니다.
+- 움직이는 것은 정점 셰이더로만 움직입니다. 깃발, 차양, 갈고리, 야자수, 새는 `game/world/breeze.gd`, 연기와 불은 `game/world/plumes.gd`,
+  눈발과 먼지는 `game/world/drift.gd`이고 맵마다 저마다 그리기 호출 한 번입니다. 저사양 그래픽에서는 눈이 줄고 먼지가 없습니다.
+- 방 안의 가구는 `game/world/furniture.gd`입니다. 이미 선 상자의 겉모습을 대신하거나(`PAINTS`에서 그 상자를 `""`로 감춤) 벽에서 25 cm 안에 붙입니다.
 - 경기장 벽 너머의 집, 창고, 나무는 `maps/outskirts.gd`에 종류와 개수만 적습니다(종류마다 그리기 호출 한 번).
 - `map_check`의 `decor:` 줄은 벽에 묻히거나 허공에 뜬 소품과 자국을 자리까지 알려 줍니다.
 - 랜드마크: Depot 노란 갠트리 크레인과 화물 열차, Compound 첨탑과 급수탑, Outpost 무전탑과 바위 턱, Harbor 카페리와 관제탑, Refinery 쌍둥이 증류탑과 배수로.
