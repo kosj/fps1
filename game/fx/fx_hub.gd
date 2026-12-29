@@ -19,6 +19,8 @@ const FLASH := 0
 const FLASH_SIDE := 4
 const SMOKE := 8
 const FIRE := 16
+## 폭발의 마지막 장면: 구멍 난 재. 바닥에 깔면 터진 자리의 옅은 테두리가 된다.
+const CINDER := 23
 const SPARK := 24
 const EMBER := 25
 const CHUNK := 26
