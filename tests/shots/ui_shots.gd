@@ -12,8 +12,8 @@ extends Node
 ## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭. 긴 탭은 _end도), loadout,
 ## loadout_kit(장비와 킬스트릭), loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
 ## 경기: start(CLICK TO PLAY), hud, calls(팀 신호), call_wheel(말 바퀴), hud_<색>(색 조합마다),
-## ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
-## death_follow(1초 뒤), scoreboard, pause, result.
+## ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike,
+## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
 ## 화면 하나하나의 배치 검사는 tests/ui/ui_check.tscn이 한다. 여기서는 실제 경기 위에 얹힌 모습을 본다.
 ## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
 ## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).

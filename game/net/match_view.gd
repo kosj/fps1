@@ -675,7 +675,7 @@ func show_tags(parent: Node, hud, data: Array) -> void:
 		if _kill_confirmed:
 			_kill_confirmed = false
 			_tag_counts = [-1, -1]
-			clear_tags()
+			_clear_tags()
 			if hud != null and hud.minimap != null:
 				hud.minimap.set_tags([])
 		return
@@ -709,7 +709,7 @@ func show_tags(parent: Node, hud, data: Array) -> void:
 	_tag_counts = counts
 
 
-func clear_tags() -> void:
+func _clear_tags() -> void:
 	for marker: Node in _tag_markers.values():
 		marker.queue_free()
 	_tag_markers.clear()

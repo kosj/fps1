@@ -300,8 +300,9 @@ func test_bots_go_to_the_site_you_ping() -> String:
 	views[1000].order = BotView.Order.USE
 	views[1001].order = BotView.Order.USE
 	orders.calls.reset()
-	return "" if orders.hear(peers, views, rules, 0, [1, TeamCalls.Kind.FOLLOW, "Kim", "", Vector3.ZERO],
-		2.0) == 0 else "a call pulled the planter off the bomb"
+	var follow := [1, TeamCalls.Kind.FOLLOW, "Kim", "", Vector3.ZERO]
+	return "" if orders.hear(peers, views, rules, 0, follow, 2.0) == 0 \
+		else "a call pulled the planter off the bomb"
 
 
 ## 봇은 자리에 서면 장전 키를 놓지 않고 가만히 있는다.

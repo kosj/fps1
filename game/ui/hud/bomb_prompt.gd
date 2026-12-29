@@ -1,6 +1,7 @@
 extends PanelContainer
 ## 폭탄전의 안내: 자리에 서면 "[R] HOLD TO PLANT", 누르고 있으면 PLANTING과 채워지는 막대. 우리 편이 하고
-## 있으면 그것도 알린다. 터치 화면에서는 재장전 단추가 PLANT/DEFUSE로 바뀐다(job, touch_controls.gd). 화면 가운데 아래에 스스로 자리를 잡는다. 언제 보일지는 bomb_view.gd가 정한다.
+## 있으면 그것도 알린다. 터치 화면에서는 재장전 단추가 PLANT/DEFUSE로 바뀐다(job, touch_controls.gd).
+## 화면 가운데 아래에 스스로 자리를 잡는다. 언제 보일지는 bomb_view.gd가 정한다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
