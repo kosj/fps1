@@ -20,7 +20,7 @@ const ACTIONS := {
 	"jump": [Vector2(75.0, 265.0), 44.0], "crouch": [Vector2(225.0, 205.0), 42.0],
 	"reload": [Vector2(350.0, 58.0), 38.0], "weapon": [Vector2(178.0, 300.0), 38.0],
 	"grenade": [Vector2(320.0, 158.0), 38.0], "tactical": [Vector2(405.0, 132.0), 34.0],
-	"melee": [Vector2(300.0, 262.0), 36.0],
+	"melee": [Vector2(300.0, 262.0), 36.0], "ping": [Vector2(100.0, 353.0), 32.0],
 }
 ## 세로로 든 화면: 두 엄지가 가까우므로 오른쪽 절반에 위아래로 길게 놓는다.
 const ACTIONS_TALL := {
@@ -28,7 +28,7 @@ const ACTIONS_TALL := {
 	"jump": [Vector2(62.0, 356.0), 42.0], "crouch": [Vector2(214.0, 288.0), 40.0],
 	"reload": [Vector2(160.0, 106.0), 36.0], "weapon": [Vector2(160.0, 380.0), 36.0],
 	"grenade": [Vector2(62.0, 112.0), 36.0], "tactical": [Vector2(248.0, 92.0), 33.0],
-	"melee": [Vector2(256.0, 382.0), 34.0],
+	"melee": [Vector2(256.0, 382.0), 34.0], "ping": [Vector2(62.0, 447.0), 32.0],
 }
 ## 위쪽 줄: 이름 -> 오른쪽 끝에서의 순서.
 const TOP := {"pause": 0, "score": 1, "streak_3": 2, "streak_2": 3, "streak_1": 4}

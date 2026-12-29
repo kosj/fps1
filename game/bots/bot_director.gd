@@ -188,6 +188,11 @@ func tick(peers: Dictionary[int, Participant], rules, grenades, streaks, delta: 
 		orders.update(peers, _views, rules, _now, turn, ORDER_TURNS)
 
 
+## 사람이 팀에 보낸 신호(net/team_radio.gd). 대답할 봇의 번호를 돌려준다(없으면 0).
+func hear_call(peers: Dictionary[int, Participant], rules, team: int, call: Array) -> int:
+	return orders.hear(peers, _views, rules, team, call, _now)
+
+
 ## 살아 있는 봇의 이번 틱 입력.
 func command(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
 	_busy = true

@@ -47,6 +47,7 @@ const SUITES := {
 	"next_match": preload("res://tests/test_next_match.gd"),
 	"wire": preload("res://tests/test_wire.gd"),
 	"server_door": preload("res://tests/test_server_door.gd"),
+	"calls": preload("res://tests/test_calls.gd"),
 	"status_desk": preload("res://tests/test_status_desk.gd"),
 	"seats": preload("res://tests/test_seats.gd"),
 	"shape_batch": preload("res://tests/test_shape_batch.gd"),

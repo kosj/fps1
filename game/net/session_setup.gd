@@ -2,6 +2,7 @@ extends RefCounted
 ## 세션을 시작할 때 한 번 하는 일 가운데 세션의 상태와 무관한 것: 창과 프레임 관리, 고른 총, 경험치와 아나운서.
 
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const TeamRadio := preload("res://game/net/team_radio.gd")
 const FrameGovernor := preload("res://game/core/frame_governor.gd")
 const Options := preload("res://game/core/options.gd")
 const Settings := preload("res://game/core/settings.gd")
@@ -12,7 +13,7 @@ const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 
 
-## 창의 크기에 화면 배율을 맞추고, 기기가 벅차하면 strained를 부르게 한다. 총 모델도 미리 읽어 둔다.
+## 팀 신호(team_radio.gd)를 붙이고, 창의 크기에 화면 배율을 맞추고, 기기가 벅차하면 strained를 부르게 한다. 총 모델도 미리 읽어 둔다.
 static func open(session: Node, strained: Callable) -> void:
 	var window := session.get_tree().root
 	Settings.apply_ui_scale(window)
@@ -23,6 +24,8 @@ static func open(session: Node, strained: Callable) -> void:
 	var governor := FrameGovernor.new()
 	governor.strained.connect(strained)
 	session.add_child(governor)
+	# 서버와 클라이언트에서 같은 이름으로 같은 자리에 있어야 RPC가 통한다.
+	session.add_child(TeamRadio.new())
 	if DisplayServer.get_name() != "headless":
 		GunModels.warm_up(Armory.WEAPONS.map(func(gun: Resource) -> String: return gun.model_path))
 

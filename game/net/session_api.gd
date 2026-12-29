@@ -44,6 +44,7 @@ var stats := {
 	"hill_time": 0,
 	"plants": 0,
 	"defuses": 0,
+	"calls": 0,
 }
 ## 서버가 벅차서 줄인 봇의 수(net_server.gd).
 var fewer_bots := 0
@@ -54,6 +55,11 @@ var fewer_bots := 0
 
 func peers() -> Dictionary[int, Participant]:
 	return {}
+
+
+## 이 화면의 사람(game/player/player.gd). 서버와 관전에서는 null.
+func local_player():
+	return null
 
 
 func add_participant(_id: int, _kind: String) -> Participant:

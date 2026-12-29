@@ -12,6 +12,7 @@
 #   door        버전이나 내용이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
 #   status      들어가기 전에 묻는다: 사람과 봇의 수, 방식, 맵, 응답 시간. 답할 줄 모르는 옛 서버도 준비된 것으로 본다
 #   wake        자고 있던 서버가 깨어나는 동안 봇과 놀다가, 준비됐다는 알림을 보고 JOIN ONLINE으로 들어간다
+#   calls       팀 신호: 우리 편만 듣고, 쏟아부으면 끊기고, 듣지 않겠다고 한 사람에게는 가지 않는다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
 #   gear        고른 장비(점착 폭탄, 연막탄)를 서버가 던지고, 연기는 늦게 들어온 사람에게도 보인다
@@ -45,9 +46,10 @@ launch() {
 # 프로세스마다 내용 지문을 셈하면(CPU 1초쯤) 시작이 겹쳐 느려지므로 정해 준다. 셈하는 것은 door가 본다.
 server() { launch server --server --port="$PORT" --print=test "$@"; sleep "${WARM:-3}"; }
 client() { launch "$1" --connect="127.0.0.1:$PORT" --print=test "${@:2}"; }
-# 그 프로세스의 기록에 글이 나올 때까지(길어야 30초) 기다린다. 바쁜 컴퓨터에서는 시작이 몇 초씩 늦는다.
+# 그 프로세스의 기록에 글이 나올 때까지(길어야 30초, 셋째 인자는 0.25초의 수) 기다린다. 바쁜 컴퓨터에서는 시작이
+# 몇 초씩 늦는다.
 until_said() {
-  for _ in $(seq 120); do
+  for _ in $(seq "${3:-120}"); do
     grep -q "$2" "$OUT/$1.log" 2>/dev/null && return
     sleep 0.25
   done
@@ -212,6 +214,38 @@ wake)
   server --map=harbor --mode=dom --bots=3 --exit-after=35 --expect-players=4
   until_said waiter "WAKE joined"
   verify() { grep "WAKE" "$OUT/waiter.log"; grep -q "WAKE joined" "$OUT/waiter.log" || problem "never got in"; }
+  finish ;;
+
+calls)
+  # 넷이 차례로 들어와 둘씩 편이 된다: 부르는 사람, 적, 듣지 않겠다는 우리 편, 적. 우리 편은 첫 신호만 듣고, 적은
+  # 아무것도 듣지 못한다. 부른 사람은 자기 신호를 되돌려 받는데, 3초 동안 쏟아부어도 몇 개만 나간다.
+  call() {
+    timeout 290 "$GODOT" --headless --script res://tests/net/call_team.gd -- --connect="127.0.0.1:$PORT" \
+      --print=test --map=$MAP --bot=idle --role="$2" > "$OUT/$1.log" 2>&1 &
+    WAITING+=($!)
+    NAMES+=("$1")
+    until_said server "joined ($3 players)" 240
+  }
+  LIMIT=290
+  server $FLAT --mode=tdm --bots=0
+  call caller caller 1
+  call foe listen 2
+  call friend mute 3
+  call second listen 4
+  # 넷은 볼 것을 다 보면 스스로 나간다. 서버는 그다음에 멈춘다.
+  for name in caller foe friend second; do until_said "$name" "^CALL .* done" 240; done
+  kill "${WAITING[0]}"
+  unset "WAITING[0]"
+  verify() {
+    local own friend
+    grep -h "^CALL" "$OUT"/*.log
+    own=$(grep -c "^CALL caller heard" "$OUT/caller.log")
+    friend=$(grep -c "^CALL mute heard" "$OUT/friend.log")
+    grep -q "^CALL mute heard number 1: kind 6 from" "$OUT/friend.log" || problem "the teammate heard nothing"
+    [ "$friend" = 1 ] || problem "someone muted was heard $friend times"
+    { [ "$own" -ge 3 ] && [ "$own" -le 7 ]; } || problem "a flood of calls got through $own times"
+    grep -q "^CALL listen heard" "$OUT/foe.log" "$OUT/second.log" && problem "the enemy team heard a call"
+  }
   finish ;;
 
 custom)

@@ -10,6 +10,7 @@ extends RefCounted
 ## - 폭탄전: 이 스크립트를 잇는 bomb_orders.gd가 나눈다.
 ## 자리만 정한다. 싸우고 숨는 것은 봇이 스스로 판단한다(combat_bot.gd).
 
+const BotCalls := preload("res://game/bots/bot_calls.gd")
 const BotRoam := preload("res://game/bots/bot_roam.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
@@ -33,6 +34,8 @@ const PERCH_TURN := 26.0
 const PERCH_TIME := 11.0
 
 var roam := BotRoam.new()
+## 사람의 팀 신호를 듣고 맡은 일. 다른 일보다 먼저 한다.
+var calls := BotCalls.new()
 
 var _cover: CoverMap
 ## 봇 id -> [맡은 일(글자), 거점이나 군번줄 번호]. 일을 자꾸 바꾸지 않게 기억한다.
@@ -49,6 +52,7 @@ func use_map(map: Node3D, cover: CoverMap) -> void:
 
 
 func reset() -> void:
+	calls.reset()
 	_jobs.clear()
 	_forts.clear()
 	roam.reset()
@@ -56,7 +60,28 @@ func reset() -> void:
 
 ## 다시 태어난 봇은 하던 일을 잊는다.
 func drop(id: int) -> void:
+	calls.finish(id)
 	_jobs.erase(id)
+
+
+## 사람이 팀에 신호를 보냈다(team_calls.gd). 들은 봇의 번호를 돌려준다(없으면 0).
+func hear(
+	peers: Dictionary[int, Participant], views: Dictionary, _rules, team: int, call: Array,
+	now: float
+) -> int:
+	return calls.hear(peers, views, team, call, now)
+
+
+## 신호를 듣고 맡은 일이 있으면 그 일을 시킨다.
+func _answer(
+	peers: Dictionary[int, Participant], views: Dictionary, id: int, now: float
+) -> bool:
+	var task := calls.task(peers, id, now)
+	if task.is_empty():
+		return false
+	_job(id, "call", 0)
+	_give(peers, views, id, task[0], task[1], task[2], true)
+	return true
 
 
 func spotted(team: int, _enemy: int, at: Vector3, now: float) -> void:
@@ -71,7 +96,7 @@ func update(
 	for id: int in views:
 		if peers.has(id) and peers[id].player.alive:
 			var team := peers[id].team
-			if posmod(team, turns) != turn:
+			if posmod(team, turns) != turn or _answer(peers, views, id, now):
 				continue
 			if not teams.has(team):
 				teams[team] = []
@@ -85,7 +110,9 @@ func next(
 	peers: Dictionary[int, Participant], views: Dictionary, id: int, rules, now: float
 ) -> void:
 	var job: Array = _jobs.get(id, ["roam", 0])
-	if str(job[0]) == "roam":
+	if calls.is_busy(id, now) and calls.arrived(id, views[id].order):
+		peers[id].bot.done = false
+	elif str(job[0]) == "roam":
 		_roam(peers, views, id, now)
 	else:
 		var view: BotView = views[id]

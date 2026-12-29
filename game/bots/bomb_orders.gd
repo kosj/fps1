@@ -26,6 +26,20 @@ func reset() -> void:
 	_picked_round = -1
 
 
+## 사람이 자리를 가리켰으면 이번 라운드는 모두 그리로 간다.
+func hear(
+	peers: Dictionary[int, Participant], views: Dictionary, rules, team: int, call: Array,
+	now: float
+) -> int:
+	var bomb: BombRules = rules.bomb
+	if bomb != null and team == bomb.attackers and bomb.planted == BombRules.NOWHERE:
+		for index in bomb.sites.size():
+			if str(bomb.sites[index][0]) == str(call[3]):
+				_site = index
+				_picked_round = bomb.number
+	return super(peers, views, rules, team, call, now)
+
+
 func _assign(
 	peers: Dictionary[int, Participant], views: Dictionary, rules, team: int, ids: Array, now: float
 ) -> void:
@@ -34,7 +48,8 @@ func _assign(
 		super(peers, views, rules, team, ids, now)
 		return
 	var mine: Array = views.keys().filter(func(id: int) -> bool:
-		return peers.has(id) and peers[id].team == team and peers[id].player.alive)
+		return peers.has(id) and peers[id].team == team and peers[id].player.alive \
+			and not calls.is_busy(id, now))
 	if bomb.planted != BombRules.NOWHERE:
 		_after_plant(peers, views, bomb, team, mine)
 	elif team == bomb.attackers:

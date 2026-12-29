@@ -28,6 +28,7 @@ const TipCard := preload("res://game/ui/hud/tip_card.gd")
 const DrillCard := preload("res://game/ui/hud/drill_card.gd")
 const WorldLabels := preload("res://game/ui/hud/world_labels.gd")
 const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
+const CallMarks := preload("res://game/ui/hud/call_marks.gd")
 const MarkerRing := preload("res://game/ui/hud/marker_ring.gd")
 const MatchEvents := preload("res://game/ui/hud/match_events.gd")
 const HintRules := preload("res://game/ui/hud/hint_rules.gd")
@@ -47,6 +48,8 @@ var minimap: Minimap
 var link: LinkWarning
 ## 킬스트릭 상태. 경기 진행이 Killstreaks.status_for 결과를 넣어 준다.
 var streaks: StreakPanel
+## 우리 편의 신호와 말 바퀴(game/net/team_radio.gd가 넣는다).
+var calls: CallMarks
 ## 시작 카운트다운과 연장전 글씨.
 var banner: MatchBanner
 ## 하드포인트 칸(점수 막대 아래). 하드포인트 판에서만 보인다.
@@ -162,6 +165,8 @@ func _ready() -> void:
 	for part: Control in _parts.values():
 		_root.add_child(part)
 	_root.add_child(AreaLabel.new(minimap))
+	calls = CallMarks.new(minimap, _feed, _markers)
+	_root.add_child(calls)
 	link = LinkWarning.new(minimap)
 	_root.add_child(link)
 	_ring = DangerRing.new(_crosshair)
@@ -453,10 +458,12 @@ func _uncover() -> void:
 	_fps.modulate.a = _health.modulate.a
 	_crosshair.hide_lines = _hardcore or counting
 	_labels.visible = not (board or over)
+	calls.visible = not board
 	_ring.fit(canvas.y * 0.5, _top.position.y + (_score.size.y if drill == null else drill.size.y))
 	_markers.spots = [] if board or _dead else minimap.zones()
 	if _touch != null:
 		_touch.set("covered", board or over or _dead or counting)
+		_touch.set("fallen", _dead and not (board or over or counting))
 		_touch.set("asleep", over or behind_menu)
 	for popup in get_tree().get_nodes_in_group(&"hud_popups"):
 		if popup is CanvasItem and is_ancestor_of(popup):
@@ -495,6 +502,7 @@ func _tip_state() -> Dictionary:
 		"ammo": _ammo_part, "reloading": _reloading, "frags": _frags, "streak": ready,
 		"kills": int(row[2]) if row.size() > 2 else 0,
 		"deaths": int(row[3]) if row.size() > 3 else 0, "touch": _touch != null,
+		"team": calls.wheel.input != null and calls.wheel.input.enabled,
 	}
 
 
