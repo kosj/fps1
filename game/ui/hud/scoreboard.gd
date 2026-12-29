@@ -60,11 +60,14 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	if content_hash == _hash:
 		return
 	_hash = content_hash
+	# 긴 머리글(BOMBS)이 옆 칸의 A에 붙어 "A BOMBS"로 읽히지 않게 띄운다.
+	var room_for := maxf(OBJECTIVE_WIDTH, UiStyle.caps_font().get_string_size(objective,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x + 10.0)
 	var headings := ["PLAYER", "SCORE", "K", "D", "A"]
 	var widths := [0.0, SCORE_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH]
 	if not objective.is_empty():
 		headings.append(objective)
-		widths.append(OBJECTIVE_WIDTH)
+		widths.append(room_for)
 	var pings := lines.any(func(line: Array) -> bool: return ping_of(line) >= 0)
 	if pings:
 		headings.append("PING")
@@ -72,7 +75,7 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	var ranked := lines.duplicate()
 	ranked.sort_custom(func(a: Array, b: Array) -> bool:
 		return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
-	var width := _arrange((0.0 if objective.is_empty() else OBJECTIVE_WIDTH)
+	var width := _arrange((0.0 if objective.is_empty() else room_for)
 		+ (PING_WIDTH + 5.0 if pings else 0.0))
 	var half := ceili(ranked.size() / 2.0)
 	for side in 2:

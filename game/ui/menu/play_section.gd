@@ -207,7 +207,7 @@ func _more_grid() -> Control:
 	return grid
 
 
-## 방식 카드. slim이면 이름만 있는 한 줄짜리다. 낮은 화면은 설명이 나올 윗줄이 없어 짧은 설명을 붙인다.
+## 방식 카드. slim이면 한 줄에 넷이 들어가는 작은 카드다.
 func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	var card := MenuKit.card_toggle(_modes, mode[0], on)
 	card.custom_minimum_size.y = UiScreen.tap(36.0 if slim else (50.0 if _short else 58.0))
@@ -230,9 +230,8 @@ func _mode_card(mode: Array, on: bool, slim := false) -> Button:
 	text.add_child(MenuKit.trimmed(title))
 	if named:
 		card.tooltip_text = _about(mode, DEFAULT_PEOPLE)
-		return card
-	# 낮거나 좁으면 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
-	var said: String = mode[4] if _short or narrow else mode[3]
+	# 낮거나 좁거나 작은 카드에는 짧은 설명을 써서 두 줄이 되지 않게 한다(맵 카드가 밀려난다).
+	var said: String = mode[4] if small else mode[3]
 	var about := MenuKit.note(said, UiStyle.TEXT_DIM, UiStyle.SIZE_XS)
 	if said.contains("%d"):
 		_goals[mode[0]] = [about, said]
