@@ -181,6 +181,19 @@ static func impact(from: Node, point: Vector3) -> void:
 		{"rank": Table.RANK_SMALL, "kind": "impact", "hidden": 0.0})
 
 
+## 사람의 목소리. voice는 SoldierVoice.of()가 정한 [목소리, 높낮이], key는 Table.WORLD의 "cry"나 "call". 한 사람은
+## 한 번에 한 마디만 한다(voice_pool.gd의 mouth): 비명은 하던 말과 신음을 끊는다.
+static func speak(
+	from: Node, voice: Array, line: String, key: String, point: Vector3, extra_db := 0.0
+) -> void:
+	if not _heard(from):
+		return
+	var row: Dictionary = Table.WORLD[key]
+	var index := next_variant("%d%s" % [voice[0], line], Table.LINES[line])
+	play(from, stream(Table.person_path(voice[0], line, index)), point, row, row["db"] + extra_db,
+		float(voice[1]) * wobble(row["wobble"]), {"rank": row["rank"], "kind": "mouth"})
+
+
 static func surface(from: Node, point: Vector3, floor_only := false) -> String:
 	return SurfaceSound.at(from.get_tree().get_first_node_in_group("arena"), point, floor_only)
 
@@ -340,6 +353,11 @@ static func _pick_shot(name: String, row: Dictionary, behind: bool) -> AudioStre
 	if behind and int(row["back"]) > 0:
 		return stream(Table.back_path(name, next_variant("back_" + name, row["back"])))
 	return stream(Table.shot_path(name, next_variant("shot_" + name, row["near"])))
+
+
+## point에서 key(Table.WORLD)의 소리를 내면 들릴 만큼 가까운지.
+static func can_hear(from: Node, point: Vector3, key: String) -> bool:
+	return _heard(from) and distance(from, point) < float(Table.WORLD[key]["max"])
 
 
 ## 소리를 틀 수 있고 듣는 자리도 있는지.

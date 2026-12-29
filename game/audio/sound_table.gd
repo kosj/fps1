@@ -11,6 +11,11 @@ extends RefCounted
 ## 여러 소리가 겹쳐도 넘치지 않게 파일의 봉우리는 -1 dBTP 아래다.
 
 const SFX := "res://game/audio/sfx/"
+## 사람의 목소리(soldier_voice.gd). 음성과 함께 늦게 받는다. 파일은 <목소리>_<말>_<번호>.ogg이고, LINES는 말마다의
+## 변형 수다.
+const PEOPLE := "res://game/audio/voice/people/"
+const VOICES := ["a", "b", "c"]
+const LINES := {"hurt": 3, "death": 3, "reload": 2, "grenade": 1, "down": 2}
 
 ## 총마다: near(가까운 소리의 변형 수), back(등 뒤에서 나는 변형 수), far(먼 소리), tail(바깥에서 쏜 뒤의
 ## 울림), room(지붕 아래의 울림), own(내 총의 dB), db(다른 사람 총의 dB), far_db, tail_db,
@@ -95,7 +100,8 @@ const GEAR := {
 ## 어느 총이나 같은 순간: 조끼에서 새 탄창을 꺼내는 소리, 손이 덮개로 돌아가는 소리, 산탄 한 발.
 const HANDS := {"pouch": ["pouch", 0.0, 2], "grip": ["grip", 0.0, 1], "shell": ["shell_in", 0.0, 3]}
 ## 내 총이 뱉은 탄피가 떨어지는 소리: 바닥의 종류 → [파일, 변형 수]. 때와 높낮이는 casings.gd가 정한다.
-const CASINGS := {"hard": ["casing_hard", 3], "wood": ["casing_wood", 2], "soft": ["casing_soft", 2]}
+const CASINGS := {
+	"hard": ["casing_hard", 3], "wood": ["casing_wood", 2], "soft": ["casing_soft", 2]}
 
 ## 자리가 모자랄 때 남길 차례(voice_pool.gd). 큰 것이 이긴다.
 const RANK_BLAST := 5
@@ -144,6 +150,13 @@ const WORLD := {
 		"wobble": 0.03},
 	"flesh": {"file": "flesh", "count": 3, "db": -9.0, "unit": 5.0, "max": 25.0, "cap": -9.0,
 		"wobble": 0.08, "rank": RANK_SMALL},
+	# 사람의 목소리: 맞은 사람과 나의 신음과 비명, 우리 편이 외치는 말. 파일은 LINES에 있다.
+	"cry": {"file": "", "count": 0, "db": -9.0, "unit": 5.0, "max": 30.0, "cap": -9.0,
+		"wobble": 0.02, "rank": RANK_SHOT},
+	"own_cry": {"file": "", "count": 0, "db": -15.0, "unit": 5.0, "max": 30.0, "cap": -15.0,
+		"wobble": 0.02, "rank": RANK_SHOT},
+	"call": {"file": "", "count": 0, "db": -8.0, "unit": 7.0, "max": 32.0, "cap": -9.0,
+		"wobble": 0.01, "rank": RANK_ALLY},
 	# 내 발치의 탄피. 내 총의 소리라 작은 스피커 모드에서도 발소리처럼 커지지 않는다.
 	"casing": {"file": "", "count": 0, "db": -12.0, "unit": 2.0, "max": 12.0, "cap": -10.0,
 		"wobble": 0.05, "bus": "Own", "rank": RANK_SMALL},
@@ -192,6 +205,11 @@ static func shot_path(name: String, index: int) -> String:
 	return SFX + "shot_" + (name if index == 0 else "%s_%d" % [name, index + 1]) + ".ogg"
 
 
+## 사람 목소리의 경로. voice는 VOICES의 차례.
+static func person_path(voice: int, line: String, index: int) -> String:
+	return "%s%s_%s_%d.ogg" % [PEOPLE, VOICES[voice], line, index + 1]
+
+
 ## 등 뒤에서 나는 총소리의 경로.
 static func back_path(name: String, index: int) -> String:
 	return "%sback_shot_%s_%d.ogg" % [SFX, name, index + 1]
@@ -227,6 +245,10 @@ static func files() -> Array:
 	for gun: Dictionary in GEAR.values():
 		for key: String in gun:
 			rows.append([gun[key] if key == "equip" else gun[key][0], 1])
+	for voice in VOICES.size():
+		for line: String in LINES:
+			for index in int(LINES[line]):
+				found.append(person_path(voice, line, index))
 	for row: Array in rows:
 		for index in int(row[1]):
 			var file := path(row[0], row[1], index)

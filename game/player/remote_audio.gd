@@ -1,14 +1,15 @@
 extends Node3D
 ## 다른 플레이어가 내는 소리: 총소리와 펌프·노리쇠, 스치는 총알, 발소리, 장전, 무기 바꾸기, 핀 뽑기, 휘두르기,
-## 뛰기, 넘기, 미끄러지기, 착지, 맞기, 쓰러짐. 던지는 소리는 수류탄이 낸다(game/combat/grenades.gd).
-## 모습(remote_avatar.gd)이 만들어 붙이고, 일이 생길 때 set_weapon / shot / moved만 부른다.
+## 뛰기, 넘기, 미끄러지기, 착지, 맞기, 쓰러짐, 목소리. 던지는 소리는 수류탄이 낸다(game/combat/grenades.gd).
+## 모습(remote_avatar.gd)이 만들어 붙이고, 일이 생길 때 set_weapon / shot / moved / struck / fell / say를 부른다.
 ## 장전은 내 총과 같은 동작의 순간에 소리가 난다(game/audio/reload_cues.gd). 다 비운 장전인지는 쏜 수로 안다.
-## 뛰기, 넘기, 미끄러지기, 착지, 쓰러짐은 움직임과 모습의 상태를 보고 스스로 알아낸다.
+## 뛰기, 넘기, 미끄러지기, 착지는 움직임과 모습의 상태를 보고 스스로 알아낸다.
 ## 소리를 고르고 트는 일은 game/audio/world_sound.gd가 한다.
 
 const WorldSound := preload("res://game/audio/world_sound.gd")
 const ReloadCues := preload("res://game/audio/reload_cues.gd")
 const Table := preload("res://game/audio/sound_table.gd")
+const SoldierVoice := preload("res://game/audio/soldier_voice.gd")
 const WeaponState := preload("res://game/weapons/weapon_state.gd")
 ## 이만큼(m) 걸을 때마다 발소리. 앉아 걷거나 천천히 걸으면 내지 않는다.
 const STEP_DISTANCE := 2.4
@@ -27,20 +28,24 @@ const RISE_KEPT := 0.8
 ## 맞는 소리의 가장 짧은 간격(초). 산탄은 한 번으로 친다.
 const FLESH_GAP := 0.08
 const CHEST := Vector3(0.0, 1.3, 0.0)
+const MOUTH := Vector3(0.0, 1.55, 0.0)
 ## 스치는 소리를 내는 가장 짧은 간격(초). 여럿이 한꺼번에 쏴도 소리가 뭉치지 않게 한다.
 const MISS_GAP := 0.09
 const CYCLE_DELAY := preload("res://game/player/player_audio.gd").CYCLE_DELAY
 
 static var _miss_time := -1.0
+## 누가 언제 입을 여는지. 모두가 함께 쓴다.
+static var _mouths := SoldierVoice.new()
 
 ## 내 편인지. 내 편의 총소리와 발소리는 적의 소리를 가리지 않게 작다.
 var ally := false
+## 이름. 목소리를 정한다.
+var person := ""
 
 var _data: Resource
 var _step_left := STEP_DISTANCE
 var _fall := 0.0
 var _sliding := false
-var _alive := true
 var _reloading := false
 var _cues := ReloadCues.new()
 ## 펌프나 노리쇠를 넘기는 소리까지 남은 시간(초).
@@ -69,7 +74,7 @@ func _ready() -> void:
 
 ## 들고 있는 총이 바뀌었다(무기 데이터).
 func set_weapon(data: Resource) -> void:
-	var swapped := is_inside_tree() and _data != null and _alive \
+	var swapped := is_inside_tree() and _data != null and _is_alive() \
 		and Table.gun(data) != Table.gun(_data)
 	_data = data
 	_reloading = false
@@ -82,6 +87,7 @@ func set_weapon(data: Resource) -> void:
 ## 수류탄의 핀을 뽑는다. 모퉁이 뒤에서 던지려는 것을 알 수 있다.
 func pin() -> void:
 	WorldSound.at(self, "pin", global_position + CHEST, _side_db())
+	say("grenade")
 
 
 ## 총에 맞았다. 누구의 탄이든 가까이서 들린다.
@@ -89,6 +95,40 @@ func struck() -> void:
 	if _flesh_left <= 0.0:
 		_flesh_left = FLESH_GAP
 		WorldSound.at(self, "flesh", global_position + CHEST, _side_db())
+		say("hurt")
+
+
+## 쓰러졌다. 머리에 맞으면 소리를 지를 새가 없다.
+func fell(headshot: bool) -> void:
+	_cues.stop()
+	_reloading = false
+	_cycle_left = 0.0
+	WorldSound.at(self, "death", global_position + Vector3.UP * 0.5)
+	if not headshot:
+		say("death")
+
+
+## 입을 연다. 신음과 비명은 누구나 내고, 말은 우리 편만 한다(적의 장전을 알려 주지 않는다). 아나운서가 말하는 동안과
+## 너무 멀 때, 방금 누가 말했을 때는 하지 않는다.
+func say(line: String) -> void:
+	var cry := line in SoldierVoice.CRIES
+	if not WorldSound.can_hear(self, global_position, "cry" if cry else "call"):
+		return
+	if not cry and (not ally or not _is_alive() or _announcer_talks()):
+		return
+	if not _mouths.allows(get_instance_id(), line, Time.get_ticks_msec() * 0.001, randf()):
+		return
+	WorldSound.speak(self, SoldierVoice.of(person), line, "cry" if cry else "call",
+		global_position + MOUTH, _side_db() if cry else 0.0)
+
+
+func _announcer_talks() -> bool:
+	var announcer := get_tree().get_first_node_in_group(&"announcer")
+	return announcer != null and announcer.has_method(&"talking") and announcer.call(&"talking")
+
+
+func _is_alive() -> bool:
+	return get_parent().get("alive") != false
 
 
 ## 총마다 다른 손 소리. row는 Table.WORLD의 줄.
@@ -129,6 +169,7 @@ func reloading(on: bool) -> void:
 		var shots := maxi(int(_fired.get(Table.gun(_data), 0)), 1)
 		var left := maxi(int(_data.get("magazine_size")) - shots, 0)
 		_cues.begin(_data, WeaponState.reload_duration(_data, left), left <= 0)
+		say("reload")
 	else:
 		_fired[Table.gun(_data)] = 0
 
@@ -144,11 +185,8 @@ func _follow_reload(delta: float) -> void:
 			WorldSound.wobble(0.03), {"rank": _rank(), "kind": "reload"})
 
 
-## 매 프레임 실제로 움직인 속도(월드 기준 m/s)를 받는다.
+## 살아 있는 동안 매 프레임 실제로 움직인 속도(월드 기준 m/s)를 받는다.
 func moved(velocity: Vector3, low: bool, delta: float) -> void:
-	_check_death()
-	if not _alive:
-		return
 	_follow_reload(delta)
 	_flesh_left -= delta
 	if _cycle_left > 0.0:
@@ -205,15 +243,6 @@ func _check_landing(vertical: float) -> void:
 		if _fall > FALL_SPEED:
 			WorldSound.at(self, "land", global_position, _side_db() + clampf(_fall - 8.0, -5.0, 2.0))
 		_fall = 0.0
-
-
-func _check_death() -> void:
-	var now := bool(get_parent().get("alive"))
-	if _alive and not now:
-		_cues.stop()
-		_reloading = false
-		WorldSound.at(self, "death", global_position + Vector3.UP * 0.5)
-	_alive = now
 
 
 ## 이 사람이 쏜 총알이 내 귀 옆 point를 지났다. gap은 귀에서의 거리(m). 가까울수록 크다.

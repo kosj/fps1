@@ -228,6 +228,8 @@ func _on_killed(
 		shooter_entry.kills += 1
 		flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
 		_reward(shooter_entry, rules.custom)
+		if shooter_entry.avatar != null:
+			shooter_entry.avatar.got_kill()
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else null, target_entry)
 	var how := [cause, int(shooter_entry.player.weapon.weapon_id())]

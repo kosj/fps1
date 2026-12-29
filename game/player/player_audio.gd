@@ -11,6 +11,7 @@ const WorldSound := preload("res://game/audio/world_sound.gd")
 const ReloadCues := preload("res://game/audio/reload_cues.gd")
 const Table := preload("res://game/audio/sound_table.gd")
 const Casings := preload("res://game/audio/casings.gd")
+const SoldierVoice := preload("res://game/audio/soldier_voice.gd")
 const SFX := Table.SFX
 ## 소리 이름 → [파일 이름들, 음량(dB), 동시에 낼 수 있는 수, 높낮이 흔들림].
 const SOUNDS := {
@@ -55,6 +56,8 @@ const HEART_SLOW := 1.05
 const HEART_FAST := 0.62
 ## 산탄처럼 한꺼번에 맞은 것은 다친 소리 한 번으로 친다(ms).
 const HURT_GAP_MS := 80
+## 내 신음과 비명의 [목소리, 높낮이](soldier_voice.gd). 자주 들으므로 가장 낮고 차분한 목소리다.
+const OWN_VOICE := [2, 1.0]
 ## 탄창에 이만큼 남으면 쏠 때마다 쇳소리가 겹치고, 마지막 발로 갈수록 커진다. 탄창이 작은 총은 내지 않는다.
 const LOW_AMMO := 5
 const LOW_AMMO_MAGAZINE := 10
@@ -78,6 +81,7 @@ var _gun := ""
 var _shot_db := 0.0
 var _shot_pitch := 1.0
 var _casings := Casings.new()
+var _mouth := SoldierVoice.new()
 ## 쏜 뒤의 울림: 바깥의 것과 지붕 아래의 것. 연발총의 바깥 울림은 마지막 발 뒤에 한 번만 난다.
 var _tails: Array[AudioStreamPlayer] = []
 var _rooms: Array[AudioStreamPlayer] = []
@@ -251,11 +255,13 @@ func _watch_body(delta: float) -> void:
 	var alive := bool(body.get("alive"))
 	if _alive and not alive:
 		play("death")
+		_cry("death")
 		Mixer.duck("Field", 5.0, 0.8)
 	var health := float(body.get("health"))
 	var most := float(body.get("max_health"))
 	if _alive and alive and health < _health - 0.5:
 		play("hurt", hurt_db((_health - health) / maxf(most, 1.0)))
+		_cry("hurt")
 	_alive = alive
 	_health = health
 	var gap := heart_gap(health, most) if alive else 0.0
@@ -263,6 +269,13 @@ func _watch_body(delta: float) -> void:
 	if gap > 0.0 and _heart_left <= 0.0:
 		_heart_left = gap
 		play("heart")
+
+
+## 내가 내는 신음과 비명. 남의 것보다 작다.
+func _cry(line: String) -> void:
+	var body := get_parent() as Node3D
+	if body != null and _mouth.allows(0, line, Time.get_ticks_msec() * 0.001, randf()):
+		WorldSound.speak(self, OWN_VOICE, line, "own_cry", body.global_position + Vector3.UP * 1.55)
 
 
 ## 탄창이 거의 비면 쏠 때마다 빈 쇳소리를 겹친다. 총소리가 약한 높은 대역이라 함께 들린다.
