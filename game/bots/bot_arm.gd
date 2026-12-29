@@ -6,6 +6,7 @@ extends RefCounted
 ## - 한자리에 버티고 있는 적에게
 ## 연막탄은 눈을 가리는 데 쓴다: 다쳐서 물러날 때 나와 적 사이에, 거점에 들어가기 전에, 내 총이 닿지 않는
 ## 먼 적에게 다가갈 때.
+## 움직이는 적에게는 떨어질 때 있을 만한 곳으로 던진다(_landing).
 ## 던질 때는 포물선이 목표 조금 앞에 떨어지는 각도로 시선을 들고, 손을 놓을 때까지 그 각도를 붙든다.
 ## 잘하는 봇은 신관을 손에서 태워, 떨어지고 곧 터지게 한다(피할 틈을 주지 않는다). 점착 폭탄은 태울 수
 ## 없는 대신 구르지 않으므로 몸을 바로 노린다.
@@ -38,6 +39,10 @@ const PLANTED_FROM := 13.0
 ## 물러날 때 연막을 까는 거리(m)와, 총이 닿지 않는 적에게 다가갈 때 연막을 까는 자리(적까지 거리의 비율).
 const SCREEN_NEAR := 5.0
 const SCREEN_SHARE := 0.55
+## 움직이는 적을 앞질러 던질 때: 겨누고 팔을 젖히는 시간(초), 수평으로 날아가는 빠르기(m/s), 내다보는 끝(초).
+const WIND_UP := 0.35
+const FLIGHT_SPEED := 17.0
+const LOOK_AHEAD := 1.6
 
 ## 지금까지 던진 수(검사용).
 var thrown := 0
@@ -80,7 +85,7 @@ func consider(view: BotView, memory: BotMemory, target: int, hidden: Vector3) ->
 		if view.smokes and view.flashes > 0 and _outranged(view, record["feet"]):
 			_screen(view, view.feet.lerp(record["feet"], SCREEN_SHARE), 0.6)
 		elif _crowded(memory, target):
-			_decide(view, record["feet"], 0.7, false, COOK_SEEN)
+			_decide(view, _landing(view, memory, target), 0.7, false, COOK_SEEN)
 		elif (record["velocity"] as Vector3).length() < PLANTED \
 				and view.feet.distance_to(record["feet"]) > PLANTED_FROM:
 			_decide(view, record["feet"], 0.35, false, COOK_SEEN)
@@ -124,6 +129,12 @@ func _free(view: BotView) -> bool:
 		_goal == Vector3.INF and _wait <= 0.0 and view.may_throw
 		and view.frags + view.flashes > 0 and view.now - _asked_at > 2.5
 	)
+
+
+## 던진 것이 떨어질 때 이 적이 있을 만한 곳.
+static func _landing(view: BotView, memory: BotMemory, target: int) -> Vector3:
+	var distance := view.feet.distance_to(memory.known[target]["feet"])
+	return memory.ahead(view, target, minf(WIND_UP + distance / FLIGHT_SPEED, LOOK_AHEAD))
 
 
 ## 내 총이 닿지 않는 곳에서 나를 보고 있는 적인지.

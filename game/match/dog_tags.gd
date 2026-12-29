@@ -2,7 +2,7 @@ extends RefCounted
 ## 킬 컨펌드(Call of Duty: Modern Warfare 3 이후의 모드). 적을 쓰러뜨리면 그 자리에 군번줄이 떨어진다.
 ## 적의 군번줄을 주우면 우리 팀 1점(킬 확인), 아군의 군번줄을 주우면 상대 점수를 막는다(킬 거부).
 ## 줍지 않은 군번줄은 LIFETIME 뒤 사라진다. 원작은 10분에 65점이지만 이 게임의 판은 5분 안팎이라
-## 한 사람에 4점이고(열이면 40점) 시계가 5분에 끊는다(playlist.gd).
+## 한 사람에 3점이고(열이면 30점) 시계가 5분에 끊는다(playlist.gd). 40점이면 다섯 판에 넷이 시계로 끝났다.
 ## 판정 권한이 있는 쪽에서만 돌고, 클라이언트는 status_for 결과로 군번줄을 그린다.
 
 const Participant := preload("res://game/net/participant.gd")

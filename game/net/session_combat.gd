@@ -243,7 +243,7 @@ func _on_killed(
 	var target_entry: Participant = peers[target_id]
 	var target = target_entry.player
 	target.alive = false
-	target_entry.respawn = rules.respawn_delay()
+	target_entry.respawn = rules.respawn_delay(target_entry.team)
 	target_entry.deaths += 1
 	target_entry.death = Authority.death_info(peers, shooter_id, target_id, cause, headshot)
 	Assists.settle(peers, shooter_id, target_entry, Authority.max_health(target_entry), _seconds())

@@ -134,7 +134,7 @@ func _show_hud(view, hud, map: Node, sites: Array, data: Array, round_now: Array
 	var live := planted != NOWHERE and not bool(round_now[3])
 	var letter := str(sites[planted][0]) if planted != NOWHERE else "A B"
 	var color: Color = view.hud_color(int(data[0])) if live else UiStyle.NEUTRAL
-	var span := BombRules.FUSE if live else BombRules.ROUND_TIME
+	var span := float(view.custom.value("fuse" if live else "round_time"))
 	hud.hill.visible = true
 	hud.hill.set_state(letter, duty(attacking, planted, letter), Color(color, 0.75), live,
 		int(round_now[1]), float(round_now[1]) / span, "",

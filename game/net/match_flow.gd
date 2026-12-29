@@ -138,6 +138,9 @@ func tick(delta: float, ready: bool) -> bool:
 			_spawns.reset()
 		_clock.hold(_rules.hold_time)
 		_rules.hold_time = 0.0
+		if _rules.elimination != null and _rules.elimination.unfinished():
+			# 시계가 다 돼도 하던 라운드는 끝까지 한다.
+			_clock.time_left = maxf(_clock.time_left, delta * 2.0)
 	var decided := _clock.scoring() and (_cut or Roster.is_over(_rules, peers, scores))
 	# 비겼는지는 시간이 다 됐거나 연장전일 때만 묻는다.
 	var tied := _clock.needs_tie(delta) and Roster.is_tied(_rules, peers, scores)

@@ -191,7 +191,10 @@ static func winner(
 	rules: MatchRules, peers: Dictionary[int, Participant], team_scores: Array
 ) -> int:
 	if rules.survival != null:
-		return 0 if rules.survival.cleared >= rules.score_limit() else 1
+		# 시계가 다 됐을 때 아직 버티고 있으면 막아 낸 것이다. 지는 길은 모두 쓰러지는 것뿐이다.
+		var held: bool = rules.survival.cleared >= rules.score_limit() \
+			or not (_humans_out(peers) or _defenders_out(peers))
+		return Survival.PLAYERS if held else Survival.ENEMIES
 	if rules.infection != null:
 		return rules.infection.winner(peers)
 	var contenders := range(team_scores.size())

@@ -4,6 +4,7 @@ extends RefCounted
 
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const NextVote := preload("res://game/match/next_vote.gd")
@@ -207,16 +208,33 @@ func test_nobody_can_hold_the_proposal_slot() -> String:
 
 
 func test_proposed_rules_are_tamed() -> String:
-	var wild := CustomPresets.build({"mode": "surv", "allies": 5, "enemies": 3, "friendly": true,
-		"frags": 99, "flashes": 99, "time": 1200, "gravity": 0.4})
-	var tame := RulesProposal.tamed(wild)
-	if bool(tame.value("friendly")) or int(tame.value("frags")) > 4 \
-			or int(tame.value("time")) > 600 or int(tame.value("allies")) != 0:
+	var values := {"mode": "surv", "allies": 5, "enemies": 3, "friendly": true,
+		"frags": 99, "flashes": 99, "time": 1200, "gravity": 0.4}
+	var tame := RulesProposal.tamed(CustomPresets.build(values))
+	if bool(tame.value("friendly")) or int(tame.value("frags")) > 4 or int(tame.value("allies")) != 0:
 		return "rules for strangers stayed wild: %s" % [tame.changes()]
+	var long := RulesProposal.tamed(CustomPresets.build(values.merged({"mode": "tdm"}, true)))
+	if int(long.value("time")) > 600:
+		return "strangers should not get a match of %d s" % int(long.value("time"))
 	if float(tame.value("gravity")) != 0.4 or not tame.custom:
 		return "harmless rules should stay"
 	if RulesProposal.bots_for(tame, 0) < 4 or RulesProposal.bots_for(CustomPresets.rules(0), 3) != 3:
 		return "the number of bots is the server's to decide"
+	return ""
+
+
+## 물결 열 개는 봇 셋이 막아도 10분 가까이 걸리고, 막는 사람이 많으면 적도 많다. 서버의 시간 한도가 이기고 있는
+## 팀을 지게 해서는 안 된다: 모르는 사람끼리도, 친구들의 방에서도, 누가 짧은 시간을 적어 보내도.
+func test_survival_online_is_never_lost_on_the_clock() -> String:
+	for time: int in [120, 600, 1200]:
+		for room: bool in [false, true]:
+			var wanted := CustomPresets.build({"mode": "surv", "time": time, "lives": 5})
+			var tame := RulesProposal.tamed(wanted, room)
+			if int(tame.value("time")) < 1200:
+				return "a proposal of %d s gives survival %d s" % [time, int(tame.value("time"))]
+			var sent: CustomRules = CustomCode.decode(CustomCode.encode(tame))
+			if sent == null or int(sent.value("time")) != int(tame.value("time")):
+				return "the clock did not reach the players"
 	return ""
 
 

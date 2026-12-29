@@ -83,7 +83,7 @@ func test_rules_score_kills_by_mode() -> String:
 	kc.setup("kc", null)
 	scores = [0, 0]
 	kc.on_kill(scores, killer, victim, Vector3(1.0, 0.0, 2.0))
-	if scores != [0, 0] or kc.tags.tags.size() != 1 or kc.score_limit() != 25:
+	if scores != [0, 0] or kc.tags.tags.size() != 1 or kc.score_limit() != 20:
 		return "kill confirmed should drop a tag instead of scoring"
 	var status := kc.tag_status(People.make({"confirms": 2}))
 	if (status[0] as Array).size() != 1 or int(status[1]) != 2:

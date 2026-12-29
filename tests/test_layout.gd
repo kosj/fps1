@@ -25,6 +25,7 @@ class Rules:
 	extends RefCounted
 	var domination = null
 	var hardpoint = null
+	var behind := -1
 
 
 ## 뒤쪽 스폰 둘(x -10과 10)과 앞쪽 옆길의 스폰 하나씩을 가진 작은 맵.
