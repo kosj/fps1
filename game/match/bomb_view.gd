@@ -83,6 +83,7 @@ func _leave(hud) -> void:
 		_prompt.queue_free()
 		_prompt = null
 	if hud != null:
+		_name_button(hud.get_parent(), "")
 		hud.hill.visible = false
 		hud.minimap.set_zones([])
 
@@ -94,7 +95,7 @@ func _mark(view, parent: Node, sites: Array, data: Array) -> void:
 		clear_markers()
 		_marked_for = int(data[0])
 		for site: Array in sites:
-			var marker := ZoneMarker.new(str(site[0]))
+			var marker := ZoneMarker.new()
 			marker.position = site[1]
 			parent.add_child(marker)
 			_markers.append(marker)
@@ -164,9 +165,16 @@ func _show_prompt(view, hud, sites: Array, data: Array, extra: Dictionary) -> vo
 		able = attacking and planted == NOWHERE and BombRules.inside(sites, at) != NOWHERE \
 			or not attacking and planted != NOWHERE and at.distance_to(data[2]) <= BombRules.REACH
 	_prompt.show_job(attacking, able, int(data[4]), float(data[3]))
+	_name_button(player, _prompt.job)
 	if int(data[4]) == 1 and planted == NOWHERE and player is Node3D \
 			and (_last.is_empty() or _plant_steps(data) > _plant_steps(_last)):
 		WorldSound.at(player, "plant_beep", (player as Node3D).global_position + Vector3.UP * 0.6)
+
+
+## 터치 화면의 재장전 단추를 그 일의 단추로 바꾼다.
+static func _name_button(player, job: String) -> void:
+	if player is Node3D and player.get("touch") != null:
+		player.touch.job = job
 
 
 static func _plant_steps(data: Array) -> int:
