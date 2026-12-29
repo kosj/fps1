@@ -6,6 +6,7 @@ extends PanelContainer
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
@@ -25,6 +26,8 @@ const BADGE_AT := 10
 const LEVEL_WIDTH := 20.0
 
 var compact := false
+## 이름 밑에 칭호를 적는다.
+var titled := true
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
 var solo := false
 ## 경기 점수 [내 팀, 적]. 비어 있으면 머리글에 수를 쓰지 않는다. 사람 점수의 합이 아니라 승패를 정한 수다
@@ -119,13 +122,14 @@ func _add_badge(row: HBoxContainer, badge: Dictionary) -> void:
 	var name_label := row.get_child(0)
 	row.add_child(level)
 	row.move_child(level, 0)
-	if compact or str(badge["title"]).is_empty():
+	if compact or not titled or str(badge["title"]).is_empty():
 		return
 	var who := UiStyle.column(-4)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.remove_child(name_label)
 	who.add_child(name_label)
-	who.add_child(UiStyle.caption(badge["title"], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
+	who.add_child(MenuKit.trimmed(
+		UiStyle.caption(badge["title"], UiStyle.TEXT_DIM, UiStyle.SIZE_XS)))
 	row.add_child(who)
 	row.move_child(who, 1)
 
