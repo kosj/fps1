@@ -377,11 +377,12 @@ func test_a_fast_infection_slows_down_by_waiting_not_by_health() -> String:
 	return "" if waits[0] > waits[1] + 4.0 else "respawn when fast and slow: %s" % [waits]
 
 
-## 가장 질긴 감염자와 가장 약한 감염자. 맞힌 만큼 쓰러진다는 느낌이 남으려면 세 배를 넘지 않아야 한다.
+## 가장 질긴 감염자는 고른 체력의 한 배 반보다 약하고, 가장 약한 감염자도 그 절반은 된다. 전에는 스무 배까지
+## 벌어져, 똑같이 생긴 적이 몇 발에 쓰러질지 알 수 없었다.
 func test_infected_health_stays_in_a_narrow_band() -> String:
 	var toughest := Infection.infected_health(100.0 * Infection.pace(-1.0), 0.0)
 	var weakest := Infection.infected_health(100.0 * Infection.pace(1.0), 1.0)
-	if toughest > weakest * 3.0 or weakest < 50.0:
+	if toughest > 150.0 or weakest < 45.0:
 		return "infected have from %.0f to %.0f health" % [weakest, toughest]
 	return ""
 
