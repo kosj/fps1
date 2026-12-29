@@ -39,7 +39,7 @@ MIDDLE = 0.0292
 WRIST = {"left": 0.4088, "right": -0.3505}
 CUT = 0.004
 GLOVE_SCALE = 1.06 / 1.8
-GLOVE_TRIS = 720
+GLOVE_TRIS = 560
 ## 소매(팔을 벌린 자세에서 가운데로부터의 거리)의 모난 면을 고르는 범위와 되풀이하는 횟수.
 SLEEVE = (0.150, 0.372)
 SLEEVE_ROUNDS = 10
@@ -48,13 +48,13 @@ CUFF = 0.036
 CUFF_SIZE = 0.80
 ## 골라 보이는 부품. game/player/avatar_look.gd의 번호와 같아야 한다.
 PARTS = {"body": 0, "left_support": 1, "left_wrap": 2, "armor": 3, "night_vision": 4,
-         "bedroll": 5, "radio": 6, "holster": 7}
+         "bedroll": 5, "radio": 6, "holster": 7, "ally": 8, "enemy": 9, "heavy": 10}
 PART_STEP = 16.0 / 255.0
 ## 굽는 지도(--keep으로 다시 칠할 때 읽는다).
 MAPS = ("place", "facing", "zone", "shade", "crease", "color", "edge", "normal")
 ## 부위: [이름, 물드는 정도]. 번호는 굽는 동안만 쓴다.
 ZONES = ["gear", "helmet", "shirt", "trousers", "pad", "boot", "glove", "face", "lens", "vest",
-         "pack", "belt", "panel", "plate", "metal", "strap", "roll"]
+         "pack", "belt", "panel", "plate", "metal", "strap", "roll", "brim", "scarf", "slab"]
 Z = {name: index for index, name in enumerate(ZONES)}
 
 
@@ -155,6 +155,12 @@ def ints(obj, name, value):
 
 
 def rig(obj, weights):
+    if callable(weights):
+        for vert in obj.data.vertices:
+            for bone, weight in weights(vert.co).items():
+                group = obj.vertex_groups.get(bone) or obj.vertex_groups.new(name=bone)
+                group.add([vert.index], weight, "REPLACE")
+        return
     for bone, weight in weights.items():
         group = obj.vertex_groups.new(name=bone)
         group.add(range(len(obj.data.vertices)), weight, "REPLACE")
@@ -226,61 +232,164 @@ def finish_piece(name, bm, place, zone, part, weights):
     bpy.context.scene.collection.objects.link(obj)
     ints(obj, "part", PARTS[part])
     ints(obj, "zone", Z[zone])
+    firm_normals(mesh)
     rig(obj, weights)
     return obj
 
 
-def shoulder_plate(name, side, outline, thick, place, zone, part, weights, bow=0.35):
-    """모서리를 깎은 네모난 판을 어깨에 맞춰 휜다. outline은 (안팎 길이, 앞뒤 길이, 깎는 길이)."""
-    long, wide, corner = outline
-    rows, cols = 5, 7
+def firm_normals(mesh):
+    """점의 노멀을 넓은 면 쪽으로 기울여 "firm"에 적는다. 점을 가르지 않고도 넓은 면은 평평하고 깎은 모서리만 둥글게
+    보인다(가르면 몸을 부풀릴 때 모서리가 벌어진다)."""
+    firm = np.zeros((len(mesh.vertices), 3))
+    for face in mesh.polygons:
+        firm[list(face.vertices)] += np.array(face.normal) * face.area ** 1.5
+    firm /= np.maximum(np.linalg.norm(firm, axis=1, keepdims=True), 1e-12)
+    mesh.attributes.new("firm", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", firm.ravel())
+
+
+def shell(name, rows, zone, part, weights, side="left"):
+    """점의 줄(rows)을 이어 겉면을 만든다. 줄마다 점의 수가 같다. weights가 함수면 자리마다 뼈의 몫을 정한다."""
     bm = bmesh.new()
-    grid = {}
-    for layer in (0, 1):
-        for r in range(rows):
-            for c in range(cols):
-                u, v = r / (rows - 1) - 0.5, c / (cols - 1) - 0.5
-                x, y = u * long, v * wide
-                # 바깥쪽 두 모서리만 비스듬히 자른다(네모난 어깨).
-                over = abs(y) - (wide * 0.5 - corner) + max(0.0, x - (long * 0.5 - corner))
-                if x > long * 0.5 - corner and over > 0.0:
-                    y -= math.copysign(over, y)
-                drop = -bow * (y / wide) ** 2 * wide - bow * 0.9 * max(u + 0.1, 0.0) ** 2 * long
-                grid[layer, r, c] = bm.verts.new((x, y, drop - layer * thick))
-    for r in range(rows - 1):
-        for c in range(cols - 1):
-            q = [(r, c), (r + 1, c), (r + 1, c + 1), (r, c + 1)]
-            bm.faces.new([grid[0, a, b] for a, b in q])
-            bm.faces.new([grid[1, a, b] for a, b in reversed(q)])
-    ring = [(0, c) for c in range(cols)] + [(r, cols - 1) for r in range(1, rows)] \
-        + [(rows - 1, c) for c in range(cols - 2, -1, -1)] + [(r, 0) for r in range(rows - 2, 0, -1)]
-    for i, (a, b) in enumerate(ring):
-        n = ring[(i + 1) % len(ring)]
-        bm.faces.new([grid[0, a, b], grid[0, n[0], n[1]], grid[1, n[0], n[1]], grid[1, a, b]])
-    turn = place
-    if side == "right":
-        turn = Matrix.Scale(-1.0, 4, Vector((1, 0, 0))) @ place
-    return finish_piece(name, bm, Matrix.Translation((MIDDLE, 0, 0)) @ turn, zone, part, weights)
+    grid = [[bm.verts.new(point) for point in row] for row in rows]
+    for first, second in zip(grid, grid[1:]):
+        for index in range(len(first) - 1):
+            bm.faces.new([first[index], first[index + 1], second[index + 1], second[index]])
+    flip = Matrix.Scale(-1.0, 4, Vector((1, 0, 0))) if side == "right" else Matrix.Identity(4)
+    return finish_piece(name, bm, Matrix.Translation((MIDDLE, 0, 0)) @ flip, zone, part, weights)
+
+
+def cap_line(x, half, top, low, inset=0.0):
+    """팔을 두르는 네모난 단면 한 줄: 앞쪽 아래에서 위를 넘어 뒤쪽 아래까지. 모서리만 깎아 둥글지 않다."""
+    middle, wide = 0.198, half - inset
+    crest = top - inset
+    outline = [(-1.0, low), (-1.0, crest - 0.020), (-0.90, crest - 0.007), (-0.66, crest - 0.001),
+               (0.0, crest + 0.002)]
+    outline += [(-y, z) for y, z in reversed(outline[:-1])]
+    return [(x, middle + y * wide, z) for y, z in outline]
+
+
+def pauldron(name, side, lines, inward, zone, weights):
+    """어깨를 덮는 상자 모양의 판. lines는 [x, 앞뒤 반 폭, 윗면, 아랫단] 줄이다. 바깥 끝과 아랫단을 inward만큼
+    안으로 접어 넣어 막으므로, 팔을 들어도 얇은 쟁반의 어두운 뒷면이 드러나지 않는다."""
+    rows = [cap_line(*line) for line in lines]
+    x, half, top, low = lines[-1]
+    # 바깥 끝을 비스듬히 내린 뒤 안쪽으로 막는다.
+    rows.append(cap_line(x + 0.005, half - 0.004, top - 0.010, low + 0.002))
+    rows.append(cap_line(x + 0.004, half - inward, top - inward, low + 0.004))
+    rows.append(cap_line(x - 0.012, half - inward * 1.5, top - inward * 1.5, low + 0.004))
+    # 앞뒤의 아랫단도 몸쪽으로 접는다.
+    folded = []
+    for row in rows:
+        front, back = Vector(row[0]), Vector(row[-1])
+        tuck = Vector((0.0, inward, 0.003))
+        folded.append([tuple(front + tuck), *row, tuple(back + Vector((0.0, -inward, 0.003)))])
+    return shell(name, folded, zone, "armor", weights, side)
 
 
 def add_armor():
-    """적만 차는 네모난 어깨 갑옷: 어깨 위의 넓은 판과 그 밑의 덧판, 위팔의 판. 목 뒤의 판까지 한 벌."""
+    """적만 차는 네모난 어깨 갑옷: 어깨를 감싸는 상자 모양의 덮개와 위팔의 덧판, 목 뒤의 판까지 한 벌.
+    아랫단의 고무 띠는 그림이다(soldier_paint.py).
+    덮개는 빗장뼈와 위팔을 함께 따른다. 빗장뼈만 따르면 팔을 들 때 어깨에서 떠 보인다."""
     pieces = []
     for side in ("left", "right"):
         cap = "Left" if side == "left" else "Right"
-        body = {"Spine2": 0.45, cap + "Shoulder": 0.55}
-        top = Matrix.Translation((0.138, 0.188, 0.853)) @ Matrix.Rotation(0.20, 4, "Y")
-        pieces.append(shoulder_plate("pad_" + side, side, (0.100, 0.118, 0.018), 0.009, top,
-                                     "plate", "armor", body, 0.30))
-        rim = Matrix.Translation((0.1405, 0.188, 0.8435)) @ Matrix.Rotation(0.20, 4, "Y")
-        pieces.append(shoulder_plate("rim_" + side, side, (0.110, 0.128, 0.019), 0.007, rim,
-                                     "metal", "armor", body, 0.30))
-        arm = Matrix.Translation((0.196, 0.196, 0.839)) @ Matrix.Rotation(0.06, 4, "Y")
-        pieces.append(shoulder_plate("lame_" + side, side, (0.066, 0.100, 0.016), 0.008, arm,
-                                     "plate", "armor", {cap + "Arm": 1.0}, 0.42))
-    nape = Matrix.Rotation(math.radians(20.0), 4, "X")
-    pieces.append(block("nape", (MIDDLE, 0.250, 0.856), (0.120, 0.014, 0.048), "plate", "armor",
-                        {"Spine2": 1.0}, 0.006, nape, taper=(0.72, 1.0)))
+
+        def share(at, cap=cap):
+            arm = min(max((abs(at.x - MIDDLE) - 0.095) / 0.075, 0.0), 1.0)
+            arm = 0.10 + 0.52 * arm * arm * (3.0 - 2.0 * arm)
+            return {cap + "Arm": arm, cap + "Shoulder": (1.0 - arm) * 0.72, "Spine2": (1.0 - arm) * 0.28}
+
+        pieces.append(pauldron("pad_" + side, side, [
+            (0.074, 0.050, 0.858, 0.828), (0.100, 0.057, 0.861, 0.812), (0.130, 0.060, 0.860, 0.801),
+            (0.160, 0.060, 0.855, 0.798)], 0.015, "plate", share))
+        pieces.append(pauldron("lame_" + side, side, [
+            (0.150, 0.0505, 0.8445, 0.782), (0.190, 0.0535, 0.8440, 0.776), (0.224, 0.0505, 0.8390, 0.779)],
+            0.010, "plate", {cap + "Arm": 1.0}))
+    # 목 뒤를 두르는 판: 두께가 있는 반달 모양.
+    nape = []
+    for radius, z in ((0.074, 0.838), (0.086, 0.842), (0.088, 0.866), (0.084, 0.872), (0.074, 0.870)):
+        nape.append([(radius * math.sin(turn), 0.158 + radius * 1.06 * math.cos(turn), z)
+                     for turn in np.radians(np.linspace(-78.0, 78.0, 9))])
+    pieces.append(shell("nape", nape, "plate", "armor", {"Spine2": 1.0}))
+    return pieces
+
+
+def ring(center, radii, height, count, wave=0.0):
+    """가운데를 도는 점의 줄. 앞(-Y)에서 시작해 한 바퀴. wave는 양옆이 들리는 높이."""
+    points = []
+    for step in range(count + 1):
+        angle = 2.0 * math.pi * step / count
+        points.append((center[0] + math.sin(angle) * radii[0], center[1] - math.cos(angle) * radii[1],
+                       height + wave * math.sin(angle) ** 2))
+    return points
+
+
+def add_ally_kit():
+    """아군의 차림: 헬멧 덮개에 달린 둥근 챙과 띠, 목에 두른 두건. 적의 네모난 윤곽과 반대로 둥글다."""
+    head = {"Head": 1.0}
+    neck = {"Neck": 0.5, "Spine2": 0.5}
+    middle = (0.0, 0.146)
+    brim = [ring(middle, (0.066, 0.078), 0.9610, 20), ring(middle, (0.089, 0.101), 0.9545, 20),
+            ring(middle, (0.103, 0.117), 0.9430, 20, 0.008), ring(middle, (0.1025, 0.1165), 0.9405, 20, 0.008),
+            ring(middle, (0.066, 0.078), 0.9520, 20)]
+    band = [ring(middle, (0.0835, 0.0945), 0.9555, 20), ring(middle, (0.0790, 0.0900), 0.9665, 20),
+            ring(middle, (0.064, 0.074), 0.9700, 20)]
+    around = (0.0, 0.158)
+    scarf = [ring(around, (0.050, 0.056), 0.876, 14), ring(around, (0.066, 0.074), 0.872, 14),
+             ring(around, (0.075, 0.086), 0.856, 14), ring(around, (0.066, 0.080), 0.838, 14)]
+    return [shell("brim", brim, "brim", "ally", head), shell("band", band, "strap", "ally", head),
+            shell("scarf", scarf, "scarf", "ally", neck)]
+
+
+def add_enemy_kit():
+    """적의 차림: 얼굴을 덮는 각진 판과 눈구멍, 귀를 덮는 판, 가슴의 두꺼운 판."""
+    head = {"Head": 1.0}
+    mask = []
+    for z, front, wide in ((0.9500, 0.0480, 0.066), (0.9340, 0.0420, 0.070), (0.9080, 0.0400, 0.069),
+                           (0.8820, 0.0480, 0.058), (0.8660, 0.0620, 0.044), (0.8640, 0.0760, 0.038)):
+        mask.append([(x * wide, front + 0.060 * abs(x) ** 2.2, z) for x in (-1.0, -0.62, -0.22, 0.22, 0.62, 1.0)])
+    slit = []
+    for z, out in ((0.9365, -0.0005), (0.9350, 0.0022), (0.9250, 0.0022), (0.9235, -0.0005)):
+        slit.append([(x * 0.0695, 0.0415 + 0.060 * abs(x) ** 2.2 - out, z + 0.004 * abs(x))
+                     for x in (-0.80, -0.55, -0.22, 0.22, 0.55, 0.80)])
+    pieces = [shell("mask", mask, "pad", "enemy", head), shell("slit", slit, "lens", "enemy", head)]
+    for sign in (-1.0, 1.0):
+        turn = Matrix.Rotation(sign * 0.10, 4, "Y")
+        pieces.append(block("ear", (MIDDLE + sign * 0.0790, 0.146, 0.922), (0.014, 0.048, 0.046), "pad",
+                            "enemy", head, 0.004, turn))
+    chest = {"Spine2": 0.75, "Spine1": 0.25}
+    pieces.append(block("placard", (MIDDLE, 0.0520, 0.762), (0.128, 0.032, 0.098), "plate", "enemy", chest,
+                        0.006, Matrix.Rotation(-0.10, 4, "X"), taper=(0.80, 0.9)))
+    return pieces
+
+
+def add_heavy_kit():
+    """저거넛과 중화기병이 더 차는 것: 통짜 가슴판과 배의 겹판, 목을 두르는 깃, 허벅지와 정강이의 판."""
+    chest = {"Spine2": 0.6, "Spine1": 0.4}
+    waist = {"Spine1": 0.4, "Spine": 0.6}
+    pieces = [
+        block("breast", (MIDDLE, 0.0500, 0.742), (0.176, 0.054, 0.142), "slab", "heavy", chest, 0.010,
+              Matrix.Rotation(-0.08, 4, "X"), taper=(0.80, 0.85)),
+        block("belly_1", (MIDDLE, 0.0400, 0.652), (0.150, 0.040, 0.046), "slab", "heavy", chest, 0.007),
+        block("belly_2", (MIDDLE, 0.0480, 0.604), (0.138, 0.036, 0.046), "slab", "heavy", waist, 0.007),
+        block("back", (MIDDLE, 0.3080, 0.715), (0.150, 0.030, 0.190), "slab", "heavy",
+              {"Spine2": 0.5, "Spine1": 0.5}, 0.008),
+    ]
+    around = (0.0, 0.158)
+    # 깃은 앞이 낮고 옆과 뒤가 높다(턱과 총을 가리지 않는다).
+    collar = []
+    for radii, base, tall in (((0.088, 0.098), 0.826, 0.0), ((0.094, 0.104), 0.840, 1.0),
+                              ((0.086, 0.096), 0.840, 1.0), ((0.080, 0.090), 0.826, 0.0)):
+        line = ring(around, radii, base, 16)
+        collar.append([(x, y, z + tall * (0.018 + 0.034 * min(max((y - 0.075) / 0.10, 0.0), 1.0)))
+                       for x, y, z in line])
+    pieces.append(shell("collar", collar, "slab", "heavy", {"Spine2": 1.0}))
+    for sign, cap in ((-1.0, "Right"), (1.0, "Left")):
+        thigh, shin = {cap + "UpLeg": 1.0}, {cap + "Leg": 1.0}
+        pieces.append(block("thigh", (MIDDLE + sign * 0.082, 0.0880, 0.430), (0.088, 0.034, 0.130), "slab",
+                            "heavy", thigh, 0.008, taper=(1.1, 1.0)))
+        pieces.append(block("shin", (MIDDLE + sign * 0.101, 0.1240, 0.180), (0.076, 0.034, 0.130), "slab",
+                            "heavy", shin, 0.008, taper=(1.1, 1.0)))
     return pieces
 
 
@@ -346,11 +455,18 @@ def shade_vertices(obj, blockers, rays=64, length=0.10):
 
 
 def shade_all(body, pieces):
-    armor = [p for p in pieces if p.data.attributes["part"].data[0].value == PARTS["armor"]]
+    def together(number):
+        return [p for p in pieces if p.data.attributes["part"].data[0].value == PARTS[number]]
+
+    armor, foes, heavy = together("armor"), together("enemy"), together("heavy")
     shade_vertices(body, [body])
     for piece in pieces:
         if piece in armor:
             shade_vertices(piece, [body, *armor])
+        elif piece in foes:
+            shade_vertices(piece, [body, *foes])
+        elif piece in heavy:
+            shade_vertices(piece, [body, *heavy])
         elif piece.name.endswith("_glove"):
             shade_vertices(piece, [piece])
         else:
@@ -372,6 +488,18 @@ def join(body, pieces):
     for poly in body.data.polygons:
         poly.use_smooth = True
     return body
+
+
+def use_firm_normals(body):
+    """더한 부품의 노멀을 firm_normals의 것으로 정한다. 몸과 장갑은 그대로다."""
+    mesh = body.data
+    firm = np.empty(len(mesh.vertices) * 3)
+    mesh.attributes["firm"].data.foreach_get("vector", firm)
+    firm = firm.reshape(-1, 3)
+    normals = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("normal", normals)
+    normals = np.where((np.abs(firm).sum(axis=1) > 0.5)[:, None], firm, normals.reshape(-1, 3))
+    mesh.normals_split_custom_set_from_vertices(normals.tolist())
 
 
 # ---------------------------------------------------------------- UV
@@ -680,7 +808,7 @@ def export(objects, out, images):
     mesh = body.data
     part = np.empty(len(mesh.vertices), np.int32)
     mesh.attributes["part"].data.foreach_get("value", part)
-    for name in ("part", "zone", "data", "shade"):
+    for name in ("part", "zone", "data", "shade", "firm"):
         if name in mesh.attributes:
             mesh.attributes.remove(mesh.attributes[name])
     colors = mesh.color_attributes.new(name="part_color", type="FLOAT_COLOR", domain="POINT")
@@ -749,7 +877,8 @@ def build(source, work, size, charts):
     body.data.attributes.new("data", "FLOAT_COLOR", "POINT")
     pieces = [add_glove(arms, "grip", "right", PARTS["body"]),
               add_glove(arms, "support", "left", PARTS["left_support"]),
-              add_glove(arms, "wrap", "left", PARTS["left_wrap"]), *add_armor(), *add_kit()]
+              add_glove(arms, "wrap", "left", PARTS["left_wrap"]), *add_armor(), *add_kit(),
+              *add_ally_kit(), *add_enemy_kit(), *add_heavy_kit()]
     print("BODY tris", len(body.data.polygons),
           [(p.name, len(p.data.polygons)) for p in pieces])
     shade_all(body, pieces)
@@ -759,6 +888,7 @@ def build(source, work, size, charts):
         piece.data.materials.append(body.data.materials[0])
     join(body, pieces)
     unwrap(body, face_tone(body, bpy.data.images["Image_0"]), charts)
+    use_firm_normals(body)
     maps = bake(body, size, work)
     armature.data.pose_position = "POSE"
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(work, "soldier.blend"))
