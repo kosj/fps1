@@ -29,8 +29,7 @@ BATCHES = {
         (None, "Collect enemy tags."), (None, "Hold the hardpoint."),
         (None, "Free for all."), (None, "Gun game."), (None, "Survive."),
         (None, "Victory."), (None, "Defeat."), (None, "Draw."),
-        ("one_minute_2", "One minute remaining."), ("thirty_seconds_2", "Thirty seconds left."),
-        ("ten_seconds_2", "Ten seconds.")],
+        (None, "One minute remaining."), (None, "Thirty seconds left."), (None, "Ten seconds.")],
     "David_Alpha": [
         ("zone_a_taken", "Alpha secured."), ("zone_b_taken", "Bravo secured."),
         ("zone_c_taken", "Charlie secured."), ("zone_a_lost", "Alpha lost."),
@@ -77,6 +76,9 @@ BATCHES = {
         ("uav_enemy_2", "Enemy UAV overhead."), ("airstrike_enemy_2", "Airstrike, get down!"),
         ("wave_start_2", "Wave inbound."), ("wave_cleared_2", "Area clear."),
         ("round_won_2", "We took that round."), ("round_lost_2", "They took it.")],
+    "David_Resupply": [
+        ("resupply_ready", "Resupply ready."), ("carpet_ready", "Carpet strike ready."),
+        (None, "Resupply is ready."), (None, "Carpet strike available.")],
 }
 # 외치는 말. (파일 이름, 대사, 원본에서의 시작과 끝 초). medal_로 시작하는 것은 medals.gd의 이름과 같다.
 ACTED = {
@@ -108,6 +110,13 @@ ACTED = {
         ("ten_seconds", "Ten seconds, hold on!", 7.09, 8.75), ("bomb_planted", "Bomb planted!", 10.22, 11.17),
         ("bomb_defused", "Bomb defused!", 12.63, 13.49), ("attack", "Attack the objective!", 14.60, 15.83),
         ("defend", "Defend the objective!", 16.85, 18.19)],
+    # 남은 시간의 다른 표현도 외친다. 한쪽만 침착하면 판마다 다른 사람이 말하는 것 같다.
+    "David_Ten": [  # angry
+        ("ten_seconds_2", "Ten seconds! Make them count!", 0.20, 2.52),
+        ("thirty_seconds_2", "Thirty seconds! Push now!", 3.40, 5.20),
+        ("one_minute_2", "One minute left! Keep the pressure on!", 5.84, 8.55)],
+    "David_One_life": [  # angry
+        ("start_bomb", "One life each! Plant the bomb, or stop them!", 0.20, 3.57)],
     "David_Weapons": [  # angry
         ("start_tdm", "Weapons free! Eliminate the enemy!", 0.31, 2.66),
         ("start_dom", "Move out! Secure the objectives!", 3.18, 5.75),

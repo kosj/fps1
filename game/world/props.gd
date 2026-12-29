@@ -1,11 +1,12 @@
 extends RefCounted
-## 맵 소품(드럼통, 팔레트, 발전기 따위)을 놓는다. 모델은 maps/props/kit.glb 하나(메시 이름 = 소품 이름),
-## 재질도 하나다. 같은 소품은 멀티메시 하나로 묶어, 수십 개를 놓아도 그리기 호출은 종류 수만큼이다.
+## 맵 소품(드럼통, 팔레트, 항아리 따위)을 놓는다. 모델은 꾸러미별로 모여 있고(prop_kits.gd), 이름만 적으면
+## maps/props/kit.glb의 것, "goods/pots"처럼 적으면 그 꾸러미의 것이다. 그리는 일은 prop_field.gd가 한다.
 ##
 ## 맵마다 maps/<맵>/decor_<맵>.gd에 자리를 적는다(game/world/map_look.gd가 있으면 부른다):
 ##   const HALF := [["drum", Vector3(x, y, z), 도는 각도(도), 색, 충돌], ...]   색과 충돌은 생략 가능
 ##     상대편 짝도 놓는다(돌리거나 비춘다)
 ##   const CENTER := [...]            적은 그대로 놓는다
+##   const GOODS := [...]             PAINTS로 감춘 상자의 겉모습을 대신하는 것과 벽에 건 것(짝도 놓는다)
 ##   const HALF_MARKS, CENTER_MARKS := [["oil", 자리, 도는 각도, Vector2(가로, 세로), 색, 벽인지], ...]
 ##     바닥과 벽의 자국. 벽이면 자리는 벽면의 점이고 도는 각도는 벽이 바라보는 쪽(0이 +z)이다
 ##   static func build(map: Node3D)   랜드마크처럼 따로 짓는 것(생략 가능)
@@ -15,11 +16,10 @@ extends RefCounted
 ## 자리는 바닥 가운데이고 도는 각도 0이면 정면이 +z를 본다.
 
 const Fittings := preload("res://game/world/fittings.gd")
+const Crates := preload("res://game/world/crates.gd")
+const Field := preload("res://game/world/prop_field.gd")
+const Kits := preload("res://game/world/prop_kits.gd")
 const Settings := preload("res://game/core/settings.gd")
-const WorldLight := preload("res://game/world/world_light.gd")
-const KIT := "res://maps/props/kit.glb"
-const SHEET := "res://maps/props/kit_diff.jpg"
-const RELIEF := "res://maps/props/kit_nrm.jpg"
 const SHADERS := "res://game/world/shaders/"
 const DECALS := "res://maps/props/decals.png"
 ## decals.png의 칸 순서(tools/asset_pipeline/make_decals.py의 CELLS).
@@ -59,13 +59,12 @@ const SOLIDS := {
 ## 충돌 상자의 가운데가 원점에서 벗어난 것(가로, 세로).
 const SOLID_SHIFT := {"duct": Vector2(0.0, 0.25), "forklift": Vector2(0.0, -0.25)}
 ## 벽이나 높은 곳에 붙는 것: 접지 그림자가 없다.
-const HUNG := ["wall_lamp", "hose_box", "wall_pipes", "ladder"]
+const HUNG := [
+	"wall_lamp", "hose_box", "wall_pipes", "ladder", "goods/wall_rug_a", "goods/wall_rug_b",
+	"goods/wall_rug_c",
+]
 const SHADE_MARGIN := 0.35
 const SHADE_STRENGTH := 0.55
-
-static var _material: ShaderMaterial
-static var _material_low := false
-static var _meshes := {}
 
 
 ## 맵의 소품 파일이 있으면 읽어 놓는다. 서버에서도 부른다(충돌).
@@ -73,17 +72,32 @@ static func decorate(map: Node3D) -> void:
 	if DisplayServer.get_name() != "headless":
 		Fittings.dress(map)
 	var path := decor_path(map.scene_file_path)
-	if map.scene_file_path.is_empty() or not ResourceLoader.exists(path):
+	var known := not map.scene_file_path.is_empty() and ResourceLoader.exists(path)
+	var decor: Script = load(path) if known else null
+	var constants := decor.get_script_constant_map() if known else {}
+	if DisplayServer.get_name() != "headless":
+		var paints: Array = constants.get("PAINTS", [])
+		Crates.dress(map, func(kind: String, at: Vector3) -> bool: return _covered(map, paints, kind, at))
+	if not known:
 		return
-	var decor: Script = load(path)
-	var constants := decor.get_script_constant_map()
 	var flip: bool = map.get("reflect") == true
 	place(map, mirrored(constants.get("HALF", []), flip) + (constants.get("CENTER", []) as Array))
+	place(map, mirrored(constants.get("GOODS", []), flip))
 	add_marks(map, mirrored(constants.get("HALF_MARKS", []), flip)
 		+ (constants.get("CENTER_MARKS", []) as Array))
 	for method: Dictionary in decor.get_script_method_list():
 		if method["name"] == "build":
 			decor.call("build", map)
+
+
+## 꾸밈이 겉모습을 대신 짓는 상자인지: PAINTS에서 보일 재질이 ""인 것(map_look.gd와 같은 표). 짝의 자리도 본다.
+static func _covered(map: Node3D, paints: Array, kind: String, at: Vector3) -> bool:
+	for item: Array in paints:
+		if item[0] == kind and item[2] == "":
+			var area: AABB = item[1]
+			if area.has_point(at) or area.has_point(map.call("mirror", at)):
+				return true
+	return false
 
 
 ## 맵 씬의 소품 파일: maps/<맵>/decor_<맵>.gd.
@@ -110,11 +124,9 @@ static func place(parent: Node3D, items: Array) -> void:
 	_add_solids(parent, items)
 	if DisplayServer.get_name() == "headless" or items.is_empty():
 		return
-	var groups := {}
+	var field := Field.of(parent)
 	for item: Array in items:
-		groups.get_or_add(item[0], []).append(item)
-	for kind: String in groups:
-		_add_group(parent, kind, groups[kind])
+		field.call("add", item[0], transform_of(item), item[3] if item.size() > 3 else Color.WHITE)
 	_add_shades(parent, items)
 
 
@@ -181,21 +193,6 @@ static func _add_solids(parent: Node3D, items: Array) -> void:
 	parent.add_child(body)
 
 
-static func _add_group(parent: Node3D, kind: String, items: Array) -> void:
-	var mesh := _mesh(kind)
-	if mesh == null:
-		push_error("no prop named " + kind)
-		return
-	var multimesh := _multimesh(mesh, items.size(), false)
-	for index in items.size():
-		multimesh.set_instance_transform(index, transform_of(items[index]))
-		var tint: Color = items[index][3] if items[index].size() > 3 else Color.WHITE
-		multimesh.set_instance_color(index, tint)
-	var instance := _instance(parent, multimesh, material())
-	instance.name = "Props_" + kind
-	WorldLight.cast_static(instance)
-
-
 static func _add_shades(parent: Node3D, items: Array) -> void:
 	var grounded := items.filter(func(item: Array) -> bool: return not item[0] in HUNG)
 	if grounded.is_empty():
@@ -240,21 +237,6 @@ static func _instance(parent: Node3D, multimesh: MultiMesh, look: Material) -> M
 	return instance
 
 
-static func material() -> ShaderMaterial:
-	var low := Settings.low_graphics()
-	if _material == null or _material_low != low:
-		_material_low = low
-		_material = ShaderMaterial.new()
-		_material.shader = load("%sprop%s.gdshader" % [SHADERS, "_low" if low else ""])
-		_material.set_shader_parameter("sheet", load(SHEET))
-		_material.set_shader_parameter("relief", load(RELIEF))
-	return _material
-
-
+## 소품의 메시(검사가 크기를 잰다). 없으면 null.
 static func _mesh(kind: String) -> Mesh:
-	if _meshes.is_empty():
-		var kit := (load(KIT) as PackedScene).instantiate()
-		for found in kit.find_children("*", "MeshInstance3D", true, false):
-			_meshes[String(found.name)] = (found as MeshInstance3D).mesh
-		kit.free()
-	return _meshes.get(kind)
+	return Kits.mesh(kind)

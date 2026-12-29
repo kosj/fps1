@@ -25,6 +25,11 @@ const LOST_AFTER := 6.0
 ## 화면이 멈췄던 시간(탭 전환, 맵 짓기)은 끊긴 시간으로 세지 않는다: 한 프레임은 길어야 이만큼이다.
 const LONGEST_FRAME := 0.25
 
+## 마지막으로 접속한 서버의 주소(친구를 부르는 링크가 쓴다)와, 경기에서 나가자마자 접속할 서버(세션이 한 번 쓰고
+## 지운다). 화면을 다시 불러와도 남는다.
+static var last := ""
+static var next := ""
+
 var _url := ""
 var _waiting := 0.0
 var _retry_in := -1.0
@@ -52,6 +57,7 @@ func _ready() -> void:
 
 ## address는 "호스트:포트" 또는 "wss://주소". https 페이지에서는 브라우저가 wss://만 허용한다.
 func start(address: String) -> void:
+	last = address
 	_url = address if address.contains("://") else "ws://" + address
 	_waiting = 0.0
 	print("connecting to %s" % address)

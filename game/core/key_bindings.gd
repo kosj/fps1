@@ -29,6 +29,7 @@ const GROUPS := [
 		["weapon_1", "Primary weapon", "key:49", ""],
 		["weapon_2", "Sidearm", "key:50", ""],
 		["weapon_next", "Swap weapon", "key:81", "pad:3"],
+		["ping", "Ping (hold: quick phrases)", "key:69", "pad:12"],
 	]],
 	["KILLSTREAKS AND SCREENS", [
 		["streak_1", "Killstreak 1", "key:51", "pad:13"],

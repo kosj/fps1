@@ -107,22 +107,22 @@ def grain(s, scale=1.0):
 
 
 def board():
+    """판자: 결과 옹이는 Poly Haven의 CC0 사진(maps/textures/dark_planks_diff.jpg)에서 가져온다."""
     s = Strip("board")
-    g = grain(s)
-    s.color[:] = (0.80, 0.74, 0.65)
-    s.shade(0.72 + 0.36 * g)
-    s.height += g * 0.7
+    planks = np.asarray(Image.open("maps/textures/dark_planks_diff.jpg").convert("RGB")).astype(float) / 255
+    piece = planks[176:272]
+    light = piece @ np.array([0.3, 0.55, 0.15])
+    detail = light / gaussian_filter(light, (40, 70), mode=("nearest", "wrap"))
+    s.color[:] = np.array((0.80, 0.72, 0.60)) * (np.clip(detail, 0.35, 1.5) ** 1.3)[..., None]
+    s.shade(0.84 + 0.28 * noise(s.h, 1.8, 0.5))
+    s.height += np.clip((detail - 1) * 3, -1.2, 1.0) * 0.9
     edge = np.minimum(s.v, 1 - s.v) * s.h
     s.height += np.clip(edge / 4, 0, 1) * 1.6
     s.shade(1 - 0.55 * np.exp(-(edge / 2.4) ** 2))
-    for _ in range(9):
-        cx, cy = rng.random() * N, (0.2 + 0.6 * rng.random()) * s.h
-        dx = np.abs(s.x - cx)
-        away = np.hypot(np.minimum(dx, N - dx) / 1.8, s.y - cy)
-        s.shade(1 - 0.5 * np.exp(-(away / 4.0) ** 2))
     for cx in range(24, N, 256):
         for cy in (s.h * 0.3, s.h * 0.7):
             away = np.hypot(s.x - cx, s.y - cy)
+            s.shade(1 - 0.45 * np.exp(-(away / 7.0) ** 2))
             s.blend((0.25, 0.23, 0.22), np.clip(3.2 - away, 0, 1))
     s.rough[:] = 0.88
     return s

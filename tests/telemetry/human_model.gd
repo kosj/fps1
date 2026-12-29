@@ -3,6 +3,11 @@ extends "res://game/bots/combat_bot.gd"
 ## 걷기와 판단은 봇과 같이 쓰지만 손은 봇의 조준(bot_aim.gd)과 다른 모델이다. 사람의 조준 연구에서
 ## 알려진 대로, 한 번에 크게 옮긴 뒤(걸리는 시간은 피츠의 법칙) 눈으로 보고 다시 고치기를 되풀이한다.
 
+## 봇과 함께 쓰는 부분(둘러보기, 던지기)의 값. 봇의 난이도를 고쳐도 자는 그대로이도록 여기에 적어 둔다.
+const STEADY := {
+	"lag": 0.19, "lead": 0.55, "turn": 5.5, "spring": 10.0, "damping": 0.7,
+	"error_start": 0.105, "error_min": 0.033, "settle": 1.7,
+}
 ## 어른 게이머의 단순 반응 0.25초에 알아보고 정하는 시간을 더한 값.
 const REACTION := 0.36
 
@@ -10,7 +15,8 @@ const REACTION := 0.36
 func _init(p_seed: int = 1, start_yaw: float = 0.0) -> void:
 	super(p_seed, start_yaw)
 	difficulty = "human"
-	skill.setup("normal")
+	for key: String in STEADY:
+		skill.set(key, STEADY[key])
 	skill.reaction = REACTION
 	skill.recoil = 0.6
 	skill.slop = 1.5

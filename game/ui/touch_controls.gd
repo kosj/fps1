@@ -7,6 +7,7 @@ extends Control
 ##   수류탄과 섬광탄(누르고 있으면 신관을 태우고 떼면 던진다. 누른 채 끌어 던질 곳을 겨눈다), 근접 공격,
 ##   일시 정지, 점수판(누르는 동안 보인다. 키보드의 Tab과 같은 "scoreboard" 동작을 누른다), 킬스트릭 세 칸
 ##   (모으는 중에는 진행 막대, 준비되면 호박색. 공습은 누르고 있는 동안 떨어질 자리를 보여 준다).
+## - 팀 신호(확성기): 누르면 핑, 누르고 있거나 밀면 말 네 가지(call_input.gd). 우리 편이 없는 방식에서는 없다.
 ## - 켜 둔 앉기는 다시 누르거나, 뛰어오르거나, 스틱을 끝까지 밀어 달리면 풀린다. 달리는 중에 누르면 미끄러진다.
 ## - 자동 발사(설정, 처음에는 꺼짐): 조준선이 보이는 적의 몸 위에 있으면 발사 단추를 대신 누른다.
 ## - 자리와 크기는 touch_layout.gd가 정한다(왼손잡이, 크기, 플레이어가 옮긴 자리, 노치를 피한 안전 영역).
@@ -27,17 +28,18 @@ const Options := preload("res://game/core/options.gd")
 const TouchLayout := preload("res://game/ui/touch_layout.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
+const CallInput := preload("res://game/player/call_input.gd")
 const ShapeBatch := preload("res://game/ui/shape_batch.gd")
 ## 버튼마다 그리는 아이콘(Font Awesome 이름). 발사 버튼은 총알을 직접 그린다.
 const ICONS := {
 	"fire": "", "aim": "location-crosshairs", "jump": "angles-up", "crouch": "angles-down",
 	"reload": "rotate", "weapon": "right-left",
-	"melee": "hand-fist", "pause": "pause", "score": "table-list",
+	"melee": "hand-fist", "pause": "pause", "score": "table-list", "ping": "bullhorn",
 }
 ## 첫 경기에서 버튼 아래에 붙는 이름표.
 const NAMES := {
 	"fire": "FIRE", "aim": "AIM", "jump": "JUMP", "crouch": "CROUCH", "reload": "RELOAD",
-	"weapon": "SWAP", "melee": "MELEE", "score": "SCORES",
+	"weapon": "SWAP", "melee": "MELEE", "score": "SCORES", "ping": "PING",
 	"frag": "FRAG", "sticky": "STICKY", "flash": "FLASH", "smoke": "SMOKE",
 }
 const STICK_RADIUS := 80.0
@@ -46,16 +48,21 @@ const ALWAYS := ["pause", "score"]
 const SPRINT_THRESHOLD := 0.92
 const TAP_HOLD_TIME := 0.12
 ## 짧게 눌러도 한 틱 넘게 이어지고, 누르고 있으면 그대로 눌린 채인 버튼과 그 비트. 킬스트릭도 여기 든다:
-## 공습은 누르고 있는 동안 자리를 보여 주고, 나머지는 누른 순간만 본다(player.gd).
+## 공습은 누르고 있는 동안 자리를 보여 주고, 나머지는 누른 순간만 본다(player.gd). 장전은 폭탄을 놓고 해체하는
+## 일이기도 해서 몇 초씩 누른다(bomb_rules.gd).
 const HOLDS := {
 	"jump": InputCmd.JUMP, "crouch": InputCmd.CROUCH, "grenade": InputCmd.GRENADE,
 	"tactical": InputCmd.TACTICAL, "streak_1": InputCmd.STREAK_1,
-	"streak_2": InputCmd.STREAK_2, "streak_3": InputCmd.STREAK_3,
+	"streak_2": InputCmd.STREAK_2, "streak_3": InputCmd.STREAK_3, "reload": InputCmd.RELOAD,
 }
 ## 누른 순간만 뜻이 있는 버튼.
-const TAPS := {"reload": InputCmd.RELOAD, "melee": InputCmd.MELEE}
-## 누른 채 끌면 시선도 도는 버튼.
+const TAPS := {"melee": InputCmd.MELEE}
+## 누른 채 끌어도 시선이 돌지 않는 것. 나머지 단추는 엄지가 DRAG_START만큼 움직이면 시선도 돌린다
+## (뛰면서 도는 데 손가락이 하나 더 들지 않고, 단추가 덮은 자리가 죽지 않는다).
+const NO_LOOK := ["", "stick", "pause", "score", "ping"]
+## 끌면서 겨누는 것이라 조금만 움직여도 바로 도는 버튼.
 const DRAG_LOOKS := ["look", "fire", "grenade", "tactical", "streak_1", "streak_2", "streak_3"]
+const DRAG_START := 8.0
 ## 자동 발사가 적을 알아보고 쏘기까지의 틱 수(약 0.1초).
 const AUTO_WAIT := 6
 
@@ -72,6 +79,12 @@ var badges := {}
 var streaks := {}
 ## 죽음, 점수판, 결과 화면. 전투 버튼을 숨긴다. HUD가 매 프레임 넣어 준다.
 var covered := false
+## 쓰러져 있는 동안. 나를 쓰러뜨린 적의 자리를 알릴 수 있게 신호 단추는 남긴다.
+var fallen := false
+## 팀 신호 단추의 상태(player.gd가 넣는다). 없으면 단추도 없다.
+var calls: CallInput
+## 폭탄전에서 지금 할 수 있는 일("PLANT", "DEFUSE", 없으면 빈 글자). 그동안 재장전 단추가 그 일의 단추가 된다.
+var job := ""
 ## 결과 화면이 떠 있는 동안: 그리지도 받지도 않는다.
 var asleep := false:
 	set(value):
@@ -95,6 +108,8 @@ var _stick_index := -1
 var _stick_origin := Vector2.ZERO
 ## 터치 번호 -> 역할("stick", "look", 또는 버튼 이름).
 var _roles := {}
+## 터치 번호 -> 누른 뒤 끌린 거리(NO_LOOK이 아닌 단추).
+var _pulled := {}
 var _held := {}
 var _aim_on := false
 var _crouch_on := false
@@ -146,8 +161,9 @@ func _process(delta: float) -> void:
 		_tap_left[key] = float(_tap_left[key]) - delta
 		if float(_tap_left[key]) <= 0.0:
 			_tap_left.erase(key)
-	var look_now := hash([size, asleep, covered, labels, badges, streaks, _held, _is_aiming(),
-		_crouch_on, _stick_index, _stick_origin, move, _places_for, Settings.revision])
+	var look_now := hash([size, asleep, covered, labels, badges, streaks, job, _held, _is_aiming(),
+		_crouch_on, _stick_index, _stick_origin, move, _places_for, Settings.revision,
+		fallen, calls != null and calls.enabled])
 	if look_now != _drawn:
 		_drawn = look_now
 		queue_redraw()
@@ -200,6 +216,7 @@ func release_all() -> void:
 	if _held.has("score"):
 		Input.action_release("scoreboard")
 	_roles.clear()
+	_pulled.clear()
 	_held.clear()
 	_tap_left.clear()
 	_aim_on = false
@@ -213,9 +230,12 @@ func handle_touch(index: int, at: Vector2, pressed: bool) -> void:
 	if not pressed:
 		var role: String = _roles.get(index, "")
 		_roles.erase(index)
+		_pulled.erase(index)
 		_held.erase(role)
 		if role == "score":
 			Input.action_release("scoreboard")
+		elif role == "ping":
+			calls.release()
 		if index == _stick_index:
 			_stick_index = -1
 			move = Vector2.ZERO
@@ -242,6 +262,13 @@ func handle_drag(index: int, at: Vector2, relative: Vector2) -> void:
 			_crouch_on = false
 	elif role in DRAG_LOOKS or (role == "aim" and _hold_aim):
 		look.emit(relative)
+	elif role == "ping":
+		calls.drag(relative)
+	elif role not in NO_LOOK:
+		var pulled: float = _pulled.get(index, 0.0) + relative.length()
+		_pulled[index] = pulled
+		if pulled > DRAG_START:
+			look.emit(relative)
 
 
 ## 고른 장비와 킬스트릭. HUD가 넣어 준다.
@@ -263,6 +290,9 @@ func _press(button: String) -> void:
 		"score":
 			_held[button] = true
 			Input.action_press("scoreboard")
+		"ping":
+			_held[button] = true
+			calls.press()
 		"melee":
 			_tap_left[button] = TAP_HOLD_TIME
 		"jump", "grenade", "tactical", "reload", "streak_1", "streak_2", "streak_3":
@@ -326,7 +356,7 @@ func _button_at(at: Vector2) -> String:
 	var best := ""
 	var closest := 1.15
 	for button: String in layout:
-		if covered and not button in ALWAYS:
+		if _is_away(button):
 			continue
 		var spec: Array = layout[button]
 		var center: Vector2 = spec[0]
@@ -335,6 +365,13 @@ func _button_at(at: Vector2) -> String:
 			closest = reach
 			best = button
 	return best
+
+
+## 지금은 그리지도 받지도 않는 단추인지. 자리 바꾸기 화면에서는 모두 보인다.
+func _is_away(button: String) -> bool:
+	if button == "ping" and not preview:
+		return calls == null or not calls.enabled or covered and not fallen
+	return covered and not button in ALWAYS
 
 
 func _draw() -> void:
@@ -350,7 +387,7 @@ func _draw() -> void:
 func _draw_all() -> void:
 	var layout := _layout()
 	for button: String in layout:
-		if covered and not button in ALWAYS:
+		if _is_away(button):
 			continue
 		var spec: Array = layout[button]
 		var active := _held.has(button)
@@ -372,9 +409,12 @@ func _draw_all() -> void:
 
 
 func _draw_button(button: String, center: Vector2, radius: float, active: bool) -> void:
+	var working := button == "reload" and not job.is_empty()
 	var fill := Color(UiStyle.ACCENT, 0.88) if active else Color(0.02, 0.025, 0.03, 0.5)
-	var ring := UiStyle.ACCENT if active else Color(1.0, 1.0, 1.0, 0.6)
+	var ring := UiStyle.ACCENT if active or working else Color(1.0, 1.0, 1.0, 0.6)
 	var ink := UiStyle.ACCENT_DARK if active else Color(1.0, 1.0, 1.0, 0.94)
+	if working and not active:
+		ink = UiStyle.ACCENT
 	if button.begins_with("streak_"):
 		var index := int(button.trim_prefix("streak_")) - 1
 		var idle := [streak_kinds[index], 0.0, false, 0.0, 0.0]
@@ -393,7 +433,7 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 	elif gear.has(button):
 		GearIcon.draw(self, gear[button], center, radius * 0.78, ink)
 	else:
-		_draw_icon(str(ICONS[button]), center, int(radius * 0.78), ink)
+		_draw_icon("bomb" if working else str(ICONS[button]), center, int(radius * 0.78), ink)
 	if badges.has(button):
 		var count := int(badges[button])
 		var at := center + Vector2(radius * 0.72, -radius * 0.72)
@@ -401,17 +441,20 @@ func _draw_button(button: String, center: Vector2, radius: float, active: bool) 
 		var ink_color := UiStyle.ACCENT_DARK if count > 0 else UiStyle.TEXT_DIM
 		_draw_text(str(count), at + Vector2(0.0, 5.5), 15, ink_color)
 	var titled: String = gear.get(button, button)
-	if labels and NAMES.has(titled):
+	if working:
+		_draw_name(job, center, radius)
+	elif labels and NAMES.has(titled):
 		_draw_name(NAMES[titled], center, radius)
 
 
 ## 버튼 아래쪽에 걸치는 이름표(처음 하는 경기에서만).
 func _draw_name(text: String, center: Vector2, radius: float) -> void:
-	var wide := UiStyle.FONT_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+	var wide := UiStyle.FONT_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		UiStyle.SIZE_XS).x
 	var at := center + Vector2(0.0, radius * 0.86)
 	_shapes.box(Rect2(at + Vector2(-wide * 0.5 - 5.0, -9.0), Vector2(wide + 10.0, 18.0)),
 		Color(0.02, 0.025, 0.03, 0.85))
-	_draw_text(text, at + Vector2(0.0, 5.0), 14, Color.WHITE)
+	_draw_text(text, at + Vector2(0.0, 5.0), UiStyle.SIZE_XS, Color.WHITE)
 
 
 ## at을 가운데로 하는 글자 한 줄(at.y는 밑줄 높이).

@@ -3,6 +3,7 @@
 python tools/asset_pipeline/build_prop_kit.py -- maps/props/kit.glb [--preview <png>]   (bpy 또는 blender -b --python)
 
 - 소품마다 메시 하나, 재질은 모두 하나(띠 텍스처 make_prop_trim.py). 정점 색 RGB가 칠 색(sRGB), A가 구운 가림이다.
+- 소품마다 가까운 모습과 먼 모습(_far)을 함께 짓는다. 언제 무엇을 쓰는지는 game/world/prop_field.gd.
 - 원점은 바닥 가운데, 높이는 +Z(Godot +Y), 정면은 -Y(Godot +Z). 단위 m. 삼각형은 대략 100~800개.
 - 배치와 충돌은 game/world/props.gd가 맡는다: 소품을 더하거나 크기를 바꾸면 그쪽 표(SOLIDS)도 고친다.
 """
@@ -15,6 +16,9 @@ import bpy  # bmesh, mathutils보다 먼저 읽어야 한다(파이썬 모듈 bp
 import bmesh
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import truck_models  # noqa: E402
 
 SHEET = 1024.0
 ## 가로 1024픽셀이 2 m.
@@ -48,7 +52,9 @@ CONCRETE = (0.80, 0.79, 0.76)
 RED = (0.50, 0.30, 0.26)
 TARP = (0.40, 0.48, 0.52)
 
-random.seed(9)
+## 먼 모습(<이름>_far)을 짓는 중인지: 모서리를 깎지 않고, 둥근 것은 면을 줄이고, 손톱만 한 부품은 뺀다.
+FAR = False
+SMALL = 0.055
 
 
 class Prop:
@@ -110,6 +116,10 @@ class Prop:
 
     def box(self, at, size, color, strip="plain", turn=(0, 0, 0), bevel=0.012, label=None, taper=1.0, **more):
         """가운데 at, 크기 size의 모서리 깎은 상자. taper는 윗면이 줄어드는 비율."""
+        if FAR:
+            bevel = 0.0
+            if max(size) < SMALL * 2 or sorted(size)[1] < SMALL:
+                return
         frame = Matrix.Translation(at) @ Matrix.Rotation(turn[2], 4, "Z") @ Matrix.Rotation(turn[1], 4, "Y") \
             @ Matrix.Rotation(turn[0], 4, "X")
 
@@ -129,6 +139,10 @@ class Prop:
 
     def lathe(self, at, profile, color, strip="plain", turn=(0, 0, 0), sides=14, caps=None, cap_strip=None):
         """세로축(Z) 회전체. profile은 [(반지름, 높이)]. 반지름 0이면 막힌다. color가 목록이면 마디마다 다르다."""
+        if FAR:
+            sides = max(6, sides // 2)
+            if max(r for r, _ in profile) < SMALL * 0.7:
+                return
         frame = Matrix.Translation(at) @ Matrix.Rotation(turn[2], 4, "Z") @ Matrix.Rotation(turn[1], 4, "Y") \
             @ Matrix.Rotation(turn[0], 4, "X")
         rings = []
@@ -174,6 +188,10 @@ class Prop:
 
     def tube(self, points, radius, color, strip="plain", sides=8, close=False):
         """점들을 따라가는 관."""
+        if FAR:
+            sides = max(3, sides // 2)
+            if radius < 0.012:
+                return
         points = [Vector(p) for p in points]
         rings = []
         up = Vector((0, 0, 1))
@@ -211,6 +229,7 @@ class Prop:
 
     def heap(self, at, size, color, strip, bumps, cells=9):
         """천이나 돌무더기처럼 울퉁불퉁한 언덕. bumps(x, y) -> 높이(0~1), x·y는 -1~1."""
+        cells = cells // 2 if FAR else cells
         grid = []
         for row in range(cells + 1):
             line = []
@@ -715,14 +734,30 @@ PROPS = [
 ]
 
 
+def _truck_wheels(size):
+    """트럭의 바퀴 한 벌(차체와 덮개는 다른 꾸러미에 있다, truck_models.py)."""
+    def build(p):
+        truck_models.wheels(p, size, BLACK, (0.36, 0.36, 0.35), DARK, FAR)
+    build.__name__ = "truck_wheels_" + truck_models.title(size)
+    return build
+
+
+PROPS += [_truck_wheels(size) for size in truck_models.TRUCKS]
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     made = []
-    for build in PROPS:
-        prop = Prop(build.__name__)
-        build(prop)
-        made.append(prop.finish())
+    global FAR
+    for FAR in (False, True):
+        for build in PROPS:
+            random.seed(build.__name__)
+            prop = Prop(build.__name__ + ("_far" if FAR else ""))
+            build(prop)
+            obj = prop.finish()
+            if not FAR:
+                made.append(obj)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(
         filepath=args[0], export_format="GLB", export_yup=True, export_apply=True, export_animations=False,

@@ -37,6 +37,11 @@ static func icon_button(text: String, icon_name: String, variation := "") -> But
 	return node
 
 
+## icon_button의 글자를 바꾼다. 단추 자신의 text를 쓰면 붙여 둔 글자 위에 겹쳐 그려진다.
+static func rename(node: Button, text: String) -> void:
+	(node.get_child(0).get_child(1) as Label).text = text
+
+
 ## 버튼 안에 레이아웃을 채운다(버튼 글자 대신 여러 줄과 그림을 넣는다).
 ## Button은 자식 크기를 최소 크기에 넣지 않으므로, 내용이 넘치지 않게 높이를 맞춘다.
 static func fill(node: Button, content: Control, horizontal := 10, vertical := 8) -> void:

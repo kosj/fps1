@@ -19,6 +19,11 @@ const Names := preload("res://game/core/names.gd")
 const ContentPrint := preload("res://game/net/content_print.gd")
 const Seats := preload("res://game/net/seats.gd")
 const Sight := preload("res://game/net/sight.gd")
+const Participant := preload("res://game/net/participant.gd")
+const MatchFlow := preload("res://game/net/match_flow.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
+const ServerFacts := preload("res://game/net/server_facts.gd")
+const StatusDesk := preload("res://game/net/status_desk.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
 const FAREWELL := 30.0
 const PUMP_ORDER := 100
@@ -33,7 +38,8 @@ const CLOSING := 1.0
 ## 지금 피어 있는 연기(game/combat/smoke_field.gd).
 var smoke: SmokeField
 
-var _session: Node
+var _session: SessionApi
+var _flow: MatchFlow
 var _door := ServerDoor.new()
 var _load := ServerLoad.new()
 var _seats := Seats.new()
@@ -46,8 +52,9 @@ var _stop_file := ""
 var _stop_in := STOP_CHECK
 
 
-func _init(session: Node) -> void:
+func _init(session: SessionApi, flow: MatchFlow) -> void:
 	_session = session
+	_flow = flow
 
 
 ## 접속을 받기 시작한다. 포트를 열지 못하면 false.
@@ -61,7 +68,7 @@ func listen(port: int) -> bool:
 	var args := LaunchArgs.parse()
 	_door.seats = clampi(int(args.get("max-people", str(ServerDoor.MAX_HUMANS))),
 		1, ServerDoor.MAX_HUMANS)
-	_session.flow.next.hosted = args.has("room")
+	_flow.next.hosted = args.has("room")
 	_stop_file = str(args.get("stop-file", ""))
 	_print = str(args.get("print", "")) if args.has("print") else ContentPrint.value()
 	var multiplayer := _session.multiplayer as SceneMultiplayer
@@ -73,6 +80,7 @@ func listen(port: int) -> bool:
 	_load.peers = _session.peers()
 	_load.bots_should_change.connect(_change_bots)
 	_session.add_child(_load)
+	_open_desk(multiplayer)
 	# 화면이 없으니 프레임은 틱만큼만 돌린다. 받은 입력은 틱 바로 앞에서 읽고, 보낸 것은 틱 바로 뒤에 내보낸다.
 	Engine.max_fps = Protocol.TICK_RATE
 	_session.get_tree().multiplayer_poll = false
@@ -84,6 +92,23 @@ func listen(port: int) -> bool:
 	return true
 
 
+## 들어오기 전에 묻는 사람에게 답하는 창구를 연다.
+func _open_desk(multiplayer: SceneMultiplayer) -> void:
+	var desk := StatusDesk.new()
+	desk.name = StatusDesk.NODE_NAME
+	desk.answer = _facts
+	multiplayer.peer_disconnected.connect(desk.forget)
+	_session.get_tree().root.add_child.call_deferred(desk)
+
+
+func _facts() -> Dictionary:
+	var rules := _session.rules()
+	var clock := _flow.clock()
+	return ServerFacts.build(_session.peers(), _door.seats, rules.mode, _session.map_name(),
+		clock.time_left, {"over": clock.is_over(), "custom": rules.custom.custom,
+			"room": _flow.next.hosted})
+
+
 ## 서버가 벅차면 봇을 하나씩 줄이고, 한동안 넉넉하면 처음 정한 수까지 되돌린다(server_load.gd).
 func _change_bots(by: int) -> void:
 	var fewer := clampi(_session.fewer_bots - by, 0, MAX_FEWER_BOTS)
@@ -92,7 +117,7 @@ func _change_bots(by: int) -> void:
 	_session.fewer_bots = fewer
 	print("LOAD the server is %s: %d bots fewer than asked for" % [
 		"busy" if by < 0 else "calm", fewer])
-	_session.flow.fill_with_bots()
+	_flow.fill_with_bots()
 
 
 ## 사람이 없으면 경기를 멈춰 둔다(봇끼리의 경기에 CPU를 쓰지 않는다). 문지기의 일만 한다.
@@ -125,13 +150,14 @@ func welcome(id: int, version: int, wanted_name: String, loadout: int, more: Dic
 	if not refusal.is_empty():
 		_turn_away(id, refusal)
 		return
-	_session.flow.fill_with_bots(1)
-	var peers: Dictionary = _session.peers()
-	var entry: Dictionary = _session.add_participant(id, "peer")
-	entry["joined"] = _now()
-	entry["link"] = PeerLink.new(_session.tick_number())
+	_flow.fill_with_bots(1)
+	var peers := _session.peers()
+	var entry := _session.add_participant(id, "peer")
+	entry.joined = _now()
+	entry.link = PeerLink.new(_session.tick_number())
 	Names.rename(peers, id, wanted_name)
-	entry["badge"] = CallingCard.clean(int(more.get("badge", 0)))
+	var badge: Variant = more.get("badge", 0)
+	entry.badge = CallingCard.clean(badge if badge is int else 0)
 	Authority.choose_primary(entry, loadout, _session.rules())
 	print("peer %d joined (%d players)" % [id, peers.size()])
 	if Seats.give_back(entry, kept, _session.rules().match_index):
@@ -150,16 +176,16 @@ func _send_smoke(id: int) -> void:
 
 
 ## 같은 판으로 돌아왔다: 팀도 되돌리고(모자란 쪽은 봇이 채운다), 개인전은 그 팀의 점수를 되돌린다.
-func _seat_again(id: int, entry: Dictionary, kept: Dictionary) -> void:
-	var rules = _session.rules()
+func _seat_again(id: int, entry: Participant, kept: Dictionary) -> void:
+	var rules := _session.rules()
 	if rules.is_solo():
-		_session.flow.scores[int(entry["team"])] = int(kept["score"])
+		_flow.scores[entry.team] = int(kept["score"])
 	elif rules.infection == null and rules.survival == null:
-		entry["team"] = int(kept["team"])
+		entry.team = int(kept["team"])
 		_session.place(entry, id)
-		_session.flow.fill_with_bots()
+		_flow.fill_with_bots()
 	print("peer %d is back in the same match: %d kills, %d deaths" % [
-		id, entry["kills"], entry["deaths"]])
+		id, entry.kills, entry.deaths])
 
 
 ## 이유를 알려 주고 판에서 뺀다. 들은 쪽이 스스로 끊는다: 곧바로 끊으면 맵을 짓느라 멈춰 있던 페이지는 이유와
@@ -173,7 +199,7 @@ func _turn_away(id: int, reason: String) -> void:
 	_seats.forget(id)
 	_session.send_to(id, &"_rpc_1_refused", [reason])
 	if _take_out(id):
-		_session.flow.fill_with_bots()
+		_flow.fill_with_bots()
 		send_scores()
 	await _session.get_tree().create_timer(FAREWELL).timeout
 	if is_instance_valid(_session) and _session.multiplayer.multiplayer_peer != null \
@@ -184,21 +210,21 @@ func _turn_away(id: int, reason: String) -> void:
 func _on_left(id: int) -> void:
 	_door.leave(id)
 	if _take_out(id):
-		_session.flow.fill_with_bots()
+		_flow.fill_with_bots()
 		send_scores()
 	_seats.forget(id)
 
 
 ## 판에서 빼고, 표가 있으면 자리를 맡아 둔다. 판에 없던 사람이면 false.
 func _take_out(id: int) -> bool:
-	var entry: Dictionary = _session.peers().get(id, {})
-	if entry.is_empty():
+	var entry: Participant = _session.peers().get(id)
+	if entry == null:
 		return false
-	var scores: Array = _session.flow.scores
-	var team := int(entry["team"])
+	var scores := _flow.scores
+	var team := entry.team
 	var held := _seats.hold(id, entry, _session.rules().match_index,
 		int(scores[team]) if team < scores.size() else 0, _now())
-	_session.flow.next.proposal.leave(id)
+	_flow.next.proposal.leave(id)
 	_session.remove_participant(id)
 	print("peer %d left (%d players)%s" % [
 		id, _session.peers().size(), ", keeping the seat" if held else ""])
@@ -213,7 +239,8 @@ func take_news(id: int, news: Dictionary) -> void:
 
 ## 클라이언트가 보낸 입력. 받아 줄지는 PeerLink가 정한다.
 func take_input(id: int, data: Array) -> void:
-	var link: PeerLink = _session.peers().get(id, {}).get("link")
+	var entry: Participant = _session.peers().get(id)
+	var link := entry.link if entry != null else null
 	if link == null:
 		return
 	var before := link.rejected
@@ -222,39 +249,39 @@ func take_input(id: int, data: Array) -> void:
 
 
 func take_loadout(id: int, code: int, now: float) -> void:
-	var entry: Dictionary = _session.peers().get(id, {})
-	if not entry.is_empty() and ServerDoor.may_ask(entry, "loadout", now):
+	var entry: Participant = _session.peers().get(id)
+	if entry != null and ServerDoor.may_ask(entry, "loadout", now):
 		Authority.choose_primary(entry, code, _session.rules())
 
 
 ## 레벨이 올랐거나 칭호를 바꾼 사람이 다시 알린다.
 func take_badge(id: int, badge: int, now: float) -> void:
-	var entry: Dictionary = _session.peers().get(id, {})
-	if not entry.is_empty() and ServerDoor.may_ask(entry, "badge", now):
-		entry["badge"] = CallingCard.clean(badge)
+	var entry: Participant = _session.peers().get(id)
+	if entry != null and ServerDoor.may_ask(entry, "badge", now):
+		entry.badge = CallingCard.clean(badge)
 
 
 ## 다음 판 투표. 후보에 없는 번호는 next_vote.gd가 버린다.
 func take_vote(id: int, choice: int) -> void:
-	var entry: Dictionary = _session.peers().get(id, {})
-	if entry.is_empty() or not ServerDoor.may_ask(entry, "vote", _now()):
+	var entry: Participant = _session.peers().get(id)
+	if entry == null or not ServerDoor.may_ask(entry, "vote", _now()):
 		return
-	var next = _session.flow.next
+	var next := _flow.next
 	next.vote.cast(entry, choice, next.proposal.rules != null)
 
 
 ## 규칙 제안. 코드를 믿지 않고 읽어 보고 낮추는 일은 rules_proposal.gd가 한다. 방의 주인이 정했으면
 ## 지금 판을 끝내고 바로 그 규칙으로 넘어간다.
 func take_proposal(id: int, code: String) -> void:
-	var entry: Dictionary = _session.peers().get(id, {})
-	if entry.is_empty() or not ServerDoor.may_ask(entry, "propose", _now()):
+	var entry: Participant = _session.peers().get(id)
+	if entry == null or not ServerDoor.may_ask(entry, "propose", _now()):
 		return
-	var next = _session.flow.next
+	var next := _flow.next
 	next.propose(_session.peers(), id, code, _now())
 	if next.hosted and next.proposal.rules != null:
-		_session.flow.cut_short()
-	print("peer %d proposed rules: %s" % [id, "accepted" if str(entry["told"]).is_empty()
-		else str(entry["told"])])
+		_flow.cut_short()
+	print("peer %d proposed rules: %s" % [
+		id, "accepted" if entry.told.is_empty() else entry.told])
 
 
 ## 서버를 켠 뒤의 시각(초).
@@ -265,48 +292,48 @@ func _now() -> float:
 ## 입력이 도착한 만큼만 시뮬레이션한다. 그래야 서버 상태가 항상 "last_seq까지 적용한 결과"가 되어
 ## 클라이언트가 자기 예측과 정확히 비교할 수 있다. 처리할 수는 PeerLink가 정한다. 입력이 끊긴 동안에는
 ## 마지막 이동을 잇고(무기와 장비는 그대로), 이은 만큼을 스냅샷에 적어 보낸다.
-func simulate(entry: Dictionary, delta: float, frozen: bool, combat) -> void:
-	var link: PeerLink = entry["link"]
-	var now: int = _session.tick_number()
+func simulate(entry: Participant, delta: float, frozen: bool, combat) -> void:
+	var link := entry.link
+	var now := _session.tick_number()
 	for cmd: InputCmd in link.take():
 		combat.view_tick = link.view_tick(cmd, now)
 		link.ready = frozen and cmd.has(InputCmd.READY)
 		if frozen:
 			cmd.move = Vector2.ZERO
 			cmd.buttons = 0
-		entry["player"].simulate(cmd, delta)
+		entry.player.simulate(cmd, delta)
 	var stand_in := link.coast()
 	if stand_in != null:
 		if frozen:
 			stand_in.move = Vector2.ZERO
-		entry["player"].simulate(stand_in, delta, true)
+		entry.player.simulate(stand_in, delta, true)
 
 
 ## 틱 끝: 내보낼 사람을 내보내고, 차례가 되면 스냅샷을 보낸다.
 func tick(_delta: float) -> void:
 	_watch_door()
-	var now: int = _session.tick_number()
+	var now := _session.tick_number()
 	_sight.tick(_session.peers(), now, _session.get_viewport().world_3d.direct_space_state)
 	if now % Protocol.SNAPSHOT_INTERVAL != 0:
 		return
 	if now % Protocol.SCORE_INTERVAL == 0:
 		send_scores()
-	var peers: Dictionary = _session.peers()
+	var peers := _session.peers()
 	var sees_all: Callable = _session.streaks().sees_all
 	_sight.look(peers, now)
 	var rows := SnapshotCodec.encode_rows(Authority.snapshot_rows(peers))
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var link: PeerLink = entry["link"]
+		var entry: Participant = peers[id]
+		var link := entry.link
 		if link == null or not link.wants_snapshot(now):
 			continue
-		var status: Array = _session.status_of(entry)
+		var status := _session.status_of(entry)
 		var whole := now % Protocol.FULL_STATUS_INTERVAL == 0
 		var changes := MatchStatus.diff([] if whole else link.sent, status)
 		link.sent = status.duplicate(true)
 		var shown := _sight.shown_to(id, peers, sees_all)
 		var data := SnapshotCodec.pack_rows(now, link.last_seq, link.coasted,
-			entry["player"].capture_state(), SnapshotCodec.pick_rows(rows, shown), shown.size())
+			entry.player.capture_state(), SnapshotCodec.pick_rows(rows, shown), shown.size())
 		_load.sent_bytes += data.size() + changes.size() * CHANGE_BYTES
 		_session.send_to(id, &"_rpc_snapshot", [data, changes])
 
@@ -365,8 +392,8 @@ func to_all(method: StringName, arguments: Array) -> void:
 
 
 func _humans() -> Array:
-	var peers: Dictionary = _session.peers()
-	return peers.keys().filter(func(id: int) -> bool: return str(peers[id]["kind"]) == "peer")
+	var peers := _session.peers()
+	return peers.keys().filter(func(id: int) -> bool: return peers[id].kind == "peer")
 
 
 ## 물리 틱의 앞뒤에서 접속을 돌본다(받은 것을 RPC로 부르고, 쌓인 것을 내보낸다).

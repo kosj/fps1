@@ -5,7 +5,7 @@ extends "res://maps/arena_base.gd"
 ## 크기 56 x 72 m. 0팀은 +z(남쪽, 주황 띠), 1팀은 -z(북쪽, 청록 띠)에서 시작한다.
 ## 진영은 두 층이다: 동쪽 절반은 2.6 m 바위 턱이고, 서쪽 절반은 땅이다(사이에 비탈).
 ## 세 길(0팀에서 본 모습. 1팀은 180도 돌린 것이라 똑같다):
-## - 왼쪽: 통나무 막사(거점 A)와 그 옆 좁은 골목. 근접전이고, 북쪽 문으로 나가면 상대 언덕 앞이다.
+## - 왼쪽: 통나무 막사와 그 옆 좁은 골목. 근접전이고, 북쪽 문으로 나가면 상대 언덕 밑의 마당(거점 A)이다.
 ## - 가운데: 무전탑 아래 광장(거점 B). 바위 사이로 나가 트럭과 장작더미 사이에서 싸운다.
 ## - 오른쪽: 바위 턱에서 땅을 밟지 않고 언덕(2.6 m)으로. 광장과 상대 막사 앞을 내려다보는 긴 시야의 길.
 ## 높은 자리(2.6 m): 바위 턱, 언덕, 구름다리, 상대 막사의 다락이 한 줄로 이어진다.
@@ -30,6 +30,8 @@ const STONE := "stone"
 const ROCK := "rock_unseen"
 const PLANKS := "planks"
 const SNOW := "snow"
+## 눈 비탈: 충돌만 있고 겉은 바위와 함께 깎은 모델이 보여 준다(outpost_rocks.gd).
+const SLOPE := "snow_unseen"
 const STEEL := "shed"
 ## 언덕과 다락의 바닥 높이, 언덕 위 허리 높이 돌담의 윗면.
 const FLOOR := 2.6
@@ -129,10 +131,10 @@ const CENTER_OBJECTS := [
 const HALF_ROUNDS := [[Vector3(26.0, FLOOR, 9.0), 1.1, 7.0, "beacon", "radar"]]
 const HALF_RAMPS := [
 	# 비탈: 진영 안(땅에서 바위 턱으로), 바위 턱에서 광장으로, 언덕의 광장 쪽과 북쪽
-	[Vector3(1.6, 0.0, 33.8), Vector3(8.0, FLOOR, 33.8), 3.8, SNOW, "slope"],
-	[Vector3(11.4, 0.0, 19.6), Vector3(11.4, FLOOR, 25.0), 3.6, SNOW, "slope"],
-	[Vector3(6.6, 0.0, 11.2), Vector3(12.0, FLOOR, 11.2), 3.4, SNOW, "slope"],
-	[Vector3(21.2, 0.0, -0.4), Vector3(21.2, FLOOR, 5.0), 5.0, SNOW, "slope"],
+	[Vector3(1.6, 0.0, 33.8), Vector3(8.0, FLOOR, 33.8), 3.8, SLOPE, "slope"],
+	[Vector3(11.4, 0.0, 19.6), Vector3(11.4, FLOOR, 25.0), 3.6, SLOPE, "slope"],
+	[Vector3(6.6, 0.0, 11.2), Vector3(12.0, FLOOR, 11.2), 3.4, SLOPE, "slope"],
+	[Vector3(21.2, 0.0, -0.4), Vector3(21.2, FLOOR, 5.0), 5.0, SLOPE, "slope"],
 	# 막사 안 계단
 	[Vector3(-22.6, 0.0, 15.4), Vector3(-22.6, FLOOR, 10.0), 2.0, PLANKS, "steps"],
 	# 막사 동쪽 바깥 계단
@@ -157,7 +159,9 @@ const HALF_RAILS := [
 	# 바위 턱의 서쪽 끝
 	[Vector3(8.1, FLOOR, 26.5), Vector3(8.1, FLOOR, 31.8)],
 	# 구름다리 양옆
-	[Vector3(-16.8, FLOOR, -5.0), Vector3(-16.8, FLOOR, 5.8)],
+	# 서쪽의 틈(z 1.4 ~ 3.4)으로 거점 A의 마당에 뛰어내린다.
+	[Vector3(-16.8, FLOOR, -5.0), Vector3(-16.8, FLOOR, 1.4)],
+	[Vector3(-16.8, FLOOR, 3.4), Vector3(-16.8, FLOOR, 5.8)],
 	[Vector3(-14.4, FLOOR, -5.0), Vector3(-14.4, FLOOR, 5.8)],
 	# 다락의 남쪽 끝(x -20.6 ~ -18.8은 뛰어내리는 틈)
 	[Vector3(-21.6, FLOOR, 10.0), Vector3(-20.6, FLOOR, 10.0)],
@@ -166,6 +170,7 @@ const HALF_RAILS := [
 const HALF_SIGNS := [
 	[Vector3(-18.5, 4.2, 18.25), 0.0, "A", "C", 1.5],
 	[Vector3(-12.75, 4.3, 12.4), 90.0, "A", "C", 1.3],
+	[Vector3(-18.6, 2.5, 5.75), 180.0, "A", "C", 1.1],
 	[Vector3(0.0, 5.5, 1.95), 0.0, "B", "B", 1.3],
 	[Vector3(3.6, 1.35, 4.13), 0.0, "B", "B", 1.2],
 	[Vector3(11.95, 1.3, 16.0), -90.0, "S RIDGE", "N RIDGE", 1.0],
@@ -206,22 +211,31 @@ const HALF_SPAWNS := [
 	[Vector3(20.2, FLOOR + 0.1, 23.6), 0.0, 2],
 	[Vector3(22.7, FLOOR + 0.1, 20.5), 0.0, 2],
 ]
-const HOME_ZONE := Vector3(-18.0, 0.0, 13.4)
+## 거점 A는 막사 북쪽 마당이다: 우리 다락의 창과 구름다리, 상대 언덕의 비탈이 모두 거점을 내려다본다.
+## 막사 안에 있을 때는 상대에게서 너무 멀어 싸움이 거점 B에만 몰렸고, 다락과 다리가 쓰이지 않았다.
+const HOME_ZONE := Vector3(-21.0, 0.0, 4.4)
+const CABIN_HILL := Vector3(-18.0, 0.0, 13.4)
 ## 하드포인트: 무전탑, 남쪽 막사, 북쪽 막사, 북쪽 언덕, 남쪽 언덕(언덕은 가운데 쪽 비탈 머리다).
 const HILLS := [
-	Vector3.ZERO, HOME_ZONE, Vector3(18.0, 0.0, -13.4), Vector3(-18.6, FLOOR, -7.0),
+	Vector3.ZERO, CABIN_HILL, Vector3(18.0, 0.0, -13.4), Vector3(-18.6, FLOOR, -7.0),
 	Vector3(18.6, FLOOR, 7.0),
 ]
+## 폭탄전: 막사 북쪽 문 앞, 언덕 위의 돌담 사이. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-21.8, 0.0, 4.2), Vector3(23.6, FLOOR, 9.8)]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
-	HOME_ZONE,
+	CABIN_HILL,
 	# 뛰어내리기: 다락에서 거점 A로(1, 2)
 	Vector3(-19.7, FLOOR, 9.2), Vector3(-19.7, 0.0, 12.0),
+	# 구름다리에서 거점 A의 마당으로(3, 4)
+	Vector3(-15.9, FLOOR, 2.4), Vector3(-18.4, 0.0, 2.4),
 ]
-const HALF_DROPS := [[1, 2]]
+const HALF_DROPS := [[1, 2], [3, 4]]
 const CENTER_NODES := [Vector3.ZERO]
 
+## 한 번 튕긴 햇빛의 색과 세기: 눈밭에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.62, 0.66, 0.74)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -238,6 +252,8 @@ func _init() -> void:
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
+	bomb_sites = BOMB_SITES
+	byways = ["S LOFT", "S FOOTBRIDGE"]
 	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
 	center_nodes = CENTER_NODES + Nav.CENTER
@@ -246,6 +262,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "snow"
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	# 안개 낀 겨울 아침(해 고도 29도). 사진 속 해의 방위로 조명을 돌린다.
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun)
@@ -254,20 +271,13 @@ func _ready() -> void:
 	build_arena(ARENA, BOUNDARY_HEIGHT, STONE)
 	for center: Vector3 in [CABIN_CENTER, mirror(CABIN_CENTER)]:
 		_add_cabin_top(center)
-	_add_snow_caps()
-	var rocks := layout_boxes.filter(func(box: Array) -> bool: return box[2] == ROCK)
-	var banks: Array = []
-	for ramp: Array in HALF_RAMPS:
-		if ramp[3] == SNOW:
-			banks.append(ramp)
-			banks.append([mirror(ramp[0]), mirror(ramp[1]), ramp[2]])
-	Rocks.build(self, rocks, banks, ARENA * 0.5)
+	Rocks.build(self, twin_places())
 	_add_backdrop()
 	play_ambience(AMBIENCE, AMBIENCE_VOLUME_DB)
 
 
 ## 막사의 벽. 문: 남쪽, 동쪽(광장), 북쪽 1층과 다락에서 구름다리로 나가는 북쪽 문.
-## 다락의 창은 북쪽 마당과 광장을 내다본다.
+## 다락의 넓은 창은 북쪽 마당의 거점 A를, 동쪽 문은 광장을 내다본다.
 static func _cabin() -> Array:
 	var y := Vector2(0.0, CABIN_HEIGHT)
 	var west := CABIN_CENTER.x - CABIN_SIZE.x * 0.5
@@ -280,7 +290,7 @@ static func _cabin() -> Array:
 	]))
 	boxes.append_array(Walls.wall("x", north, west - 0.2, east + 0.2, y, PLANKS, [
 		[-22.5, -20.1, 0.0, 2.3], [-16.8, -14.4, FLOOR, FLOOR + 2.3],
-		[-20.6, -18.4, FLOOR + 1.0, FLOOR + 2.1],
+		[-22.6, -18.4, FLOOR + 1.0, FLOOR + 2.1],
 	]))
 	boxes.append_array(Walls.wall("z", east, north, south, y, PLANKS, [
 		[12.2, 14.6, 0.0, 2.3], [7.5, 9.7, FLOOR, FLOOR + 2.3], [15.6, 17.0, 1.0, 2.1],
@@ -317,26 +327,8 @@ func _show_round(base: Vector3, radius: float, height: float, kind: String) -> v
 		super(base, radius, height, kind)
 
 
-## 돌담과 경기장 벽 위에 얇게 쌓인 눈(보이기만 한다).
-func _add_snow_caps() -> void:
-	var caps: Array = []
-	for box: Array in layout_boxes:
-		if box[2] != STONE:
-			continue
-		var center: Vector3 = box[0]
-		var size: Vector3 = box[1]
-		caps.append([
-			center + Vector3.UP * (size.y * 0.5 + 0.02), Vector3(size.x + 0.08, 0.05, size.z + 0.08),
-			Turned.yaw_of(box),
-		])
-	Kit.add_box_batch(self, caps, Surfaces.material("roof_snow"))
-
-
 ## 경기장 밖: 통나무집, 전나무 숲, 멀리 둘러선 설산.
 func _add_backdrop() -> void:
 	add_buildings(BACKDROP, "planks_far")
-	Dressing.add_pines(self, ARENA * 0.5, 4.0, 150.0, 320, BACKDROP)
-	var haze := Color(0.69, 0.7, 0.73)
-	var rock := Color(0.26, 0.28, 0.32).lerp(haze, 0.4)
-	var snow := Color(0.9, 0.92, 0.95).lerp(haze, 0.25)
-	Dressing.add_mountains(self, 700.0, 190.0, rock, snow)
+	Dressing.add_trees(self, "spruce", ARENA * 0.5, 4.0, 190.0, 620, BACKDROP)
+	Dressing.add_far_view(self, "outpost")

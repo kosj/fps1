@@ -84,7 +84,7 @@ const HALF_OBJECTS := [
 	[Vector3(3.4, 0.6, 18.0), Vector3(2.0, 1.2, 2.0), "crate", -20.0],
 	# 동쪽 마당(상대 장터의 끝)과 옆 골목
 	[Vector3(14.0, 1.4, 3.8), Vector3(3.0, 2.8, 0.5), WALL],
-	[Vector3(19.0, 0.6, 5.4), Vector3(2.0, 1.2, 2.0), "crate"],
+	[Vector3(18.0, 0.6, 6.8), Vector3(2.0, 1.2, 2.0), "crate", 12.0],
 	[Vector3(22.6, 1.25, 11.0), Vector3(2.0, 2.5, 1.2), "shed"],
 	[Vector3(20.6, 0.6, 14.4), Vector3(2.0, 1.2, 2.0), "crate", 16.0],
 	# 가운데 집 안: 칸막이와 상자
@@ -202,6 +202,8 @@ const HILLS := [
 	Vector3.ZERO, Vector3(-15.0, 0.0, 11.0), Vector3(15.0, 0.0, -11.0), Vector3(-17.0, 0.0, -1.6),
 	Vector3(17.0, 0.0, 1.6),
 ]
+## 폭탄전: 장터의 우물과 좌판 사이, 우리 집의 북쪽 문. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-15.2, 0.0, 5.6), Vector3(15.0, 0.0, 11.0)]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
@@ -213,6 +215,8 @@ const HALF_NODES := [
 const HALF_DROPS := [[1, 2], [3, 4], [5, 6]]
 const CENTER_NODES := [Vector3.ZERO]
 
+## 한 번 튕긴 햇빛의 색과 세기: 모래와 흙벽에서 되비친 빛이 그늘을 채운다(game/world/map_look.gd).
+var bounce_color := Color(0.80, 0.66, 0.50)
 @onready var _sun: DirectionalLight3D = $Sun
 
 
@@ -229,6 +233,7 @@ func _init() -> void:
 	half_spawns = HALF_SPAWNS
 	home_zone = HOME_ZONE
 	hills = HILLS
+	bomb_sites = BOMB_SITES
 	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
 	center_nodes = CENTER_NODES + Nav.CENTER
@@ -237,6 +242,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	Surfaces.weather = "desert"
 	# 해 질 녘 구름 하늘. 사진 속 해는 지평선 가까이 있지만 그림자가 너무 길지 않게 조명은 26도에서 비춘다.
 	var environment: Environment = ($WorldEnvironment as WorldEnvironment).environment
 	Dressing.use_sky(environment, SKY, SKY_SUN, SKY_ENERGY, _sun, SUN_ELEVATION)
@@ -244,8 +250,9 @@ func _ready() -> void:
 	($Floor/Mesh as MeshInstance3D).material_override = Surfaces.material("ground")
 	build_arena(ARENA, BOUNDARY_HEIGHT, BRICK)
 	add_buildings(BACKDROP, "plaster_far")
-	var village := {"house": 34, "mast": 4, "palm": 30, "scrub": 60}
+	var village := {"house": 28, "mast": 4, "palm": 42, "scrub": 44}
 	Outskirts.add(self, village, ARENA * 0.5, 160.0, BACKDROP)
+	Dressing.add_far_view(self, "compound")
 	# 지붕 아래가 너무 어둡지 않게 실내등을 둔다. 그림자는 만들지 않는다(휴대폰 성능).
 	for at: Vector3 in [Vector3(-5.0, 2.6, 0.0), Vector3(11.4, 2.6, 14.5)]:
 		for spot: Vector3 in [at, mirror(at)]:

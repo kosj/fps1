@@ -6,10 +6,11 @@ extends PanelContainer
 ## 쓸 수 있는 너비(room)가 모자라면 칸을 줄이고, 세로 화면에서는 두 팀을 위아래로 쌓는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const MenuKit := preload("res://game/ui/menu_kit.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
-const COLUMN_WIDTH := 306.0
+const COLUMN_WIDTH := 334.0
 const MIN_COLUMN := 246.0
 const GAP := 18.0
 const PADDING := 14.0
@@ -23,6 +24,8 @@ const NUMBER_WIDTH := 24.0
 const PING_AT := 9
 const BADGE_AT := 10
 const LEVEL_WIDTH := 20.0
+## 이름 칸이 이보다 좁으면 칭호를 적지 않는다(가장 긴 칭호가 잘린다).
+const TITLE_WIDTH := 116.0
 
 var compact := false
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
@@ -36,6 +39,7 @@ var room := 700.0
 var _box: BoxContainer
 var _columns: Array = []
 var _hash := 0
+var _titled := true
 var _style: StyleBoxFlat
 
 
@@ -60,11 +64,14 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	if content_hash == _hash:
 		return
 	_hash = content_hash
+	# 긴 머리글(BOMBS)이 옆 칸의 A에 붙어 "A BOMBS"로 읽히지 않게 띄운다.
+	var room_for := maxf(OBJECTIVE_WIDTH, UiStyle.caps_font().get_string_size(objective,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x + 10.0)
 	var headings := ["PLAYER", "SCORE", "K", "D", "A"]
 	var widths := [0.0, SCORE_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH, NUMBER_WIDTH]
 	if not objective.is_empty():
 		headings.append(objective)
-		widths.append(OBJECTIVE_WIDTH)
+		widths.append(room_for)
 	var pings := lines.any(func(line: Array) -> bool: return ping_of(line) >= 0)
 	if pings:
 		headings.append("PING")
@@ -72,8 +79,13 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 	var ranked := lines.duplicate()
 	ranked.sort_custom(func(a: Array, b: Array) -> bool:
 		return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
-	var width := _arrange((0.0 if objective.is_empty() else OBJECTIVE_WIDTH)
+	var width := _arrange((0.0 if objective.is_empty() else room_for)
 		+ (PING_WIDTH + 5.0 if pings else 0.0))
+	# 줄의 여백, 레벨, 로봇 표시와 그 사이.
+	var taken := LEVEL_WIDTH + UiStyle.SIZE_XS + 30.0
+	for cell: float in widths:
+		taken += cell + 5.0
+	_titled = not compact and width - taken >= TITLE_WIDTH
 	var half := ceili(ranked.size() / 2.0)
 	for side in 2:
 		var team := own_team if side == 0 else 1 - own_team
@@ -116,13 +128,14 @@ func _add_badge(row: HBoxContainer, badge: Dictionary) -> void:
 	var name_label := row.get_child(0)
 	row.add_child(level)
 	row.move_child(level, 0)
-	if compact or str(badge["title"]).is_empty():
+	if not _titled or str(badge["title"]).is_empty():
 		return
-	var who := UiStyle.column(-4)
+	var who := UiStyle.column(-5)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.remove_child(name_label)
 	who.add_child(name_label)
-	who.add_child(UiStyle.caption(badge["title"], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
+	who.add_child(MenuKit.trimmed(
+		UiStyle.caption(badge["title"], UiStyle.TEXT_DIM, UiStyle.SIZE_XS)))
 	row.add_child(who)
 	row.move_child(who, 1)
 
@@ -195,7 +208,7 @@ func _row(cells: Array, widths: Array, line: Array, index: int) -> Control:
 	if me:
 		style = UiStyle.stripe_box(Color(UiStyle.own(), 0.14), UiStyle.own(), 3)
 	var plate := UiStyle.panel(UiStyle.margins(style, 8 if compact else 10,
-		-1 if compact else (0 if heading else 2)))
+		-1 if compact else (0 if heading else (1 if _titled else 2))))
 	var row := UiStyle.row(5)
 	plate.add_child(row)
 	var font_size := UiStyle.SIZE_S if compact else UiStyle.SIZE_M

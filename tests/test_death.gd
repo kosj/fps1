@@ -7,6 +7,8 @@ const DeathCard := preload("res://game/ui/hud/death_card.gd")
 const DeathCam := preload("res://game/player/death_cam.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 class FakeWeapon:
@@ -68,16 +70,16 @@ class FakeHud:
 		board = shown
 
 
-static func _peers() -> Dictionary:
+static func _peers() -> Dictionary[int, Participant]:
 	var me := FakeBody.new()
 	var them := FakeBody.new()
 	them.global_position = Vector3(3.0, 0.0, 4.0)
 	them.health = 63.2
 	them.weapon.id = 3
-	return {
+	return People.crowd({
 		1: {"team": 0, "player": me, "primary": 0, "history": []},
 		1001: {"team": 1, "player": them, "primary": 3, "history": []},
-	}
+	})
 
 
 func test_death_info_names_the_killer_weapon_health_and_distance() -> String:
@@ -105,10 +107,10 @@ func test_falling_out_of_the_map_counts_but_jumping_does_not() -> String:
 
 
 func test_respawn_clears_the_death_info() -> String:
-	var entry: Dictionary = _peers()[1]
-	entry["death"] = [1001, "gun", 3, 64, 5, true, 1]
+	var entry: Participant = _peers()[1]
+	entry.death = [1001, "gun", 3, 64, 5, true, 1]
 	Authority.reset_for_spawn(entry, 2.0)
-	return "" if (entry["death"] as Array).is_empty() else "respawning kept the old death info"
+	return "" if entry.death.is_empty() else "respawning kept the old death info"
 
 
 func test_card_text_for_each_cause() -> String:

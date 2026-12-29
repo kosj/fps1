@@ -4,6 +4,8 @@ extends RefCounted
 const Door := preload("res://game/net/server_door.gd")
 const PeerLink := preload("res://game/net/peer_link.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 
 
 func test_only_the_right_version_gets_in() -> String:
@@ -79,10 +81,10 @@ func test_silent_connections_are_dropped_once() -> String:
 	# 쫓겨나는 사람은 이유를 듣고 스스로 끊을 때까지 접속해 있다. 그동안 다시 쫓아내면 안 된다.
 	var door := Door.new()
 	door.arrive(5)
-	var gone := _wait(door, {}, Door.HELLO_TIME + 3.0)
+	var gone := _wait(door, People.crowd(), Door.HELLO_TIME + 3.0)
 	if gone != [5]:
 		return "no hello: expected peer 5 to go once, got %s" % [gone]
-	gone = _wait(door, {8: {"link": PeerLink.new()}}, PeerLink.SILENT_TIME + 3.0)
+	gone = _wait(door, People.crowd({8: {"link": PeerLink.new()}}), PeerLink.SILENT_TIME + 3.0)
 	return "" if gone == [8] else "no input: expected peer 8 to go once, got %s" % [gone]
 
 
@@ -90,7 +92,7 @@ func test_idle_players_are_dropped_but_players_who_move_stay() -> String:
 	var door := Door.new()
 	var idle := PeerLink.new()
 	var active := PeerLink.new()
-	var peers := {8: {"link": idle}, 9: {"link": active}}
+	var peers := People.crowd({8: {"link": idle}, 9: {"link": active}})
 	var gone: Array = []
 	for second in int(PeerLink.IDLE_TIME) + 5:
 		idle.receive(_input(second + 1, 0.0), second)
@@ -103,12 +105,12 @@ func test_idle_players_are_dropped_but_players_who_move_stay() -> String:
 
 
 func test_bots_are_never_dropped() -> String:
-	var gone := _wait(Door.new(), {1000: {"kind": "bot", "link": null}}, 200.0)
+	var gone := _wait(Door.new(), People.crowd({1000: {"kind": "bot", "link": null}}), 200.0)
 	return "" if gone.is_empty() else "a bot was dropped"
 
 
 func test_requests_are_spaced_out() -> String:
-	var entry := {}
+	var entry := People.make()
 	var taken := 0
 	for index in 100:
 		if Door.may_ask(entry, "loadout", index * 0.01):
@@ -122,15 +124,15 @@ func test_the_next_match_waits_until_every_person_is_ready() -> String:
 	var received: InputCmd = InputCmd.from_array(ready.to_array())
 	if received == null or not received.has(InputCmd.READY):
 		return "the ready button should survive the trip to the server"
-	var peers := {1000: {"kind": "bot"}}
+	var peers := People.crowd({1000: {"kind": "bot"}})
 	if Door.everyone_ready(peers):
 		return "a server with bots only should wait for the timer"
-	peers[1] = {"link": PeerLink.new()}
-	peers[2] = {"link": PeerLink.new()}
-	peers[1]["link"].ready = true
+	peers[1] = People.make({"link": PeerLink.new()})
+	peers[2] = People.make({"link": PeerLink.new()})
+	peers[1].link.ready = true
 	if Door.everyone_ready(peers):
 		return "one of two people has not pressed continue yet"
-	peers[2]["link"].ready = true
+	peers[2].link.ready = true
 	return "" if Door.everyone_ready(peers) else "bots should not hold up two ready people"
 
 
@@ -141,7 +143,7 @@ func _input(seq: int, yaw: float) -> InputCmd:
 	return cmd
 
 
-func _wait(door: Door, peers: Dictionary, seconds: float) -> Array:
+func _wait(door: Door, peers: Dictionary[int, Participant], seconds: float) -> Array:
 	var gone: Array = []
 	for tick in int(seconds * 10.0) + 1:
 		for row: Array in door.tick(peers, 0.1):

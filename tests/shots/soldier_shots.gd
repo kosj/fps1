@@ -5,14 +5,21 @@ extends SceneTree
 ## 결과(<out>/*.png):
 ##   aim, front, back      총마다 정조준한 자세를 옆, 앞, 뒤에서(위아래로 겨눈 사람과 앉은 사람 포함)
 ##   ready                 들고만 있는 자세를 앞에서. 아군과 적이 번갈아 선다
+##   teams, teams_back     적 셋과 아군 셋을 가까이서(차림과 옷감)
+##   looks, looks_back     보통 적, 중화기병, 저거넛, 감염된 적과 아군, 보통 아군
+##   camo                  위장을 입힌 남의 총
 ##   hands_<이름>          두 손이 총에 닿은 자리를 가까이서(앞 왼쪽, 오른쪽)
 ##   reload_<이름>         재장전 한 번을 여섯 순간으로 나눠 나란히
 ##   run, slide, air       달리기, 미끄러지기, 뛰어오르고 떨어지기
 ##   range                 5, 15, 40 m 앞의 적과 아군
 ##   flinch_<ms>, fall_<ms> 맞고 움찔하기, 앞·뒤·머리에서 맞아 쓰러지기
+## --sequence=run,fall_back(또는 all)을 주면 움직임마다 옆과 앞에서 1초 60장을 찍는다(soldier_sequence.gd).
+## --every=2면 두 프레임에 한 장이다.
+const Sequence := preload("res://tests/shots/soldier_sequence.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Settings := preload("res://game/core/settings.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 ## 세워 둘 사람: [무기 번호, 부착물, 겨눈 높이(라디안), 앉았는지].
 const LINE := [
 	[0, 0, 0.0, false], [1, 0, 0.6, false], [2, 0, -0.6, false], [3, 0, 0.0, true],
@@ -24,7 +31,7 @@ const GUNS := {"rifle": 0, "smg": 1, "shotgun": 2, "sniper": 3, "pistol": 4,
 const GAP := 1.35
 ## 재장전 그림의 순간들(걸리는 시간에서 차지하는 몫).
 const RELOAD_SHARES := [0.08, 0.26, 0.4, 0.55, 0.7, 0.86]
-const FALL_TIMES := [0.1, 0.25, 0.42, 0.6, 1.1]
+const FALL_TIMES := [0.1, 0.25, 0.42, 0.6, 0.85, 1.6]
 const RELOAD_FRAMES := 200
 ## 자세가 자리 잡을 때까지 흘리는 프레임.
 const SETTLE := 40
@@ -37,19 +44,29 @@ var _frame := 0
 var _plan: Array = []
 var _step := -1
 var _left := 0
+var _sequence: Sequence
 
 
 func _initialize() -> void:
 	var only: PackedStringArray = []
+	var motions: PackedStringArray = []
+	var every := 1
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			_out = arg.trim_prefix("--out=")
 		elif arg.begins_with("--only="):
 			only = arg.trim_prefix("--only=").split(",")
+		elif arg.begins_with("--sequence="):
+			motions = arg.trim_prefix("--sequence=").split(",")
+		elif arg.begins_with("--every="):
+			every = int(arg.trim_prefix("--every="))
 		elif arg == "--low":
 			Settings.write(Settings.LOW_GRAPHICS, true)
 	DirAccess.make_dir_recursive_absolute(_out)
-	_build_stage()
+	_build_stage(motions.is_empty())
+	if not motions.is_empty():
+		_sequence = Sequence.new(root, motions, _out, every)
+		return
 	for index in LINE.size():
 		var person := RemoteAvatar.new()
 		root.add_child(person)
@@ -69,6 +86,11 @@ func _write_plan() -> void:
 		["front", _aim_line.bind(PI), SETTLE, Callable()],
 		["back", _aim_line.bind(0.35), SETTLE, Callable()],
 		["ready", _ready_line, SETTLE, Callable()],
+		["teams", _teams.bind(PI), SETTLE, Callable()],
+		["teams_back", _teams.bind(0.0), SETTLE, Callable()],
+		["looks", _looks.bind(PI), SETTLE, Callable()],
+		["looks_back", _looks.bind(0.0), SETTLE, Callable()],
+		["camo", _camos, SETTLE, Callable()],
 	]
 	for gun: String in GUNS:
 		_plan.append(["hands_" + gun, _hands.bind(GUNS[gun]), SETTLE, Callable()])
@@ -90,6 +112,10 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame < 3:
 		return false
+	if _sequence != null:
+		var done := _sequence.advance()
+		RenderingServer.render_loop_enabled = _sequence.wants_picture()
+		return done
 	if _left <= 0:
 		if _step >= 0:
 			root.get_texture().get_image().save_png("%s/%s.png" % [_out, _plan[_step][0]])
@@ -123,6 +149,8 @@ func _stand(index: int, at: Vector3, turn: float, gun: Array, enemy := true) -> 
 	person.rotation.y = turn
 	person.set_color(UiStyle.cloth(-1 if enemy else 1))
 	person.set_tag("Soldier %d" % index, false)
+	person.set_look(Protocol.Look.PLAIN)
+	person.set_camo("none")
 	person.set_weapon(gun[0], gun[1])
 	person.pitch = gun[2]
 	person.aiming = true
@@ -151,6 +179,38 @@ func _ready_line() -> void:
 		_stand(index, _slot(index), PI + 0.25, gun, index % 2 == 0)
 		(_people[index] as RemoteAvatar).aiming = false
 	_look(Vector3(0.0, 1.35, 10.4), Vector3(0.0, 0.95, 0.0), 34.0)
+
+
+## 왼쪽 셋은 적, 오른쪽 셋은 아군. 가운데 사람은 정조준하고 있다.
+func _teams(turn: float) -> void:
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), turn + [0.5, 0.0, -0.4][index % 3],
+			[[0, 6, 1][index % 3], 0, 0.0, false], index < 3)
+		(_people[index] as RemoteAvatar).aiming = index % 3 == 1
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
+
+
+func _looks(turn: float) -> void:
+	var looks := [Protocol.Look.PLAIN, Protocol.Look.HEAVY, Protocol.Look.BOSS,
+		Protocol.Look.INFECTED, Protocol.Look.INFECTED, Protocol.Look.PLAIN]
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), turn + [0.4, 0.2, -0.3][index % 3],
+			[[0, 7, 7, 5, 5, 0][index], 0, 0.0, false], index < 4)
+		(_people[index] as RemoteAvatar).set_look(looks[index])
+		(_people[index] as RemoteAvatar).aiming = false
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
+
+
+func _camos() -> void:
+	var camos := ["none", "tiger", "ocean", "toxic", "gold", "aurora"]
+	for index in 6:
+		_stand(index, _slot(index, 6, 0.95), PI * 0.5 + 0.35, [[0, 7, 3][index % 3], 0, 0.0, false],
+			index % 2 == 0)
+		(_people[index] as RemoteAvatar).set_camo(camos[index])
+	_hide_from(6)
+	_look(Vector3(0.0, 1.5, 5.6), Vector3(0.0, 1.0, 0.0), 34.0)
 
 
 ## 같은 사람 넷: 왼쪽 앞, 오른쪽 앞, 왼쪽, 뒤 오른쪽에서 두 손을 본다.
@@ -253,7 +313,7 @@ func _kill() -> void:
 		person.set_pose(person.low, false)
 
 
-func _build_stage() -> void:
+func _build_stage(with_floor: bool) -> void:
 	var world := WorldEnvironment.new()
 	var air := Environment.new()
 	air.background_mode = Environment.BG_COLOR
@@ -265,6 +325,8 @@ func _build_stage() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-50.0, 30.0, 0.0)
 	root.add_child(sun)
+	if not with_floor:
+		return
 	var floor_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(120.0, 120.0)
@@ -273,3 +335,9 @@ func _build_stage() -> void:
 	paint.albedo_color = Color(0.4, 0.42, 0.4)
 	floor_mesh.material_override = paint
 	root.add_child(floor_mesh)
+	# 쓰러지는 몸과 총이 재는 땅.
+	var ground := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = WorldBoundaryShape3D.new()
+	ground.add_child(shape)
+	root.add_child(ground)

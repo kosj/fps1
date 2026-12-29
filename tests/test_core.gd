@@ -129,8 +129,9 @@ func test_links_only_carry_known_values() -> String:
 
 func test_asset_packs_split_light_and_heavy_assets() -> String:
 	var light := ["res://game/audio/sfx/step.ogg", "res://game/ui/icons/rifle_vk7.png",
-		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg"]
-	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/plywood_diff.jpg",
+		"res://game/ui/fonts/icons.ttf", "res://game/ui/maps/depot.jpg",
+		"res://game/audio/music/victory.ogg"]
+	var heavy := ["res://game/audio/music/menu_loop.ogg", "res://maps/textures/asphalt_02_diff.jpg",
 		"res://game/weapons/models/rifle_vk7.glb", "res://game/uix/not_ui.png"]
 	for path: String in light:
 		if not MakeAssetPack.is_light(path):
@@ -161,16 +162,16 @@ func test_map_assets_go_to_packs_shared_by_their_maps() -> String:
 
 
 ## 처음 보는 데 필요 없는 것(음악, 음성, 처음 드는 총이 아닌 총)은 뒤에서 하나씩 받는다.
-func test_only_the_first_guns_are_in_the_boot_download() -> String:
+func test_only_the_first_guns_come_with_the_map() -> String:
 	var models := "res://game/weapons/models/"
 	var sources: Array[String] = ["res://game/audio/music/menu_loop.ogg",
 		"res://game/audio/music/victory.ogg", "res://game/audio/voice/uav_ready.ogg",
 		models + "arms.glb", models + "rifle_vk7.glb", models + "rifle_vk7_rifle_vk7_albedo.jpg",
 		models + "sniper_lr12.glb", models + "sniper_lr12_sniper_lr12_albedo.jpg"]
 	var groups: Dictionary = MakeAssetPack.split(sources, {})
-	if groups["heavy"] != ["res://game/audio/music/victory.ogg", models + "arms.glb",
-			models + "rifle_vk7.glb", models + "rifle_vk7_rifle_vk7_albedo.jpg"]:
-		return "the boot download holds %s" % [groups["heavy"]]
+	if groups["heavy"] != [models + "arms.glb", models + "rifle_vk7.glb",
+			models + "rifle_vk7_rifle_vk7_albedo.jpg"]:
+		return "the download for every match holds %s" % [groups["heavy"]]
 	if groups["gun_sniper_lr12"].size() != 2:
 		return "the sniper rifle and its picture were separated: %s" % [groups]
 	var order := MakeAssetPack.later_packs(groups.keys())
@@ -182,7 +183,7 @@ func test_nothing_loads_a_late_asset_at_boot() -> String:
 	var sources := _files("res://game", ["glb", "jpg", "png", "ogg", "wav"])
 	var groups: Dictionary = MakeAssetPack.split(sources, {})
 	var late := {}
-	for pack: String in MakeAssetPack.later_packs(groups.keys()):
+	for pack: String in MakeAssetPack.later_packs(groups.keys()) + ["heavy"]:
 		for source: String in groups[pack]:
 			late[source] = pack
 	if late.size() < 20:

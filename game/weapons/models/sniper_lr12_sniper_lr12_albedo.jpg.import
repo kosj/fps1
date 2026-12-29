@@ -8,7 +8,7 @@ metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "66231b420a3b04954611a4d84183d571"
+"md5": "b0930977f2cdacf4c8064abf543e214c"
 }
 
 [deps]
@@ -22,7 +22,7 @@ compress/mode=4
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
-compress/rdo_quality_loss=4.0
+compress/rdo_quality_loss=8.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0

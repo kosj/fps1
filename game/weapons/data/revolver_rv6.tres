@@ -1,10 +1,36 @@
-[gd_resource type="Resource" load_steps=6 format=3]
+[gd_resource type="Resource" load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_revolver.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_open.ogg" id="s_open"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_load.ogg" id="s_load"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/revolver_close.ogg" id="s_close"]
+[ext_resource type="Script" path="res://game/weapons/recoil_profile.gd" id="k_kick"]
+
+[sub_resource type="Resource" id="kick"]
+script = ExtResource("k_kick")
+attack = 0.026
+frequency = 2.05
+damping = 0.48
+back = 14.0
+rise = 11.0
+pitch = 11.5
+yaw = 1.6
+roll = 3.2
+pivot = Vector3(0.02, -0.11, 0.1)
+push = 6.0
+push_limit = 12.0
+push_pitch = 2.0
+settle = 0.2
+aim_back = 1.0
+aim_jump = 2.6
+aim_side = 0.5
+aim_roll = 2.6
+aim_time = 0.27
+bolt_time = 0.0
+bolt_travel = 0.0
+holds_open = false
+bolt_slam = 0.0
 
 [resource]
 script = ExtResource("1_data")
@@ -15,10 +41,10 @@ reload_mid_sound = ExtResource("s_load")
 reload_mid_count = 1
 reload_end_sound = ExtResource("s_close")
 support_grips = true
-grip_elbow = Vector3(0.1, -0.2, 0.5)
-grip_point = Vector3(0.03, -0.105, 0.125)
-support_point = Vector3(-0.048, -0.11, 0.11)
-support_elbow = Vector3(-0.14, -0.22, 0.48)
+grip_elbow = Vector3(0.115, -0.262, 0.47)
+grip_point = Vector3(0.02, -0.056, 0.108)
+support_point = Vector3(-0.03, -0.067, 0.106)
+support_elbow = Vector3(-0.14, -0.282, 0.45)
 support_roll = 270.0
 hip_offset = Vector3(-0.04, 0.03, -0.06)
 sight_height = 0.0295
@@ -27,6 +53,9 @@ hide_when_aimed = false
 display_name = "RV-6"
 takes_attachments = false
 automatic = false
+shot_roll_deg = 0.7
+shot_fov_deg = 1.7
+shot_return = 0.12
 damage = 55.0
 min_damage = 35.0
 headshot_multiplier = 1.9
@@ -41,6 +70,7 @@ empty_reload_scale = 1.0
 ads_time = 0.18
 ads_fov = 60.0
 hip_spread_deg = 2.2
+hip_bloom_deg = 0.5
 ads_spread_deg = 0.2
 move_spread_deg = 1.0
 recoil_pattern = PackedVector2Array(0.25, 3.4, -0.45, 3.4, 0.5, 3.4, -0.3, 3.4)
@@ -54,3 +84,5 @@ move_scale = 1.02
 ads_move_scale = 0.85
 swap_time = 0.36
 reload_style = "revolver"
+kick_profile = SubResource("kick")
+carry = "pistol"

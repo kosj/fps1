@@ -97,13 +97,15 @@ function readLevel() {
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 async function check(playwright, name) {
-  const options = { headless: true };
+  // HEADED=1: 창을 띄운다(xvfb-run 아래에서). 화면 없는 Firefox에는 WebGL2가 없다.
+  const options = { headless: process.env.HEADED !== '1' };
   if (name === 'chromium') {
     options.args = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
     if (process.env.CHROME) options.executablePath = process.env.CHROME;
   }
   // 그래픽 카드가 없는 기계에서도 소프트웨어로 WebGL을 그린다.
-  if (name === 'firefox') options.firefoxUserPrefs = { 'webgl.force-enabled': true, 'webgl.disable-fail-if-major-performance-caveat': true, 'media.autoplay.default': 0 };
+  if (name === 'firefox') options.firefoxUserPrefs = { 'webgl.force-enabled': true, 'webgl.disabled': false,
+    'webgl.disable-fail-if-major-performance-caveat': true, 'media.autoplay.default': 0 };
   let browser;
   try { browser = await playwright[name].launch(options); } catch (error) {
     return { skip: `not installed or does not start (${String(error).split('\n')[0]})` };
@@ -133,9 +135,18 @@ async function check(playwright, name) {
       await sleep(500);
       loudest = Math.max(loudest, await page.evaluate(readLevel));
     }
-    const route = await page.evaluate(readRoute);
+    // 사파리는 소리를 스스로 끊기도 한다("interrupted": 전화, 다른 탭, 초점 없는 창). 엔진은 다음 누름에서 다시 켠다.
+    let route = await page.evaluate(readRoute);
+    const again = Date.now() + 30000;
+    while (route.state !== 'running' && Date.now() < again) {
+      await page.mouse.click(SIZE.width / 2, SIZE.height / 2);
+      await sleep(250);
+      route = await page.evaluate(readRoute);
+    }
     const picture = await page.screenshot({ path: `${out}/engine_${name}.png` });
-    const errors = logs.filter((line) => /EXCEPTION|SCRIPT ERROR|asset pack .* is missing|Failed loading resource/.test(line));
+    // 화면 없는 WebKit의 창은 초점을 얻지 못해 마우스 잠금을 거절한다. 게임은 잠기지 않은 채로 이어지므로 오류로 세지 않는다.
+    const errors = logs.filter((line) => /EXCEPTION|SCRIPT ERROR|asset pack .* is missing|Failed loading resource/.test(line)
+      && !/Pointer lock requires the window to have focus/.test(line));
     // 버린 그리기: 크롬은 GL_INVALID_OPERATION, 사파리는 INVALID_OPERATION, 파이어폭스는 "WebGL warning: draw...".
     const dropped = logs.filter((line) => /INVALID_(OPERATION|FRAMEBUFFER|ENUM|VALUE)|WebGL warning: draw/.test(line));
     if (dropped.length) errors.push(`${dropped.length} drawing errors, first: ${dropped[0].slice(0, 200)}`);

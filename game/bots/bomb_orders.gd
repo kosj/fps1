@@ -10,7 +10,9 @@ const BombRules := preload("res://game/match/bomb_rules.gd")
 ## 이 안에 있으면 자리에 모인 것으로 친다(m).
 const GATHER := 20.0
 ## 라운드가 이만큼(초) 남으면 모이기를 기다리지 않고, 사람에게 맡기지도 않는다.
+## 라운드를 짧게 정했으면 그 HURRY_SHARE만큼.
 const HURRY := 35.0
+const HURRY_SHARE := 0.4
 ## 사람이 이 안에 있으면 맡긴다(m).
 const YIELD := 5.0
 const POST_ROOM := 6.0
@@ -26,15 +28,30 @@ func reset() -> void:
 	_picked_round = -1
 
 
+## 사람이 자리를 가리켰으면 이번 라운드는 모두 그리로 간다.
+func hear(
+	peers: Dictionary[int, Participant], views: Dictionary, rules, team: int, call: Array,
+	now: float
+) -> int:
+	var bomb: BombRules = rules.bomb
+	if bomb != null and team == bomb.attackers and bomb.planted == BombRules.NOWHERE:
+		for index in bomb.sites.size():
+			if str(bomb.sites[index][0]) == str(call[3]):
+				_site = index
+				_picked_round = bomb.number
+	return super(peers, views, rules, team, call, now)
+
+
 func _assign(
-	peers: Dictionary, views: Dictionary, rules, team: int, ids: Array, now: float
+	peers: Dictionary[int, Participant], views: Dictionary, rules, team: int, ids: Array, now: float
 ) -> void:
 	var bomb: BombRules = rules.bomb
 	if bomb == null:
 		super(peers, views, rules, team, ids, now)
 		return
 	var mine: Array = views.keys().filter(func(id: int) -> bool:
-		return peers.has(id) and int(peers[id]["team"]) == team and peers[id]["player"].alive)
+		return peers.has(id) and peers[id].team == team and peers[id].player.alive \
+			and not calls.is_busy(id, now))
 	if bomb.planted != BombRules.NOWHERE:
 		_after_plant(peers, views, bomb, team, mine)
 	elif team == bomb.attackers:
@@ -44,7 +61,7 @@ func _assign(
 
 
 func _attack(
-	peers: Dictionary, views: Dictionary, bomb: BombRules, team: int, ids: Array
+	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, team: int, ids: Array
 ) -> void:
 	if _picked_round != bomb.number:
 		_picked_round = bomb.number
@@ -55,7 +72,7 @@ func _attack(
 			_site = index
 	var center: Vector3 = bomb.sites[_site][1]
 	var near := ids.filter(func(id: int) -> bool: return _gap(peers, id, center) < GATHER).size()
-	var late := bomb.time_left < HURRY
+	var late := bomb.time_left < minf(HURRY, bomb.round_time * HURRY_SHARE)
 	var planter := 0
 	if (near * 2 >= ids.size() or late) and (late or not _person_near(peers, team, center, YIELD)):
 		planter = _closest(peers, ids, center, ["plant", _site])
@@ -66,7 +83,9 @@ func _attack(
 			_guard_spot(peers, views, id, "cover", _site, center)
 
 
-func _defend(peers: Dictionary, views: Dictionary, bomb: BombRules, ids: Array) -> void:
+func _defend(
+	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, ids: Array
+) -> void:
 	# 자리가 정해진 봇은 그대로 두고, 나머지를 적은 쪽부터 채운다.
 	var counts := [0, 0]
 	var free: Array = []
@@ -85,7 +104,7 @@ func _defend(peers: Dictionary, views: Dictionary, bomb: BombRules, ids: Array) 
 
 
 func _after_plant(
-	peers: Dictionary, views: Dictionary, bomb: BombRules, team: int, ids: Array
+	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, team: int, ids: Array
 ) -> void:
 	var worker := 0
 	var needed: float = BombRules.DEFUSE_TIME / maxf(bomb.pace, 0.1)
@@ -101,7 +120,8 @@ func _after_plant(
 
 ## 멈춰 서서 놓거나 해체한다. 가는 동안에도 싸우고 숨는 것은 봇이 정한다.
 func _use(
-	peers: Dictionary, views: Dictionary, id: int, job: String, index: int, at: Vector3
+	peers: Dictionary[int, Participant], views: Dictionary, id: int, job: String, index: int,
+	at: Vector3
 ) -> void:
 	_job(id, job, index)
 	_give(peers, views, id, BotView.Order.USE, at, WORK_LEASH, true)
@@ -109,7 +129,8 @@ func _use(
 
 ## 자리 둘레의 엄폐물을 하나 골라 지킨다. 같은 일을 하고 있으면 자리를 바꾸지 않는다.
 func _guard_spot(
-	peers: Dictionary, views: Dictionary, id: int, job: String, index: int, center: Vector3
+	peers: Dictionary[int, Participant], views: Dictionary, id: int, job: String, index: int,
+	center: Vector3
 ) -> void:
 	if _jobs.get(id, ["", 0]) == [job, index]:
 		return
@@ -119,7 +140,7 @@ func _guard_spot(
 
 
 ## 가장 가까운 봇. 이미 그 일을 하고 있으면 웬만해서는 바꾸지 않는다.
-func _closest(peers: Dictionary, ids: Array, at: Vector3, job: Array) -> int:
+func _closest(peers: Dictionary[int, Participant], ids: Array, at: Vector3, job: Array) -> int:
 	var best := 0
 	var best_gap := INF
 	for id: int in ids:

@@ -2,6 +2,7 @@ extends Resource
 ## 무기 한 종의 밸런스 데이터. 코드 수정 없이 .tres 파일로 조정한다.
 
 const GunModels := preload("res://game/weapons/gun_models.gd")
+const RecoilProfile := preload("res://game/weapons/recoil_profile.gd")
 
 @export var display_name := "Rifle"
 @export var automatic := true
@@ -30,7 +31,8 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 @export var cycle_sound: AudioStream
 
 @export_group("Model")
-## 재장전 동작(game/weapons/reload_track.gd): "mag", "pistol", "revolver", "shells", "bolt", "belt".
+## 재장전 동작(game/weapons/reload_track.gd): "mag", "slap", "pistol", "revolver", "shells", "bolt",
+## "belt".
 @export var reload_style := "mag"
 ## 1인칭 모델(GLB)의 경로. body / mag / action 부품과 muzzle 위치를 담고 있다. 비우면 임시 상자 모델.
 ## 웹은 총 모델을 늦게 받으므로 데이터와 함께 읽지 않는다. 꺼내 쓸 때는 model을 부른다: 아직 없으면
@@ -65,6 +67,27 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 @export var support_grips := false
 ## 조준경이 화면을 가리는 총은 정조준 중에 모델을 숨긴다.
 @export var hide_when_aimed := false
+
+@export_group("Feel")
+## 쏠 때 화면이 받는 충격(game/player/shot_punch.gd): 옆으로 기우는 각도(도), 시야가 넓어지는 각도(도, 시야각 80 기준),
+## 돌아오는 시간(초). 조준점은 움직이지 않는다.
+@export var shot_roll_deg := 0.15
+@export var shot_fov_deg := 0.4
+@export var shot_return := 0.09
+## 손안에서 총이 튀는 모양(game/weapons/recoil_profile.gd). 조준점은 움직이지 않는다.
+@export var kick_profile: RecoilProfile
+## 총을 다루는 몸짓의 갈래(game/weapons/carry_styles.gd): "pistol", "light", "rifle", "long", "heavy",
+## "blade".
+@export var carry := "rifle"
+## 장전 손잡이가 노리쇠와 따로 노는지(AR 계열). 쏠 때 노리쇠만 오간다.
+@export var loose_handle := false
+## 뱉는 탄피(game/fx/casing_pool.gd의 KINDS): "556", "762", "9mm", "357", "12g". 비우면 쏠 때 뱉지 않는다.
+@export var casing := ""
+## 배출구의 가운데(총 원점 기준 m)와 탄피가 튀어 나가는 빠르기(m/s. +x 오른쪽, +y 위, +z 몸 쪽).
+@export var eject_point := Vector3(0.025, 0.02, -0.09)
+@export var eject_way := Vector3(2.8, 1.4, 0.4)
+## 탄띠 고리가 나오는 자리(경기관총). 영벡터면 고리가 없다.
+@export var link_point := Vector3.ZERO
 
 @export_group("Damage")
 @export var damage := 28.0
@@ -111,6 +134,8 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 @export var ads_spread_deg := 0.15
 ## 최고 속도로 이동할 때 지향 사격에 더해지는 퍼짐.
 @export var move_spread_deg := 1.5
+## 지향 사격으로 이어 쏠 때 한 발마다 더 퍼지는 각도(BLOOM_SHOTS발까지 쌓인다). 끊어 쏘면 돌아온다.
+@export var hip_bloom_deg := 0.0
 ## 공중에 떠 있을 때 더해지는 퍼짐. 정조준 중에도 AIR_ADS_SHARE만큼 더해진다.
 @export var air_spread_deg := 3.0
 
@@ -151,3 +176,8 @@ func hand_cycled() -> bool:
 ## 한 발씩 넣는 총인지.
 func loads_shells() -> bool:
 	return shell_time > 0.0
+
+
+## 쏠 때 노리쇠가 뒤로 가는 거리(m).
+func bolt_travel() -> float:
+	return kick_profile.bolt_travel * 0.001 if kick_profile != null else 0.0

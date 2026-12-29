@@ -202,8 +202,11 @@ func _ending() -> Control:
 	_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_button.focus_mode = Control.FOCUS_NONE
 	_button.pressed.connect(start)
-	line.add_child(_button)
+	var press := UiStyle.row(10)
+	press.alignment = BoxContainer.ALIGNMENT_CENTER
+	press.add_child(_button)
+	line.add_child(press)
 	if not touch:
-		line.add_child(KeyCap.new("ENTER" if _device() == "keys"
+		press.add_child(KeyCap.new("ENTER" if _device() == "keys"
 			else KeyBindings.label("scoreboard", KeyBindings.PAD)))
 	return line

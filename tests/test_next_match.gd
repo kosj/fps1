@@ -4,6 +4,7 @@ extends RefCounted
 
 const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
+const CustomRules := preload("res://game/match/custom_rules.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const NextVote := preload("res://game/match/next_vote.gd")
@@ -11,15 +12,17 @@ const Playlist := preload("res://game/match/playlist.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
+const Participant := preload("res://game/net/participant.gd")
+const People := preload("res://tests/people.gd")
 const LONG_AGO := 1000.0
 
 
-static func _people(count: int, bots := 2) -> Dictionary:
-	var peers := {}
+static func _people(count: int, bots := 2) -> Dictionary[int, Participant]:
+	var peers := People.crowd()
 	for id in count:
-		peers[id + 1] = {"kind": "peer", "name": "P%d" % (id + 1), "joined": 0.0}
+		peers[id + 1] = People.make({"kind": "peer", "name": "P%d" % (id + 1), "joined": 0.0})
 	for id in bots:
-		peers[1000 + id] = {"kind": "bot", "name": "B%d" % id}
+		peers[1000 + id] = People.make({"kind": "bot", "name": "B%d" % id})
 	return peers
 
 
@@ -70,7 +73,7 @@ func test_the_most_votes_win_and_nobody_voting_keeps_the_rotation() -> String:
 func test_alone_the_pick_decides() -> String:
 	var next := _server("tdm")
 	next.alone = true
-	var peers := {1: {"kind": "local", "name": "ME"}, 1000: {"kind": "bot", "name": "B"}}
+	var peers := People.crowd({1: {"kind": "local", "name": "ME"}, 1000: {"kind": "bot", "name": "B"}})
 	next.open("depot", peers)
 	if next.vote.options.size() != 3 or next.vote.options[0] != ["compound", "tdm"]:
 		return "options are %s" % [next.vote.options]
@@ -86,8 +89,8 @@ func test_a_proposal_needs_more_than_half() -> String:
 	var next := _server()
 	var peers := _people(4)
 	next.propose(peers, 1, CustomCode.encode(CustomPresets.rules(7)), LONG_AGO)
-	if not str(peers[1]["told"]).is_empty():
-		return "a good proposal was refused: %s" % peers[1]["told"]
+	if not peers[1].told.is_empty():
+		return "a good proposal was refused: %s" % peers[1].told
 	next.open("depot", peers)
 	if NextVote.count(peers, NextVote.PROPOSAL) != 1:
 		return "the one who proposed should count as ready"
@@ -110,9 +113,9 @@ func test_a_proposed_match_is_followed_by_the_rotation() -> String:
 	next._rules.custom = plan["rules"]
 	next._rules.next_match(null, plan["mode"])
 	# 그 판에서는 새 제안을 받지 않고, 끝나면 돌아가는 목록의 다음 방식이 온다.
-	peers[2] = {"kind": "peer", "name": "P2", "joined": 0.0}
+	peers[2] = People.make({"kind": "peer", "name": "P2", "joined": 0.0})
 	next.propose(peers, 2, CustomCode.encode(CustomPresets.rules(4)), LONG_AGO * 2.0)
-	if peers[2]["told"] != RulesProposal.NOT_NOW:
+	if peers[2].told != RulesProposal.NOT_NOW:
 		return "a proposed match took another proposal"
 	next.open("compound", peers)
 	plan = next.take("compound", peers)
@@ -143,7 +146,7 @@ func test_in_a_room_the_first_to_join_sets_the_rules() -> String:
 	var peers := _people(2)
 	var wanted := CustomPresets.build({"mode": "dom", "friendly": true, "rotate": false})
 	next.propose(peers, 2, CustomCode.encode(wanted), 0.0)
-	if peers[2]["told"] != NextMatch.NOT_HOST or next.proposal.rules != null:
+	if peers[2].told != NextMatch.NOT_HOST or next.proposal.rules != null:
 		return "only the host may set the rules"
 	# 주인은 들어오자마자, 표 없이 정한다. 친구끼리라 아군 사격도 그대로다.
 	next.propose(peers, 1, CustomCode.encode(wanted), 0.0)
@@ -166,7 +169,7 @@ func test_in_a_room_the_first_to_join_sets_the_rules() -> String:
 func test_proposals_cannot_be_abused() -> String:
 	var proposal := RulesProposal.new()
 	var good := CustomCode.encode(CustomPresets.rules(3))
-	var me := {"joined": 100.0}
+	var me := People.make({"joined": 100.0})
 	# [시각, 코드, 있어야 할 답]
 	var steps := [
 		[110.0, good, RulesProposal.TOO_NEW], [140.0, "A9ZZ", RulesProposal.BAD_CODE],
@@ -177,7 +180,7 @@ func test_proposals_cannot_be_abused() -> String:
 		var told := proposal.submit(me, 7, step[1], step[0], 5)
 		if told != step[2]:
 			return "at %s the answer was '%s', not '%s'" % [step[0], told, step[2]]
-	var entry := {}
+	var entry := People.make()
 	if not ServerDoor.may_ask(entry, "propose", 1.0) or ServerDoor.may_ask(entry, "propose", 1.1):
 		return "requests should be rate limited"
 	return ""
@@ -186,7 +189,7 @@ func test_proposals_cannot_be_abused() -> String:
 func test_nobody_can_hold_the_proposal_slot() -> String:
 	var proposal := RulesProposal.new()
 	var good := CustomCode.encode(CustomPresets.rules(3))
-	var me := {"joined": 100.0}
+	var me := People.make({"joined": 100.0})
 	proposal.submit(me, 7, good, 142.0, 5)
 	proposal.leave(8)
 	if proposal.rules == null:
@@ -195,7 +198,7 @@ func test_nobody_can_hold_the_proposal_slot() -> String:
 	if proposal.rules != null:
 		return "the proposal should go when its owner leaves"
 	# 나갔다 들어와도 바로 또 낼 수 없고, 같은 사람은 몇 판 쉰다.
-	if proposal.submit({"joined": 150.0}, 9, good, 190.0, 5) != RulesProposal.TOO_SOON:
+	if proposal.submit(People.make({"joined": 150.0}), 9, good, 190.0, 5) != RulesProposal.TOO_SOON:
 		return "proposals should be spaced out"
 	if proposal.submit(me, 7, good, 900.0, 6) != RulesProposal.RESTING:
 		return "the same person should sit out"
@@ -205,16 +208,33 @@ func test_nobody_can_hold_the_proposal_slot() -> String:
 
 
 func test_proposed_rules_are_tamed() -> String:
-	var wild := CustomPresets.build({"mode": "surv", "allies": 5, "enemies": 3, "friendly": true,
-		"frags": 99, "flashes": 99, "time": 1200, "gravity": 0.4})
-	var tame := RulesProposal.tamed(wild)
-	if bool(tame.value("friendly")) or int(tame.value("frags")) > 4 \
-			or int(tame.value("time")) > 600 or int(tame.value("allies")) != 0:
+	var values := {"mode": "surv", "allies": 5, "enemies": 3, "friendly": true,
+		"frags": 99, "flashes": 99, "time": 1200, "gravity": 0.4}
+	var tame := RulesProposal.tamed(CustomPresets.build(values))
+	if bool(tame.value("friendly")) or int(tame.value("frags")) > 4 or int(tame.value("allies")) != 0:
 		return "rules for strangers stayed wild: %s" % [tame.changes()]
+	var long := RulesProposal.tamed(CustomPresets.build(values.merged({"mode": "tdm"}, true)))
+	if int(long.value("time")) > 600:
+		return "strangers should not get a match of %d s" % int(long.value("time"))
 	if float(tame.value("gravity")) != 0.4 or not tame.custom:
 		return "harmless rules should stay"
 	if RulesProposal.bots_for(tame, 0) < 4 or RulesProposal.bots_for(CustomPresets.rules(0), 3) != 3:
 		return "the number of bots is the server's to decide"
+	return ""
+
+
+## 물결 열 개는 봇 셋이 막아도 10분 가까이 걸리고, 막는 사람이 많으면 적도 많다. 서버의 시간 한도가 이기고 있는
+## 팀을 지게 해서는 안 된다: 모르는 사람끼리도, 친구들의 방에서도, 누가 짧은 시간을 적어 보내도.
+func test_survival_online_is_never_lost_on_the_clock() -> String:
+	for time: int in [120, 600, 1200]:
+		for room: bool in [false, true]:
+			var wanted := CustomPresets.build({"mode": "surv", "time": time, "lives": 5})
+			var tame := RulesProposal.tamed(wanted, room)
+			if int(tame.value("time")) < 1200:
+				return "a proposal of %d s gives survival %d s" % [time, int(tame.value("time"))]
+			var sent: CustomRules = CustomCode.decode(CustomCode.encode(tame))
+			if sent == null or int(sent.value("time")) != int(tame.value("time")):
+				return "the clock did not reach the players"
 	return ""
 
 

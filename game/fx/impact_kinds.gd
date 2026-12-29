@@ -17,23 +17,24 @@ const FAMILIES := {
 	"brick": ["brick", "plaster"],
 	"glass": ["shed_glass"],
 }
-## 갈래마다: hole [칸, 가짓수], size 탄흔 지름(m), dust 먼지 [개수, 크기, 진하기], sparks 불꽃 수,
-## chunks [개수, 칸, 크기], tone 표면 색에 곱하는 밝기(먼지와 부스러기는 겉보다 밝다).
+## 갈래마다: hole 탄흔 칸들, size 탄흔 지름(m), dust 솟는 먼지 [크기(m), 진하기, 수명(초)], haze 뒤에 남는 옅은
+## 먼지 [크기, 진하기], sparks 불꽃 수(쇠에서만 튄다), chunks [개수, 칸, 크기], tone 표면 색에 곱하는 밝기(먼지와
+## 부스러기는 겉보다 밝다).
 const LOOKS := {
-	"concrete": {"hole": [FxHub.HOLE_CONCRETE, 2], "size": 0.17, "dust": [4, 0.34, 0.75],
-		"sparks": 2, "chunks": [4, FxHub.CHUNK, 0.035], "tone": 1.6},
-	"metal": {"hole": [FxHub.HOLE_METAL, 2], "size": 0.10, "dust": [1, 0.2, 0.4],
-		"sparks": 9, "chunks": [0, FxHub.CHUNK, 0.02], "tone": 1.6},
-	"wood": {"hole": [FxHub.HOLE_WOOD, 2], "size": 0.12, "dust": [2, 0.26, 0.55],
-		"sparks": 0, "chunks": [6, FxHub.SPLINTER, 0.10], "tone": 1.7},
-	"snow": {"hole": [FxHub.HOLE_SOFT, 1], "size": 0.2, "dust": [6, 0.4, 0.95],
-		"sparks": 0, "chunks": [3, FxHub.SPRAY, 0.16], "tone": 1.45},
-	"dirt": {"hole": [FxHub.HOLE_SOFT, 1], "size": 0.2, "dust": [6, 0.42, 0.9],
-		"sparks": 0, "chunks": [5, FxHub.CHUNK, 0.035], "tone": 1.3},
-	"brick": {"hole": [FxHub.HOLE_BRICK, 1], "size": 0.15, "dust": [6, 0.4, 0.85],
-		"sparks": 1, "chunks": [6, FxHub.CHUNK, 0.045], "tone": 1.6},
-	"glass": {"hole": [FxHub.HOLE_CONCRETE, 2], "size": 0.13, "dust": [1, 0.2, 0.4],
-		"sparks": 3, "chunks": [8, FxHub.CHUNK, 0.03], "tone": 2.5},
+	"concrete": {"hole": [32, 33, 4], "size": 0.19, "dust": [0.62, 0.75, 0.62], "haze": [0.50, 0.26],
+		"sparks": 0, "chunks": [6, FxHub.CHUNK, 0.030], "tone": 1.6},
+	"metal": {"hole": [34, 35, 5], "size": 0.12, "dust": [0.30, 0.30, 0.40], "haze": [0.0, 0.0],
+		"sparks": 11, "chunks": [0, FxHub.CHUNK, 0.02], "tone": 1.6},
+	"wood": {"hole": [36, 37], "size": 0.17, "dust": [0.44, 0.52, 0.5], "haze": [0.34, 0.16],
+		"sparks": 0, "chunks": [8, FxHub.SPLINTER, 0.10], "tone": 1.7},
+	"snow": {"hole": [2], "size": 0.22, "dust": [0.78, 0.90, 0.75], "haze": [0.6, 0.30],
+		"sparks": 0, "chunks": [6, FxHub.SPRAY, 0.10], "tone": 1.45},
+	"dirt": {"hole": [38], "size": 0.22, "dust": [0.86, 0.90, 0.75], "haze": [0.55, 0.30],
+		"sparks": 0, "chunks": [8, FxHub.CHUNK, 0.030], "tone": 1.3},
+	"brick": {"hole": [39, 3], "size": 0.20, "dust": [0.70, 0.80, 0.66], "haze": [0.55, 0.28],
+		"sparks": 0, "chunks": [8, FxHub.CHUNK, 0.038], "tone": 1.6},
+	"glass": {"hole": [0, 1], "size": 0.26, "dust": [0.30, 0.36, 0.40], "haze": [0.0, 0.0],
+		"sparks": 0, "chunks": [9, FxHub.CHUNK, 0.022], "tone": 2.5},
 }
 ## 상자 면 위의 점도 안으로 치는 여유(m).
 const SLACK := 0.03

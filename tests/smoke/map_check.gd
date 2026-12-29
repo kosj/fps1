@@ -5,6 +5,7 @@ extends Node3D
 ## - 어느 스폰에서도 상대 스폰이 보이지 않고, 상대 쪽 바닥과 우리 앞마당에서 거의 안 보이는지
 ## - 앞쪽 스폰 무리가 서로 다른 옆길에 둘 이상 있고, 진영을 겨누는 적에게서 떨어져 있는지
 ## - 남북으로 끝까지 트인 시야가 적은지, 거점과 하드포인트 자리마다 낮은 엄폐물과 높은 엄폐물이 있는지
+## - 폭탄전 자리를 수비팀이 알맞게 먼저 닿고, 들어오는 길이 둘 이상이고, 숨어서 놓을 곳이 있는지(site_check.gd)
 ## - 높은 자리마다 올라가는 길이 둘 이상인지, 닿으면 안 되는 지붕이나 경기장 밖으로 나갈 수 없는지
 ## - 소품과 자국이 벽과 바닥에 붙어 있는지(뜨거나 묻히지 않았는지)
 ## - 맵 밖으로 떨어지면 쓰러지고 다시 태어나는지(진짜 경기 장면에서 확인)
@@ -17,6 +18,7 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const MapProbe := preload("res://tests/smoke/map_probe.gd")
 const DecorCheck := preload("res://tests/smoke/decor_check.gd")
+const SiteCheck := preload("res://tests/smoke/site_check.gd")
 const Walker := preload("res://tests/smoke/map_walker.gd")
 const Domination := preload("res://game/match/domination.gd")
 const Turned := preload("res://maps/turned.gd")
@@ -90,6 +92,9 @@ func _check_layout() -> void:
 	_check_spawns()
 	_check_sight()
 	_check_zones()
+	var sites := SiteCheck.new(_map, _probe, graph)
+	_failures.append_array(sites.failures)
+	_notes.append_array(sites.notes)
 	_check_heights()
 	_check_two_ways_up(graph)
 	for line in DecorCheck.problems(_map):
@@ -188,6 +193,8 @@ func _check_places(graph: Dictionary) -> void:
 		_check_on_floor(zone[1], "zone %s" % zone[0])
 	for zone: Array in _map.call("hill_zones"):
 		_check_on_floor(zone[1], "hill %s" % zone[0])
+	for site: Vector3 in _map.get("bomb_sites"):
+		_check_on_floor(site, "bomb site")
 
 
 ## 그 높이에 바닥이 있고 사람이 설 자리가 있는지.
@@ -378,6 +385,7 @@ func _dump(path: String, graph: Dictionary) -> void:
 	data["edges"] = graph["edges"]
 	data["drops"] = graph["drops"]
 	data["zones"] = _map.call("capture_zones").map(func(row: Array) -> Array: return row.map(_flat))
+	data["sites"] = (_map.get("bomb_sites") as Array).map(_flat)
 	data["hills"] = _map.call("hill_zones").map(func(row: Array) -> Array: return row.map(_flat))
 	FileAccess.open(path, FileAccess.WRITE).store_string(JSON.stringify(data))
 

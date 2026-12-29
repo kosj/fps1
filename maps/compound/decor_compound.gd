@@ -8,10 +8,27 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Vehicles := preload("res://game/world/vehicles.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Dressing := preload("res://maps/dressing.gd")
+const Breeze := preload("res://game/world/breeze.gd")
+const Drift := preload("res://game/world/drift.gd")
+const Plumes := preload("res://game/world/plumes.gd")
 const CompoundRooms := preload("res://maps/compound/compound_rooms.gd")
 
 ## 집마다 다른 회벽의 칠: [원래 재질, 구역, 보일 재질]. game/world/map_look.gd가 읽는다.
 const PAINTS := [
+	# 가구가 겉모습을 대신하는 상자들(compound_rooms.gd의 FURNITURE)
+	["crate", AABB(Vector3(-4.0, 0.0, 1.4), Vector3(2.4, 1.4, 2.4)), ""],
+	["barrels", AABB(Vector3(-7.9, 0.0, 3.9), Vector3(1.8, 1.2, 1.8)), ""],
+	["crate", AABB(Vector3(12.8, 0.0, 16.8), Vector3(3.2, 1.4, 1.6)), ""],
+	["crate", AABB(Vector3(6.4, 0.0, 10.6), Vector3(2.4, 1.4, 2.4)), ""],
+	# 장터의 물건이 겉모습을 대신하는 좌판들(GOODS)
+	["planks", AABB(Vector3(-18.0, 0.0, 13.0), Vector3(3.6, 1.2, 2.0)), ""],
+	["planks", AABB(Vector3(-14.8, 0.0, 4.4), Vector3(3.6, 1.2, 2.0)), ""],
+	["planks", AABB(Vector3(-15.8, 0.0, 16.2), Vector3(2.8, 1.2, 4.0)), ""],
+	["planks", AABB(Vector3(-4.4, 0.0, 14.8), Vector3(2.0, 1.2, 3.2)), ""],
+	["planks", AABB(Vector3(-9.0, 0.0, 22.2), Vector3(3.2, 1.2, 1.6)), ""],
+	["planks", AABB(Vector3(-3.4, 0.0, 25.2), Vector3(3.2, 1.2, 1.6)), ""],
+	["planks", AABB(Vector3(6.8, 3.2, 12.6), Vector3(3.2, 1.2, 1.6)), ""],
 	["plaster", AABB(Vector3(4.6, 0.0, 9.6), Vector3(14.8, 7.0, 9.8)), "plaster_lime"],
 	["plaster", AABB(Vector3(-19.4, 0.0, 21.5), Vector3(10.0, 5.0, 5.4)), "plaster_lime"],
 	["plaster", AABB(Vector3(-5.0, 0.0, 21.2), Vector3(11.4, 3.2, 6.6)), "plaster_ochre"],
@@ -22,7 +39,6 @@ const PALE_WOOD := Color(0.52, 0.40, 0.27)
 const SHUTTER := Color(0.30, 0.44, 0.45)
 const LIME := Color(0.84, 0.78, 0.66)
 const TILE := Color(0.24, 0.42, 0.46)
-const CLAY := Color(0.56, 0.34, 0.22)
 const DARK := Color(0.10, 0.09, 0.09)
 const STEEL := Color(0.42, 0.43, 0.43)
 const RUST := Color(0.40, 0.25, 0.17)
@@ -30,8 +46,6 @@ const CREAM := Color(0.80, 0.72, 0.56)
 const WINE := Color(0.42, 0.19, 0.17)
 const OCHRE := Color(0.62, 0.45, 0.22)
 const INDIGO := Color(0.22, 0.27, 0.38)
-const TRUNK := Color(0.36, 0.28, 0.20)
-const LEAF := Color(0.24, 0.31, 0.15)
 
 ## 벽 밖으로 나온 서까래 끝: [시작, 끝, 바깥 방향, 개수].
 const VIGAS := [
@@ -99,21 +113,37 @@ const AWNINGS := [
 	[Vector3(-2.4, 2.72, 21.4), 3.0, 180.0, TILE, CREAM],
 	[Vector3(4.0, 2.72, 27.6), 3.0, 0.0, TILE, CREAM],
 ]
-## 벽에 건 양탄자: [자리, 크기, 각도, 바탕색, 무늬색].
-const RUGS := [
-	[Vector3(-6.66, 1.6, 15.4), Vector2(1.7, 2.3), -90.0, WINE, OCHRE],
-	[Vector3(-6.66, 1.6, 17.5), Vector2(1.5, 2.1), -90.0, INDIGO, CREAM],
-	[Vector3(-19.94, 1.6, 15.2), Vector2(1.7, 2.2), 90.0, OCHRE, WINE],
-	[Vector3(5.9, 1.55, 6.21), Vector2(1.4, 2.0), 0.0, INDIGO, OCHRE],
-	[Vector3(4.79, 1.55, 18.0), Vector2(1.2, 2.0), -90.0, WINE, CREAM],
+## 좌판(maps/compound/compound.gd의 나무 상자, PAINTS가 원래 모습을 감춘다)과 벽에 건 양탄자. 충돌은 상자 그대로다.
+const GOODS := [
+	["goods/stall_a", Vector3(-16.2, 0.0, 14.0), 0.0],
+	["goods/stall_b", Vector3(-13.0, 0.0, 5.4), 180.0],
+	["goods/stall_c", Vector3(-14.4, 0.0, 18.2), 110.0],
+	["goods/stall_a", Vector3(-3.4, 0.0, 16.4), 90.0],
+	["goods/stall_b", Vector3(-7.4, 0.0, 23.0), 0.0],
+	["goods/stall_c", Vector3(-1.8, 0.0, 26.0), 180.0],
+	["goods/stall_b", Vector3(8.4, 3.2, 13.4), 0.0],
+	["goods/wall_rug_a", Vector3(-6.66, 1.65, 15.4), -90.0],
+	["goods/wall_rug_b", Vector3(-6.66, 1.65, 17.2), -90.0],
+	["goods/wall_rug_c", Vector3(-19.94, 1.65, 15.2), 90.0],
+	["goods/wall_rug_b", Vector3(5.9, 1.65, 6.22), 0.0],
+	["goods/wall_rug_a", Vector3(4.79, 1.65, 18.0), -90.0],
 ]
-## 좌판(maps/compound/compound.gd의 나무 상자) 위에 까는 얇은 쟁반: [가운데, 좌판의 크기, (선택) 돌린 각도].
-const STALLS := [
-	[Vector3(-16.2, 1.1, 14.0), Vector2(3.0, 1.2)],
-	[Vector3(-13.0, 1.1, 5.4), Vector2(3.0, 1.2)],
-	[Vector3(-14.4, 1.1, 18.2), Vector2(1.2, 3.0), 20.0],
-	[Vector3(-3.4, 1.1, 16.4), Vector2(1.2, 3.0)],
+## 짐차: [자리, 각도(도), 상자의 크기, 차체 색, 덮개 색].
+const TRUCKS := [
+	[Vector3(2.5, 0.0, 13.6), 0.0, Vector3(2.0, 2.5, 3.4), Color(0.30, 0.45, 0.46),
+		Color(0.82, 0.76, 0.62)],
+	[Vector3(-22.2, 0.0, 4.6), -14.0, Vector3(2.2, 2.5, 4.0), Color(0.62, 0.47, 0.25),
+		Color(0.62, 0.58, 0.47)],
 ]
+## 깃발 줄: 첨탑의 발코니와 급수탑의 난간에서 가운데 집 지붕의 장대와 마당 벽으로.
+const FLAG_LINES := [
+	[Vector3(-8.3, 8.6, 16.3), Vector3(-7.9, 6.4, 6.0)],
+	[Vector3(-11.0, 8.6, 18.2), Vector3(-23.9, 4.3, 14.0)],
+	[Vector3(8.2, 7.4, -16.0), Vector3(7.9, 6.4, -6.0)],
+]
+const PIGEON := Color(0.44, 0.45, 0.48)
+## 마을 너머 멀리서 오르는 검은 연기.
+const SMOKES := [Vector3(-92.0, 2.0, -64.0), Vector3(74.0, 2.0, 108.0)]
 const PALMS := [
 	[Vector3(-25.3, 0.0, 1.6), 9.5, 0.4], [Vector3(-25.4, 0.0, 21.8), 11.0, 2.2],
 	[Vector3(25.4, 0.0, 6.0), 8.6, 4.0], [Vector3(25.5, 0.0, 30.6), 10.4, 5.4],
@@ -132,9 +162,21 @@ const HALF := [
 	["air_unit", Vector3(18.2, 1.9, 9.6), 180.0],
 	["air_unit", Vector3(5.6, 1.9, 19.4), 0.0],
 	["gas_bottles", Vector3(17.6, 0.0, 19.34), 0.0],
+	# 장터의 짐: 항아리, 곡물 자루, 과일 궤짝
+	["goods/pots", Vector3(-6.67, 0.0, 13.7), -90.0],
+	["goods/pots", Vector3(-0.2, 0.0, 6.22), 0.0],
+	["goods/pots", Vector3(4.78, 0.0, 12.9), -90.0],
+	["goods/pots", Vector3(-23.98, 0.0, 9.2), 90.0],
+	["goods/pots", Vector3(17.4, 0.0, 9.78), 180.0],
+	["goods/sacks", Vector3(-19.93, 0.0, 17.8), 90.0],
+	["goods/sacks", Vector3(-6.66, 0.0, 16.4), -90.0],
+	["goods/sacks", Vector3(-23.98, 0.0, 14.4), 90.0],
+	["goods/fruit_a", Vector3(-19.93, 0.0, 13.5), 90.0],
+	["goods/fruit_b", Vector3(-19.93, 0.0, 12.75), 90.0],
+	["goods/fruit_c", Vector3(6.9, 0.0, 9.78), 180.0],
 	["boards_lean", Vector3(7.0, 0.0, 19.22), 0.0],
 	["boards_lean", Vector3(-23.98, 0.0, 7.8), 90.0],
-	["crates_small", Vector3(14.6, 0.0, 19.22), 0.0],
+	["yard/ammo_pile", Vector3(14.6, 0.0, 19.22), 0.0],
 	["crates_small", Vector3(-23.98, 0.0, 12.4), 90.0],
 	["crates_small", Vector3(5.22, 0.0, 11.4), 90.0],
 	["crates_small", Vector3(19.22, 0.0, 17.4), 90.0],
@@ -143,7 +185,7 @@ const HALF := [
 	["boards_lean", Vector3(23.98, 0.0, 19.6), -90.0],
 	["pallet_lean", Vector3(-3.0, 0.0, 31.98), 180.0],
 	["crates_small", Vector3(8.6, 0.0, 31.98), 180.0],
-	["crates_small", Vector3(-22.6, 0.0, 31.98), 180.0],
+	["yard/rubble_heap", Vector3(-22.4, 0.0, 31.98), 180.0],
 	["gas_bottles", Vector3(18.2, 0.0, 31.7), 180.0],
 	["ladder", Vector3(-23.98, 0.0, 22.6), 90.0],
 	# 손이 닿지 않는 위쪽
@@ -184,25 +226,36 @@ static func build(map: Node3D) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var work := Sculpt.new()
+	# 바람에 움직이는 것은 따로 모은다: 깃발 줄, 차양과 좌판의 천 자락, 하늘의 새.
+	var breeze := Breeze.new()
+	var palms: Array[Transform3D] = []
 	for turn: float in [0.0, PI]:
 		var half := Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO)
 		work.at(half)
-		_walls(work)
-		_market(work)
-		Vehicles.truck(work, Vector3(2.5, 0.0, 13.6), Vector3(2.0, 2.5, 3.4), SHUTTER, CREAM)
-		work.at(half * Transform3D(Basis(Vector3.UP, deg_to_rad(-14.0)), Vector3(-22.2, 0.0, 4.6)))
-		Vehicles.truck(work, Vector3.ZERO, Vector3(2.2, 2.5, 4.0), OCHRE, CREAM.darkened(0.2))
+		breeze.at(half)
+		_walls(work, breeze)
+		for palm: Array in PALMS:
+			var stand := Basis(Vector3.UP, float(palm[2])).scaled(Vector3.ONE * float(palm[1]) / 8.6)
+			palms.append(half * Transform3D(stand, palm[0]))
+	Vehicles.park(map, TRUCKS)
 	CompoundRooms.build(map)
 	work.at(Transform3D.IDENTITY)
+	breeze.at(Transform3D.IDENTITY)
 	_minaret(work, Vector3(-9.6, 0.0, 17.6))
 	_water_tower(work, Vector3(9.6, 0.0, -17.6))
+	for line: Array in FLAG_LINES:
+		var from: Vector3 = line[0]
+		var to: Vector3 = line[1]
+		breeze.pennants(from, to, from.distance_to(to) * 0.07, 0.75, [WINE, CREAM, INDIGO, OCHRE])
+	breeze.birds(Vector3(6.0, 27.0, -4.0), 20.0, 6, PIGEON)
 	work.finish(map, "Village", 0.85)
-	var far := Sculpt.new()
-	for turn: float in [0.0, PI]:
-		far.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
-		for palm: Array in PALMS:
-			_palm(far, palm[0], palm[1], float(palm[2]) + turn)
-	far.finish(map, "Palms", 0.9, true)
+	Dressing.plant_cards(map, "palm", palms, RandomNumberGenerator.new())
+	breeze.finish(map)
+	Drift.dust(map, Color(1.0, 0.90, 0.74))
+	var plumes := Plumes.new()
+	for smoke: Vector3 in SMOKES:
+		plumes.smoke(smoke, Vector2(1.6, 12.0), 44.0, 26.0, Color(0.30, 0.27, 0.25, 0.55), 14)
+	plumes.finish(map)
 	Kit.add_sign(map, Vector3(9.6, 9.2, -14.92), 0.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
 	Kit.add_sign(map, Vector3(9.6, 9.2, -20.28), 180.0, "WADI WATER", 0.8, Color(0.16, 0.30, 0.31))
 
@@ -212,7 +265,7 @@ static func _facing(yaw: float) -> Basis:
 	return Basis(Vector3.UP, deg_to_rad(yaw))
 
 
-static func _walls(work: Sculpt) -> void:
+static func _walls(work: Sculpt, breeze: Breeze) -> void:
 	for row: Array in VIGAS:
 		var count: int = row[3]
 		for index in count:
@@ -253,9 +306,7 @@ static func _walls(work: Sculpt) -> void:
 			work.box((top[0] as Vector3) + along, Vector3(size.x + 0.08, 0.34, 0.28), LIME)
 			work.box((top[0] as Vector3) + across, Vector3(0.28, 0.34, size.y + 0.08), LIME)
 	for awning: Array in AWNINGS:
-		_awning(work, awning)
-	for rug: Array in RUGS:
-		_rug(work, rug)
+		_awning(work, breeze, awning)
 
 
 ## 닫힌 나무 문이나 덧문 닫은 창. 벽에서 6 cm 안쪽으로만 나온다.
@@ -279,8 +330,8 @@ static func _front(work: Sculpt, item: Array) -> void:
 		work.box(sill, Vector3(size.x + 0.3, 0.09, 0.16), LIME, turn)
 
 
-## 문 위의 줄무늬 차양: 기운 천과 쇠막대 둘. 머리 위(2.4 m)에 걸린다.
-static func _awning(work: Sculpt, item: Array) -> void:
+## 문 위의 줄무늬 차양: 기운 천과 쇠막대 둘, 앞에서 나풀거리는 자락. 머리 위(2.4 m)에 걸린다.
+static func _awning(work: Sculpt, breeze: Breeze, item: Array) -> void:
 	var turn := _facing(item[2])
 	var tilt := turn * Basis(Vector3.RIGHT, 0.32)
 	var spot: Vector3 = item[0]
@@ -291,69 +342,15 @@ static func _awning(work: Sculpt, item: Array) -> void:
 		var x := -width * 0.5 + step * (index + 0.5)
 		var color: Color = item[3] if index % 2 == 0 else item[4]
 		work.box(spot + turn * Vector3(x, -0.02, 0.42), Vector3(step, 0.03, 0.9), color, tilt)
-		work.box(spot + turn * Vector3(x, -0.24, 0.85), Vector3(step * 0.9, 0.16, 0.02), color, turn)
+	breeze.valance(
+		spot + turn * Vector3(-width * 0.5, -0.15, 0.86), spot + turn * Vector3(width * 0.5, -0.15, 0.86),
+		0.2, stripes, [item[3], item[4]]
+	)
 	for side: float in [-1.0, 1.0]:
 		var x := side * (width * 0.5 - 0.04)
 		work.beam(
 			spot + turn * Vector3(x, -0.4, 0.02), spot + turn * Vector3(x, -0.17, 0.82), 0.03, STEEL
 		)
-
-
-static func _rug(work: Sculpt, item: Array) -> void:
-	var turn := _facing(item[2])
-	var spot: Vector3 = item[0]
-	var size: Vector2 = item[1]
-	var base: Color = item[3]
-	var trim: Color = item[4]
-	work.tube(
-		spot + turn * Vector3(-size.x * 0.55, size.y * 0.5, 0.05),
-		spot + turn * Vector3(size.x * 0.55, size.y * 0.5, 0.05), 0.03, WOOD, -1.0, 6
-	)
-	work.box(spot + turn * Vector3(0, 0, 0.015), Vector3(size.x, size.y, 0.03), trim, turn)
-	work.box(
-		spot + turn * Vector3(0, 0, 0.02), Vector3(size.x * 0.84, size.y * 0.88, 0.032), base, turn
-	)
-	for index in 3:
-		var y := size.y * (index - 1) * 0.27
-		var diamond := turn * Basis(Vector3.BACK, PI * 0.25)
-		work.box(spot + turn * Vector3(0, y, 0.026), Vector3(0.34, 0.34, 0.03), trim, diamond)
-		work.box(spot + turn * Vector3(0, y, 0.03), Vector3(0.18, 0.18, 0.03), base, diamond)
-
-
-## 장터: 좌판의 얇은 쟁반과 옆면에 늘어뜨린 천, 벽가의 항아리, 깃발 줄.
-static func _market(work: Sculpt) -> void:
-	var goods := [OCHRE, CLAY, Color(0.36, 0.42, 0.22), CREAM, WINE]
-	for stall: Array in STALLS:
-		var size: Vector2 = stall[1]
-		var turn := Basis(Vector3.UP, deg_to_rad(stall[2] if stall.size() > 2 else 0.0))
-		var place := Transform3D(turn, stall[0])
-		var long := size.x > size.y
-		for index in 4:
-			var along := (index - 1.5) * 0.7
-			var spot := place * (Vector3(along, 0.03, 0.0) if long else Vector3(0.0, 0.03, along))
-			var tray := Vector3(0.6, 0.06, 0.9) if long else Vector3(0.9, 0.06, 0.6)
-			work.box(spot, tray, PALE_WOOD, turn)
-			var filling := tray * Vector3(0.88, 1.0, 0.9)
-			work.box(spot + Vector3.UP * 0.02, filling, goods[(index * 2) % 5], turn)
-		for side: float in [-1.0, 1.0]:
-			var out := side * ((size.y if long else size.x) * 0.5 + 0.012)
-			var hang := place * (Vector3(0, -0.2, out) if long else Vector3(out, -0.2, 0))
-			var cloth := Vector3(2.9, 0.42, 0.02) if long else Vector3(0.02, 0.42, 2.9)
-			work.box(hang, cloth, [WINE, INDIGO, OCHRE][int(absf(place.origin.z)) % 3], turn)
-	for pot: Array in [
-		[Vector3(-7.0, 0.0, 13.3), 0.24], [Vector3(-6.95, 0.0, 13.85), 0.18],
-		[Vector3(-0.4, 0.0, 6.5), 0.22], [Vector3(0.1, 0.0, 6.45), 0.16],
-		[Vector3(4.5, 0.0, 12.9), 0.22], [Vector3(-23.6, 0.0, 9.0), 0.26],
-		[Vector3(17.2, 0.0, 9.5), 0.22],
-	]:
-		_pot(work, pot[0], pot[1])
-
-
-static func _pot(work: Sculpt, at: Vector3, radius: float) -> void:
-	var up := Vector3.UP * radius
-	work.tube(at, at + up * 0.9, radius * 0.62, CLAY, radius, 10)
-	work.tube(at + up * 0.9, at + up * 1.8, radius, CLAY, radius * 0.5, 10)
-	work.tube(at + up * 1.8, at + up * 2.1, radius * 0.5, CLAY.darkened(0.15), radius * 0.62, 10)
 
 
 ## 첨탑: 흰 회벽 띠와 푸른 타일 띠, 난간을 두른 발코니, 높은 첨두. 급수탑과 짝을 이루는 남쪽 표지다.
@@ -384,9 +381,6 @@ static func _minaret(work: Sculpt, base: Vector3) -> void:
 		var spot := base + up * float(ball[0])
 		work.dome(spot, ball[1], OCHRE, up, 12)
 		work.dome(spot, ball[1], OCHRE, -up, 12)
-	# 깃발 줄: 발코니에서 가운데 집 지붕의 장대와 마당 벽으로
-	_flags(work, base + Vector3(1.3, 8.6, -1.3), Vector3(-7.9, 6.4, 6.0))
-	_flags(work, base + Vector3(-1.4, 8.6, 0.6), Vector3(-23.9, 4.3, 14.0))
 	work.beam(Vector3(-7.9, 4.2, 6.0), Vector3(-7.9, 6.6, 6.0), 0.07, WOOD)
 
 
@@ -421,45 +415,4 @@ static func _water_tower(work: Sculpt, base: Vector3) -> void:
 		base + up * 13.6, base + up * 17.8, Vector2(0.6, 0.2), 0.06, STEEL, 6
 	)
 	work.tube(base + up * 17.8, base + up * 18.1, 0.12, Color(0.7, 0.16, 0.12), 0.1, 8)
-	_flags(work, base + Vector3(-1.4, 7.4, 1.6), Vector3(7.9, 6.4, -6.0))
 	work.beam(Vector3(7.9, 4.2, -6.0), Vector3(7.9, 6.6, -6.0), 0.07, WOOD)
-
-
-## 두 점 사이에 늘어진 줄과 작은 깃발들.
-static func _flags(work: Sculpt, from: Vector3, to: Vector3) -> void:
-	var colors := [WINE, CREAM, INDIGO, OCHRE]
-	var steps := maxi(int(from.distance_to(to) / 0.75), 4)
-	var sag := from.distance_to(to) * 0.07
-	var last := from
-	var side := _facing(rad_to_deg(atan2(-(to.z - from.z), to.x - from.x)))
-	for index in range(1, steps + 1):
-		var share := float(index) / steps
-		var spot := from.lerp(to, share) + Vector3.DOWN * sag * 4.0 * share * (1.0 - share)
-		work.beam(last, spot, 0.018, DARK)
-		if index < steps:
-			work.box(
-				spot + Vector3.DOWN * 0.15, Vector3(0.24, 0.28, 0.012), colors[index % 4], side
-			)
-		last = spot
-
-
-## 경기장 밖의 야자수. 담 너머로 잎이 보인다.
-static func _palm(work: Sculpt, at: Vector3, height: float, turn: float) -> void:
-	var lean := Vector3(cos(turn), 0.0, sin(turn)) * height * 0.13
-	var last := at
-	for index in range(1, 6):
-		var share := index / 5.0
-		var spot := at + lean * share * share + Vector3.UP * height * share
-		work.tube(last, spot, 0.24 - share * 0.06, TRUNK, 0.22 - share * 0.07, 7)
-		last = spot
-	for index in 11:
-		var angle := turn + index * TAU / 11.0
-		var out := Vector3(cos(angle), 0.0, sin(angle))
-		var lift := 0.55 if index % 2 == 0 else 0.15
-		var from := last
-		for part in 4:
-			var to := from + (out + Vector3.UP * lift).normalized() * 0.85
-			var width := 0.62 - part * 0.13
-			work.beam(from, to, width, LEAF.lightened(0.05 * part), 0.03)
-			from = to
-			lift -= 0.55

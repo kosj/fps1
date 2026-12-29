@@ -45,6 +45,8 @@ const CAMERA_FOV := 80.0
 const RENDER_SCALE := "video/render_scale"
 const MIN_RENDER_SCALE := 0.5
 const LOW_RENDER_SCALE := 0.75
+## 저사양에서 멀어진 모델을 단순한 것으로 바꾸는 기준: 모양이 화면에서 이만큼(픽셀) 어긋나도 될 때. 보통은 1.
+const LOW_LOD_PIXELS := 2.0
 ## 화면 왼쪽 위의 FPS 표시.
 const SHOW_FPS := "video/show_fps"
 
@@ -178,6 +180,7 @@ static func apply_quality(map: Node, viewport: Viewport) -> void:
 	if sun != null:
 		sun.shadow_enabled = false
 	viewport.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_2X
+	viewport.mesh_lod_threshold = LOW_LOD_PIXELS if low else 1.0
 	apply_render_scale(viewport)
 
 

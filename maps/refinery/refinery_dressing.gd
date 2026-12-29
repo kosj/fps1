@@ -19,9 +19,10 @@ const TANK_ROOF := Color(0.52, 0.53, 0.54)
 const TANK_BAND := Color(0.6, 0.61, 0.62)
 const TANK_SEAM := Color(0.40, 0.38, 0.35)
 const TANK_STRIPE := Color(0.27, 0.38, 0.45)
-const FLAME := Color(1.0, 0.55, 0.15)
+## 플레어 스택이 선 자리(담 너머 남서쪽)와 높이.
+const FLARE := Vector3(-62.0, 0.0, 80.0)
+const FLARE_TOP := 61.0
 ## 경기장 밖 큰 물체는 그림자를 드리우지 않는다(낮은 해에 긴 그림자가 경기장을 덮지 않게).
-const FAR_HAZE := Color(0.74, 0.7, 0.64)
 
 
 ## 배관 묶음: 긴 쪽(x나 z)을 따라 누운 배관 다섯 줄, 기둥 자리(beams: 긴 쪽 중심으로부터의 거리)마다
@@ -187,11 +188,8 @@ static func add_backdrop(parent: Node3D, arena: Vector2) -> void:
 	]
 	var works := {"tank": 12, "shed": 14, "mast": 8, "stack": 8, "scrub": 50}
 	Outskirts.add(parent, works, arena * 0.5, 190.0, avoid)
-	_add_flare(parent, Vector3(-arena.x * 0.5 - 30.0, 0.0, edge + 40.0))
-	Dressing.add_mountains(
-		parent, 760.0, 70.0, Color(0.44, 0.4, 0.36).lerp(FAR_HAZE, 0.5),
-		Color(0.56, 0.5, 0.44).lerp(FAR_HAZE, 0.45)
-	)
+	_add_flare(parent, FLARE)
+	Dressing.add_far_view(parent, "refinery")
 
 
 ## 증류탑 하나: 흰 회색 몸통, 층마다 노란 둘레 발판, 꼭대기 배관.
@@ -211,32 +209,16 @@ static func _far_tank_parts(parts: Array, base: Vector3, radius: float, height: 
 	_cylinder(parts, base + Vector3.UP * 0.8, radius + 0.05, 1.6, Color(0.5, 0.36, 0.26))
 
 
-## 플레어 스택: 가는 굴뚝과 꼭대기의 불꽃(빛을 받지 않는 주황 원뿔 두 겹).
+## 플레어 스택: 붉고 흰 띠를 두른 가는 굴뚝. 끝은 불에 달아 주황빛이다. 타오르는 불꽃은 decor_refinery.gd가 피운다.
 static func _add_flare(parent: Node3D, base: Vector3) -> void:
 	var parts: Array = []
-	_cylinder(parts, base + Vector3.UP * 30.0, 0.9, 60.0, Color(0.6, 0.58, 0.55))
-	_cylinder(parts, base + Vector3.UP * 60.5, 1.2, 1.0, Color(0.7, 0.18, 0.12))
+	_cylinder(parts, base + Vector3.UP * 26.0, 0.9, 52.0, Color(0.6, 0.58, 0.55))
+	for band in 3:
+		var tint := Color(0.55, 0.16, 0.11) if band % 2 == 0 else Color(0.72, 0.70, 0.66)
+		_cylinder(parts, base + Vector3.UP * (53.0 + band * 2.0), 0.95, 2.0, tint)
+	_cylinder(parts, base + Vector3.UP * 58.9, 0.9, 1.8, Color(0.78, 0.36, 0.16))
+	_cylinder(parts, base + Vector3.UP * 60.4, 1.25, 1.2, Color(1.0, 0.62, 0.26))
 	_add(parent, HarborDressing.merged(parts), HarborDressing.painted(0.7, 0.2, true), false)
-	var fire := StandardMaterial3D.new()
-	fire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fire.albedo_color = FLAME
-	fire.disable_fog = true
-	var outer := CylinderMesh.new()
-	outer.top_radius = 0.1
-	outer.bottom_radius = 2.4
-	outer.height = 10.0
-	outer.radial_segments = 12
-	_add_at(parent, outer, base + Vector3.UP * 66.0, fire, false)
-	var core := StandardMaterial3D.new()
-	core.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	core.albedo_color = Color(1.0, 0.9, 0.55)
-	core.disable_fog = true
-	var inner := CylinderMesh.new()
-	inner.top_radius = 0.05
-	inner.bottom_radius = 1.3
-	inner.height = 5.5
-	inner.radial_segments = 10
-	_add_at(parent, inner, base + Vector3.UP * 63.6, core, false)
 
 
 static func _cylinder(

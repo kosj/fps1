@@ -13,6 +13,7 @@ extends Node
 
 const MAIN_SCENE := preload("res://game/main.tscn")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
+const Participant := preload("res://game/net/participant.gd")
 const WARMUP_FRAMES := 30
 const MEASURE_FRAMES := 60
 
@@ -47,11 +48,11 @@ func _process(_delta: float) -> void:
 
 func _start() -> void:
 	var player: Node = _game.call("local_player")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if player != null:
 		player.set("require_mouse_capture", false)
 	if peers.has(1):
-		peers[1]["protected"] = 1.0e6
+		peers[1].protected = 1.0e6
 	var viewport := get_viewport()
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = _scale

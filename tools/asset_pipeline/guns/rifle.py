@@ -8,7 +8,7 @@ from mathutils import Vector
 
 from gunkit import Gun
 from guns.parts import (
-    birdcage, ergo_grip, fork_rear, mlok_guard, polymer_mag, post_front, trigger_and_guard)
+    aperture_rear, birdcage, charging_handle, ergo_grip, mlok_guard, polymer_mag, post_front, trigger_and_guard)
 
 BORE_Z = 0.012
 
@@ -25,6 +25,7 @@ def build():
     _stock(g)
     _markings(g)
     g.muzzle = Vector((0, 0.752, BORE_Z))
+    _wear(g)
     return g.build()
 
 
@@ -48,11 +49,9 @@ def _upper(g):
     g.lathe([(-0.061, 0.0), (-0.061, 0.0052), (-0.059, 0.0058), (-0.052, 0.0058),
              (-0.052, 0.0)], "knurl", seg=20, center=(0.0262, 0.0, 0.026))
     # 장전 손잡이(T자)와 왼쪽 걸쇠.
-    g.box(-0.113, -0.1, 0.031, 0.043, 0.052, "metal", "action", bevel=0.0018)
-    g.profile([(-0.113, 0.031), (-0.1, 0.031), (-0.1, 0.043), (-0.106, 0.047), (-0.113, 0.043)],
-              0.008, "metal", "action", x=-0.03, bevel=0.0012)
+    charging_handle(g, -0.1, 0.0365)
     # 레일(윗면 z 0.0525).
-    g.rail(-0.085, 0.2, 0.044)
+    g.rail(-0.0978, 0.2, 0.044)
     # 리시버 옆면 나사(레일 고정).
     for y in (-0.06, 0.16):
         for side in (-1, 1):
@@ -122,9 +121,9 @@ def _barrel(g):
 
 
 def _sights(g):
-    """접이식 가늠자(U자)와 가늠쇠(낮은 두 귀 사이 기둥). 기둥 끝은 z 0.0825."""
-    fork_rear(g, -0.07, 0.0525, 0.0825)
-    post_front(g, 0.53, 0.0525, 0.0825, width=0.0036, dot="fiber")
+    """접이식 가늠자(고리)와 가늠쇠(낮은 두 귀 사이 기둥). 기둥 끝은 z 0.0825."""
+    aperture_rear(g, -0.07, 0.0525, 0.0825)
+    post_front(g, 0.53, 0.0525, 0.0825, width=0.0046, dot="fiber")
 
 
 def _magazine(g):
@@ -146,7 +145,7 @@ def _stock(g):
     g.cut(nut, notches)
     stock = g.profile([(-0.372, 0.046), (-0.24, 0.046), (-0.222, 0.036), (-0.218, 0.0),
                        (-0.236, -0.012), (-0.262, -0.03), (-0.3, -0.072), (-0.33, -0.088),
-                       (-0.372, -0.09)], 0.042, "frame", bevel=0.005, segments=3)
+                       (-0.372, -0.09)], 0.042, "polymer", bevel=0.005, segments=3)
     holes = [g.cutter_slot(-0.335, -0.282, -0.03, 0.0085, -0.03, 0.03),
              g.cutter_slot(-0.335, -0.3, -0.06, 0.006, -0.03, 0.03)]
     g.cut(stock, holes)
@@ -171,3 +170,25 @@ def _markings(g):
     g.label("S", -0.0525, -0.0045, -0.021, 0.0045, 0.0062, "white")
     g.label("[bullet]", -0.03, -0.0238, -0.021, 0.0085, 0.0048, "red")
     g.label("[bars]", 0.02, -0.02, 0.021, 0.034, 0.0066)
+
+
+def _wear(g):
+    """찍을 모양과 닳는 자리. 리시버는 위아래가 다른 부품이라 이음선이 지나고, 살을 뺀 자리가 얕게 파였다."""
+    # 상부와 하부 리시버의 이음선, 하부의 살 뺀 자리, 탄창 삽입구의 테.
+    g.stamp("line", "s", (0.045, 0.0008), size=[0.285, 0.0009], deep=0.0005)
+    g.stamp("pocket", "s", (-0.045, -0.024), size=[0.052, 0.013], deep=0.0007, corner=0.004, plane=0.021)
+    g.stamp("pocket", "l", (0.043, -0.0295), size=[0.040, 0.010], deep=0.0006, corner=0.003, plane=-0.021)
+    # 상부 옆면: 왼쪽의 긴 홈과 뒤쪽 살 뺀 자리.
+    g.stamp("pocket", "l", (0.105, 0.0185), size=[0.090, 0.0125], deep=0.0007, corner=0.003, plane=-0.023)
+    g.stamp("pocket", "l", (-0.030, 0.0200), size=[0.085, 0.0095], deep=0.0006, corner=0.003, plane=-0.023)
+    g.stamp("line", "s", (0.1985, 0.012), size=[0.034, 0.0007], lean=90.0, deep=0.0005)
+    for y in (-0.092, 0.190):
+        g.stamp("pin", "l", (y, 0.0095), r=0.0024, plane=-0.023)
+    # 스치는 자리: 장전 손잡이, 조정간, 노리쇠 멈치, 탄창 삽입구 입술, 탄피가 부딪는 혹, 손 멈추개, 멜빵 고리.
+    for at, r, k in (((None, -0.107, 0.038), 0.030, 0.85), ((-0.026, -0.050, -0.017), 0.020, 0.9),
+                     ((-0.024, 0.045, 0.0), 0.022, 0.8), ((None, 0.120, -0.063), 0.052, 0.72),
+                     ((0.027, 0.050, 0.020), 0.018, 0.95), ((None, 0.525, -0.036), 0.030, 0.55),
+                     ((0.026, 0.065, -0.020), 0.018, 0.85), ((None, 0.562, 0.010), 0.040, 0.55),
+                     ((None, -0.090, 0.000), 0.040, 0.50)):
+        g.zone("rub", at, r, k)
+    g.zone("soot", (0.024, 0.075, 0.018), 0.040, 0.50)

@@ -86,7 +86,7 @@ func _place_markers(
 ) -> void:
 	while parent != null and _markers.size() < zones.size():
 		var zone: Array = zones[_markers.size()]
-		var marker := ZoneMarker.new(str(zone[0]))
+		var marker := ZoneMarker.new()
 		marker.position = zone[1]
 		parent.add_child(marker)
 		_markers.append(marker)

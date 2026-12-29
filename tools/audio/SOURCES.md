@@ -2,7 +2,7 @@
 
 ## VARCO Sound (NCSOFT)
 
-`make_world.py`, `make_gear.py`, `make_voice.py`가 쓰는 원본이다. 파일 이름은 `<이름>_<번호>__<ID 앞 8자리>`이고, 번호는 아래
+`make_world.py`, `make_gear.py`, `make_voice.py`, `make_people.py`가 쓰는 원본이다. 파일 이름은 `<이름>_<번호>__<ID 앞 8자리>`이고, 번호는 아래
 ID의 차례다. ID로 VARCO Sound에서 같은 파일을 다시 받을 수 있다. 효과음은 text-to-sound, 음악은 music generate로 만들었다.
 
 | 원본 이름 | 만든 파일 | 넣은 글 | 파일 ID |
@@ -33,6 +33,8 @@ ID의 차례다. ID로 VARCO Sound에서 같은 파일을 다시 받을 수 있�
 | belt_rattle | rl_lmg_belt | linked ammunition belt being laid into a metal feed tray, chain links rattling and clicking, dry close-mic, separate takes with silence between, no voice, no music, no gunshot | 5e0099a2-2abc-4597-82c6-32a2cd695ea8<br>a33f147b-7112-4a70-8709-f8cbd342cb31<br>24450a15-45b6-493a-9a20-3f73b9c4fa9d<br>377fe0ce-2c3f-41ba-8155-5e543da36cd0<br>6c9f0eaf-1c38-471d-8692-a6e62c761cf5 |
 | knife_draw | equip_knife | combat knife drawn quickly from a sheath, short metallic scrape with a soft cloth movement, dry close-mic, separate takes with silence between, no voice, no music | 373d0215-416b-4910-8daf-3c8bc3316ce3<br>1bd99b6d-bfcd-4944-81be-241b37c211bd<br>23484212-2689-4e14-a14c-109fbfcf3c2e<br>bfdec3f5-5ab3-4486-afd5-a60b21153427<br>9948d3f3-a0ae-4f01-b963-d1ce5181dfe5 |
 | vest_pull | pouch, aim_in, aim_out, slide_2, equip_light, equip_heavy(일부) | hand pulling an object out of a nylon tactical vest pouch, short cloth rustle with a soft strap snap, dry close-mic, separate takes with silence between, no voice, no music | a36323f5-9767-4a75-be4e-ef825a675b05<br>60a5d789-954c-462b-bc7d-642871231e23<br>90c39d63-cafa-4819-b418-f19d78689a2c<br>b2163a6b-765d-492b-95d0-fcdce9e258a6<br>f4a04bcb-a76b-4acf-a70c-cf537dec7d4d |
+| casing_hard | casing_hard_1~3, casing_wood_1~2(원본 2, 3, 5번) | empty brass rifle cartridge casing dropping on a hard concrete floor and bouncing, light bright metallic tinkle, dry close-mic, separate drops with silence between, no gunshot, no voice, no music | aee1e38b-03a8-43bc-8526-eab431f2a941<br>fd9622fd-ae5a-4c81-8275-f2eade6dc6da<br>fe0a0d33-1089-4286-9550-4a6c7c3aad7c<br>e25c2fc1-9719-497e-b712-0cecd7e58472<br>895ff093-eb69-4981-b093-ab67a5ae0377 |
+| casing_soft | casing_soft_1~2(원본 1, 4번) | empty brass cartridge casing falling onto dry dirt and gravel, small dull tick with a faint metallic clink, dry close-mic, separate drops with silence between, no gunshot, no voice, no music | e92bc354-caa2-421e-b7ff-33eb85cee137<br>3793ef27-964b-47dc-a133-227f5cf8a39d<br>862372b0-3411-4915-8391-ec5877368a45<br>9ec9b43d-c368-4cd9-af1c-22a65b868428<br>7f765261-8a1c-4dc5-9119-6f05efbb92e7 |
 | Final_conflict_pulse | music/tension, draw | dark military tension underscore for the final minute of a shooter match, 120 BPM, D minor, steady pulsing low synth ostinato and ticking percussion, muted taiko hits, no melody, constant intensity from the first second, instrumental, no intro, loopable | 88b09056-8c8f-5937-8c36-aed86703c0d9<br>25c0bdf5-6d94-5951-8309-30dd074bc267 |
 | Triumph_in_ten_seconds | music/victory, round_won | short triumphant military victory fanfare, starts immediately with a big orchestral hit, brass and strings rising in D major, taiko drums, ends with a strong final chord within ten seconds, instrumental | 9f621784-7d41-5fa4-8a5c-bed649ebeb52<br>1f5fb127-cc22-5fb7-be36-99d89e7614e0 |
 | Fallen_honor | music/defeat, round_lost | short somber military defeat cue, starts immediately with a low orchestral hit, slow descending low brass and strings in D minor, fading final chord within ten seconds, instrumental | 0357dab8-7403-5041-9522-e085d16b5312<br>955e5d64-a292-505c-9113-a9939ed73cdf |
@@ -57,6 +59,19 @@ BATCHES(차분한 교신)와 ACTED(외치는 말)에 있는 줄을 차례로 이
 | David_Survive_the | 3d1f8095-ec5e-4846-88ff-b371453dcb8f |
 | David_Grenade | b9dd56ca-42c0-4d71-960c-bc968344d603 |
 | David_Tag | 003fbd40-e99d-4878-8b53-4083d961608e |
+| David_Ten (`emotion=angry`). ten_seconds_2, thirty_seconds_2, one_minute_2를 만들었고 보급과 융단 폭격 줄은 쓰지 않았다 | b09b3564-1947-4e3a-8452-5183ffbc8ff8 |
+| David_One_life (`emotion=angry`). start_bomb을 만들었고 나머지 줄은 쓰지 않았다 | b4f8c926-18db-4d29-b3cb-14f51eda0cf7 |
+| David_Resupply. resupply_ready, carpet_ready를 만들었다 | b5cee68e-e1cb-48ca-ad42-2a45ba41be66 |
+
+우리 편이 외치는 말(`game/audio/voice/people/`의 `*_reload_*`, `*_grenade_*`, `*_down_*` 15개)도 varco_text_to_speech다. 셋 다
+`emotion=angry`이고 같은 글을 읽혔다: "Reloading! Cover me, reloading! Grenade out! Frag out! Enemy down! Got him!"
+(Frag out은 쓰지 않았다). 자른 자리는 `make_people.py`의 CALLS에 있다.
+
+| 원본 이름 | 목소리 | 만든 파일 | 파일 ID |
+|---|---|---|---|
+| Ryan_Reloading | Ryan (646f5dbf-ead4-4c36-aff0-d73e0dcaf94d) | a_reload_1~2, a_grenade_1, a_down_1~2 | 177846cc-ea50-46b2-be53-ab8e8ec168fd |
+| Max_Reloading | Max (87706b26-bd76-4326-95b8-872a3f31d938) | b_reload_1~2, b_grenade_1, b_down_1~2 | a4729de4-e1ff-412e-bd6f-b8f9ecb1555c |
+| Jack_Reloading | Jack (46e4fa0e-9ecf-4d79-9b84-2717b18aa65c) | c_reload_1~2, c_grenade_1, c_down_1~2 | 6f3d4ef4-e9c7-4909-ab6b-c7945a7d498f |
 
 이용 조건: VARCO Sound를 파는 곳([Unity Asset Store](https://assetstore.unity.com/packages/tools/varco-sound-generate-sound-effects-music-and-voice-with-ai-3515231))의
 설명에는 상업적·비상업적 작품에 써도 되고, 소리만 따로 팔거나 나눠 주는 것과 AI 학습에 쓰는 것은 안 된다고 적혀
@@ -71,3 +86,17 @@ https://terms.varco.ai 에 있는데 작업한 곳에서는 열리지 않아 읽
 퍼블릭 도메인(CC0 1.0)이라 출처를 적을 의무는 없지만 여기 남긴다. 무기마다 어느 파일을 썼는지는 `make_shots.py`의
 GUNS, FAR, TAILS, ROOMS, BLASTS와 `make_gear.py`의 GEAR에 있다.
 리볼버(`make_revolver.py`)는 같은 자료의 Smith & Wesson 642와 1911 녹음을 쓴다.
+
+## 신음과 비명 (CC0)
+
+`make_people.py`가 자른 `game/audio/voice/people/`의 `*_hurt_*`와 `*_death_*` 18개는 OpenGameArt에 CC0 1.0으로 올라온 사람의
+녹음이다. 작업한 곳에서 OpenGameArt가 열리지 않아, CC0 자료만 모은 GitHub 저장소
+[zuujis-cc0/opengameart-sound-effect-11](https://github.com/zuujis-cc0/opengameart-sound-effect-11)(커밋
+a9b33a0416afc42cff1f4fbbe86b80396819818d)에서 받았고, 라이선스는 그 저장소에 적힌 것으로 확인했다. 배포하기 전에 아래
+원래 자리에서 사람이 한 번 더 보면 좋다. 자른 자리는 `make_people.py`의 CRIES에 있다.
+
+| 원래 자리 | 만든 사람 | 만든 파일 |
+|---|---|---|
+| [Male Grunt/Yelling sounds](https://opengameart.org/content/male-gruntyelling-sounds) | HaelDB | a_hurt_1~3, a_death_1~3, b_hurt_1~3, b_death_1~3 |
+| [Man hurt sounds](https://opengameart.org/content/man-hurt-sounds) | Aharabada | c_hurt_1~3, c_death_1 |
+| [grunts of male death and pain](https://opengameart.org/content/grunts-male-death-and-pain) | thebardofblasphemy | c_death_2~3 |

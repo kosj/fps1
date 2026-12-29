@@ -12,6 +12,9 @@ extends Node
 ## 이것으로 정한다(--max-units를 넘으면 실패). 끝의 late 줄은 CPU를 그만큼만 받는 서버에서 늦어질 틱의
 ## 비율이다(cpu_quota.gd). 5 %를 넘으면 서버가 봇을 줄인다(game/net/server_load.gd).
 
+## 쓰지 않지만 먼저 읽는다. 이것을 잇는 아래의 가짜 세션을 먼저 읽으면, 엔진이 끝날 때 스크립트를 정리하는 차례가
+## 꼬여 남은 자원이 수백 개라고 적힌다(판과는 관계없다).
+const GameSession := preload("res://game/net/game_session.gd")
 const Session := preload("res://tests/telemetry/fake_people_session.gd")
 const LaunchArgs := preload("res://game/core/launch_args.gd")
 const CpuClock := preload("res://game/core/cpu_clock.gd")

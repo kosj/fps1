@@ -3,16 +3,21 @@ extends Node
 ## 발밑의 수류탄 경고. 어떤 파일을 쓰고 얼마나 크게 낼지는 아래 SOUNDS와 game/audio/sound_table.gd에 있다.
 ## 변형이 여러 개인 소리는 하나를 골라 높낮이를 조금 바꿔 내서 되풀이되는 느낌을 줄인다.
 ## 장전 소리는 화면의 손이 움직이는 순간에 맞춰 낸다(game/audio/reload_cues.gd).
-## 산탄총 펌프와 저격총 노리쇠처럼 쏜 뒤 손으로 넘기는 소리는 cycle_sound다.
+## 산탄총 펌프와 저격총 노리쇠처럼 쏜 뒤 손으로 넘기는 소리는 cycle_sound다. 쏘고 나면 탄피가 발치의 바닥에
+## 떨어진다(game/audio/casings.gd).
 
 const Mixer := preload("res://game/audio/mixer.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
 const ReloadCues := preload("res://game/audio/reload_cues.gd")
 const Table := preload("res://game/audio/sound_table.gd")
+const Casings := preload("res://game/audio/casings.gd")
+const SoldierVoice := preload("res://game/audio/soldier_voice.gd")
 const SFX := Table.SFX
 ## 소리 이름 → [파일 이름들, 음량(dB), 동시에 낼 수 있는 수, 높낮이 흔들림].
 const SOUNDS := {
 	"hit": [["hitmarker"], -8.0, 4, 0.04],
+	"armor": [["hitmarker"], -8.0, 4, 0.03],
+	"blocked": [["hitmarker"], -13.0, 2, 0.0],
 	"headshot": [["headshot"], -8.0, 4, 0.03],
 	"kill": [["kill"], -8.0, 2, 0.0],
 	"dry": [["dry"], -12.0, 2, 0.03],
@@ -33,6 +38,8 @@ const SOUNDS := {
 	"heart": [["heart"], -13.0, 1, 0.0],
 	"reload": [[], -11.0, 4, 0.02],
 }
+## 같은 파일을 다른 높낮이로 내는 것: 방탄복에 맞은 것은 쇳소리처럼 높게, 막힌 것은 둔하게 낮게.
+const PITCHES := {"armor": 1.45, "blocked": 0.55}
 ## 저음이 안 나는 작은 스피커에서 반쯤 사라지는 소리를 작은 스피커 모드(mixer.gd)에서 이만큼 키운다.
 const SMALL_LIFT := {"heart": 5.0, "kill": 2.0}
 ## 표면마다 다른 내 발소리의 음량. 적의 발소리보다 작게 들려야 한다.
@@ -53,6 +60,8 @@ const HEART_SLOW := 1.05
 const HEART_FAST := 0.62
 ## 산탄처럼 한꺼번에 맞은 것은 다친 소리 한 번으로 친다(ms).
 const HURT_GAP_MS := 80
+## 내 신음과 비명의 [목소리, 높낮이](soldier_voice.gd). 자주 들으므로 가장 낮고 차분한 목소리다.
+const OWN_VOICE := [2, 1.0]
 ## 탄창에 이만큼 남으면 쏠 때마다 쇳소리가 겹치고, 마지막 발로 갈수록 커진다. 탄창이 작은 총은 내지 않는다.
 const LOW_AMMO := 5
 const LOW_AMMO_MAGAZINE := 10
@@ -74,6 +83,9 @@ var _shot_set := ""
 ## 들고 있는 총의 손 소리(Table.GEAR의 열쇠).
 var _gun := ""
 var _shot_db := 0.0
+var _shot_pitch := 1.0
+var _casings := Casings.new()
+var _mouth := SoldierVoice.new()
 ## 쏜 뒤의 울림: 바깥의 것과 지붕 아래의 것. 연발총의 바깥 울림은 마지막 발 뒤에 한 번만 난다.
 var _tails: Array[AudioStreamPlayer] = []
 var _rooms: Array[AudioStreamPlayer] = []
@@ -121,6 +133,8 @@ func _process(delta: float) -> void:
 		_tail_left -= delta
 		if _tail_left <= 0.0:
 			_ring(_tails, "tail")
+	if _casings.advance(delta):
+		_drop_casing()
 	_watch_body(delta)
 	_watch_aim()
 	_look_left -= delta
@@ -130,7 +144,7 @@ func _process(delta: float) -> void:
 		_look_around()
 
 
-func play(key: String, volume_offset_db := 0.0) -> void:
+func play(key: String, volume_offset_db := 0.0, pitch := 1.0) -> void:
 	if key == "step":
 		_play_step()
 		return
@@ -148,7 +162,7 @@ func play(key: String, volume_offset_db := 0.0) -> void:
 		player.stream = streams[WorldSound.next_variant("own_" + key, streams.size())]
 	if player.stream == null:
 		return
-	player.pitch_scale = WorldSound.wobble(SOUNDS[key][3])
+	player.pitch_scale = WorldSound.wobble(SOUNDS[key][3]) * pitch * float(PITCHES.get(key, 1.0))
 	player.volume_db = float(SOUNDS[key][1]) + volume_offset_db
 	if SMALL_LIFT.has(key) and Mixer.small_speakers():
 		player.volume_db += float(SMALL_LIFT[key])
@@ -163,11 +177,16 @@ func set_weapon(data: Resource) -> void:
 	_aiming = false
 	_gun = Table.gun(data)
 	var name := Table.shot_set(data)
-	if name.is_empty() or name == _shot_set:
+	if name.is_empty():
+		return
+	var row: Dictionary = Table.SHOTS[name]
+	# 소음기를 단 총은 묶음이 같아도 총마다 크기와 높낮이가 다르다.
+	var quiet: Array = Table.quiet(data) if bool(data.get("suppressed")) else [name, 0.0, 0.0, 1.0]
+	_shot_db = float(row["own"]) + float(quiet[1])
+	_shot_pitch = quiet[3]
+	if name == _shot_set:
 		return
 	_shot_set = name
-	var row: Dictionary = Table.SHOTS[name]
-	_shot_db = row["own"]
 	for player in _shots:
 		player.queue_free()
 	_shots.clear()
@@ -176,13 +195,14 @@ func set_weapon(data: Resource) -> void:
 			_make(WorldSound.stream(Table.shot_path(name, index)), _shot_db, 2, &"Own"))
 
 
-func shot(data: Resource) -> void:
+## fall은 쏜 뒤 탄피가 바닥에 닿기까지(초). 화면의 탄피가 튀는 때에 소리가 난다. 음수면 어림한다.
+func shot(data: Resource, fall := -1.0) -> void:
 	if _shots.is_empty():
 		return
 	# 산탄을 넣다가 쏘면 재장전이 끊긴다.
 	_cues.stop()
 	var player := _shots[WorldSound.next_variant("own_" + _shot_set, _shots.size())]
-	player.pitch_scale = WorldSound.wobble(0.03)
+	player.pitch_scale = _shot_pitch * WorldSound.wobble(0.03)
 	player.volume_db = _shot_db + randf_range(-0.8, 0.8)
 	if Mixer.play(player):
 		WorldSound.din.hear(player.volume_db, Time.get_ticks_msec() * 0.001)
@@ -197,6 +217,16 @@ func shot(data: Resource) -> void:
 	var cycle := data.get("cycle_sound") as AudioStream
 	if cycle != null:
 		_later(CYCLE_DELAY, cycle)
+	_casings.fired(CYCLE_DELAY if cycle != null else 0.0, fall)
+
+
+## 처음 꺼낸 총의 노리쇠를 당기고(back) 놓는 소리. 그 총에 없는 소리면 내지 않는다.
+func action_moved(back: bool) -> void:
+	var gear: Dictionary = Table.GEAR.get(_gun, {})
+	for cue: String in ["rack", "pump", "open"] if back else ["slam", "close"]:
+		if gear.has(cue):
+			_reload_sound(WorldSound.stream(Table.path(gear[cue][0], 1, 0)))
+			return
 
 
 ## duration초짜리 재장전을 시작한다. empty는 탄창을 다 비운 채 시작했는지(노리쇠도 당긴다).
@@ -239,11 +269,13 @@ func _watch_body(delta: float) -> void:
 	var alive := bool(body.get("alive"))
 	if _alive and not alive:
 		play("death")
+		_cry("death")
 		Mixer.duck("Field", 5.0, 0.8)
 	var health := float(body.get("health"))
 	var most := float(body.get("max_health"))
 	if _alive and alive and health < _health - 0.5:
 		play("hurt", hurt_db((_health - health) / maxf(most, 1.0)))
+		_cry("hurt")
 	_alive = alive
 	_health = health
 	var gap := heart_gap(health, most) if alive else 0.0
@@ -251,6 +283,15 @@ func _watch_body(delta: float) -> void:
 	if gap > 0.0 and _heart_left <= 0.0:
 		_heart_left = gap
 		play("heart")
+
+
+## 내가 내는 신음과 비명. 남의 것보다 작다.
+func _cry(line: String) -> void:
+	var body := get_parent() as Node3D
+	if not Mixer.audible() or body == null:
+		return
+	if _mouth.allows(0, line, Time.get_ticks_msec() * 0.001, randf()):
+		WorldSound.speak(self, OWN_VOICE, line, "own_cry", body.global_position + Vector3.UP * 1.55)
 
 
 ## 탄창이 거의 비면 쏠 때마다 빈 쇳소리를 겹친다. 총소리가 약한 높은 대역이라 함께 들린다.
@@ -320,6 +361,24 @@ func _ring(players: Array[AudioStreamPlayer], kind: String) -> void:
 	player.volume_db = float(row[kind + "_db"]) + randf_range(-1.0, 1.0) \
 		+ (_shot_db if kind == "room" else 0.0)
 	Mixer.play(player)
+
+
+## 탄피가 오른쪽 발치에 떨어졌다.
+func _drop_casing() -> void:
+	var body := get_parent() as Node3D
+	if not Mixer.audible() or body == null:
+		return
+	var point := body.global_position + body.global_basis * Vector3(
+		randf_range(0.5, 1.0), 0.0, randf_range(-0.2, 0.5))
+	var sound := Casings.sound(_gun, WorldSound.surface(body, body.global_position, true))
+	if sound.is_empty():
+		return
+	var file: Array = Table.CASINGS[sound[0]]
+	var row: Dictionary = Table.WORLD["casing"]
+	WorldSound.play(self, WorldSound.stream(Table.path(file[0], file[1],
+		WorldSound.next_variant(file[0], file[1]))), point, row, row["db"],
+		float(sound[1]) * WorldSound.wobble(row["wobble"]),
+		{"rank": row["rank"], "kind": "casing", "hidden": 0.0})
 
 
 func _play_step() -> void:

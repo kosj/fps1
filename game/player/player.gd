@@ -26,11 +26,13 @@ const Hud := preload("res://game/ui/hud.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const AimAssist := preload("res://game/player/aim_assist.gd")
 const PlayerAudio := preload("res://game/player/player_audio.gd")
+const TickPath := preload("res://game/player/tick_path.gd")
 const PlayerFeedback := preload("res://game/player/player_feedback.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Settings := preload("res://game/core/settings.gd")
 const FovMath := preload("res://game/player/fov_math.gd")
 const GrenadeThrow := preload("res://game/combat/grenade_throw.gd")
+const HitCue := preload("res://game/combat/hit_cue.gd")
 const FieldKit := preload("res://game/match/field_kit.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 ## 예측 보정으로 생긴 위치 차이를 화면에서 풀어 주는 속도와, 보간하지 않고 바로 옮기는 거리.
@@ -164,6 +166,7 @@ var _selected_slot := 0
 var _touch_paused := false
 var _assist_slow := 1.0
 var _visual_offset := Vector3.ZERO
+var _path := TickPath.new()
 ## 최근에 나를 맞힌 위치들. 각 항목은 [위치, 남은 표시 시간].
 var _damage_sources: Array = []
 var _step_distance := 0.0
@@ -246,6 +249,7 @@ func set_touch(enabled: bool) -> void:
 	if touch != null or not is_local:
 		return
 	touch = TouchControls.new()
+	touch.calls = input.calls
 	hud.add_child(touch)
 	hud.use_touch_layout(touch)
 	touch.look.connect(_on_touch_look)
@@ -256,6 +260,7 @@ func set_touch(enabled: bool) -> void:
 func set_paused(paused: bool) -> void:
 	_touch_paused = paused
 	input.release()
+	input.calls.cancel()
 	if touch != null:
 		touch.visible = not paused
 		touch.release_all()
@@ -523,6 +528,7 @@ func add_visual_offset(world_offset: Vector3) -> void:
 		_visual_offset = Vector3.ZERO
 		return
 	_visual_offset += world_offset
+	_path.shift(-world_offset)
 
 
 ## 맞았다: 방향 표시, 붉은 화면, 흔들림, 소리. from은 쏜 사람의 위치, lost는 잃은 체력(클수록 세다).
@@ -537,14 +543,23 @@ func show_damage_from(from: Vector3, lost := 30.0) -> void:
 		_damage_sources.pop_front()
 
 
-func show_hit(headshot: bool, killed: bool) -> void:
+## 맞혔다: 표시와 소리. dealt는 준 피해(클수록 크게 보이고 들린다), armored는 방탄복에 맞았는지.
+## dealt가 0이면 닿았지만 막혔다는 뜻이다(방금 리스폰한 적).
+func show_hit(
+	headshot: bool, killed: bool, dealt := HitCue.USUAL, armored := false
+) -> void:
 	if not is_local:
 		return
-	hud.show_hit(headshot, killed)
+	if dealt <= 0.0:
+		if hud.crosshair.flash_blocked():
+			_play("blocked")
+		return
+	hud.show_hit(headshot, killed, dealt, armored)
+	var volume := 0.0 if killed else HitCue.tick_db(dealt)
 	if headshot:
-		_play("headshot")
+		_play("headshot", volume)
 	elif not killed:
-		_play("hit")
+		_play("armor" if armored else "hit", volume, HitCue.tick_pitch(dealt))
 	if killed:
 		_play("kill")
 
@@ -579,6 +594,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		set_paused(true)
+	elif input_active() and input.take_call(event):
+		pass
 	elif event.is_action_pressed("weapon_next"):
 		_selected_slot = (_selected_slot + 1) % weapon.loadout.size()
 	elif event.is_action_pressed("sens_down"):
@@ -594,6 +611,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_selected_slot = posmod(_selected_slot - 1, weapon.loadout.size())
 	elif event is InputEventMouseMotion and captured:
 		var motion := event as InputEventMouseMotion
+		if input.calls.steer(motion.relative):
+			return
 		var zoom := weapon.data.ads_fov / BASE_FOV
 		var ads_scale := lerpf(
 			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * _aim_speed(), weapon.aim_blend
@@ -607,6 +626,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if auto_simulate:
 		simulate(gather_cmd(), delta)
+	if is_local:
+		_path.step(global_position, Engine.physics_ticks_per_second)
 
 
 func _process(delta: float) -> void:
@@ -617,7 +638,8 @@ func _process(delta: float) -> void:
 	var aim := _shown_aim
 	view_model.aim_blend = aim
 	# 헛친 뒤에는 손이 돌아올 때까지 총이 반쯤 내려가 있다.
-	var recovers := _swings() and melee_cooldown < MELEE_COOLDOWN - MELEE_BUSY
+	var recovers := _swings() and melee_busy > MELEE_BUSY \
+		and melee_cooldown < MELEE_COOLDOWN - ViewModel.WHIFF_LOWER
 	view_model.sprint_target = 1.0 if _sprinting else (0.45 if recovers else 0.0)
 	view_model.move_speed = horizontal_speed()
 	view_model.on_floor = is_on_floor() and move_state == MoveState.NORMAL
@@ -629,7 +651,9 @@ func _process(delta: float) -> void:
 	_camera.fov = FovMath.shown(hip_fov, ads_fov, aim, _rush_fov)
 
 	_visual_offset = _visual_offset.lerp(Vector3.ZERO, clampf(delta * CORRECTION_SMOOTHING, 0.0, 1.0))
-	_camera.position = _head.global_transform.basis.inverse() * _visual_offset
+	# 몸은 틱마다만 움직인다. 빠른 화면에서는 카메라가 그 사이를 이어 간다.
+	var behind := _path.shown(TickPath.fraction(delta)) - global_position
+	_camera.position = _head.global_transform.basis.inverse() * (_visual_offset + behind)
 
 	if touch == null and alive and input_active():
 		var zoom := lerpf(1.0, weapon.data.ads_fov / BASE_FOV * _aim_speed(), aim)
@@ -815,6 +839,7 @@ func _update_footsteps(delta: float) -> void:
 	if _step_distance >= FOOTSTEP_DISTANCE:
 		_step_distance = 0.0
 		_play("step")
+		view_model.step()
 
 
 ## 미끄러지기·난간 넘기를 시작할 때와 땅에 내려설 때 소리를 낸다(예측을 다시 돌릴 때는 안 부른다).
@@ -850,6 +875,8 @@ func _build_view() -> void:
 	weapon.fired.connect(_on_fired)
 	weapon.hit_confirmed.connect(show_hit)
 	weapon.ammo_changed.connect(hud.set_ammo)
+	weapon.ammo_changed.connect(view_model.set_ammo)
+	view_model.action_moved.connect(_audio.action_moved)
 	weapon.reload_started.connect(_on_reload_started)
 	weapon.reload_finished.connect(_on_reload_finished)
 	weapon.reload_stopped.connect(_on_reload_stopped)
@@ -858,14 +885,14 @@ func _build_view() -> void:
 	weapon.weapon_changed.connect(_on_weapon_changed)
 
 
-func _play(key: String) -> void:
+func _play(key: String, volume_offset_db := 0.0, pitch := 1.0) -> void:
 	if _audio != null:
-		_audio.play(key)
+		_audio.play(key, volume_offset_db, pitch)
 
 
 func _on_fired(kick_deg: Vector2) -> void:
 	view_model.kick(kick_deg)
-	_audio.shot(weapon.data)
+	_audio.shot(weapon.data, view_model.casing_fall())
 
 
 func _on_weapon_changed(data: Resource) -> void:

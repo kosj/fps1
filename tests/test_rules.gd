@@ -10,6 +10,7 @@ const Names := preload("res://game/core/names.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const People := preload("res://tests/people.gd")
 const EYE := Vector3(0.0, 1.6, 0.0)
 
 
@@ -84,6 +85,10 @@ func test_grenade_damage_falls_off_to_zero_at_the_radius() -> String:
 		if amount > previous:
 			return "damage went up with distance at %.1f m" % (step * 0.5)
 		previous = amount
+	# 발 옆 3.3 m까지는 한 번에 쓰러지고(가슴 높이 1.1 m), 5 m면 살아남는다.
+	if Grenades.damage_at(Vector2(3.2, 1.1).length()) < 100.0 \
+			or Grenades.damage_at(Vector2(5.0, 1.1).length()) >= 60.0:
+		return "a frag kills too close or too far"
 	if Grenades.damage_at(3.0) < 60.0 or Grenades.damage_at(3.0) >= 100.0 + 20.0:
 		return "damage at 3 m is %f" % Grenades.damage_at(3.0)
 	return ""
@@ -122,14 +127,14 @@ func test_loadout_is_a_primary_and_the_pistol() -> String:
 
 func test_primary_swaps_now_only_right_after_spawning() -> String:
 	var player := FakePlayer.new()
-	var entry := {"player": player, "swap_left": 2.0, "primary": 0}
+	var entry := People.make({"player": player, "swap_left": 2.0, "primary": 0})
 	if not Authority.choose_primary(entry, 3) or player.primary != 3:
 		return "a fresh spawn should switch weapons at once"
-	entry["swap_left"] = 0.0
-	if Authority.choose_primary(entry, 1) or player.primary != 3 or entry["primary"] != 1:
+	entry.swap_left = 0.0
+	if Authority.choose_primary(entry, 1) or player.primary != 3 or entry.primary != 1:
 		return "after the swap window the choice should wait for the next spawn"
 	player.alive = false
-	entry["swap_left"] = 2.0
+	entry.swap_left = 2.0
 	if Authority.choose_primary(entry, 2) or player.primary != 3:
 		return "a dead player should not switch until he respawns"
 	return ""
@@ -155,10 +160,10 @@ func test_names_are_cleaned() -> String:
 
 
 func test_server_renames_keep_names_unique() -> String:
-	var peers := {1: {"name": "Viper"}, 2: {"name": "P-2"}}
-	if not Names.rename(peers, 2, "Viper") or peers[2]["name"] != "Viper2":
-		return "a taken name was not made unique: %s" % peers[2]["name"]
-	if Names.rename(peers, 2, "###") or peers[2]["name"] != "Viper2":
+	var peers := People.crowd({1: {"name": "Viper"}, 2: {"name": "P-2"}})
+	if not Names.rename(peers, 2, "Viper") or peers[2].name != "Viper2":
+		return "a taken name was not made unique: %s" % peers[2].name
+	if Names.rename(peers, 2, "###") or peers[2].name != "Viper2":
 		return "an empty name should be refused"
 	if Names.rename(peers, 9, "Ghost"):
 		return "renaming someone who is not there should fail"
@@ -213,7 +218,7 @@ func test_announcer_reports_zone_changes_but_not_resets() -> String:
 func test_each_mode_has_its_score_limit() -> String:
 	var limits := [MatchRules.score_limit_for("tdm"), MatchRules.score_limit_for("dom"),
 		MatchRules.score_limit_for("kc"), MatchRules.score_limit_for("hp")]
-	if limits != [45, 200, 25, 100]:
+	if limits != [45, 200, 20, 100]:
 		return "score limits for six players are %s" % [limits]
 	# 킬로 이기는 방식은 사람이 많을수록 목표가 높다.
 	if MatchRules.score_limit_for("tdm", 12) != 75 or MatchRules.score_limit_for("tdm", 2) != 20:

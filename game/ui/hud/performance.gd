@@ -135,7 +135,7 @@ func _build_strip(info: Dictionary, career: Dictionary) -> void:
 	add_child(rows)
 	var holder: BoxContainer = UiStyle.column(4) if split else UiStyle.row(18)
 	rows.add_child(holder)
-	var line := UiStyle.row(10 if room < 700.0 else 20)
+	var line := UiStyle.row(6 if room < 640.0 else (10 if room < 700.0 else 20))
 	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	holder.add_child(line)
 	line.add_child(_rank(info, {}, 30))

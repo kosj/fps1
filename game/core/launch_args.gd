@@ -30,7 +30,9 @@ extends RefCounted
 
 const Catalog := preload("res://maps/catalog.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 ## 주소에서 받는 이름: ?connect=서버, ?custom=규칙 코드, ?map=harbor&mode=dom&bots=9(바로 봇 경기), ?perf=1.
+## 공용 서버로 부르는 링크는 값 없이 ?join만 있으면 된다(game/ui/invite.gd).
 const FROM_ADDRESS := ["connect", "map", "mode", "bots", "custom", "perf"]
 const MAX_BOTS := 11
 ## 이 인자가 하나라도 있으면 메뉴 없이 바로 시작한다(서버, 자동 테스트, 웹 주소창 접속).
@@ -72,6 +74,8 @@ static func from_address(query: String) -> Dictionary:
 		var parts := pair.split("=", true, 1)
 		if parts.size() == 2 and parts[0] in FROM_ADDRESS:
 			args[parts[0]] = parts[1].uri_decode()
+		elif parts[0] == "join":
+			args["connect"] = Protocol.PUBLIC_SERVER
 	if args.has("map") and not str(args["map"]) in Catalog.names():
 		args.erase("map")
 	if args.has("mode") and not str(args["mode"]) in MatchRules.MODES:

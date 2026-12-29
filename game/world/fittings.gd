@@ -7,12 +7,13 @@ extends RefCounted
 const Sculpt := preload("res://game/world/sculpt.gd")
 const ContainerMarks := preload("res://game/world/container_marks.gd")
 const Turned := preload("res://maps/turned.gd")
+const Surfaces := preload("res://game/world/surfaces.gd")
+const Masonry := preload("res://game/world/masonry.gd")
 
 const FRAME := Color(0.15, 0.16, 0.17)
 const STEEL := Color(0.46, 0.47, 0.48)
 const DEEP := Color(0.05, 0.05, 0.055)
 const RUST := Color(0.36, 0.22, 0.14)
-const CONCRETE := Color(0.50, 0.49, 0.47)
 ## 기계의 칠: 상자의 자리로 고른다.
 const CABINETS := [Color(0.42, 0.52, 0.56), Color(0.56, 0.58, 0.56), Color(0.40, 0.47, 0.41)]
 ## 표지는 문짝(2.4 cm) 위에 붙는다.
@@ -21,10 +22,8 @@ const SIGN_LIFT := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, 0.024))
 const MACHINE_LIMIT := 6.0
 ## 따로 선 담으로 볼 재질과 두께, 높이.
 const SLABS := ["wall", "plant_wall", "quay_wall", "plaster", "brick"]
-## 갓돌과 기둥의 색. 적지 않은 재질은 콘크리트색이다.
-const SLAB_TONES := {
-	"plaster": Color(0.70, 0.62, 0.49), "brick": Color(0.60, 0.53, 0.43),
-}
+## 갓돌과 기둥을 담과 다른 재질로 두는 담.
+const SLAB_TRIMS := {"plaster": "plaster_lime", "brick": "plaster_lime"}
 const SLAB_THICK := Vector2(0.45, 0.75)
 const SLAB_HIGH := Vector2(2.2, 3.7)
 const POST_GAP := 2.6
@@ -36,6 +35,8 @@ static func dress(map: Node3D) -> void:
 		return
 	var work := Sculpt.new()
 	var marks := ContainerMarks.new()
+	# 담의 살(굽, 기둥, 갓돌): 담과 같은 재질의 상자라 함께 합쳐지고 모서리도 함께 깨진다.
+	var stones := {}
 	for box: Array in boxes:
 		var kind := str(box[2])
 		var yaw := Turned.yaw_of(box)
@@ -44,7 +45,7 @@ static func dress(map: Node3D) -> void:
 			_machine(work, marks, box[0], box[1], yaw)
 		elif kind in SLABS:
 			work.sunk = false
-			_slab(work, box[0], box[1], yaw, SLAB_TONES.get(kind, CONCRETE))
+			_slab(work, stones.get_or_add(SLAB_TRIMS.get(kind, kind), []), box)
 	work.sunk = false
 	for ramp: Array in map.get("half_ramps"):
 		if ramp[4] == "steps":
@@ -53,6 +54,10 @@ static func dress(map: Node3D) -> void:
 	marks.finish(map)
 	if work.triangles() > 0:
 		work.finish(map, "Fittings", 0.6)
+	for kind: String in stones:
+		if not stones[kind].is_empty():
+			(load("res://maps/arena_kit.gd") as Script).call(
+				"add_box_batch", map, stones[kind], Surfaces.material(kind))
 
 
 ## 상자의 긴 쪽이 앞이 되게 돌린 자리. 그 안에서 x가 폭, z가 두께다.
@@ -172,34 +177,32 @@ static func _louvre(work: Sculpt, at: Vector3, size: Vector2, gap: float) -> voi
 
 
 ## 따로 선 콘크리트 판: 밑동, 기둥, 갓돌. 한쪽 끝은 갓돌이 떨어져 나가 철근이 드러난다.
-static func _slab(
-	work: Sculpt, center: Vector3, size: Vector3, yaw: float, base: Color
-) -> void:
+static func _slab(work: Sculpt, stones: Array, box: Array) -> void:
+	var center: Vector3 = box[0]
+	var size: Vector3 = box[1]
 	var wide := maxf(size.x, size.z)
 	var deep := minf(size.x, size.z)
 	var high := size.y
 	var free := deep >= SLAB_THICK.x and deep <= SLAB_THICK.y
 	if not free or high < SLAB_HIGH.x or high > SLAB_HIGH.y or wide < 2.2:
 		return
-	work.at(_facing(center, size, yaw))
-	var tone := base.darkened(0.12 * absf(sin(center.x * 1.7 + center.z)))
-	work.box(Vector3(0, 0.11, 0), Vector3(wide + 0.1, 0.22, deep + 0.12), tone.darkened(0.18))
+	var place := _facing(center, size, Turned.yaw_of(box))
+	var yaw := rad_to_deg(place.basis.get_euler().y)
+	var add := func(at: Vector3, part: Vector3) -> void:
+		stones.append([place * at, part, yaw])
+	add.call(Vector3(0, 0.11, 0), Vector3(wide + 0.1, 0.22, deep + 0.12))
 	var posts := maxi(roundi(wide / POST_GAP), 1)
 	for index in posts + 1:
 		var x := (wide - 0.24) * (float(index) / posts - 0.5)
-		work.box(Vector3(x, high * 0.5, 0), Vector3(0.26, high, deep + 0.1), tone)
+		add.call(Vector3(x, high * 0.5, 0), Vector3(0.26, high, deep + 0.1))
 	var broken := 0.7
 	var end := -1.0 if int(absf(center.x) + absf(center.z)) % 2 == 0 else 1.0
-	work.box(
-		Vector3(-end * broken * 0.5, high + 0.05, 0), Vector3(wide - broken + 0.1, 0.12, deep + 0.16),
-		tone.lightened(0.08)
-	)
-	# 떨어져 나간 자리: 비스듬한 조각과 휜 철근
+	var row := Vector3(wide - broken + 0.1, 0.15, deep + 0.16)
+	stones.append_array(
+		Masonry.coping([place * Vector3(-end * broken * 0.5, high + 0.03, 0), row, yaw]))
+	# 떨어져 나간 자리의 휜 철근
+	work.at(place)
 	var gap := end * (wide * 0.5 - broken * 0.62)
-	work.box(
-		Vector3(gap, high + 0.02, 0), Vector3(0.42, 0.1, deep * 0.7), tone.darkened(0.3),
-		Basis(Vector3.BACK, end * 0.22)
-	)
 	for index in 3:
 		var root := Vector3(gap + end * (0.08 + index * 0.13), high - 0.02, (index - 1) * deep * 0.3)
 		var bend := root + Vector3(0.03 * (index - 1), 0.2 + 0.07 * index, 0.02)

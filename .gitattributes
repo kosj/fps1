@@ -16,6 +16,9 @@
 
 # 스크립트로 만든 작은 모델(수백 KB)은 LFS 없이 저장소에 직접 둔다.
 game/weapons/models/*.glb -filter -diff -merge -text
+# 탄피(tools/asset_pipeline/make_casings.py)도 수십 KB라 직접 둔다.
+game/fx/casings/*.glb -filter -diff -merge -text
+game/fx/casings/*.jpg -filter -diff -merge -text
 # 1K 맵 텍스처도 LFS 없이 둔다(이 작업 환경에서 LFS 저장소로 올릴 수 없다).
 maps/textures/*.jpg -filter -diff -merge -text
 maps/*/*_light.png -filter -diff -merge -text
@@ -33,3 +36,8 @@ game/ui/maps/*.jpg -filter -diff -merge -text
 *.ttf binary
 maps/props/kit_*.jpg -filter -diff -merge -text
 maps/props/*.png -filter -diff -merge -text
+# 맵의 구운 겉모습: 깨진 모서리의 띠, 먼 경치, 나무 그림, 깎은 바위와 눈.
+maps/textures/*.png -filter -diff -merge -text
+maps/sky/*.webp -filter -diff -merge -text
+maps/*/*.glb -filter -diff -merge -text
+tools/asset_pipeline/source/** -filter -diff -merge -text

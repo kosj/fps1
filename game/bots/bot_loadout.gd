@@ -13,6 +13,7 @@ const Attachments := preload("res://game/weapons/attachments.gd")
 const Authority := preload("res://game/net/authority.gd")
 const FieldKit := preload("res://game/match/field_kit.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
+const Participant := preload("res://game/net/participant.gd")
 const DRY_LIVES := 2
 ## 무기를 스스로 고르는 방식(다른 방식은 규칙이 무기를 정한다).
 const FREE_MODES := ["tdm", "dom", "kc", "hp", "ffa", "elim", "bomb"]
@@ -33,38 +34,38 @@ func _init(p_seed := "") -> void:
 
 ## 봇마다 두 벌을 나눠 준다. fresh면 모두 새로(새 판), 아니면 아직 못 받은 봇만(판 중간에 들어온 봇).
 ## wide는 넓은 맵인지.
-func deal(peers: Dictionary, rules, wide: bool, fresh: bool) -> void:
+func deal(peers: Dictionary[int, Participant], rules, wide: bool, fresh: bool) -> void:
 	var rows := _rows(peers, rules.is_solo(), fresh)
 	var taken: Array = []
 	for row: Array in rows:
 		var gun := _draw(taken, wide)
 		taken.append(gun)
 		for id: int in row:
-			var entry: Dictionary = peers[id]
-			entry["kit"] = [_dress(gun), _dress(_second(gun, wide))]
+			var entry: Participant = peers[id]
+			entry.kit = [_dress(gun), _dress(_second(gun, wide))]
 			_count_from(entry)
-			Authority.choose_primary(entry, entry["kit"][0], rules)
+			Authority.choose_primary(entry, entry.kit[0], rules)
 
 
 ## 다시 나오기 직전에 부른다. 지금 총으로 킬 없이 거듭 쓰러졌으면 다른 한 벌로 바꾼다.
-func reconsider(entry: Dictionary, rules) -> void:
-	if not entry.has("kit") or not rules.mode in FREE_MODES:
+func reconsider(entry: Participant, rules) -> void:
+	if entry.kit.is_empty() or not rules.mode in FREE_MODES:
 		return
-	if int(entry["kills"]) != int(entry["kit_kills"]):
+	if entry.kills != entry.kit_kills:
 		_count_from(entry)
-	elif int(entry["deaths"]) - int(entry["kit_deaths"]) >= _patience(entry["kit"][0]):
-		(entry["kit"] as Array).reverse()
+	elif entry.deaths - entry.kit_deaths >= _patience(entry.kit[0]):
+		entry.kit.reverse()
 		_count_from(entry)
-		Authority.choose_primary(entry, entry["kit"][0], rules)
+		Authority.choose_primary(entry, entry.kit[0], rules)
 
 
 ## 같은 총을 받을 봇끼리 묶은 줄들. 두 팀이면 같은 차례끼리, 개인전이면 한 명씩.
-static func _rows(peers: Dictionary, solo: bool, fresh: bool) -> Array:
+static func _rows(peers: Dictionary[int, Participant], solo: bool, fresh: bool) -> Array:
 	var teams := {}
 	for id: int in peers:
-		if peers[id]["bot"] == null or not fresh and peers[id].has("kit"):
+		if peers[id].bot == null or not fresh and not peers[id].kit.is_empty():
 			continue
-		var side := 0 if solo else int(peers[id]["team"])
+		var side := 0 if solo else peers[id].team
 		if not teams.has(side):
 			teams[side] = []
 		teams[side].append(id)
@@ -105,9 +106,9 @@ func _dress(id: int) -> int:
 		_rng.randi_range(0, FieldKit.COUNT - 1))
 
 
-static func _count_from(entry: Dictionary) -> void:
-	entry["kit_kills"] = int(entry.get("kills", 0))
-	entry["kit_deaths"] = int(entry.get("deaths", 0))
+static func _count_from(entry: Participant) -> void:
+	entry.kit_kills = entry.kills
+	entry.kit_deaths = entry.deaths
 
 
 ## 이 총으로 킬 없이 몇 번 쓰러지면 바꿀지.

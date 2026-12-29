@@ -17,18 +17,22 @@ W, H = 1024, 768
 CELLS = {
     "logo_0": (0, 0, 512, 128), "logo_1": (512, 0, 448, 128),
     "logo_2": (0, 128, 512, 128), "logo_3": (512, 128, 512, 128),
-    "code_0": (0, 256, 256, 128), "code_1": (256, 256, 256, 128),
-    "code_2": (512, 256, 256, 128), "code_3": (768, 256, 256, 128),
-    "code_4": (0, 384, 256, 128), "code_5": (256, 384, 256, 128),
-    "big_0": (512, 384, 256, 192), "big_1": (768, 384, 256, 192),
-    "big_2": (512, 576, 256, 192), "big_3": (768, 576, 256, 192),
+    # 번호는 회사의 네 글자와 두 자리 숫자 셋을 이어 찍는다. 그래서 컨테이너마다 다른 번호가 나온다.
+    **{f"pair_{i}": (i * 64, 256, 64, 64) for i in range(16)},
+    **{f"type_{i}": (i * 128, 320, 128, 64) for i in range(8)},
+    **{f"owner_{i}": (i * 102, 384, 102, 64) for i in range(5)},
+    "logo_4": (0, 448, 512, 64),
+    **{f"num_{i}": (512 + i % 5 * 102, 384 + i // 5 * 192, 102, 192) for i in range(10)},
     "plate": (0, 512, 192, 256), "caution": (192, 512, 192, 192),
     "hole": (384, 512, 128, 96), "stripes": (384, 608, 128, 64), "vent": (384, 672, 128, 96),
     "paint": (964, 4, 56, 120), "volt": (192, 704, 64, 64), "gauge": (256, 704, 64, 64), "label": (320, 704, 64, 64),
 }
 LOGOS = ["EASTLINE", "KORVANT", "TAVRO LINE", "SUNDRA"]
-CODES = ["EASU 204817 3", "KVTU 771304 0", "TVLU 316059 8", "SDRU 482290 5", "EASU 118263 7", "KVTU 903551 2"]
-BIGS = ["17", "42", "08", "63"]
+WORDMARK = "NORDHAVN BULK"
+OWNERS = ["EASU", "KVTU", "TVLU", "SDRU", "NHBU"]
+PAIRS = ["20", "48", "17", "77", "13", "04", "31", "60", "59", "82", "29", "95", "63", "06", "71", "38"]
+TYPES = ["22G1", "45G1", "42G1", "22U1", "45R1", "22G1", "42G1", "45G1"]
+CHECKS = "30857261"
 OVER = 3
 rng = np.random.default_rng(91)
 fonts = sys.argv[2]
@@ -84,21 +88,38 @@ for index, name in enumerate(LOGOS):
     # 이름이 짧은 회사의 칸은 좁다. 남은 자리에 다른 칸(paint)이 있다.
     put(f"logo_{index}", image.crop((0, 0, CELLS[f"logo_{index}"][2] * OVER, 128 * OVER)))
 
-for index, code in enumerate(CODES):
-    image, draw = sheet(256, 128)
-    words(draw, (248, 40), code[:-2], face("RobotoCondensed-Bold", 42), WHITE, "rm")
-    # 확인 숫자는 네모 안에 적는다.
-    draw.rectangle([212 * OVER, 70 * OVER, 248 * OVER, 116 * OVER], outline=WHITE, width=3 * OVER)
-    words(draw, (230, 93), code[-1], face("RobotoCondensed-Bold", 38), WHITE)
-    words(draw, (200, 93), ["22G1", "45G1", "22G1", "42G1", "22U1", "45R1"][index], face("RobotoCondensed-Bold", 38), WHITE, "rm")
-    put(f"code_{index}", image)
+# 그림이 없는 이름만의 회사. 칸이 낮고 길다.
+image, draw = sheet(512, 64)
+size = 62
+while draw.textlength(WORDMARK, font=face("Anton-Regular", size)) > 496 * OVER:
+    size -= 1
+words(draw, (256, 31), WORDMARK, face("Anton-Regular", size))
+put("logo_4", image)
 
-for index, big in enumerate(BIGS):
-    image, draw = sheet(256, 192)
-    words(draw, (128, 92), big, face("Anton-Regular", 160), WHITE)
+for index, pair in enumerate(PAIRS):
+    image, draw = sheet(64, 64)
+    words(draw, (32, 32), pair, face("RobotoCondensed-Bold", 56))
+    put(f"pair_{index}", image)
+
+for index, kind in enumerate(TYPES):
+    image, draw = sheet(128, 64)
+    words(draw, (78, 32), kind, face("RobotoCondensed-Bold", 35), WHITE, "rm")
+    # 확인 숫자는 네모 안에 적는다.
+    draw.rectangle([87 * OVER, 8 * OVER, 124 * OVER, 56 * OVER], outline=WHITE, width=3 * OVER)
+    words(draw, (105, 32), CHECKS[index], face("RobotoCondensed-Bold", 38))
+    put(f"type_{index}", image)
+
+for index, owner in enumerate(OWNERS):
+    image, draw = sheet(102, 64)
+    words(draw, (97, 32), owner, face("RobotoCondensed-Bold", 42), WHITE, "rm")
+    put(f"owner_{index}", image)
+
+for index in range(10):
+    image, draw = sheet(102, 192)
+    words(draw, (51, 92), str(index), face("Anton-Regular", 160), WHITE)
     # 스텐실의 다리: 글자를 가로지르는 가는 틈.
-    block(draw, 0, 92, 256, 5, (0, 0, 0, 0))
-    put(f"big_{index}", image)
+    block(draw, 0, 92, 102, 5, (0, 0, 0, 0))
+    put(f"num_{index}", image)
 
 image, draw = sheet(192, 256)
 rows = [("MAX. GR.", "30,480 KG"), ("", "67,200 LB"), ("TARE", "2,230 KG"), ("", "4,920 LB"), ("NET", "28,250 KG"),
@@ -192,7 +213,7 @@ for name in ("hole", "vent", "volt", "gauge", "label"):
     wear[y:y + h, x:x + w] = 1.0
 out = atlas.copy()
 out[..., 3] *= wear
-levels = 31
+levels = 25
 out = np.round(np.clip(out, 0, 1) * levels) / levels
 out[out[..., 3] == 0] = (1, 1, 1, 0)
 Image.fromarray((out * 255).astype(np.uint8), "RGBA").save(sys.argv[1], optimize=True)

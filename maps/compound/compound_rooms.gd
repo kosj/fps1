@@ -7,6 +7,9 @@ const Kit := preload("res://maps/arena_kit.gd")
 const Rooms := preload("res://game/world/rooms.gd")
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Surfaces := preload("res://game/world/surfaces.gd")
+const Furniture := preload("res://game/world/furniture.gd")
+const Masonry := preload("res://game/world/masonry.gd")
+const Turned := preload("res://maps/turned.gd")
 
 const WALLS := ["plaster"]
 const CEILING := 2.95
@@ -22,6 +25,15 @@ const HALF_ROOMS := [
 		"low": "plaster_teal", "belt": 1.3, "high": "plaster_lime", "floor": "paving"},
 ]
 const PLINTH := 0.38
+## 지붕판의 바깥 둘레(x, z에서 본 사각형): 판의 옆면을 회벽 테로 두르고 윗면은 볕에 바랜 골판이다.
+const HALF_ROOFS := [Rect2(4.8, 9.8, 14.4, 9.4), Rect2(-5.0, 21.4, 11.4, 6.2)]
+const CENTER_ROOFS := [Rect2(-8.25, -6.3, 16.5, 12.6)]
+const ROOF_TOP := 3.2
+## 지붕 테의 높이와 두께(m). 지붕 바닥보다 KERB만큼 솟는다.
+const RIM := Vector2(0.34, 0.08)
+const KERB := 0.035
+## 골판 한 장의 길이(m).
+const SHEET := 1.9
 ## 문과 창: [바깥 벽면의 구멍 가운데, 구멍 크기, 바라보는 각도(도), 문인지]. 벽 두께는 0.4 m다.
 const HOLES := [
 	[Vector3(2.0, 1.6, 6.2), Vector2(2.0, 1.2), 0.0, false],
@@ -98,6 +110,18 @@ const SACKS := [
 	[Vector3(5.8, 0.0, 23.0), -90.0, 4], [Vector3(13.4, 0.0, 9.8), 180.0, 2],
 	[Vector3(-12.2, 0.0, 21.7), 180.0, 3], [Vector3(16.4, 0.0, 22.5), 180.0, 3],
 ]
+## 맵의 상자(maps/compound/compound.gd)를 대신하는 가구: [상자의 바닥 가운데, 크기, 무엇인지].
+const FURNITURE := [
+	[Vector3(-2.8, 0.0, 2.6), Vector3(2.0, 1.2, 2.0), "counter"],
+	[Vector3(-7.0, 0.0, 4.8), Vector3(1.4, 1.0, 1.4), "oven"],
+	[Vector3(14.4, 0.0, 17.6), Vector3(3.0, 1.2, 1.2), "counter"],
+	[Vector3(7.6, 0.0, 11.8), Vector3(2.0, 1.2, 2.0), "bunk"],
+]
+## 벽을 따라 놓은 방석: [벽면의 바닥, 바라보는 각도(도), 개수].
+const CUSHIONS := [
+	[Vector3(-0.9, 0.0, 5.8), 180.0, 4], [Vector3(12.3, 0.0, 10.2), 0.0, 4],
+	[Vector3(-7.8, 0.0, -3.4), 90.0, 4], [Vector3(1.8, 0.0, 27.2), 180.0, 2],
+]
 ## 집과 집 사이의 전선: [한쪽 끝, 다른 쪽 끝, 늘어짐]. 모두 지붕 위나 머리 위다.
 const WIRES := [
 	[Vector3(5.4, 5.3, 18.9), Vector3(-10.0, 5.0, 21.9), 0.5],
@@ -125,6 +149,7 @@ static func build(map: Node3D) -> void:
 		rooms.append(twin)
 	Rooms.paint(map, rooms)
 	_trim(map)
+	_roofs(map)
 	var work := Sculpt.new()
 	for turn: float in [0.0, PI]:
 		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
@@ -135,6 +160,13 @@ static func build(map: Node3D) -> void:
 			_shelf(work, SHELVES[index], index)
 		for row: Array in SACKS:
 			_sacks(work, row)
+		for item: Array in FURNITURE:
+			_furnish(work, turn, item)
+		for row: Array in CUSHIONS:
+			var way := Basis(Vector3.UP, turn + deg_to_rad(row[1]))
+			work.at(Transform3D(way, Basis(Vector3.UP, turn) * (row[0] as Vector3)))
+			Furniture.cushions(work, row[2], [WINE, OCHRE, INDIGO])
+		work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 		for wire: Array in WIRES:
 			_wire(work, wire[0], wire[1], wire[2])
 		for spout: Array in SPOUTS:
@@ -158,13 +190,60 @@ static func _trim(map: Node3D) -> void:
 			var base := Vector3(center.x, PLINTH * 0.5, center.z)
 			bricks.append([base, Vector3(size.x + 0.05, PLINTH, size.z + 0.05)])
 		elif foot > 3.0 and thin < 0.45:
-			var top := Vector3(center.x, foot + size.y - 0.03, center.z)
-			limes.append([top, Vector3(size.x + 0.09, 0.075, size.z + 0.09)])
+			var top := Vector3(center.x, foot + size.y - 0.02, center.z)
+			limes.append_array(Masonry.coping(
+				[top, Vector3(size.x + 0.1, 0.10, size.z + 0.1), Turned.yaw_of(box)]))
+		elif foot < 0.05 and size.y > 4.0 and thin > 1.0:
+			_crown(limes, center + Vector3.UP * size.y * 0.5, size)
 	for turn: float in [0.0, PI]:
 		for hole: Array in HOLES:
 			_hole(limes, Basis(Vector3.UP, turn), hole)
 	Kit.add_box_batch(map, bricks, Surfaces.material("brick"))
 	Kit.add_box_batch(map, limes, Surfaces.material("plaster_lime"))
+
+
+## 속이 찬 집의 지붕 둘레: 낮은 난간 턱과 그 위의 갓돌.
+static func _crown(into: Array, top: Vector3, size: Vector3) -> void:
+	for side: float in [-1.0, 1.0]:
+		for long_x: bool in [true, false]:
+			var out := Vector3(0, 0, side) if long_x else Vector3(side, 0, 0)
+			var along := Vector3(size.x, 0, 0) if long_x else Vector3(0, 0, size.z - 0.6)
+			var row := along + out.abs() * 0.34 + Vector3.UP * 0.12
+			var spot := top + out * (size * 0.5 - Vector3.ONE * 0.13) + Vector3.UP * 0.05
+			into.append_array(Masonry.coping([spot, row, 0.0]))
+
+
+## 지붕: 윗면은 볕에 바랜 골판이고 판과 판이 겹친 자리마다 턱이 있다. 판의 옆면은 회벽 테로 가린다.
+static func _roofs(map: Node3D) -> void:
+	var rims := []
+	var spreads := []
+	var laps := []
+	for box: Array in map.get("layout_boxes"):
+		if str(box[2]) != "roof":
+			continue
+		var size: Vector3 = box[1]
+		var corner: Vector3 = box[0] - size * 0.5
+		spreads.append({"area": AABB(Vector3(corner.x, ROOF_TOP, corner.z), size), "walls": [],
+			"floor": "roof_sheet"})
+		var count := floori(size.z / SHEET)
+		for index in range(1, count):
+			var at := Vector3(box[0].x, ROOF_TOP + 0.006, corner.z + size.z * index / count)
+			laps.append([at, Vector3(size.x - 0.1, 0.022, 0.09)])
+	Rooms.paint(map, spreads)
+	var plots := CENTER_ROOFS.duplicate()
+	for plot: Rect2 in HALF_ROOFS:
+		plots.append_array([plot, Rect2(-plot.end, plot.size)])
+	for plot: Rect2 in plots:
+		var middle := plot.get_center()
+		var y := ROOF_TOP + KERB - RIM.x * 0.5
+		for side: float in [-1.0, 1.0]:
+			var out := plot.size * 0.5 + Vector2.ONE * (RIM.y * 0.5 - 0.005)
+			rims.append([Vector3(middle.x, y, middle.y + side * out.y),
+				Vector3(plot.size.x + RIM.y * 2.0, RIM.x, RIM.y)])
+			rims.append([Vector3(middle.x + side * out.x, y, middle.y),
+				Vector3(RIM.y, RIM.x, plot.size.y)])
+	Kit.add_box_batch(map, rims, Surfaces.material("plaster_lime"))
+	Kit.add_box_batch(map, laps, Surfaces.material("roof"))
 
 
 ## 구멍 하나의 테두리: 바깥은 양옆, 안쪽은 양옆과 위. 창에는 안쪽에도 턱이 있다.
@@ -199,7 +278,7 @@ static func _ceilings(work: Sculpt) -> void:
 		var top := Vector3(lamp.x, CEILING, lamp.z)
 		work.tube(lamp + Vector3.UP * 0.12, top, 0.008, DARK, -1.0, 5)
 		work.tube(lamp, lamp + Vector3.UP * 0.13, 0.17, BRASS, 0.035, 12)
-		work.dome(lamp + Vector3.DOWN * 0.005, 0.055, GLOW, Vector3.DOWN, 10)
+		work.dome(lamp + Vector3.DOWN * 0.005, 0.055, GLOW, Vector3.DOWN, 8, 3)
 	# 문턱: 벽돌 바닥과 흙바닥이 만나는 자리
 	for hole: Array in HOLES:
 		if hole[3]:
@@ -207,6 +286,18 @@ static func _ceilings(work: Sculpt) -> void:
 			var spot: Vector3 = hole[0]
 			var at := Vector3(spot.x, 0.0, spot.z) + turn * Vector3(0.0, 0.0, -THICK * 0.5)
 			work.box(at, Vector3((hole[1] as Vector2).x, 0.036, THICK + 0.1), SILL, turn)
+
+
+static func _furnish(work: Sculpt, turn: float, item: Array) -> void:
+	work.at(Transform3D(Basis(Vector3.UP, turn), Basis(Vector3.UP, turn) * (item[0] as Vector3)))
+	match item[2]:
+		"counter":
+			Furniture.counter(work, item[1], WINE)
+		"oven":
+			Furniture.oven(work, item[1])
+		"bunk":
+			Furniture.bunk(work, item[1], [INDIGO, OCHRE])
+	work.at(Transform3D(Basis(Vector3.UP, turn), Vector3.ZERO))
 
 
 static func _mat(work: Sculpt, item: Array) -> void:
@@ -246,8 +337,8 @@ static func _shelf(work: Sculpt, item: Array, pick: int) -> void:
 		var color: Color = GOODS[(index * 3) % GOODS.size()]
 		match index % 4:
 			0:
-				work.tube(at, at + Vector3.UP * 0.12, 0.05, color, 0.085, 9)
-				work.tube(at + Vector3.UP * 0.12, at + Vector3.UP * 0.21, 0.085, color, 0.045, 9)
+				work.tube(at, at + Vector3.UP * 0.12, 0.05, color, 0.085, 7)
+				work.tube(at + Vector3.UP * 0.12, at + Vector3.UP * 0.21, 0.085, color, 0.045, 7)
 				x += 0.24
 			1:
 				work.box(at + Vector3.UP * 0.09, Vector3(0.2, 0.18, 0.15), color.darkened(0.1), turn)
@@ -255,7 +346,7 @@ static func _shelf(work: Sculpt, item: Array, pick: int) -> void:
 			2:
 				for step in 2:
 					var can := at + turn * Vector3(step * 0.12, 0.0, 0.0)
-					work.tube(can, can + Vector3.UP * 0.14, 0.05, color.lerp(STEEL, 0.4), -1.0, 9)
+					work.tube(can, can + Vector3.UP * 0.14, 0.05, color.lerp(STEEL, 0.4), -1.0, 7)
 				x += 0.33
 			_:
 				work.box(at + Vector3.UP * 0.04, Vector3(0.26, 0.08, 0.16), color, turn)
@@ -272,10 +363,10 @@ static func _sacks(work: Sculpt, row: Array) -> void:
 		var foot: Vector3 = (row[0] as Vector3) + turn * Vector3(index * 0.4, 0.0, 0.19)
 		var color := CREAM.darkened(0.14 + 0.1 * float(index % 2))
 		var top := foot + turn * Vector3(0.0, high, -0.04)
-		work.tube(foot, foot.lerp(top, 0.35), 0.15, color, 0.18, 9)
-		work.tube(foot.lerp(top, 0.35), foot.lerp(top, 0.8), 0.18, color, 0.13, 9)
-		work.tube(foot.lerp(top, 0.8), top, 0.09, color.darkened(0.1), 0.13, 9)
-		work.dome(foot.lerp(top, 0.97), 0.11, GOODS[(index + 1) % 5], Vector3.UP, 9)
+		work.tube(foot, foot.lerp(top, 0.35), 0.15, color, 0.18, 8)
+		work.tube(foot.lerp(top, 0.35), foot.lerp(top, 0.8), 0.18, color, 0.13, 8)
+		work.tube(foot.lerp(top, 0.8), top, 0.09, color.darkened(0.1), 0.13, 8)
+		work.dome(foot.lerp(top, 0.97), 0.11, GOODS[(index + 1) % 5], Vector3.UP, 8, 3)
 
 
 static func _wire(work: Sculpt, from: Vector3, to: Vector3, sag: float) -> void:

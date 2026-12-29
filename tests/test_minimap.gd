@@ -110,6 +110,23 @@ func test_zone_badges_at_the_edge_do_not_overlap() -> String:
 	return ""
 
 
+func test_zone_badges_beyond_one_corner_stay_apart() -> String:
+	# 셋이 같은 구석 밖에 있고 그 구석에 UAV 글자가 있어도, 저마다 다른 가장자리 자리에 놓인다.
+	var area := Vector2(120.0, 120.0)
+	var tag := Rect2(6.0, 6.0, 40.0, 19.0)
+	for corner: Vector2 in [Vector2(-40.0, -30.0), Vector2(160.0, -30.0), Vector2(150.0, 170.0)]:
+		var points := [corner, corner * 1.1, corner * 1.2]
+		var spots := Minimap.badge_spots(points, area, 11.0, 9.0, tag)
+		for index in 3:
+			var at: Vector2 = spots[index][0]
+			if tag.has_point(at):
+				return "a badge covers the UAV tag: %s" % at
+			for other in index:
+				if at.distance_to(spots[other][0]) < 19.0:
+					return "badges beyond the corner %s overlap: %s" % [corner, spots]
+	return ""
+
+
 func test_uav_sweep_reveals_every_enemy_and_jamming_is_reported() -> String:
 	var minimap := Minimap.new()
 	var message := ""

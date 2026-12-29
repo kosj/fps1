@@ -25,7 +25,7 @@ func _init(title: String, value: float, base: float, text: String) -> void:
 func _draw() -> void:
 	var font := UiStyle.FONT_BOLD
 	var line := size.y / 2.0
-	draw_string(font, Vector2(0.0, line + 5.0), _title, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
+	draw_string(font, Vector2(0.0, line + 5.0), _title, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS,
 		UiStyle.TEXT_DIM)
 	var track := Rect2(NAME_WIDTH, line - 3.0, size.x - NAME_WIDTH - VALUE_WIDTH, 6.0)
 	draw_rect(track, Color(1, 1, 1, 0.14))
@@ -36,6 +36,6 @@ func _draw() -> void:
 		draw_rect(Rect2(track.position + Vector2(track.size.x * low, 0.0),
 			Vector2(track.size.x * absf(_value - _base), 6.0)),
 			UiStyle.GOOD if better else UiStyle.ENEMY)
-	var wide := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	draw_string(font, Vector2(size.x - wide, line + 5.0), _text, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
-		UiStyle.TEXT)
+	var wide := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
+	draw_string(font, Vector2(size.x - wide, line + 5.0), _text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		UiStyle.SIZE_XS, UiStyle.TEXT)

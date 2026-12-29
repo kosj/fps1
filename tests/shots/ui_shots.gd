@@ -11,9 +11,9 @@ extends Node
 ## 메뉴: menu(처음 하는 사람), menu_again(다시 온 사람), menu_custom(규칙 화면),
 ## menu_custom_weapons(다른 묶음), menu_online, menu_career, settings_<탭>(모든 탭. 긴 탭은 _end도), loadout,
 ## loadout_kit(장비와 킬스트릭), loading(맵을 받는 화면), 그리고 --phone이면 touch_editor(터치 단추 자리 바꾸기).
-## 경기: start(CLICK TO PLAY), hud, hud_<색>(색 조합마다), ads(홀로그래픽 + 소음기 + 확장 탄창),
-## ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike, death(데스캠과 사망 카드),
-## death_follow(1초 뒤), scoreboard, pause, result.
+## 경기: start(CLICK TO PLAY), hud, calls(팀 신호), call_wheel(말 바퀴), hud_<색>(색 조합마다),
+## ads(홀로그래픽 + 소음기 + 확장 탄창), ads_reddot(레드 닷 + 보정기), low_health, jammed, airstrike,
+## death(데스캠과 사망 카드), death_follow(1초 뒤), scoreboard, pause, result.
 ## 화면 하나하나의 배치 검사는 tests/ui/ui_check.tscn이 한다. 여기서는 실제 경기 위에 얹힌 모습을 본다.
 ## --skip-draw --fixed-fps 60: 찍기 직전에만 그려 소프트웨어 렌더링에서도 빨리 끝난다.
 ## --fast: 3D 화면만 낮은 해상도로 그린다(UI 확인용. UI는 그대로 선명하다).
@@ -26,6 +26,7 @@ const LaunchArgs := preload("res://game/core/launch_args.gd")
 const Options := preload("res://game/core/options.gd")
 const LoadingScreen := preload("res://game/ui/loading_screen.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
+const Participant := preload("res://game/net/participant.gd")
 ## 설정의 탭들. 휴대폰에는 keys가, 컴퓨터에는 touch가 없다.
 const SETTINGS_TABS := ["controls", "keys", "touch", "video", "audio", "hud", "credits"]
 ## 터치 단추를 누를 때 쓰는 손가락 번호.
@@ -111,6 +112,11 @@ func _ready() -> void:
 			[0.1, _fit.bind(RIFLE_BUILD)],
 			[7.0, _fill_hud],
 			[0.6, _snap.bind("hud")],
+			[0.1, _call_team],
+			[0.7, _snap.bind("calls")],
+			[0.1, _wheel.bind(true)],
+			[0.5, _snap.bind("call_wheel")],
+			[0.1, _wheel.bind(false)],
 			[0.1, _palette.bind("blue_orange")],
 			[0.6, _snap.bind("hud_blue_orange")],
 			[0.1, _palette.bind("blue_yellow")],
@@ -246,6 +252,36 @@ func _brief() -> void:
 
 
 ## 정조준을 켜거나 끈다. 터치 조작은 입력 액션이 아니라 화면의 AIM 단추만 읽는다.
+## 내가 보는 곳을 핑하고, 우리 편 봇 하나가 적을 알리고 하나가 도움을 청한 것처럼 보인다.
+func _call_team() -> void:
+	var player: Node3D = _game.call("local_player")
+	if player == null:
+		return
+	var radio := _game.get_node("TeamRadio")
+	radio.call("say", 0)
+	var mates := _bots(true)
+	var ahead := -player.global_transform.basis.z
+	var side := ahead.cross(Vector3.UP)
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
+	radio.call("tell", [mates[0], 0, peers[mates[0]].name, "",
+		player.global_position + ahead * 22.0 + side * 6.0])
+	radio.call("tell", [mates[1], 6, peers[mates[1]].name, "", player.global_position - ahead * 14.0])
+
+
+## 말 바퀴를 열어 오른쪽을 가리킨다.
+func _wheel(on: bool) -> void:
+	var player: Node = _game.call("local_player")
+	if player == null:
+		return
+	var calls: Object = (player.get("input") as Object).get("calls")
+	if on:
+		calls.call("press")
+		calls.call("tick", 1.0)
+		calls.call("steer", Vector2(40.0, 0.0))
+	else:
+		calls.call("cancel")
+
+
 func _aim(on: bool) -> void:
 	var player: Node = _game.call("local_player")
 	if player == null:
@@ -290,11 +326,11 @@ func _hurt() -> void:
 ## 미니맵에 맵 구조와 아군·적 표시가 넉넉히 보이고, 캡처 전에 죽지 않는다.
 func _hold_zone_a() -> void:
 	var player: Node3D = _game.call("local_player")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	var map: Node = _game.get("_map")
 	if player == null or not peers.has(1) or map == null or not map.has_method("capture_zones"):
 		return
-	peers[1]["protected"] = 1.0e6
+	peers[1].protected = 1.0e6
 	var zones: Array = map.call("capture_zones")
 	# 하드포인트는 B가 먼저 열리므로 B에 선다.
 	var rules: Object = _game.get("_rules")
@@ -304,9 +340,9 @@ func _hold_zone_a() -> void:
 
 ## 우리 편(ours) 또는 적 봇들의 번호.
 func _bots(ours: bool) -> Array:
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	return peers.keys().filter(func(id: int) -> bool:
-		return id != 1 and (int(peers[id]["team"]) == int(peers[1]["team"])) == ours)
+		return id != 1 and (peers[id].team == peers[1].team) == ours)
 
 
 ## 킬 로그, 경험치 알림, 피격 표시처럼 잠깐 뜨는 것들을 한꺼번에 띄운다.
@@ -325,10 +361,10 @@ func _fill_hud() -> void:
 	view.call("show_kill", hud, foes[2 % foes.size()], 1, 1 - own, false, 1)
 	# 킬스트릭: 4킬로 UAV와 카운터 UAV를 얻고 UAV를 쓴다(카운터 UAV는 준비된 채로 둔다).
 	var streaks: Object = _game.get("_streaks")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if streaks != null and peers.has(1):
 		for kill in 4:
-			streaks.call("on_kill", peers[1], {})
+			streaks.call("on_kill", peers[1], Participant.new())
 		streaks.call("use", peers[1], "uav")
 	# 킬 컨펌드면 내 앞에 적 군번줄과 아군 군번줄을 하나씩 떨어뜨린다.
 	var rules: Object = _game.get("_rules")
@@ -336,10 +372,10 @@ func _fill_hud() -> void:
 		var ahead := -(player as Node3D).global_transform.basis.z
 		var side := ahead.cross(Vector3.UP)
 		var feet := (player as Node3D).global_position
-		var team := int(peers[1]["team"])
+		var team := peers[1].team
 		rules.get("tags").call("drop", feet + ahead * 4.0 + side * 0.8, 1 - team)
 		rules.get("tags").call("drop", feet + ahead * 7.0 - side * 1.5, team)
-	hud.call("show_hit", true, false)
+	hud.call("show_hit", true, false, 46.0, false)
 	hud.call("flash_damage")
 	hud.get("crosshair").set("damage_marks", [[0.8, 1.0]])
 
@@ -347,17 +383,17 @@ func _fill_hud() -> void:
 ## 상대 카운터 UAV에 미니맵이 막힌 모습. 다음 캡처 전에 되돌린다.
 func _jam_me() -> void:
 	var streaks: Object = _game.get("_streaks")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if streaks == null or not peers.has(1):
 		return
 	var jam: Array = streaks.get("jam_left")
-	jam[int(peers[1]["team"])] = 3.0
+	jam[peers[1].team] = 3.0
 
 
 ## 내 앞 35 m에 우리 편 공습을 부른다(제트기와 폭발이 화면에 들어오게).
 func _call_strike() -> void:
 	var streaks: Object = _game.get("_streaks")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	var player: Node3D = _game.call("local_player")
 	if streaks == null or player == null or not peers.has(1):
 		return
@@ -368,24 +404,24 @@ func _call_strike() -> void:
 	for index in 5:
 		var at := player.global_position + ahead * (25.0 + index * 5.0)
 		points.append(Vector3(at.x, 0.0, at.z))
-	streaks.call("call_strike", 1, int(peers[1]["team"]), points)
+	streaks.call("call_strike", 1, peers[1].team, points)
 
 
 ## 적 봇 하나를 내 앞 오른쪽 14 m에 두고 그 봇이 나를 헤드샷으로 쓰러뜨린다(데스캠이 돌아 비춘다).
 func _die() -> void:
 	var player: Node3D = _game.call("local_player")
-	var peers: Dictionary = _game.get("_peers")
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
 	if player == null or not peers.has(1):
 		return
 	for id: int in peers:
-		if int(peers[id]["team"]) == int(peers[1]["team"]):
+		if peers[id].team == peers[1].team:
 			continue
 		var ahead := -player.global_transform.basis.z
 		ahead.y = 0.0
 		var side := ahead.normalized().cross(Vector3.UP)
-		var killer: Node3D = peers[id]["player"]
+		var killer: Node3D = peers[id].player
 		killer.global_position = player.global_position + ahead.normalized() * 12.0 + side * 7.0
-		peers[1]["protected"] = 0.0
+		peers[1].protected = 0.0
 		var combat: Object = _game.get("_combat")
 		var hit_at := player.global_position + Vector3.UP * 1.6
 		combat.call("apply_damage", id, 1, 1000.0, true, hit_at)

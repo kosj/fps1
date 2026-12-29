@@ -14,9 +14,10 @@ const CHAMBER_TURN := TAU / 6.0
 ## 한 발 뒤에 실린더가 도는 빠르기와 공이치기가 도로 젖혀지는 빠르기(1/초).
 const TURN_SPEED := 13.0
 const COCK_SPEED := 6.0
-## 탄피가 약실에서 빠지는 거리(뒤로)와, 그 뒤 화면 밖으로 떨어지는 거리(m).
+## 탄피가 약실에서 빠지는 거리(뒤로 m)와, 다 빠져 여섯 개가 따로 떨어지기 시작하는 때(track.eject). 그 뒤는
+## 탄피 모음(game/fx/casing_pool.gd)이 하나씩 떨어뜨린다.
 const EJECT_BACK := 0.05
-const EJECT_FALL := 0.42
+const EJECT_FREE := 0.35
 ## 장전기를 놓은 뒤 떨어지는 거리(m).
 const LOADER_FALL := 0.4
 
@@ -64,6 +65,11 @@ func hand_hold() -> Vector3:
 	return _crane.position + AXIS.rotated(Vector3.BACK, SWING) + Vector3(-0.03, -0.055, 0.075)
 
 
+## 약실에서 다 빠진 빈 탄피 묶음의 가운데(총 모델 좌표).
+func dump_point() -> Vector3:
+	return _crane.position + AXIS.rotated(Vector3.BACK, SWING) + Vector3(0.0, 0.0, EJECT_BACK - 0.02)
+
+
 ## weight는 재장전 자세를 따르는 정도, drop은 장전기를 든 손이 내려간 거리(view_model.gd의 MAG_DROP).
 func update(track: ReloadTrack, weight: float, drop: Vector3, delta: float) -> void:
 	_turn = lerpf(_turn, _turn_goal, 1.0 - exp(-TURN_SPEED * delta))
@@ -79,12 +85,11 @@ func update(track: ReloadTrack, weight: float, drop: Vector3, delta: float) -> v
 	var level := _crane.basis.inverse()
 	var shift := Vector3.ZERO
 	if track.eject > 0.0 and track.mag_shown:
-		shift = level * Vector3(0.0, -EJECT_FALL * maxf(track.eject - 0.35, 0.0) ** 2.0 * 2.4,
-			EJECT_BACK * minf(track.eject / 0.35, 1.0)) * weight
+		shift = level * Vector3(0.0, 0.0, EJECT_BACK * minf(track.eject / EJECT_FREE, 1.0)) * weight
 	elif track.loader > 0.0:
 		shift = level * drop
 	_rounds.transform = Transform3D(spin, AXIS - spin * AXIS + shift)
-	_rounds.visible = track.mag_shown or weight < 1.0
+	_rounds.visible = track.mag_shown and track.eject < EJECT_FREE or weight < 1.0
 	_loader.visible = (
 		track.loader > 0.0 and track.mag_shown and track.release < 1.0 and weight >= 1.0)
 	_loader.position = shift + level * Vector3(0.0, -LOADER_FALL * track.release ** 2.0,

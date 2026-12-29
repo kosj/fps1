@@ -8,6 +8,7 @@ extends "res://game/match/elimination.gd"
 ## - 공격팀은 터뜨리거나 수비팀을 모두 쓰러뜨리면, 수비팀은 해체하거나 시간을 넘기거나 놓기 전에 공격팀을
 ##   모두 쓰러뜨리면 라운드를 딴다. 폭탄이 놓인 뒤에는 공격팀이 모두 쓰러져도 해체해야 한다.
 ## - SWAP_AFTER 라운드마다 공격과 수비를 바꾼다. 먼저 공격하는 팀은 판마다 다르다.
+## - 라운드 시간, 폭탄의 시계, 공수를 바꾸는 간격은 커스텀 규칙이 바꾼다(use_rules).
 
 const Domination := preload("res://game/match/domination.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
@@ -33,6 +34,9 @@ var sites: Array = []
 var planted := NOWHERE
 var bomb_at := Vector3.ZERO
 var fuse_left := FUSE
+## 커스텀 규칙: 놓은 뒤 터질 때까지(초)와, 공수를 바꾸는 라운드 간격(0이면 바꾸지 않는다).
+var fuse := FUSE
+var swap_after := SWAP_AFTER
 ## 지금 놓거나 해체하는 사람(없으면 0)과 끝난 정도(0~1).
 var worker := 0
 var progress := 0.0
@@ -54,6 +58,13 @@ func _init(map: Node) -> void:
 	reset()
 
 
+func use_rules(custom) -> void:
+	super(custom)
+	fuse = float(custom.value("fuse"))
+	swap_after = int(custom.value("swap"))
+	fuse_left = fuse
+
+
 func reset() -> void:
 	super()
 	_first = randi() % 2
@@ -62,13 +73,26 @@ func reset() -> void:
 
 ## 라운드 번호에서 공격하는 팀.
 func attackers_in(round_number: int) -> int:
-	return (_first + (round_number - 1) / SWAP_AFTER) % 2
+	return _first if swap_after <= 0 else (_first + (round_number - 1) / swap_after) % 2
 
 
-## 맵에서 공격팀(team)이 노릴 두 자리. 하드포인트 자리 가운데 수비팀 진영에 가장 깊은 곳과, 그와 가장
-## 떨어진 다른 자리(맵 가운데보다 수비팀 쪽이거나 가운데 선)를 고른다. 왼쪽(공격팀이 보기에)이 A다.
+## 맵에서 공격팀(team)이 노릴 두 자리: 맵이 정한 폭탄 자리(maps/arena_base.gd의 bomb_sites). 정하지 않은 맵이면
+## 하드포인트에서 고른다. 왼쪽(공격팀이 보기에)이 A다.
 static func sites_for(map: Node, team: int) -> Array:
 	var side := 1.0 if team == 0 else -1.0
+	var pair: Array = map.get("bomb_sites") if map.get("bomb_sites") is Array else []
+	if pair.is_empty():
+		pair = _from_hills(map, side)
+	else:
+		# 맵은 0팀이 지키는 자리를 적는다. 0팀이 공격하면 그 짝이다.
+		pair = pair.map(func(at: Vector3) -> Vector3: return map.call("mirror", at) if team == 0 else at)
+	pair.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x * side < b.x * side)
+	return [["A", pair[0]], ["B", pair[1]]]
+
+
+## 하드포인트 자리 가운데 수비팀 진영에 가장 깊은 곳과, 그와 가장 떨어진 다른 자리(맵 가운데보다 수비팀 쪽이거나
+## 가운데 선). 공격팀이 먼저 닿을 수도 있어 시험용 맵에서만 쓴다.
+static func _from_hills(map: Node, side: float) -> Array:
 	var spots: Array = []
 	for zone: Array in map.call("hill_zones" if map.has_method("hill_zones") else "capture_zones"):
 		if (zone[1] as Vector3).z * side < 1.0:
@@ -77,20 +101,19 @@ static func sites_for(map: Node, team: int) -> Array:
 	var deep: Vector3 = spots.pop_front()
 	spots.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 		return absf(a.x - deep.x) > absf(b.x - deep.x))
-	var pair := [deep, spots[0]]
-	pair.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.x * side < b.x * side)
-	return [["A", pair[0]], ["B", pair[1]]]
+	return [deep, spots[0]]
 
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true.
-func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
+func tick(peers: Dictionary[int, Participant], delta: float, team_scores: Array) -> bool:
 	if not fighting():
 		var fresh := _rest(peers, delta)
 		if fresh:
 			_open_round()
 		return fresh
 	var count := _count(peers)
-	if (count[2] as Array).has(0):
+	stalled = (count[2] as Array).has(0)
+	if stalled:
 		return false
 	if planted == NOWHERE:
 		time_left -= delta
@@ -110,9 +133,9 @@ func status() -> Array:
 
 ## 화면에 보낼 폭탄의 상태: [공격팀, 놓인 자리(-1이면 아직), 폭탄 위치, 놓거나 해체한 정도(0~1),
 ## 누가 하는지(0 아무도, 1 나, 2 우리 편), 라운드가 끝난 까닭]. 상대가 하는 것은 알려 주지 않는다.
-func status_for(entry: Dictionary, peers: Dictionary) -> Array:
+func status_for(entry: Participant, peers: Dictionary[int, Participant]) -> Array:
 	var who := 0
-	if peers.has(worker) and int(peers[worker]["team"]) == int(entry["team"]):
+	if peers.has(worker) and peers[worker].team == entry.team:
 		who = 1 if is_same(peers[worker], entry) else 2
 	return [attackers, planted, bomb_at, snappedf(progress, 0.05) if who > 0 else 0.0, who,
 		how if not fighting() else ""]
@@ -141,14 +164,14 @@ func _open_round() -> void:
 	attackers = attackers_in(number)
 	sites = _map_zones[attackers]
 	planted = NOWHERE
-	fuse_left = FUSE
+	fuse_left = fuse
 	worker = 0
 	progress = 0.0
 	how = ""
 
 
 ## 놓거나 해체하는 사람 하나의 진행. 하던 사람이 그만두면 다른 사람이 처음부터 한다.
-func _work(peers: Dictionary, delta: float) -> void:
+func _work(peers: Dictionary[int, Participant], delta: float) -> void:
 	if not peers.has(worker) or not _works(peers[worker]):
 		worker = 0
 		progress = 0.0
@@ -158,28 +181,28 @@ func _work(peers: Dictionary, delta: float) -> void:
 				break
 	if worker == 0:
 		return
-	var entry: Dictionary = peers[worker]
+	var entry: Participant = peers[worker]
 	progress += delta * pace / (PLANT_TIME if planted == NOWHERE else DEFUSE_TIME)
 	if progress < 1.0:
 		return
-	entry["captures"] = int(entry.get("captures", 0)) + 1
+	entry.captures += 1
 	progress = 0.0
 	worker = 0
 	if planted == NOWHERE:
-		planted = site_at(entry["player"].global_position)
-		bomb_at = entry["player"].global_position
+		planted = site_at(entry.player.global_position)
+		bomb_at = entry.player.global_position
 		plants += 1
 	else:
 		how = DEFUSED
 		defuses += 1
 
 
-func _works(entry: Dictionary) -> bool:
-	var player = entry["player"]
+func _works(entry: Participant) -> bool:
+	var player = entry.player
 	var held: int = player.held_buttons & (InputCmd.RELOAD | InputCmd.FIRE)
 	return player.alive and held == InputCmd.RELOAD \
 		and Vector2(player.velocity.x, player.velocity.z).length() < STILL \
-		and not job_at(int(entry["team"]), player.global_position).is_empty()
+		and not job_at(entry.team, player.global_position).is_empty()
 
 
 ## 라운드가 끝났으면 이긴 팀을 정한다.

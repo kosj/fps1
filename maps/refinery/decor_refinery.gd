@@ -7,6 +7,10 @@ extends RefCounted
 
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Breeze := preload("res://game/world/breeze.gd")
+const Drift := preload("res://game/world/drift.gd")
+const Plumes := preload("res://game/world/plumes.gd")
+const RefineryDressing := preload("res://maps/refinery/refinery_dressing.gd")
 
 const STEEL := Color(0.50, 0.51, 0.51)
 const YELLOW := Color(0.74, 0.56, 0.16)
@@ -22,6 +26,12 @@ const COLUMN := Vector3(-3.4, 0.0, 4.0)
 const RADIUS := 1.3
 const TALL := 18.0
 ## 저장 탱크의 이름판: [몸통 바로 앞의 자리, 바라보는 각도(도), 번호].
+## 조종실 지붕에 세운 바람 자루의 밑동과, 담 너머 증류탑들의 꼭대기(refinery_dressing.gd의 add_backdrop).
+const SOCK_FOOT := Vector3(11.4, 6.4, 8.4)
+const FAR_VENTS := [
+	Vector3(-18.0, 38.0, 62.0), Vector3(8.0, 44.0, 64.0), Vector3(18.0, 38.0, -62.0),
+	Vector3(-8.0, 44.0, -64.0),
+]
 const TANKS := [
 	[Vector3(-17.0, 4.4, 24.72), 180.0, 1], [Vector3(8.6, 4.2, 25.12), 180.0, 2],
 	[Vector3(-28.2, 4.0, 16.32), 180.0, 3], [Vector3(-17.52, 3.6, 20.4), 90.0, 4],
@@ -71,7 +81,7 @@ const HALF := [
 	["wall_pipes", Vector3(16.4, 0.0, 39.98), 180.0],
 	["power_box", Vector3(5.0, 0.0, 39.76), 180.0, HEAT],
 	["pallet_lean", Vector3(-15.0, 0.0, 39.98), 180.0],
-	["crates_small", Vector3(-17.0, 0.0, 39.98), 180.0],
+	["yard/rubble_heap", Vector3(-17.0, 0.0, 39.98), 180.0],
 	["gas_bottles", Vector3(24.0, 0.0, 39.7), 180.0],
 	["tyre_lean", Vector3(31.98, 0.0, 36.0), -90.0],
 	["tyre_lean", Vector3(31.98, 0.0, 35.2), -90.0],
@@ -83,14 +93,14 @@ const HALF := [
 	["boards_lean", Vector3(-31.98, 0.0, 22.6), 90.0],
 	["pallet_lean", Vector3(-31.98, 0.0, 2.0), 90.0],
 	# 상자 위
-	["tarp_pile", Vector3(-8.0, 2.6, 35.0), 2.0, HEAT],
+	["yard/tarp_load", Vector3(-8.0, 2.6, 35.0), 2.0, HEAT],
 	["pipe_stack", Vector3(1.0, 2.6, 35.4), 0.0],
 	["pipe_stack", Vector3(4.2, 2.5, 17.4), 104.0],
-	["tarp_pile", Vector3(-4.4, 2.5, 20.6), 90.0, HEAT],
+	["yard/tarp_load", Vector3(-4.4, 2.5, 20.6), 90.0, HEAT],
 	["cable_reel", Vector3(-24.2, 2.5, 8.0), 20.0],
 	["cartons", Vector3(-1.6, 2.5, 11.6), 10.0],
-	["drum", Vector3(26.8, 2.5, 3.4), 0.0, Color(0.55, 0.62, 0.70)],
-	["drum", Vector3(26.1, 2.5, 3.5), 40.0, Color(0.70, 0.52, 0.34)],
+	["drum", Vector3(29.0, 2.5, 1.6), 0.0, Color(0.55, 0.62, 0.70)],
+	["drum", Vector3(28.3, 2.5, 1.7), 40.0, Color(0.70, 0.52, 0.34)],
 ]
 
 const OLD_WHITE := Color(0.92, 0.91, 0.88, 0.7)
@@ -123,7 +133,7 @@ const HALF_MARKS := [
 	# 벽과 상자
 	["streak", Vector3(10.79, 5.2, 14.9), -90.0, Vector2(2.4, 1.8), Color(1, 1, 1, 0.7), true],
 	["streak", Vector3(16.8, 5.0, 7.79), 180.0, Vector2(2.4, 2.0), Color(1, 1, 1, 0.7), true],
-	["leak", Vector3(25.4, 1.5, 7.79), 180.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
+	["leak", Vector3(19.7, 1.5, 7.79), 180.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
 	["leak", Vector3(27.21, 1.5, 11.6), 90.0, Vector2(2.4, 2.8), Color(1, 1, 1, 0.8), true],
 	["posters", Vector3(-29.4, 1.6, 28.09), 180.0, Vector2(1.3, 1.3), Color.WHITE, true],
 	["posters", Vector3(18.4, 1.6, 29.69), 180.0, Vector2(1.3, 1.3), Color.WHITE, true],
@@ -160,6 +170,33 @@ static func build(map: Node3D) -> void:
 			var spot := Basis(Vector3.UP, deg_to_rad(turn)) * (tank[0] as Vector3)
 			var yaw := turn + float(tank[1])
 			Kit.add_sign(map, spot, yaw, "TK-%d%d" % [side + 1, tank[2]], 0.9, Color(0.20, 0.27, 0.32))
+	_stir(map)
+
+
+## 움직이는 것: 플레어의 불꽃과 그을음, 증류탑에서 새는 김, 조종실 지붕의 바람 자루, 새, 떠다니는 먼지.
+static func _stir(map: Node3D) -> void:
+	var plumes := Plumes.new()
+	var fire := RefineryDressing.FLARE + Vector3.UP * RefineryDressing.FLARE_TOP
+	var soot := Color(0.24, 0.22, 0.20, 0.5)
+	plumes.smoke(fire + Vector3(4.0, 9.0, 1.6), Vector2(2.0, 9.0), 26.0, 14.0, soot)
+	plumes.flame(fire, 2.7, 10.0)
+	var breeze := Breeze.new()
+	for turn: float in [0.0, PI]:
+		var half := Basis(Vector3.UP, turn)
+		plumes.smoke(
+			half * (COLUMN + Vector3.UP * 21.8), Vector2(0.4, 2.6), 7.0, 6.0, Color(0.95, 0.94, 0.92, 0.4)
+		)
+		breeze.at(Transform3D(half, Vector3.ZERO))
+		breeze.work.beam(SOCK_FOOT, SOCK_FOOT + Vector3.UP * 3.0, 0.07, WHITE)
+		breeze.still()
+		breeze.sock(SOCK_FOOT + Vector3.UP * 2.9, 2.0)
+	for far: Vector3 in FAR_VENTS:
+		plumes.smoke(far, Vector2(0.9, 6.0), 18.0, 13.0, Color(0.92, 0.90, 0.86, 0.45), 8)
+	plumes.finish(map)
+	breeze.at(Transform3D.IDENTITY)
+	breeze.birds(Vector3(-4.0, 34.0, 6.0), 26.0, 5, Breeze.CROW)
+	breeze.finish(map)
+	Drift.dust(map, Color(1.0, 0.92, 0.78))
 
 
 ## 증류탑 하나: 둘레 발판의 난간, 옆으로 내려오는 굵은 관, 사다리와 둥근 울, 꼭대기의 관과 등.

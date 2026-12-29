@@ -37,3 +37,4 @@ move_scale = 1.1
 ads_move_scale = 1.1
 swap_time = 0.25
 air_spread_deg = 0.0
+carry = "blade"

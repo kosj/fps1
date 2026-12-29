@@ -18,6 +18,7 @@ const CoverMap := preload("res://game/bots/cover_map.gd")
 const NavGraph := preload("res://game/bots/nav_graph.gd")
 const SmokeField := preload("res://game/combat/smoke_field.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
+const Participant := preload("res://game/net/participant.gd")
 const WORLD_MASK := 1
 ## 봇 하나가 둘러보고 판단하는 간격과, 그 사이에 손을 움직이는 간격(틱). 초당 10번과 30번.
 const BRAIN_TICKS := 6
@@ -108,11 +109,11 @@ func use_map(map: Node3D) -> void:
 
 
 ## 봇을 만들어 참가자 기록에 붙인다.
-func add_bot(id: int, entry: Dictionary, p_seed: int, level: String) -> CombatBot:
-	var bot := CombatBot.new(p_seed, entry["player"].rotation.y)
+func add_bot(id: int, entry: Participant, p_seed: int, level: String) -> CombatBot:
+	var bot := CombatBot.new(p_seed, entry.player.rotation.y)
 	bot.set_difficulty(BotSkill.mixed(id) if level == "mixed" else level, true)
-	entry["bot"] = bot
-	entry["player"].weapon.fired.connect(bot.on_fired)
+	entry.bot = bot
+	entry.player.weapon.fired.connect(bot.on_fired)
 	var view := BotView.new()
 	view.navigator = navigator
 	view.cover = cover
@@ -152,7 +153,7 @@ func reset() -> void:
 
 ## 한 틱에 한 번, 봇들이 움직이기 전에. grenades(game/combat/grenades.gd)와
 ## streaks(game/match/killstreaks.gd)에서 곧 터질 곳을 읽는다.
-func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
+func tick(peers: Dictionary[int, Participant], rules, grenades, streaks, delta: float) -> void:
 	_tick += 1
 	_now += delta
 	if _views.is_empty():
@@ -171,14 +172,14 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 		_throw_wait[team] = maxf(float(_throw_wait[team]) - delta, 0.0)
 	_listen(peers)
 	for id: int in peers:
-		var entry: Dictionary = peers[id]
-		var alive: bool = entry["player"].alive
-		if alive and not bool(_was_alive.get(id, false)) and entry["bot"] != null:
+		var entry: Participant = peers[id]
+		var alive: bool = entry.player.alive
+		if alive and not bool(_was_alive.get(id, false)) and entry.bot != null:
 			_fill(_views[id], entry, rules)
-			entry["bot"].respawned(entry["player"].rotation.y)
+			entry.bot.respawned(entry.player.rotation.y)
 			orders.drop(id)
 			_cmds.erase(id)
-			entry["hurt_by"] = 0
+			entry.hurt_by = 0
 		_was_alive[id] = alive
 	if _tick % SWEEP_TICKS == 0:
 		_read_radar(peers, streaks)
@@ -187,8 +188,13 @@ func tick(peers: Dictionary, rules, grenades, streaks, delta: float) -> void:
 		orders.update(peers, _views, rules, _now, turn, ORDER_TURNS)
 
 
+## 사람이 팀에 보낸 신호(net/team_radio.gd). 대답할 봇의 번호를 돌려준다(없으면 0).
+func hear_call(peers: Dictionary[int, Participant], rules, team: int, call: Array) -> int:
+	return orders.hear(peers, _views, rules, team, call, _now)
+
+
 ## 살아 있는 봇의 이번 틱 입력.
-func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
+func command(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
 	_busy = true
 	var turn := (_tick + id) % brain_ticks
 	var fresh := not _cmds.has(id)
@@ -201,19 +207,19 @@ func command(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	return _cmds[id]
 
 
-func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
-	var entry: Dictionary = peers[id]
+func _decide(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
+	var entry: Participant = peers[id]
 	var view: BotView = _views[id]
-	var bot: CombatBot = entry["bot"]
+	var bot: CombatBot = entry.bot
 	view.delta = delta * brain_ticks
 	view.hand = delta * HAND_TICKS
 	_fill(view, entry, rules)
-	var attacker := int(entry.get("hurt_by", 0))
+	var attacker := entry.hurt_by
 	view.hurt_by = attacker
 	view.hurt_from = Vector3.INF
 	if attacker != 0 and peers.has(attacker) and attacker != id:
-		view.hurt_from = peers[attacker]["player"].global_position
-	entry["hurt_by"] = 0
+		view.hurt_from = peers[attacker].player.global_position
+	entry.hurt_by = 0
 	if bot.done:
 		orders.next(peers, _views, id, rules, _now)
 	var cmd := bot.make_cmd(view)
@@ -222,11 +228,11 @@ func _decide(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 
 
 ## 판단과 판단 사이: 싸우는 적의 지금 자리만 알려 주고 손을 움직이게 한다.
-func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
-	var entry: Dictionary = peers[id]
+func _follow(peers: Dictionary[int, Participant], id: int, rules, delta: float) -> InputCmd:
+	var entry: Participant = peers[id]
 	var view: BotView = _views[id]
-	var bot: CombatBot = entry["bot"]
-	var player = entry["player"]
+	var bot: CombatBot = entry.bot
+	var player = entry.player
 	var weapon = player.weapon
 	view.now = _now
 	view.hand = delta
@@ -234,12 +240,12 @@ func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 	view.feet = player.global_position
 	view.ready = weapon.state.can_fire() and not weapon.is_switching()
 	view.aimed = weapon.aim_blend
-	if int(entry.get("hurt_by", 0)) != 0:
+	if entry.hurt_by != 0:
 		bot.flinch()
 	var feet := Vector3.INF
 	var velocity := Vector3.ZERO
 	if bot.target != 0 and peers.has(bot.target):
-		var enemy = peers[bot.target]["player"]
+		var enemy = peers[bot.target].player
 		if enemy.alive:
 			feet = enemy.global_position
 			velocity = enemy.velocity
@@ -249,23 +255,23 @@ func _follow(peers: Dictionary, id: int, rules, delta: float) -> InputCmd:
 
 
 ## 아군 사격이 켜져 있으면 우리 편 앞에서는 쏘지 않고, 누가 던졌으면 팀이 잠시 참는다.
-func _check_hands(peers: Dictionary, id: int, rules, cmd: InputCmd) -> void:
+func _check_hands(peers: Dictionary[int, Participant], id: int, rules, cmd: InputCmd) -> void:
 	if cmd.has(InputCmd.FIRE) and rules.custom.friendly_fire() and _mate_in_the_way(peers, id, cmd):
 		cmd.buttons &= ~InputCmd.FIRE
 	if (cmd.buttons & (InputCmd.GRENADE | InputCmd.TACTICAL)) != 0:
-		_throw_wait[int(peers[id]["team"])] = TEAM_THROW_GAP
+		_throw_wait[peers[id].team] = TEAM_THROW_GAP
 
 
-func _fill(view: BotView, entry: Dictionary, rules) -> void:
-	var player = entry["player"]
+func _fill(view: BotView, entry: Participant, rules) -> void:
+	var player = entry.player
 	var weapon = player.weapon
 	view.now = _now
 	view.eye = player.eye_position()
 	view.feet = player.global_position
 	view.velocity = player.velocity
 	view.low = player.is_low()
-	view.health = player.health / maxf(float(entry.get("max_health", 0.0)), player.max_health)
-	view.blind = float(entry["blind"]) > 0.0
+	view.health = player.health / maxf(entry.max_health, player.max_health)
+	view.blind = entry.blind > 0.0
 	view.in_smoke = smoke != null and smoke.depth(view.eye) > 0.15
 	view.sticky = str(player.get("lethal")) == "sticky"
 	view.smokes = str(player.get("tactical")) == "smoke"
@@ -284,51 +290,51 @@ func _fill(view: BotView, entry: Dictionary, rules) -> void:
 	view.flashes = player.flashes
 	view.one_round = weapon.ammo_rule == "one"
 	view.headshots = bool(rules.custom.value("headshots"))
-	view.fearless = rules.infection != null and int(entry["team"]) == rules.infection.INFECTED
-	view.may_throw = float(_throw_wait.get(int(entry["team"]), 0.0)) <= 0.0
+	view.fearless = rules.infection != null and entry.team == rules.infection.INFECTED
+	view.may_throw = float(_throw_wait.get(entry.team, 0.0)) <= 0.0
 
 
 ## 쏜 소리와 달리는 발소리를 모은다. 사람마다 LISTEN_TICKS에 한 번씩, 번갈아.
-func _listen(peers: Dictionary) -> void:
+func _listen(peers: Dictionary[int, Participant]) -> void:
 	while not _noises.is_empty() and _tick - int(_noises[0][3]) >= brain_ticks:
 		_noises.pop_front()
 	for id: int in peers:
 		if (_tick + id) % LISTEN_TICKS != 0:
 			continue
-		var entry: Dictionary = peers[id]
-		var player = entry["player"]
+		var entry: Participant = peers[id]
+		var player = entry.player
 		var weapon = player.weapon
 		var fired: int = weapon.shots_fired
 		if fired > int(_shots.get(id, fired)):
 			var loud := QUIET_LOUD if weapon.data.suppressed else SHOT_LOUD
-			_noises.append([player.global_position, loud, int(entry["team"]), _tick])
+			_noises.append([player.global_position, loud, entry.team, _tick])
 		elif (_tick + id) % STEP_TICKS == 0 and player.alive \
 				and player.horizontal_speed() > STEP_SPEED:
-			_noises.append([player.global_position, STEP_LOUD, int(entry["team"]), _tick])
+			_noises.append([player.global_position, STEP_LOUD, entry.team, _tick])
 		_shots[id] = fired
 
 
 ## 우리 팀의 UAV가 떠 있으면 적들의 자리를 팀 소식에 올린다. 누가 어디 있는지 정확히 겨누게 하지 않고,
 ## 돌아다니는 봇이 갈 곳을 고를 때만 쓴다(bot_roam.gd).
-func _read_radar(peers: Dictionary, streaks) -> void:
+func _read_radar(peers: Dictionary[int, Participant], streaks) -> void:
 	var seen := {}
 	for id: int in _views:
 		if not peers.has(id):
 			continue
-		var team := int(peers[id]["team"])
+		var team := peers[id].team
 		if seen.has(team) or not streaks.sees_all(team):
 			continue
 		seen[team] = true
 		for other: int in peers:
-			if int(peers[other]["team"]) != team and peers[other]["player"].alive:
-				orders.spotted(team, other, peers[other]["player"].global_position, _now)
+			if peers[other].team != team and peers[other].player.alive:
+				orders.spotted(team, other, peers[other].player.global_position, _now)
 
 
-func _find_bombs(peers: Dictionary, grenades, streaks) -> void:
+func _find_bombs(peers: Dictionary[int, Participant], grenades, streaks) -> void:
 	_bombs.clear()
 	for row: Array in grenades.live():
 		if peers.has(row[1]):
-			_bombs.append([row[0], int(peers[row[1]]["team"]), row[1]])
+			_bombs.append([row[0], peers[row[1]].team, row[1]])
 	for strike: Array in streaks.strikes:
 		# 공습은 부른 팀을 다치게 하지 않는다. 떨어지기 직전에야 소리로 안다.
 		if float(strike[4]) < STRIKE_WARNING:
@@ -337,28 +343,28 @@ func _find_bombs(peers: Dictionary, grenades, streaks) -> void:
 
 
 ## 봇 하나가 둘러본다: 보이는 적, 들린 소리, 가까운 우리 편, 터질 것.
-func _look_around(peers: Dictionary, id: int) -> void:
+func _look_around(peers: Dictionary[int, Participant], id: int) -> void:
 	var view: BotView = _views[id]
-	var entry: Dictionary = peers[id]
-	var player = entry["player"]
-	var team := int(entry["team"])
+	var entry: Participant = peers[id]
+	var player = entry.player
+	var team := entry.team
 	var eye: Vector3 = player.eye_position()
 	var feet: Vector3 = player.global_position
 	var yaw: float = player.rotation.y
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
-	var blind := float(entry["blind"]) > 0.0
+	var blind := entry.blind > 0.0
 	var before := view.enemies
 	view.enemies = []
 	view.mates.clear()
 	view.noises.clear()
 	view.dangers.clear()
 	for other: int in peers:
-		var row: Dictionary = peers[other]
-		var target = row["player"]
+		var row: Participant = peers[other]
+		var target = row.player
 		if other == id or not target.alive:
 			continue
 		var at: Vector3 = target.global_position
-		if int(row["team"]) == team:
+		if row.team == team:
 			if feet.distance_squared_to(at) < MATE_RANGE * MATE_RANGE:
 				view.mates.append(at)
 		elif not blind and _in_sight(eye, forward, at):
@@ -411,9 +417,9 @@ static func _height_before(enemies: Array, id: int) -> float:
 
 
 static func _sighting(
-	id: int, entry: Dictionary, at: Vector3, height: float, eye: Vector3
+	id: int, entry: Participant, at: Vector3, height: float, eye: Vector3
 ) -> Array:
-	var target = entry["player"]
+	var target = entry.player
 	var toward := eye - at
 	toward.y = 0.0
 	var yaw: float = target.rotation.y
@@ -421,17 +427,17 @@ static func _sighting(
 	return [
 		id, at, target.velocity, height,
 		looking.dot(toward.normalized()) > 0.75, target.weapon.state.since_last_shot < 0.2,
-		float(entry["protected"]) > 0.0, target.weapon.data.blade,
+		entry.protected > 0.0, target.weapon.data.blade,
 	]
 
 
 ## 아군 사격이 켜져 있을 때: 총구 앞에 우리 편이 있는지.
-func _mate_in_the_way(peers: Dictionary, id: int, cmd: InputCmd) -> bool:
-	var eye: Vector3 = peers[id]["player"].eye_position()
+func _mate_in_the_way(peers: Dictionary[int, Participant], id: int, cmd: InputCmd) -> bool:
+	var eye: Vector3 = peers[id].player.eye_position()
 	var way := -Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0)).z
 	for other: int in peers:
-		var mate = peers[other]["player"]
-		if other == id or not mate.alive or int(peers[other]["team"]) != int(peers[id]["team"]):
+		var mate = peers[other].player
+		if other == id or not mate.alive or peers[other].team != peers[id].team:
 			continue
 		var to: Vector3 = mate.global_position + Vector3.UP - eye
 		var along := to.dot(way)

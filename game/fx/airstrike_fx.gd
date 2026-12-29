@@ -6,6 +6,7 @@ extends Node3D
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const Mixer := preload("res://game/audio/mixer.gd")
+const JetMesh := preload("res://game/fx/jet_mesh.gd")
 const WorldSound := preload("res://game/audio/world_sound.gd")
 const ROAR_SOUND := preload("res://game/audio/sfx/jet_flyby.ogg")
 const ALTITUDE := 28.0
@@ -42,7 +43,7 @@ func _ready() -> void:
 		queue_free()
 		return
 	for offset: Vector3 in [Vector3.ZERO, Vector3(5.0, 1.5, 7.0)]:
-		var jet := jet_model()
+		var jet := JetMesh.build()
 		jet.set_meta("offset", offset)
 		jet.visible = false
 		add_child(jet)
@@ -81,49 +82,3 @@ func _blast(at: Vector3) -> void:
 	Effects.bomb(parent, at)
 	get_tree().call_group(&"blast_feel", &"feel_blast", at)
 	WorldSound.at(parent, "airstrike", at)
-
-
-## 단순한 제트기: 동체, 기수, 삼각 날개, 꼬리 날개. 앞이 -Z.
-static func jet_model() -> Node3D:
-	var root := Node3D.new()
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.3, 0.33, 0.36)
-	paint.metallic = 0.4
-	paint.roughness = 0.55
-	var body := CylinderMesh.new()
-	body.top_radius = 0.55
-	body.bottom_radius = 0.75
-	body.height = 9.0
-	_part(root, body, paint, Vector3.ZERO, Vector3(-PI / 2.0, 0.0, 0.0))
-	var nose := CylinderMesh.new()
-	nose.top_radius = 0.0
-	nose.bottom_radius = 0.55
-	nose.height = 2.4
-	_part(root, nose, paint, Vector3(0.0, 0.0, -5.7), Vector3(-PI / 2.0, 0.0, 0.0))
-	var wing := PrismMesh.new()
-	wing.size = Vector3(9.5, 4.2, 0.18)
-	_part(root, wing, paint, Vector3(0.0, 0.0, 0.6), Vector3(-PI / 2.0, 0.0, 0.0))
-	var tail := PrismMesh.new()
-	tail.size = Vector3(3.6, 1.6, 0.14)
-	_part(root, tail, paint, Vector3(0.0, 0.0, 4.0), Vector3(-PI / 2.0, 0.0, 0.0))
-	var fin := BoxMesh.new()
-	fin.size = Vector3(0.14, 1.9, 1.6)
-	_part(root, fin, paint, Vector3(0.0, 1.1, 3.9), Vector3(0.35, 0.0, 0.0))
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(1.0, 0.62, 0.25)
-	var exhaust := SphereMesh.new()
-	exhaust.radius = 0.5
-	exhaust.height = 1.0
-	_part(root, exhaust, glow, Vector3(0.0, 0.0, 4.6), Vector3.ZERO)
-	return root
-
-
-static func _part(root: Node3D, mesh: Mesh, material: Material, at: Vector3, turn: Vector3) -> void:
-	var instance := MeshInstance3D.new()
-	instance.mesh = mesh
-	instance.material_override = material
-	instance.position = at
-	instance.rotation = turn
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(instance)

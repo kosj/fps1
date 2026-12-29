@@ -2,6 +2,7 @@ extends RefCounted
 ## 화면 하나의 컨트롤 트리를 훑어 배치 문제를 찾는다(tests/ui/ui_check.gd가 쓴다). 찾는 것:
 ## - 글자가 칸보다 길어 잘림(끝을 ...으로 줄이도록 정한 칸은 may_trim이 있어야 한다)
 ## - 화면 밖으로 나간 글자와 단추, 단추나 판 밖으로 삐져나온 내용
+## - 단추 자신의 글자와 그 안에 넣은 글자가 겹쳐 그려짐
 ## - 서로 겹치는 단추·슬라이더·입력칸, 너무 작은 글자, 손가락으로 누르기에 작은 단추
 ## - 바탕과 밝기가 비슷해 읽기 어려운 글자(contrast_audit.gd)
 ## 스크롤 칸 안에서는 스크롤로 볼 수 있는 방향으로 넘치는 것은 괜찮다.
@@ -10,6 +11,7 @@ const UiStyle := preload("res://game/ui/ui_style.gd")
 const ContrastAudit := preload("res://tests/ui/contrast_audit.gd")
 const SLACK := 1.5
 
+## 휴대폰에서는 11 CSS px가 되는 크기로 올린다(ui_check.gd).
 var min_font := 14
 var min_target := 0.0
 var problems := PackedStringArray()
@@ -111,6 +113,10 @@ func _check_button(button: Button, name: String) -> void:
 	if wide + style.get_minimum_size().x > button.size.x + SLACK:
 		_report("%s is cut: needs %d, has %d" % [name, wide + style.get_minimum_size().x,
 			button.size.x])
+	for label: Label in button.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and not label.text.is_empty():
+			_report("%s draws its own text over the label \"%s\"" % [name, label.text])
+			break
 
 
 func _report(text: String) -> void:

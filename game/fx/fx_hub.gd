@@ -1,6 +1,6 @@
 extends Node3D
-## 짧은 시각 효과를 모아 그리는 곳. 연기·불꽃·파편은 멀티메시 하나, 예광탄 하나, 탄흔 하나라서
-## 총알이 수십 발 오가도 그리기 호출은 셋이고, 효과마다 노드를 만들고 지우지 않는다.
+## 짧은 시각 효과를 모아 그리는 곳. 연기와 불(volume), 불꽃과 파편(particle), 예광탄, 탄흔이 저마다 멀티메시
+## 하나라서 총알이 수십 발 오가도 그리기 호출은 넷이고, 효과마다 노드를 만들고 지우지 않는다.
 ## 조각 하나는 "언제, 어디서, 어떤 속도로" 태어났는지만 적어 두고, 움직임은 셰이더가 계산한다
 ## (game/fx/shaders). 자리가 차면 가장 오래된 것을 덮어쓴다. 무엇을 뿌릴지는 effects.gd가 정한다.
 ##
@@ -9,39 +9,53 @@ extends Node3D
 const Settings := preload("res://game/core/settings.gd")
 const ATLAS := "res://game/fx/fx_atlas.png"
 const SHADERS := "res://game/fx/shaders/"
-const PARTICLES := 1024
-const LOW_PARTICLES := 448
+## 유체로 풀어 그린 연기와 불(tools/asset_pipeline/fx_sims.py), 그리고 장면 사이의 흐름.
+const SMOKE_SHEET := "res://game/fx/fx_smoke.png"
+const BLAST_SHEET := "res://game/fx/fx_blast.png"
+const FLOW_SHEET := "res://game/fx/fx_flow.png"
+const VOLUMES := 384
+const LOW_VOLUMES := 128
+const PARTICLES := 640
+const LOW_PARTICLES := 288
 const TRACERS := 48
 const MARKS := 128
 const LOW_MARKS := 64
 ## fx_atlas.png의 칸 번호(tools/asset_pipeline/make_fx_atlas.py와 같다).
-const FLASH := 0
-const FLASH_SIDE := 4
 const SMOKE := 8
 const FIRE := 16
+## 폭발의 마지막 장면: 구멍 난 재. 바닥에 깔면 터진 자리의 옅은 테두리가 된다.
+const CINDER := 23
 const SPARK := 24
 const EMBER := 25
 const CHUNK := 26
 const SPRAY := 29
 const RING := 30
 const GLOW := 31
-const HOLE_CONCRETE := 32
-const HOLE_METAL := 34
-const HOLE_WOOD := 36
-const HOLE_SOFT := 38
-const HOLE_BRICK := 39
+## 파인 모양이 있는 탄흔 칸(impact_kinds.gd의 hole).
+const HOLES := [0, 1, 2, 3, 4, 5, 32, 33, 34, 35, 36, 37, 38, 39]
 const BLOOD := 40
-const FAN := 44
 const SPLINTER := 46
 const SCORCH := 48
-const COLUMN := 50
 const FLARE := 52
 const STAR := 54
+## volume의 그림: [첫 칸(폭발 그림은 100부터), 장면 수]. shaders/volume.gdshaderinc와 같다.
+const PUFF := Vector2i(0, 16)
+const DUST := Vector2i(16, 16)
+const DUST_TOP := Vector2i(32, 16)
+const WISP := Vector2i(48, 16)
+const BLAST := Vector2i(100, 32)
+const DIRT := Vector2i(132, 16)
+## volume의 motion.z: 바닥에 세우기, 속도 방향으로 세우기. 두 배면 좌우를 뒤집는다.
+const STAND := -100.0
+const ALONG := 100.0
 ## emit의 frames.y가 0이면 두 칸짜리 큰 그림이다.
 const BIG := 0
 ## emit의 motion.z(돌림): 속도 방향으로 늘이기(STRETCH + 배율), 돌리지 않고 세워 두기.
 const STRETCH := 100.0
 const UPRIGHT := -100.0
+
+## 열린 하늘이 흰 물체에 주는 빛(선형, 하늘의 밝기 1에서).
+const SKY := Vector3(0.48, 0.53, 0.60)
 
 static var _hub: Node3D
 
@@ -49,6 +63,7 @@ var _now := 0.0
 var _low := false
 ## 풀마다 [멀티메시 노드, 다음 자리, 마지막 조각이 사라지는 시각].
 var _pools := {}
+var _lit_by: Node
 var _light_at := Vector3.ZERO
 var _light_reach := 0.0
 var _light_left := 0.0
@@ -72,8 +87,9 @@ func _ready() -> void:
 	top_level = true
 	global_transform = Transform3D.IDENTITY
 	_low = Settings.low_graphics()
-	_add_pool("particle", LOW_PARTICLES if _low else PARTICLES, 2)
-	_add_pool("tracer", TRACERS, 3)
+	_add_pool("volume", LOW_VOLUMES if _low else VOLUMES, 2)
+	_add_pool("particle", LOW_PARTICLES if _low else PARTICLES, 3)
+	_add_pool("tracer", TRACERS, 4)
 	_add_pool("mark", LOW_MARKS if _low else MARKS, 0)
 
 
@@ -112,6 +128,39 @@ func emit(
 	mesh.set_instance_custom_data(index, Color(frames.x, frames.y, motion.z, glow))
 
 
+## 연기, 먼지, 불덩이 한 조각(유체로 푼 그림). clip은 위의 PUFF 같은 [첫 칸, 장면 수], 나머지는 emit과 같다.
+## motion.z는 돌리는 빠르기이거나 STAND, ALONG. heat은 폭발 그림에서 불의 세기.
+func volume(
+	at: Vector3, velocity: Vector3, timing: Vector2, sizes: Vector2, clip: Vector2i,
+	color: Color, motion := Vector3(0.0, 1.0, 0.0), heat := 1.0
+) -> void:
+	_match_daylight()
+	var birth := _now + timing.x
+	var index := _take("volume", birth + timing.y)
+	var mesh: MultiMesh = _pools["volume"][0].multimesh
+	mesh.set_instance_transform(index, Transform3D(
+		velocity, Vector3(birth, timing.y, sizes.x), Vector3(sizes.y, motion.x, motion.y), at
+	))
+	mesh.set_instance_color(index, color)
+	mesh.set_instance_custom_data(index, Color(clip.x, clip.y, motion.z, heat))
+
+
+## 그 맵의 해와 하늘이 흰 물체에 주는 빛을 연기에 알린다. 맵이 바뀐 때만 다시 잰다.
+func _match_daylight() -> void:
+	var map := get_tree().get_first_node_in_group(&"arena")
+	if map == _lit_by:
+		return
+	_lit_by = map
+	var sun := map.get_node_or_null("Sun") as DirectionalLight3D if map != null else null
+	var holder := map.get_node_or_null("WorldEnvironment") as WorldEnvironment if map != null else null
+	var ambient := holder.environment.ambient_light_energy if holder != null else 1.0
+	var material: ShaderMaterial = _pools["volume"][0].material_override
+	material.set_shader_parameter("sky_tint", SKY * ambient)
+	if sun != null:
+		var tint := sun.light_color.srgb_to_linear() * sun.light_energy
+		material.set_shader_parameter("sun_tint", Vector3(tint.r, tint.g, tint.b))
+
+
 ## 날아가는 예광탄 한 토막. speed m/s, length m.
 func streak(from: Vector3, to: Vector3, speed: float, length: float, strength := 1.0) -> void:
 	var index := _take("tracer", _now + (from.distance_to(to) + length) / speed)
@@ -134,7 +183,7 @@ func mark(
 		right * size, up * size, Vector3(_now, life, 0.0), at
 	))
 	mesh.set_instance_color(index, color)
-	mesh.set_instance_custom_data(index, Color(cell, 2.0 if big else 1.0, 0.0, 0.0))
+	mesh.set_instance_custom_data(index, Color(cell, 2.0 if big else 1.0, float(cell in HOLES), 0.0))
 
 
 ## 번쩍이는 빛. 한 번에 하나뿐이라, 지금 남은 빛보다 멀리 닿을 때만 바꾼다. cold면 섬광탄의 푸른 흰빛이다
@@ -172,9 +221,16 @@ func _add_pool(name: String, count: int, priority: int) -> void:
 	for index in count:
 		multimesh.set_instance_transform(index, Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO))
 	var material := ShaderMaterial.new()
-	material.shader = load("%s%s.gdshader" % [SHADERS, name])
+	# 조각은 화면의 깊이를 읽어 바닥에 닿는 자리를 푼다. 저사양은 깊이를 읽지 않는 것을 쓴다.
+	var drawn := name + "_low" if _low and name in ["particle", "volume"] else name
+	material.shader = load("%s%s.gdshader" % [SHADERS, drawn])
 	material.render_priority = priority
-	if name != "tracer":
+	if name == "volume":
+		material.set_shader_parameter("smoke_sheet", load(SMOKE_SHEET))
+		material.set_shader_parameter("blast_sheet", load(BLAST_SHEET))
+		if not _low:
+			material.set_shader_parameter("flow_sheet", load(FLOW_SHEET))
+	elif name != "tracer":
 		material.set_shader_parameter("atlas", load(ATLAS))
 	var instance := MultiMeshInstance3D.new()
 	instance.name = name.capitalize()

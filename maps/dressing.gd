@@ -28,6 +28,13 @@ void fragment() {
 """
 ## 지평선까지 깔리는 땅의 한 변(m).
 const FAR_GROUND_SIZE := 2400.0
+## 먼 경치의 띠가 서는 거리(m)와 담는 높이(도). make_backdrop.py의 LOW, HIGH와 같다.
+const FAR_RADIUS := 1050.0
+const FAR_LIFT := Vector2(-3.0, 17.0)
+## 나무 그림 한 칸이 담는 크기(m). tools/asset_pipeline/make_foliage.py의 FRAMES와 같다.
+const CARDS := {
+	"spruce": Vector2(5.6, 11.2), "palm": Vector2(7.0, 9.4), "tree": Vector2(9.0, 9.0),
+}
 
 static var _contact_shader: Shader
 static var _contact_materials := {}
@@ -182,30 +189,41 @@ static func add_gable_roof(
 	return roof
 
 
-## 집: 평지붕 난간과 층마다 작은 창들.
+## 집: 난간으로 두른 평지붕과 그 위의 계단방, 층마다 깊이가 있는 창들.
 static func _add_house_details(
 	parent: Node3D, center: Vector3, size: Vector3, face: Vector3, along: Vector3, width: float,
 	kind: String
 ) -> void:
-	var rim := _box(Vector3(size.x + 0.3, 0.5, size.z + 0.3))
+	var look := Surfaces.material(kind)
 	var top := center.y + size.y * 0.5
-	_add_mesh(parent, rim, Vector3(center.x, top + 0.25, center.z), Surfaces.material(kind))
+	for side: float in [-1.0, 1.0]:
+		_add_mesh(parent, _box(Vector3(size.x + 0.3, 0.9, 0.35)),
+			Vector3(center.x, top + 0.42, center.z + side * (size.z * 0.5 - 0.03)), look)
+		_add_mesh(parent, _box(Vector3(0.35, 0.9, size.z - 0.4)),
+			Vector3(center.x + side * (size.x * 0.5 - 0.03), top + 0.42, center.z), look)
+	# 옥상의 계단방과 낮은 창고: 집마다 다른 구석에 선다.
+	var pick := 1.0 if int(absf(center.x) + absf(center.z)) % 2 == 0 else -1.0
+	var hut := Vector3(3.6, 2.3, 3.0)
+	_add_mesh(parent, _box(hut), Vector3(center.x + pick * (size.x * 0.5 - 2.6), top + 1.15,
+		center.z - pick * (size.z * 0.5 - 2.4)), look)
+	_add_mesh(parent, _box(Vector3(2.4, 1.3, 4.2)), Vector3(center.x - pick * (size.x * 0.5 - 2.2),
+		top + 0.65, center.z + pick * (size.z * 0.5 - 3.4)), look)
+	var hollow := _flat(Color(0.09, 0.08, 0.08), 0.3)
 	var columns := maxi(int(width / 4.0), 1)
 	for row in maxi(int(size.y / 3.2), 1):
 		for column in columns:
 			var offset := (float(column) + 0.5) / columns - 0.5
-			_add_mesh(
-				parent, _face_box(along, 1.1, 1.2),
-				face + along * width * offset * 0.85 + Vector3.UP * (1.8 + row * 3.2),
-				_flat(Color(0.09, 0.08, 0.08), 0.3)
-			)
+			var spot := face + along * width * offset * 0.85 + Vector3.UP * (1.8 + row * 3.2)
+			_add_mesh(parent, _face_box(along, 1.1, 1.2), spot, hollow)
+			for edge: float in [-0.68, 0.68]:
+				_add_mesh(parent, _face_box(along, 1.5, 0.14, 0.24), spot + Vector3.UP * edge, look)
 
 
-## 벽면에 붙이는 얇은 판: 벽을 따라 length, 높이 height.
-static func _face_box(along: Vector3, length: float, height: float) -> BoxMesh:
+## 벽면에 붙이는 얇은 판: 벽을 따라 length, 높이 height, 두께 thick.
+static func _face_box(along: Vector3, length: float, height: float, thick := 0.08) -> BoxMesh:
 	if along.x > 0.5:
-		return _box(Vector3(length, height, 0.08))
-	return _box(Vector3(0.08, height, length))
+		return _box(Vector3(length, height, thick))
+	return _box(Vector3(thick, height, length))
 
 
 static func _box(size: Vector3) -> BoxMesh:
@@ -230,10 +248,12 @@ static func _flat(color: Color, roughness: float, metallic := 0.0) -> Material:
 	return Surfaces.flat(color, roughness, metallic)
 
 
-## 경기장 둘레의 전나무 숲. inner(경기장 가로·세로 절반)보다 margin만큼 밖에서 radius까지
-## 흩어 심는다. avoid의 [중심, 크기] 상자(배경 건물) 자리는 비운다. 멀티메시라 수백 그루도 가볍다.
-static func add_pines(
-	parent: Node3D, inner: Vector2, margin: float, radius: float, count: int, avoid: Array
+## 경기장 둘레의 나무들: 그림(maps/textures/<kind>.webp)을 입힌 네모 두 장을 엇갈려 세운다. 가까이 갈 수 없는
+## 데라 삼각형 넷이면 된다. inner(경기장 가로·세로 절반)보다 margin만큼 밖에서 radius까지 흩어 심고,
+## avoid의 [중심, 크기] 상자(배경 건물) 자리는 비운다. 멀티메시 하나라 수백 그루도 그리기 호출은 하나다.
+static func add_trees(
+	parent: Node3D, kind: String, inner: Vector2, margin: float, radius: float, count: int,
+	avoid: Array
 ) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261128
@@ -241,146 +261,90 @@ static func add_pines(
 	var tries := 0
 	while spots.size() < count and tries < count * 20:
 		tries += 1
-		var at := Vector3(rng.randf_range(-radius, radius), 0.0, rng.randf_range(-radius, radius))
+		var away := lerpf(minf(inner.x, inner.y), radius, pow(rng.randf(), 0.8))
+		var at := Vector3.BACK.rotated(Vector3.UP, rng.randf() * TAU) * away
 		if absf(at.x) < inner.x + margin and absf(at.z) < inner.y + margin:
 			continue
-		if Vector2(at.x, at.z).length() > radius or _inside_any(at, avoid, 3.0):
+		if _inside_any(at, avoid, 3.0):
 			continue
-		var scale := rng.randf_range(0.75, 1.5)
-		var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * scale)
-		spots.append(Transform3D(basis, at))
+		var turn := Basis(Vector3.UP, rng.randf() * TAU)
+		spots.append(Transform3D(turn.scaled(Vector3.ONE * rng.randf_range(0.75, 1.35)), at))
+	plant_cards(parent, kind, spots, rng)
+
+
+## 정해진 자리마다 나무 그림을 세운다(add_trees, maps/outskirts.gd).
+static func plant_cards(
+	parent: Node3D, kind: String, spots: Array[Transform3D], rng: RandomNumberGenerator
+) -> void:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = _pine()
+	multimesh.use_custom_data = true
+	multimesh.mesh = _card(CARDS[kind])
 	multimesh.instance_count = spots.size()
 	for index in spots.size():
 		multimesh.set_instance_transform(index, spots[index])
+		# 두 그루 가운데 하나, 밝기.
+		multimesh.set_instance_custom_data(index, Color(float(rng.randi() % 2), rng.randf(), 0.0))
 	var instance := MultiMeshInstance3D.new()
+	instance.name = "Trees"
 	instance.multimesh = multimesh
-	instance.material_override = Surfaces.painted(0.95, 0.0, true)
+	instance.material_override = _picture("cards", "sheet", Surfaces.TEXTURE_DIR + kind + ".webp")
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 
 
-## 전나무 하나(높이 약 9 m): 가지 끝이 들쭉날쭉한 층 여섯. 바깥 끝에는 눈이 얹혀 희고 안쪽은 어둡다.
-static func _pine() -> ArrayMesh:
-	const TIERS := 6
-	const SPOKES := 9
-	var dark := Color(0.10, 0.16, 0.13)
-	var frost := Color(0.72, 0.77, 0.82)
+## 엇갈린 네모 두 장. size는 그림 한 칸이 담는 크기(m).
+static func _card(size: Vector2) -> ArrayMesh:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in 5:
-		var a := Vector3.BACK.rotated(Vector3.UP, TAU * side / 5.0) * 0.2
-		var b := Vector3.BACK.rotated(Vector3.UP, TAU * (side + 1) / 5.0) * 0.2
-		for point: Vector3 in [a, a + Vector3.UP * 1.8, b, b, a + Vector3.UP * 1.8, b + Vector3.UP * 1.8]:
-			tool.set_color(Color(0.16, 0.12, 0.10))
-			tool.set_normal(Vector3(point.x, 0.0, point.z).normalized())
-			tool.add_vertex(point)
-	for tier in TIERS:
-		var share := float(tier) / TIERS
-		var wide := lerpf(2.5, 0.75, share)
-		var low := lerpf(1.1, 7.0, share)
-		var peak := Vector3(0.0, low + lerpf(2.6, 2.0, share), 0.0)
-		var rim: Array[Vector3] = []
-		for spoke in SPOKES * 2 + 1:
-			# 짝수는 가지 끝, 홀수는 가지 사이의 골. 층마다 돌리고 길이를 흔든다.
-			var tip := spoke % 2 == 0
-			var sway := 0.86 + 0.14 * sin(float(spoke % (SPOKES * 2)) * 2.4 + tier * 1.7)
-			var reach := wide * sway * (1.0 if tip else 0.62)
-			var turn := TAU * spoke / (SPOKES * 2.0) + tier * 0.7
-			rim.append(Vector3(sin(turn) * reach, low - (0.32 if tip else -0.1), cos(turn) * reach))
-		for spoke in SPOKES * 2:
-			for corner: Array in [
-				[peak, dark], [rim[spoke + 1], frost if spoke % 2 == 1 else dark],
-				[rim[spoke], frost if spoke % 2 == 0 else dark],
-			]:
-				var point: Vector3 = corner[0]
-				tool.set_color((corner[1] as Color).lerp(frost, share * 0.35))
-				tool.set_normal((Vector3(point.x, 0.9, point.z)).normalized())
-				tool.add_vertex(point)
+	for turn: float in [0.0, PI * 0.5]:
+		var side := Vector3.RIGHT.rotated(Vector3.UP, turn) * size.x * 0.5
+		for corner: Vector2 in [
+			Vector2(0, 1), Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 0), Vector2(1, 1)
+		]:
+			tool.set_uv(corner)
+			tool.set_normal(Vector3.UP)
+			tool.add_vertex(side * (corner.x * 2.0 - 1.0) + Vector3.UP * size.y * (1.0 - corner.y))
 	return tool.commit()
 
 
-## 멀리 둘러선 산줄기. 반지름 radius의 원을 따라 세운 두 겹의 능선으로, 바위색 low와 꼭대기색 high를
-## 섞는다. 빛을 받지 않는 재질이라 해를 받는 비탈과 그늘진 비탈을 정점 색에 미리 칠한다.
-## 안개 대신 색을 미리 하늘빛에 섞어 둔다.
-static func add_mountains(
-	parent: Node3D, radius: float, height: float, low: Color, high: Color
-) -> void:
+## 지평선의 먼 경치(산, 숲, 도시): 맵의 해로 미리 그려 둔 띠(maps/sky/<맵>_far.webp,
+## tools/asset_pipeline/make_backdrop.py)를 원통 안쪽에 입힌다. 삼각형 128개, 그리기 호출 하나.
+## map은 WorldEnvironment를 가진 맵이다. 그 안개 색으로 산자락을 땅의 안개와 잇는다.
+static func add_far_view(map: Node3D, title: String) -> void:
+	const SEGMENTS := 64
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_add_range(tool, radius, height, low, high, 7)
-	# 앞에 선 낮은 능선은 조금 더 짙어 겹겹의 깊이가 보인다.
-	_add_range(tool, radius * 0.78, height * 0.42, low.darkened(0.12), high.lerp(low, 0.55), 23)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.disable_fog = true
+	for index in SEGMENTS:
+		for corner: Vector2 in [
+			Vector2(0, 1), Vector2(1, 0), Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0)
+		]:
+			var share := (index + corner.x) / SEGMENTS
+			var lift := deg_to_rad(lerpf(FAR_LIFT.y, FAR_LIFT.x, corner.y))
+			# 파노라마와 같은 방위: 0이 -Z, 0.25가 +X.
+			var way := Vector3(sin(share * TAU), tan(lift), -cos(share * TAU))
+			tool.set_uv(Vector2(share, corner.y))
+			tool.add_vertex(way * FAR_RADIUS)
 	var instance := MeshInstance3D.new()
+	instance.name = "FarView"
 	instance.mesh = tool.commit()
-	instance.material_override = material
+	instance.position.y = 2.0
+	var look := _picture("far_view", "view", "res://maps/sky/%s_far.webp" % title)
+	var air := (map.get_node("WorldEnvironment") as WorldEnvironment).environment
+	look.set_shader_parameter("haze", air.fog_light_color)
+	# 다른 투명한 것(연기, 먼지)보다 먼저 그린다.
+	look.render_priority = -10
+	instance.material_override = look
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
+	map.add_child(instance)
 
 
-static func _add_range(
-	tool: SurfaceTool, radius: float, height: float, low: Color, high: Color, seed_value: int
-) -> void:
-	const SEGMENTS := 300
-	const ROWS := 9
-	const SUNWARD := Vector3(0.62, 0.62, 0.48)
-	var noise := FastNoiseLite.new()
-	noise.seed = seed_value
-	noise.fractal_type = FastNoiseLite.FRACTAL_RIDGED
-	noise.fractal_octaves = 4
-	noise.frequency = 0.9 / height
-	var points: Array[Vector3] = []
-	for row in ROWS:
-		for index in SEGMENTS + 1:
-			points.append(_slope_point(
-				TAU * index / SEGMENTS, float(row) / (ROWS - 1), Vector2(radius, height), noise
-			))
-	# 이웃한 점과의 기울기로 점마다 색을 정한다: 가파른 데는 바위, 완만한 데와 높은 데는 눈.
-	var colors: Array[Color] = []
-	var wide := SEGMENTS + 1
-	for row in ROWS:
-		for index in wide:
-			var along := points[row * wide + mini(index + 1, SEGMENTS)]
-			along -= points[row * wide + maxi(index - 1, 0)]
-			var down := points[mini(row + 1, ROWS - 1) * wide + index]
-			down -= points[maxi(row - 1, 0) * wide + index]
-			var normal := along.cross(down).normalized()
-			var at := points[row * wide + index]
-			if normal.y < 0.0:
-				normal = -normal
-			var lit := clampf(normal.dot(SUNWARD) * 0.75 + 0.35, 0.0, 1.0)
-			var snow := smoothstep(0.42, 0.78, normal.y + at.y / height * 0.32)
-			colors.append(low.lerp(high, snow).darkened(0.42 * (1.0 - lit)))
-	for row in ROWS - 1:
-		for index in SEGMENTS:
-			var corner := row * wide + index
-			for spot: int in [
-				corner, corner + 1, corner + wide, corner + 1, corner + wide + 1, corner + wide
-			]:
-				tool.set_color(colors[spot])
-				tool.add_vertex(points[spot])
-
-
-## 비탈의 한 점. share는 능선(0)에서 바닥(1)까지, size는 [능선까지의 반지름, 높이]. 능선 모양과 갈비처럼
-## 갈라져 내려오는 산줄기는 모두 그 자리의 잡음(능선 꼴)에서 나온다.
-static func _slope_point(
-	angle: float, share: float, size: Vector2, noise: FastNoiseLite
-) -> Vector3:
-	var out := size.x - size.y * 1.9 * share
-	var at := Vector2(sin(angle), cos(angle)) * out
-	var crest := noise.get_noise_2d(at.x, at.y) * 0.5 + 0.5
-	var bulk := 0.62 + 0.30 * sin(angle * 3.0 + noise.seed)
-	bulk += 0.16 * sin(angle * 7.0 + 1.3 * noise.seed)
-	var tall := maxf(bulk, 0.2) * pow(1.0 - share, 1.25) * (0.42 + 0.78 * crest)
-	return Vector3(at.x, tall * size.y - 0.06 * size.y * share, at.y)
+## 그림 한 장을 쓰는 재질.
+static func _picture(shader: String, slot: String, path: String) -> ShaderMaterial:
+	var made := ShaderMaterial.new()
+	made.shader = load("%s%s.gdshader" % [Surfaces.SHADER_DIR, shader])
+	made.set_shader_parameter(slot, Surfaces.use(path))
+	return made
 
 
 static func _inside_any(at: Vector3, boxes: Array, margin: float) -> bool:

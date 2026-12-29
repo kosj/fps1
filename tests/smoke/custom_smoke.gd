@@ -10,6 +10,7 @@ const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const GunGame := preload("res://game/match/gun_game.gd")
 const Armory := preload("res://game/weapons/armory.gd")
+const Participant := preload("res://game/net/participant.gd")
 const GUN_GAME := 1
 const HARDCORE := 4
 const KEYS := ["custom/last", "custom/slot_1"]
@@ -81,12 +82,12 @@ func _check_live() -> void:
 
 ## 봇을 차례로 쓰러뜨려 마지막 단계(칼)까지 오른다.
 func _climb() -> void:
-	var peers: Dictionary = _game.get("_peers")
-	peers[1]["tier"] = 0
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
+	peers[1].tier = 0
 	var combat: Object = _game.get("_combat")
 	for tier in GunGame.size() - 1:
 		var victim := 1000 + tier % 7
-		peers[victim]["player"].alive = true
+		peers[victim].player.alive = true
 		combat.call("apply_damage", 1, victim, 1000.0, false, Vector3.ZERO)
 	var player: Node = _game.call("local_player")
 	_expect(int(player.get("primary")) == Armory.KNIFE, "the last weapon should be the knife")
@@ -94,8 +95,8 @@ func _climb() -> void:
 
 
 func _check_win() -> void:
-	var peers: Dictionary = _game.get("_peers")
-	peers[1000]["player"].alive = true
+	var peers: Dictionary[int, Participant] = _game.get("_peers")
+	peers[1000].player.alive = true
 	var combat: Object = _game.get("_combat")
 	combat.call("apply_damage", 1, 1000, 1000.0, false, Vector3.ZERO, "melee")
 

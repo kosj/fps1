@@ -1,10 +1,11 @@
 extends Node
-## 내 화면(1인칭)의 총격 연출: 예광탄과 탄착, 화면 흔들림, 발밑 수류탄 경고, 공습 미리보기,
+## 내 화면(1인칭)의 총격 연출: 예광탄과 탄착, 화면 흔들림과 쏠 때의 충격, 발밑 수류탄 경고, 공습 미리보기,
 ## 벽 앞에서 총 물리기, 저격총의 숨 흔들림, 패드 진동. player.gd에서 떼어 냈고 로컬 플레이어에게만 있다.
 ## 판정에는 관여하지 않는다(숨 흔들림도 반동처럼 시점을 움직일 뿐이다).
 
 const Effects := preload("res://game/fx/effects.gd")
 const CameraShake := preload("res://game/player/camera_shake.gd")
+const ShotPunch := preload("res://game/player/shot_punch.gd")
 const StrikePreview := preload("res://game/combat/strike_preview.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const Options := preload("res://game/core/options.gd")
@@ -21,6 +22,7 @@ const WALL_TOUCH := 0.45
 const THUMB_SWAY := 0.5
 
 var shake := CameraShake.new()
+var punch := ShotPunch.new()
 var strike: StrikePreview
 var sway := Sway.new()
 
@@ -60,9 +62,10 @@ func hurt(from: Vector3, lost: float) -> void:
 	shake.punch(Vector2(away.x, -away.z).normalized(), lost)
 
 
-## 쏠 때 패드를 떤다. 반동이 큰 총일수록 세고 길게.
-func _on_fired(_kick: Vector2) -> void:
+## 쏠 때 화면이 살짝 기울고 패드가 떤다. 반동이 큰 총일수록 세고 길게.
+func _on_fired(kick: Vector2) -> void:
 	var data: WeaponData = _player.weapon.data
+	punch.fire(kick, data.shot_roll_deg, data.shot_fov_deg, data.shot_return)
 	var heavy := clampf(data.recoil_pattern[0].length() / 4.0, 0.12, 1.0)
 	InputReader.rumble(0.25 + 0.5 * heavy, heavy, 0.05 + 0.09 * heavy)
 
@@ -72,7 +75,10 @@ func update(delta: float) -> void:
 	var turn := shake.update(delta)
 	# 정조준 중에는 절반만 흔든다(조준선이 화면 가운데와 어긋나지 않게).
 	turn *= 1.0 - 0.5 * _player.weapon.aim_blend
-	_camera.rotation = turn * Options.shake_scale()
+	# player.gd가 이 프레임의 시야각을 정한 뒤에 부르므로 더하기만 하면 된다.
+	var shot := punch.update(delta) * Options.shake_scale()
+	_camera.rotation = turn * Options.shake_scale() + Vector3(0.0, 0.0, shot.x)
+	_camera.fov *= 1.0 + shot.y
 	_player.hud.crosshair.grenade_marks = _grenade_marks()
 	_player.view_model.wall_push = _wall_push() if _player.alive else 0.0
 	_breathe(delta)

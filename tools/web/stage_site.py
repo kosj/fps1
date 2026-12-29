@@ -7,8 +7,8 @@
     site/404.html                    없는 주소(지난 빌드로 가는 옛 링크)를 첫 페이지로 보낸다
     site/v/<빌드>/index.pck          빌드마다 바뀌는 작은 본 팩(코드와 장면)과 아이콘
     site/engine/<해시>/index.wasm    엔진(Godot 버전이 같으면 그대로)
-    site/assets/<해시>.pck           에셋 팩(tools/web/make_asset_pack.gd): 시작할 때 받는 heavy와 light,
-                                     맵을 고를 때 받는 map_*, 뒤에서 받는 나머지(later)
+    site/assets/<해시>.pck           에셋 팩(tools/web/make_asset_pack.gd): 시작할 때 받는 light, 맵을 고를 때
+                                     받는 heavy(병사와 총)와 map_*, 뒤에서 받는 나머지(later)
     site/versions.json               남아 있는 빌드와 저마다 쓰는 파일(새것부터)
 
 엔진과 에셋 팩은 내용 해시로 이름을 붙여, 바뀌지 않았으면 주소도 같아 브라우저 캐시를 그대로 쓴다.
@@ -32,13 +32,16 @@ from pathlib import Path
 
 ENGINE_FILES = ["index.js", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js"]
 VERSION_FILES = ["index.pck", "index.png", "index.icon.png", "index.apple-touch-icon.png"]
-BOOT_PACKS = ["heavy", "light"]
+BOOT_PACKS = ["light"]
+# 어느 맵에나 필요한 팩. 맵마다의 목록에 들어 있다(tools/web/make_asset_pack.gd).
+MATCH_PACKS = ["heavy"]
 # 남겨 두는 빌드의 수(이번 것까지).
 KEEP = 3
 # 받는 동안 보이는 그림(tools/web/shell.html의 배경).
 BACKDROP = Path("game/ui/maps/backdrop.jpg")
-# 압축해서 보내는 크기의 한도: 첫 화면까지, 맵 하나, 첫 화면부터 첫 경기까지(시작 + 가장 큰 맵), 뒤에서 받는 것.
-BUDGET_MB = {"boot": 21.5, "map": 14.0, "first match": 34.0, "later": 14.0}
+# 압축해서 보내는 크기의 한도: 첫 화면까지, 맵 하나, 첫 화면부터 첫 경기까지(시작 + 병사와 총 + 가장 큰 맵),
+# 뒤에서 받는 것.
+BUDGET_MB = {"boot": 14.5, "map": 14.0, "first match": 36.0, "later": 14.0}
 # 페이지는 시작 팩을 <이름>.pck로 미리 받아 두고, 엔진이 시작하기 전까지 기다린다. 맵 팩은 게임이
 # window.fps1.fetch로 부탁할 때, 나머지는 background가 하나씩 받는다(game/core/asset_pack.gd). print는 서버와 견주는
 # 내용 지문이다(game/net/content_print.gd). lightest는 받을 것이 가장 적은 맵: 처음 온 사람에게 먼저 고른다.
@@ -261,16 +264,19 @@ def boot_sizes(out: Path, engine_rel: str, version_rel: str, packs: dict) -> dic
 def report(out: Path, engine_rel: str, version_rel: str, packs: dict, listed: dict) -> None:
     """받는 양을 표로 찍고 예산을 넘으면 실패한다."""
     boot = boot_sizes(out, engine_rel, version_rel, packs)
-    per_map = {name: sum(sent(out / packs[pack]) for pack in used) for name, used in listed["maps"].items()}
+    per_map = {name: sum(sent(out / packs[pack]) for pack in used if pack not in MATCH_PACKS)
+               for name, used in listed["maps"].items()}
+    match = sum(sent(out / packs[name]) for name in MATCH_PACKS)
     later = {name: sent(out / packs[name]) for name in listed["later"]}
     sums = {
         "boot": sum(boot.values()),
-        "first match": sum(boot.values()) + max(per_map.values()),
+        "first match": sum(boot.values()) + match + max(per_map.values()),
         "later": sum(later.values()),
     }
     print("SIZE boot %.1f MB: %s" % (sums["boot"], ", ".join("%s %.1f" % item for item in boot.items())))
     print("SIZE maps: %s" % ", ".join("%s %.1f MB" % item for item in per_map.items()))
-    print("SIZE boot and the largest map %.1f MB" % sums["first match"])
+    print("SIZE soldiers and first guns %.1f MB, first match on the largest map %.1f MB" % (
+        match, sums["first match"]))
     print("SIZE behind the menu %.1f MB: %s" % (
         sums["later"], ", ".join("%s %.1f" % item for item in later.items())))
     problems = [f"{name} is over {BUDGET_MB[name]} MB ({size:.1f})"

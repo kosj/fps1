@@ -3,6 +3,7 @@ extends RefCounted
 ## 서버는 클라이언트가 보낸 이름을 믿지 않고 다시 다듬는다.
 
 const Settings := preload("res://game/core/settings.gd")
+const Participant := preload("res://game/net/participant.gd")
 const KEY := "player/name"
 const MAX_LENGTH := 16
 const ALLOWED := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 _-."
@@ -59,13 +60,13 @@ static func first_name(id: int, kind: String) -> String:
 
 
 ## 참가자(peers의 id)의 이름을 바꾼다. 다듬고 다른 사람과 겹치지 않게 한다. 바뀌었으면 true.
-static func rename(peers: Dictionary, id: int, wanted: String) -> bool:
+static func rename(peers: Dictionary[int, Participant], id: int, wanted: String) -> bool:
 	var clean := sanitize(wanted)
 	if not peers.has(id) or clean.is_empty():
 		return false
 	var taken: Array = []
 	for other: int in peers:
 		if other != id:
-			taken.append(peers[other]["name"])
-	peers[id]["name"] = unique(clean, taken)
+			taken.append(peers[other].name)
+	peers[id].name = unique(clean, taken)
 	return true

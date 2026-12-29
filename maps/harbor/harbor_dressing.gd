@@ -5,6 +5,7 @@ extends RefCounted
 const Surfaces := preload("res://game/world/surfaces.gd")
 const Dressing := preload("res://maps/dressing.gd")
 const Sculpt := preload("res://game/world/sculpt.gd")
+const Breeze := preload("res://game/world/breeze.gd")
 ## 부두 땅의 동쪽 끝(바다와 만나는 안벽), 땅의 너비, 수면 높이.
 const QUAY_EDGE := 31.0
 const LAND_WIDTH := 900.0
@@ -19,6 +20,9 @@ const CRANE_YELLOW := Color(0.66, 0.50, 0.16)
 const CRANE_SPAN := 14.0
 const CRANE_TOP := 34.0
 const BOOM_LIFT := deg_to_rad(70.0)
+## 가까운 크레인이 선 z(남북으로 하나씩)와, 그 크레인 안에서 내린 붐에 달린 트롤리의 자리.
+const CRANE_NEAR := 58.0
+const TROLLEY := Vector3(CRANE_SPAN * 0.5 + 20.0, CRANE_TOP + 1.0, 0.0)
 const CRANE_GREY := Color(0.72, 0.73, 0.74)
 const IRON := Color(0.12, 0.13, 0.14)
 ## 화물선 갑판 위 컨테이너 색(녹, 파랑, 초록, 회색, 흰색, 주황).
@@ -58,11 +62,8 @@ static func add_sea_and_land(parent: Node3D) -> void:
 	_add(parent, land, Vector3(middle, -0.02, 0.0), Surfaces.material("dock"), false)
 	var sea := PlaneMesh.new()
 	sea.size = Vector2(LAND_LENGTH, LAND_LENGTH)
-	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.11, 0.16, 0.19)
-	water.roughness = 0.1
-	water.metallic = 0.15
-	_add(parent, sea, Vector3(QUAY_EDGE + LAND_LENGTH * 0.5, WATER_Y, 0.0), water, false)
+	var spot := Vector3(QUAY_EDGE + LAND_LENGTH * 0.5, WATER_Y, 0.0)
+	_add(parent, sea, spot, Surfaces.sea(QUAY_EDGE + 0.3), false)
 	var face := flat(Color(0.34, 0.35, 0.36), 0.9, 0.0)
 	var wall := BoxMesh.new()
 	wall.size = Vector3(0.6, -WATER_Y + 0.5, LAND_LENGTH)
@@ -81,15 +82,15 @@ static func add_sea_and_land(parent: Node3D) -> void:
 
 ## 컨테이너 크레인: 경기장 남북의 안벽에 둘씩. 가까운 것은 붐을 바다 위로 뻗고, 먼 것은 붐을 들었다.
 ## 다리는 모두 경기장 벽 바깥에 선다(충돌이 없으므로 안에 서면 통과된다).
-## 크레인 네 대의 부재를 메시 하나로 합쳐 그리기 호출을 줄인다(휴대폰).
+## 한쪽의 두 대씩 메시 하나로 합친다. 넷을 다 합치면 등 뒤의 두 대(13.6k 삼각형)까지 늘 그린다.
 static func add_cranes(parent: Node3D) -> void:
-	var work := Sculpt.new()
 	for side: float in [-1.0, 1.0]:
+		var work := Sculpt.new()
 		for far: bool in [false, true]:
-			var z := side * (96.0 if far else 58.0)
+			var z := side * (96.0 if far else CRANE_NEAR)
 			work.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 9.0, 0.0, z)))
 			_crane(work, far)
-	work.finish(parent, "Cranes", 0.7, true)
+		work.finish(parent, "CranesNorth" if side < 0.0 else "CranesSouth", 0.7, true)
 
 
 ## 크레인 하나(가운데 바닥이 원점, +x가 바다 쪽). raised면 붐을 세운다. 하늘을 등지고 서므로 부재마다
@@ -159,14 +160,20 @@ static func _boom(work: Sculpt, raised: bool) -> void:
 	work.box(peak, Vector3(2.2, 1.0, 2.4), CRANE_SHADE)
 	if raised:
 		return
-	var trolley := pivot + Vector3(20.0, -1.6, 0.0)
-	work.box(trolley, Vector3(4.6, 1.4, 5.0), CRANE_SHADE)
-	work.box(trolley + Vector3(3.6, -1.6, 0.0), Vector3(2.0, 2.2, 2.2), CRANE_GREY)
-	for x: float in [-1.6, 1.6]:
-		for z: float in [-1.8, 1.8]:
-			var top := trolley + Vector3(x, 0.0, z)
-			work.beam(top, top + Vector3.DOWN * 9.0, 0.1, CRANE_SHADE)
-	work.box(trolley + Vector3.DOWN * 9.2, Vector3(2.4, 0.5, 12.0), CRANE_YELLOW)
+	work.box(TROLLEY, Vector3(4.6, 1.4, 5.0), CRANE_SHADE)
+	work.box(TROLLEY + Vector3(3.6, -1.6, 0.0), Vector3(2.0, 2.2, 2.2), CRANE_GREY)
+
+
+## 내린 붐의 트롤리에 매달려 바람에 천천히 흔들리는 쇠줄과 컨테이너 틀. 남북의 가까운 크레인에 하나씩이다.
+static func hang_spreaders(breeze: Breeze) -> void:
+	for side: float in [-1.0, 1.0]:
+		breeze.at(Transform3D(Basis.IDENTITY, Vector3(QUAY_EDGE - 9.0, 0.0, side * CRANE_NEAR)))
+		for x: float in [-1.6, 1.6]:
+			for z: float in [-1.8, 1.8]:
+				var top := TROLLEY + Vector3(x, 0.0, z)
+				breeze.work.beam(top, top + Vector3.DOWN * 9.0, 0.1, CRANE_SHADE)
+		breeze.work.box(TROLLEY + Vector3.DOWN * 9.2, Vector3(2.4, 0.5, 12.0), CRANE_YELLOW)
+		breeze.swing(TROLLEY, 0.055, 0.85, 0.3 + side * 0.2)
 
 
 ## I자 형강: 어두운 복판 양옆에 밝은 날개판. 텍스처 없이도 두께와 모서리가 보인다.
@@ -212,11 +219,25 @@ static func add_ship(parent: Node3D, center: Vector3) -> void:
 	for bay in 9:
 		for column in 4:
 			var tiers := rng.randi_range(2, 5)
-			var color: Color = CARGO_COLORS[rng.randi_range(0, CARGO_COLORS.size() - 1)]
+			var picked := rng.randi_range(0, CARGO_COLORS.size() - 1)
 			var at := center + Vector3(
-				(column - 1.5) * beam / 4.0, deck + tiers * 1.3, -length * 0.5 + 30.0 + bay * 14.0
+				(column - 1.5) * beam / 4.0, deck, -length * 0.5 + 30.0 + bay * 14.0
 			)
-			_box(parts, at, Vector3(beam / 4.0 - 0.4, tiers * 2.6, 12.0), color)
+			var wide := beam / 4.0 - 0.4
+			# 부두에서 보이는 바깥 줄만 컨테이너 하나하나로 나눈다.
+			if column != 0:
+				_box(
+					parts, at + Vector3.UP * tiers * 1.3, Vector3(wide, tiers * 2.6, 12.0),
+					CARGO_COLORS[picked]
+				)
+				continue
+			for tier in tiers:
+				var color: Color = CARGO_COLORS[(picked + tier * 2 + int(tier > 2)) % CARGO_COLORS.size()]
+				var shift := 0.12 * float((bay * 3 + tier * 5) % 4) - 0.18
+				_box(
+					parts, at + Vector3(shift, tier * 2.6 + 1.27, 0.0), Vector3(wide, 2.5, 12.0),
+					color.darkened(0.07 * float((bay + tier) % 3))
+				)
 	_add(parent, merged(parts), Vector3.ZERO, painted(0.7, 0.2, true), true)
 
 
@@ -237,11 +258,7 @@ static func add_far_shore(parent: Node3D) -> void:
 	lamp.bottom_radius = 2.6
 	lamp.height = 4.0
 	_add(parent, lamp, Vector3(230.0, 23.0, -140.0), flat(Color(0.62, 0.14, 0.1), 0.6, 0.0), false)
-	var haze := Color(0.6, 0.63, 0.67)
-	Dressing.add_mountains(
-		parent, 760.0, 120.0, Color(0.24, 0.28, 0.27).lerp(haze, 0.55),
-		Color(0.36, 0.4, 0.4).lerp(haze, 0.5)
-	)
+	Dressing.add_far_view(parent, "harbor")
 
 
 ## 여러 도형을 정점 색으로 칠한 메시 하나로 합친다(그리기 호출이 하나로 준다).

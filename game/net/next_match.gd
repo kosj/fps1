@@ -15,6 +15,7 @@ const MatchRules := preload("res://game/match/match_rules.gd")
 const NextVote := preload("res://game/match/next_vote.gd")
 const Playlist := preload("res://game/match/playlist.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
+const Participant := preload("res://game/net/participant.gd")
 const ONE_SET := "This server plays one set of rules"
 const TOO_LATE := "The vote has started. Propose again in the next match"
 const NOT_HOST := "Only the host sets the rules in this room"
@@ -41,7 +42,7 @@ func _init(rules: MatchRules) -> void:
 
 ## 판이 끝났다: 후보를 뽑아 투표를 연다. 목록에 없는 맵(테스트용)과 맵을 돌리지 않는 규칙은 고를 것이
 ## 없다. 제안한 사람은 제안에 표를 던진 것으로 친다.
-func open(map_name: String, peers: Dictionary) -> void:
+func open(map_name: String, peers: Dictionary[int, Participant]) -> void:
 	var options: Array = []
 	if _decreed():
 		vote.open(options, peers)
@@ -69,7 +70,7 @@ func default_plan(map_name: String) -> Dictionary:
 
 
 ## 지금 끝나면 하게 될 판.
-func plan(map_name: String, peers: Dictionary) -> Dictionary:
+func plan(map_name: String, peers: Dictionary[int, Participant]) -> Dictionary:
 	var made := default_plan(map_name)
 	var leading := vote.leading(peers)
 	if _decreed() or leading == NextVote.PROPOSAL and proposal.rules != null:
@@ -84,7 +85,7 @@ func plan(map_name: String, peers: Dictionary) -> Dictionary:
 
 
 ## 표를 세어 다음 판을 정하고 투표를 닫는다. 받아들여지지 않은 제안은 버린다.
-func take(map_name: String, peers: Dictionary) -> Dictionary:
+func take(map_name: String, peers: Dictionary[int, Participant]) -> Dictionary:
 	var made := plan(map_name, peers)
 	if not special:
 		_home = _rules.mode
@@ -95,22 +96,22 @@ func take(map_name: String, peers: Dictionary) -> Dictionary:
 
 
 ## 규칙 코드를 제안받는다. 받아들이지 않으면 이유를 그 사람에게만 알린다(status_for의 told).
-func propose(peers: Dictionary, id: int, code: String, now: float) -> void:
-	var entry: Dictionary = peers[id]
+func propose(peers: Dictionary[int, Participant], id: int, code: String, now: float) -> void:
+	var entry: Participant = peers[id]
 	if hosted:
-		entry["told"] = proposal.decree(id, code) if id == host(peers) else NOT_HOST
+		entry.told = proposal.decree(id, code) if id == host(peers) else NOT_HOST
 	elif alone or (_rules.custom.custom and not special):
-		entry["told"] = ONE_SET
+		entry.told = ONE_SET
 	elif vote.is_open:
-		entry["told"] = TOO_LATE
+		entry.told = TOO_LATE
 	else:
-		entry["told"] = proposal.submit(entry, id, code, now, _rules.match_index, special)
+		entry.told = proposal.submit(entry, id, code, now, _rules.match_index, special)
 
 
 ## 방의 주인: 지금 있는 사람 가운데 가장 먼저 들어온 사람(기록은 들어온 차례로 쌓인다). 없으면 0.
-static func host(peers: Dictionary) -> int:
+static func host(peers: Dictionary[int, Participant]) -> int:
 	for id: int in peers:
-		if str(peers[id]["kind"]) != "bot":
+		if peers[id].kind != "bot":
 			return id
 	return 0
 
@@ -122,17 +123,19 @@ func _decreed() -> bool:
 
 ## 한 사람에게 보여 줄 것. 방이면 주인의 이름과 내가 주인인지(host). 판이 끝났을 때는 투표와 다음 판, 제안이 있으면 그 내용
 ## (코드, 낸 사람, 준비한 사람 수, 필요한 수).
-func status_for(entry: Dictionary, map_name: String, peers: Dictionary) -> Dictionary:
+func status_for(
+	entry: Participant, map_name: String, peers: Dictionary[int, Participant]
+) -> Dictionary:
 	var made := {}
 	if special:
 		made["special"] = true
 	if hosted and peers.has(host(peers)):
-		var first: Dictionary = peers[host(peers)]
-		made["host"] = [str(first["name"]), first == entry]
-	if not str(entry.get("told", "")).is_empty():
-		made["told"] = entry["told"]
+		var first: Participant = peers[host(peers)]
+		made["host"] = [first.name, first == entry]
+	if not entry.told.is_empty():
+		made["told"] = entry.told
 	if proposal.rules != null and peers.has(proposal.by):
-		made["proposal"] = [proposal.code, str(peers[proposal.by]["name"]),
+		made["proposal"] = [proposal.code, peers[proposal.by].name,
 			NextVote.count(peers, NextVote.PROPOSAL), NextVote.needed(peers)]
 	if vote.is_open:
 		var following := plan(map_name, peers)
@@ -141,7 +144,7 @@ func status_for(entry: Dictionary, map_name: String, peers: Dictionary) -> Dicti
 		made["options"] = vote.options
 		made["votes"] = range(vote.options.size()).map(
 			func(index: int) -> int: return NextVote.count(peers, index))
-		made["mine"] = int(entry.get("vote", NextVote.NONE))
+		made["mine"] = entry.vote
 		made["lead"] = vote.leading(peers)
 	return made
 

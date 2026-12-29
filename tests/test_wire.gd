@@ -5,13 +5,15 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const Codec := preload("res://game/net/snapshot_codec.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const GameSession := preload("res://game/net/game_session.gd")
+const StatusDesk := preload("res://game/net/status_desk.gd")
+const TeamRadio := preload("res://game/net/team_radio.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
-## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
+## 지금 VERSION의 형식 지문(세션, 안내 창구, 팀 신호의 RPC 모두). 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
-const VERSION := 9
-const PRINT := 2777086571
+const VERSION := 10
+const PRINT := 3849774722
 
 
 func test_changing_the_wire_format_needs_a_new_version() -> String:
@@ -35,6 +37,8 @@ func test_snapshot_round_trip() -> String:
 	var others := [
 		[1000, Vector3(-31.237, 4.02, 55.5), -2.5, 2 | 4 | (7 << 8), 1, 0.6],
 		[2147483600, Vector3(0.0, -3.1, 0.0), 3.1, 1, 0, -1.4],
+		# 방금 리스폰한 사람. 플래그 칸이 다 차 있어도 보호 표시와 팀이 함께 온다.
+		[77, Vector3(1.0, 0.0, 1.0), 0.0, 0xFFFF | Protocol.FLAG_PROTECTED, 11, 0.0],
 	]
 	var data := Codec.pack(123456, 789, 14, own, others)
 	var back := Codec.unpack(data)
@@ -47,6 +51,20 @@ func test_snapshot_round_trip() -> String:
 		var problem := _row_problem(others[index], back[4][index])
 		if not problem.is_empty():
 			return "row %d: %s" % [index, problem]
+	return ""
+
+
+## 저거넛과 감염자의 모습은 팀 칸에 얹혀 간다. 사람이 가장 많은 개인전의 팀 번호와 함께여도 섞이지 않는다.
+func test_the_look_travels_with_the_team() -> String:
+	for team in 12:
+		for look: int in Protocol.Look.values():
+			var row := [3, Vector3.ONE, 1.0, 2, team | look << Protocol.LOOK_SHIFT, 0.5]
+			var back: Array = Codec.unpack(Codec.pack(1, 1, 0, _own(Vector3.ONE, 0.0), [row]))
+			var side := int(back[4][0][4])
+			if side & Protocol.TEAM_MASK != team:
+				return "team %d with look %d became team %d" % [team, look, side & Protocol.TEAM_MASK]
+			if side >> Protocol.LOOK_SHIFT & Protocol.LOOK_MASK != look:
+				return "look %d of team %d was lost" % [look, team]
 	return ""
 
 
@@ -124,10 +142,8 @@ func _own(at: Vector3, mantle: float) -> Array:
 		Vector2(mantle, 0.0).x, 37, 1.25, 1.5, true, 0.5, 0.125]
 
 
-func _rpc_names() -> Array:
-	var node := GameSession.new()
-	var names: Array = (node.get_script() as Script).get_rpc_config().keys()
-	node.free()
+func _rpc_names(script: Script = GameSession) -> Array:
+	var names: Array = script.get_rpc_config().keys()
 	names.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
 	return names.map(func(name: Variant) -> String: return str(name))
 
@@ -135,18 +151,18 @@ func _rpc_names() -> Array:
 ## RPC의 이름과 인자, 상태 칸, 입력, 규칙 칸, 스냅샷 바이트를 한 수로 줄인다.
 func _fingerprint() -> int:
 	var parts := PackedStringArray()
-	var script: Script = GameSession
-	var rpcs := _rpc_names()
-	for method: Dictionary in script.get_script_method_list():
-		if str(method["name"]) in rpcs:
-			var types: Array = (method["args"] as Array).map(
-				func(arg: Dictionary) -> int: return int(arg["type"]))
-			parts.append("%s%s" % [method["name"], types])
+	for script: Script in [GameSession, StatusDesk, TeamRadio]:
+		var rpcs := _rpc_names(script)
+		for method: Dictionary in script.get_script_method_list():
+			if str(method["name"]) in rpcs:
+				var types: Array = (method["args"] as Array).map(
+					func(arg: Dictionary) -> int: return int(arg["type"]))
+				parts.append("%s%s" % [method["name"], types])
 	parts.sort()
 	parts.append(str(MatchStatus.Field))
 	parts.append(str(InputCmd.new().to_array().size()))
 	parts.append(str(CustomRules.FIELDS))
 	parts.append(Codec.pack(1, 2, 3, _own(Vector3.ONE, 0.5),
-		[[3, Vector3.ONE, 1.0, 0xF0F, 1, 0.5]]).hex_encode())
+		[[3, Vector3.ONE, 1.0, 0xF0F | Protocol.FLAG_PROTECTED, 1, 0.5]]).hex_encode())
 	parts.append(str(MatchScore.ROW_PING))
 	return "|".join(parts).hash()

@@ -94,3 +94,22 @@ static func history_at(history: Array, tick: float) -> Array:
 	var from: Vector3 = older[1]
 	var to: Vector3 = newer[1]
 	return [from.lerp(to, weight), older[2]]
+
+
+## bodies([발 위치, 앉았는지, 리스폰 보호 중인지]) 가운데 탄이 닿는 곳. 서버와 같은 규칙이다: 방금 리스폰한 적은
+## 맞지 않고(그 뒤에 선 적이 맞는다), 헤드샷만 세는 규칙에서는 몸통이 맞지 않는다.
+static func first_touched(
+	bodies: Array, origin: Vector3, direction: Vector3, heads_only: bool
+) -> Array:
+	var hit := [-1.0, false]
+	var shield := -1.0
+	for body: Array in bodies:
+		var found := player_hit(origin, direction, body[0], body[1])
+		var distance: float = found[0]
+		if distance < 0.0:
+			continue
+		if body[2]:
+			shield = distance if shield < 0.0 else minf(shield, distance)
+		elif float(hit[0]) < 0.0 or distance < float(hit[0]):
+			hit = [distance, heads_only and not bool(found[1])]
+	return hit if float(hit[0]) >= 0.0 or shield < 0.0 else [shield, true]

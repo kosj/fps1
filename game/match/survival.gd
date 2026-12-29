@@ -9,11 +9,13 @@ extends RefCounted
 ##   통째로 밀어, 어려움이면 한 단계 먼저 오고 쉬움이면 열째 물결까지 쉬움이다(SHIFT).
 ##   쉬움의 적은 체력도 적다(FRAIL).
 ## - 쉬는 동안 쓰러진 우리 편이 돌아오고 체력과 수류탄이 채워진다.
-## - 사람이 모두 목숨을 다 쓰면 지고, 정한 수의 물결을 막으면 이긴다.
+## - 사람이 모두 목숨을 다 쓰면 지고, 정한 수의 물결을 막거나 시계가 다 될 때까지 버티면 이긴다.
 ## 점수판의 왼쪽은 막은 물결, 오른쪽은 남은 적이다. 노드와 무관한 계산이라 단위 테스트할 수 있다.
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
+const Participant := preload("res://game/net/participant.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const DEFAULT_WAVES := 10
 const FIRST_BREAK := 6.0
 const BREAK_TIME := 10.0
@@ -37,7 +39,7 @@ const WAVES := [
 const LOOP_FROM := 3
 const PER_LOOP := 8
 ## 병과: guns는 [무기, 부착물 빌드] 후보(-1이면 원래 로드아웃), speed와 health는 배율,
-## throws는 수류탄을 던지는 버릇(없으면 난이도대로), frags는 들고 나오는 수.
+## throws는 수류탄을 던지는 버릇(없으면 난이도대로), frags는 들고 나오는 수, look은 남에게 보이는 모습.
 const KINDS := {
 	"scout": {"guns": [[4, 0], [1, 0]], "speed": 1.05, "health": 0.7},
 	"soldier": {"guns": [[-1, 0]], "speed": 1.0, "health": 1.0},
@@ -45,8 +47,10 @@ const KINDS := {
 	"marksman": {"guns": [[3, 0], [6, 0]], "speed": 1.0, "health": 0.9},
 	"grenadier": {"guns": [[1, 0], [0, 0]], "speed": 1.0, "health": 1.0, "throws": 2.5, "frags": 4},
 	"blade": {"guns": [[5, 0]], "speed": 1.3, "health": 0.6},
-	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2},
-	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 5.5},
+	"heavy": {"guns": [[7, 0], [0, 9]], "speed": 0.85, "health": 2.2,
+		"look": Protocol.Look.HEAVY},
+	"boss": {"guns": [[7, 0], [0, 15]], "speed": 0.72, "health": 5.5,
+		"look": Protocol.Look.BOSS},
 }
 ## 병과의 체력 배율이 곱해지는 값. 규칙의 체력(health)은 지키는 쪽에만 쓴다: 셋이서 여럿을 막는다.
 const ENEMY_HEALTH := 100.0
@@ -133,20 +137,20 @@ func fighting() -> bool:
 
 
 ## 판을 시작할 때: 적은 모두 대기실로(죽은 상태로) 보낸다.
-func begin(peers: Dictionary) -> void:
+func begin(peers: Dictionary[int, Participant]) -> void:
 	wave = 1
 	cleared = 0
 	break_left = FIRST_BREAK
 	waiting = 0
 	for id: int in peers:
-		if int(peers[id]["team"]) == ENEMIES:
-			peers[id]["player"].alive = false
-			peers[id]["respawn"] = 0.0
+		if peers[id].team == ENEMIES:
+			peers[id].player.alive = false
+			peers[id].respawn = 0.0
 
 
 ## 한 틱. 쉬는 시간이 끝나면 물결을 시작하고, 적이 모두 쓰러지면 물결을 끝낸다.
 ## 물결을 막아 낸 순간이면 true.
-func tick(peers: Dictionary, delta: float) -> bool:
+func tick(peers: Dictionary[int, Participant], delta: float) -> bool:
 	if break_left > 0.0:
 		break_left -= delta
 		if break_left <= 0.0:
@@ -162,11 +166,11 @@ func tick(peers: Dictionary, delta: float) -> bool:
 	return true
 
 
-func _open(peers: Dictionary) -> void:
+func _open(peers: Dictionary[int, Participant]) -> void:
 	break_left = 0.0
 	var defenders := 0
 	for id: int in peers:
-		defenders += 1 if int(peers[id]["team"]) == PLAYERS else 0
+		defenders += 1 if peers[id].team == PLAYERS else 0
 	waiting = wave_size(wave, defenders)
 	_together = together(wave, defenders)
 	_standing = 0
@@ -178,16 +182,16 @@ func _open(peers: Dictionary) -> void:
 
 
 ## 남은 적(들어올 적과 살아 있는 적).
-func remaining(peers: Dictionary) -> int:
+func remaining(peers: Dictionary[int, Participant]) -> int:
 	var standing := 0
 	for id: int in peers:
-		if int(peers[id]["team"]) == ENEMIES and peers[id]["player"].alive:
+		if peers[id].team == ENEMIES and peers[id].player.alive:
 			standing += 1
 	return standing + waiting
 
 
 ## 적 봇이 지금 들어와도 되는지. 되면 이번 물결의 몫을 하나 쓰고, 병과에 맞춰 무장시킨다.
-func admit(entry: Dictionary) -> bool:
+func admit(entry: Participant) -> bool:
 	if not fighting() or waiting <= 0 or _entry_left > 0.0 or _standing >= _together:
 		return false
 	waiting -= 1
@@ -203,22 +207,23 @@ func admit(entry: Dictionary) -> bool:
 	return true
 
 
-func _arm(entry: Dictionary, kind: String) -> void:
-	var player = entry["player"]
+func _arm(entry: Participant, kind: String) -> void:
+	var player = entry.player
 	var values: Dictionary = KINDS[kind]
-	if not entry.has("base_speed"):
-		entry["base_speed"] = player.speed_scale
-		entry["base_frags"] = player.frags_per_life
-	entry["boss"] = kind == "boss"
-	entry["primary"] = _gun(values["guns"], int(entry.get("wanted", entry["primary"])))
-	entry["max_health"] = ENEMY_HEALTH * float(values["health"]) * (FRAIL if level == "easy" else 1.0)
-	player.speed_scale = float(entry["base_speed"]) * float(values["speed"])
-	player.frags_per_life = int(values.get("frags", entry["base_frags"]))
-	if entry["bot"] == null:
+	if entry.base_speed == Participant.UNSET:
+		entry.base_speed = player.speed_scale
+		entry.base_frags = player.frags_per_life
+	entry.boss = kind == "boss"
+	entry.look = int(values.get("look", Protocol.Look.PLAIN))
+	entry.primary = _gun(values["guns"], entry.chosen())
+	entry.max_health = ENEMY_HEALTH * float(values["health"]) * (FRAIL if level == "easy" else 1.0)
+	player.speed_scale = entry.base_speed * float(values["speed"])
+	player.frags_per_life = int(values.get("frags", entry.base_frags))
+	if entry.bot == null:
 		return
-	entry["bot"].set_difficulty(difficulty_for(wave, level, _entered), true)
+	entry.bot.set_difficulty(difficulty_for(wave, level, _entered), true)
 	if values.has("throws"):
-		entry["bot"].skill.throws = float(values["throws"])
+		entry.bot.skill.throws = float(values["throws"])
 
 
 ## 병과의 총. 아직 없는 무기면 건너뛴다.
@@ -230,7 +235,7 @@ func _gun(guns: Array, wanted: int) -> int:
 
 
 ## 클라이언트에 보낼 상태: [물결, 쉬는 시간(초), 남은 적, 저거넛이 있는지, 물결 이름].
-func status(peers: Dictionary) -> Array:
+func status(peers: Dictionary[int, Participant]) -> Array:
 	return [
 		wave, snappedf(break_left, 0.1), remaining(peers), is_boss_wave(wave), str(plan(wave)[0]),
 	]

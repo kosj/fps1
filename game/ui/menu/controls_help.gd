@@ -12,6 +12,7 @@ const TOUCH := [
 	["FIRE", "Hold to shoot, drag while firing to aim"], ["AIM", "Look down the sights"],
 	["CROUCH", "Tap to crouch or stand, slides while sprinting"], ["JUMP", "Jump, or climb a ledge"],
 	["SWAP", "Primary or sidearm"],
+	["PING", "Tap to mark what you look at, hold for quick phrases"],
 	["FRAG, FLASH", "Tap to throw, or hold to cook and drag to aim it"],
 	["TOP RIGHT", "Killstreaks light up when ready. Hold an airstrike to aim it"],
 ]

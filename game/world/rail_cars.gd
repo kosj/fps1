@@ -47,14 +47,15 @@ static func underframe(work: Sculpt, size: Vector3, tint := DARK) -> void:
 			for shift: float in [-0.62, 0.62]:
 				var hub := Vector3(face - side * 0.32, 0.4, bogie + shift)
 				var out := Vector3(side, 0, 0)
-				work.tube(hub, hub + out * 0.16, 0.40, WHEEL, -1.0, 16)
-				work.tube(hub, hub + out * 0.17, 0.30, IRON, -1.0, 12)
-				work.tube(hub, hub + out * 0.30, 0.13, WHEEL, -1.0, 8)
+				# 바퀴의 안쪽 면은 차대에 가려 보이지 않는다.
+				work.stub(hub, hub + out * 0.16, 0.40, WHEEL, -1.0, 16)
+				work.stub(hub, hub + out * 0.17, 0.30, IRON, -1.0, 12)
+				work.stub(hub, hub + out * 0.30, 0.13, WHEEL, -1.0, 8)
 	for end: float in [-1.0, 1.0]:
 		var z := end * (half.z + 0.015)
 		work.box(Vector3(0, 0.84, z), Vector3(size.x - 0.1, 0.24, 0.06), tint)
 		for x: float in [-0.75, 0.75]:
-			work.tube(Vector3(x, 0.84, z), Vector3(x, 0.84, z + end * 0.2), 0.06, DARK, -1.0, 8)
+			work.stub(Vector3(x, 0.84, z), Vector3(x, 0.84, z + end * 0.2), 0.06, DARK, -1.0, 8)
 			work.tube(
 				Vector3(x, 0.84, z + end * 0.2), Vector3(x, 0.84, z + end * 0.25), 0.17, DARK, -1.0, 12
 			)
@@ -170,7 +171,7 @@ static func _engine_cab(work: Sculpt, size: Vector3, cab: float, deck: float) ->
 	var center := Vector3(0, 0, -half.z + cab * 0.5)
 	work.box(center + Vector3(0, deck + 0.6, 0), Vector3(size.x, 1.2, cab), PAINT)
 	work.box(center + Vector3(0, deck + 0.42, 0), Vector3(size.x + 0.03, 0.2, cab + 0.03), CREAM)
-	work.box(center + Vector3(0, deck + 1.72, 0), Vector3(size.x - 0.1, 1.06, cab - 0.1), GLASS)
+	work.pane(center + Vector3(0, deck + 1.72, 0), Vector3(size.x - 0.1, 1.06, cab - 0.1), GLASS)
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 0.0, 1.0]:
 			work.box(

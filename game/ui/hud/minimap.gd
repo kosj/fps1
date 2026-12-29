@@ -8,6 +8,7 @@ extends Control
 ## - 상대 카운터 UAV에 방해받으면 지지직거리는 잡음만 보이고 아무것도 표시하지 않는다.
 ## - 공습이 들어오면 폭격 줄과 폭탄 자리를 팀 색으로 보인다(떨어지기 직전엔 깜박인다).
 ## - 킬 컨펌드의 군번줄: 적 것은 호박색, 아군 것은 파란 마름모.
+## - 우리 편의 신호: 퍼지는 고리가 달린 점. 보이는 범위 밖이면 가장자리에 붙인다.
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -27,7 +28,7 @@ const UAV_SWEEP := 3.0
 const UAV_PING_TIME := 3.2
 const SWEEP_RING_TIME := 0.7
 const ZONE_BADGE := 10.0
-const ZONE_TEXT := 14
+const ZONE_TEXT := UiStyle.SIZE_XS
 const ROOF_BOTTOM := 2.0
 const LOW_COVER := 1.6
 const GROUND := Color(0.19, 0.21, 0.24, 1.0)
@@ -69,6 +70,7 @@ var _sweep_age := 99.0
 var _noise := RandomNumberGenerator.new()
 var _strikes: Array = []
 var _tags: Array = []
+var _calls: Array = []
 
 
 func _init() -> void:
@@ -136,6 +138,11 @@ func set_radar(uav: bool, jammed: bool) -> void:
 ## 군번줄 표시. 각 항목은 [위치(Vector3), 아군 것인지].
 func set_tags(tags: Array) -> void:
 	_tags = tags
+
+
+## 우리 편의 신호(call_marks.gd). 각 항목은 [위치(Vector3), 색, 적을 가리킨 것인지].
+func set_calls(calls: Array) -> void:
+	_calls = calls
 
 
 ## 공습 표시. 각 항목은 [폭탄 지점들(Vector3), 우리 편인지, 첫 폭탄까지 남은 시간].
@@ -301,7 +308,8 @@ func _draw_layers() -> void:
 	for zone: Array in _zones:
 		var world: Vector3 = zone[1]
 		points.append(to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half))
-	var spots := badge_spots(points, size, ZONE_INSET, ZONE_BADGE)
+	var spots := badge_spots(points, size, ZONE_INSET, ZONE_BADGE,
+		_tag_rect("UAV") if _uav else Rect2())
 	for index in _zones.size():
 		_draw_zone(_zones[index], spots[index], scale_m)
 	for strike: Array in _strikes:
@@ -331,10 +339,27 @@ func _draw_layers() -> void:
 			_marks.ring(at, 4.0 + (1.0 - fresh) * 9.0, 1.5, Color(UiStyle.enemy(), fresh * 0.8))
 		_marks.disc(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
 		_marks.disc(at, 3.8, Color(UiStyle.enemy(), fade))
+	for call: Array in _calls:
+		_draw_call(call, half, scale_m)
 	_draw_arrow(half, 0.0, 7.0, UiStyle.own())
 	if _uav:
 		_draw_tag("UAV", UiStyle.ACCENT)
 	_draw_frame()
+
+
+## 신호: 1초마다 퍼지는 고리와, 적이면 속이 찬 점, 갈 곳이면 고리만.
+func _draw_call(call: Array, half: Vector2, scale_m: float) -> void:
+	var world: Vector3 = call[0]
+	var inset := Vector2.ONE * ZONE_INSET
+	var at := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half).clamp(
+		inset, size - inset)
+	var beat := fposmod(Time.get_ticks_msec() / 1000.0, 1.0)
+	_marks.ring(at, 5.0 + beat * 8.0, 1.5, Color(call[1], 1.0 - beat))
+	_marks.disc(at, 6.5, Color(0.0, 0.0, 0.0, 0.7))
+	if call[2]:
+		_marks.disc(at, 5.0, call[1])
+	else:
+		_marks.ring(at, 4.5, 2.5, call[1])
 
 
 func _draw_frame() -> void:
@@ -378,13 +403,17 @@ func _draw_jammed(half: Vector2) -> void:
 	_draw_frame()
 
 
+func _tag_rect(text: String) -> Rect2:
+	var width := UiStyle.FONT_BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		UiStyle.SIZE_XS).x
+	return Rect2(Vector2(6.0, 6.0), Vector2(width + 10.0, 19.0))
+
+
 ## 왼쪽 위 안쪽의 작은 글자 표(UAV, JAMMED). 드물게만 떠서 바탕 층에 바로 그린다.
 func _draw_tag(text: String, color: Color) -> void:
-	var font := UiStyle.FONT_BOLD
-	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
-	var rect := Rect2(Vector2(6.0, 6.0), Vector2(width + 10.0, 19.0))
+	var rect := _tag_rect(text)
 	_canvas.draw_style_box(UiStyle.box(Color(0.0, 0.0, 0.0, 0.7), color, 1, 3), rect)
-	_canvas.draw_string(font, rect.position + Vector2(5.0, 15.0), text,
+	_canvas.draw_string(UiStyle.FONT_BOLD, rect.position + Vector2(5.0, 15.0), text,
 		HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, color)
 
 
@@ -400,8 +429,10 @@ func _draw_view_cone(half: Vector2) -> void:
 
 
 ## 거점 표식 자리. 각 항목은 [자리, 범위 안인지]. 범위 밖이면 가장자리(inset 안쪽)에 붙이고,
-## 가까운 거점부터 놓아 가장자리에서 겹치는 표식은 가장자리를 따라 옆으로 비킨다.
-static func badge_spots(points: Array, area: Vector2, inset: float, radius: float) -> Array:
+## 가까운 거점부터 놓아 가장자리에서 겹치는 표식은 가장자리를 따라 옆으로 비킨다. keep_out은 비워 둘 자리(UAV 글자).
+static func badge_spots(
+	points: Array, area: Vector2, inset: float, radius: float, keep_out := Rect2()
+) -> Array:
 	var low := Vector2.ONE * inset
 	var high := area - Vector2.ONE * inset
 	var distances: Array = points.map(func(point: Vector2) -> float:
@@ -411,21 +442,37 @@ static func badge_spots(points: Array, area: Vector2, inset: float, radius: floa
 	var spots: Array = []
 	spots.resize(points.size())
 	var placed: Array = []
+	var taken := keep_out.grow(radius) if keep_out.has_area() else Rect2()
 	for index: int in order:
 		var raw: Vector2 = points[index]
 		var inside := Rect2(low, high - low).has_point(raw)
-		var at := raw if inside else raw.clamp(low, high)
-		for _attempt in 6:
-			if inside or not _crowded(placed, at, radius * 2.0 + 1.0):
-				break
-			var on_side := is_equal_approx(at.x, low.x) or is_equal_approx(at.x, high.x)
-			var along := Vector2(0.0, 1.0) if on_side else Vector2(1.0, 0.0)
-			if (raw - at).dot(along) < 0.0:
-				along = -along
-			at = (at + along * (radius * 2.0 + 2.0)).clamp(low, high)
+		var at := raw
+		if not inside:
+			at = _free_edge(raw, Rect2(low, high - low), placed, radius * 2.0 + 1.0, taken)
 		placed.append(at)
 		spots[index] = [at, inside]
 	return spots
+
+
+## 가장자리(edge의 둘레)에서 raw에 가장 가까운 빈자리. 구석에서는 두 변을 모두 찾아본다.
+static func _free_edge(
+	raw: Vector2, edge: Rect2, placed: Array, gap: float, taken: Rect2
+) -> Vector2:
+	var home := raw.clamp(edge.position, edge.end)
+	var best := home
+	var nearest := INF
+	for step in range(-6, 7):
+		for way: Vector2 in [Vector2.RIGHT, Vector2.DOWN]:
+			var at := (home + way * step * (gap + 1.0) * 0.5).clamp(edge.position, edge.end)
+			var on_edge := (is_equal_approx(at.x, edge.position.x) or is_equal_approx(at.x, edge.end.x)
+				or is_equal_approx(at.y, edge.position.y) or is_equal_approx(at.y, edge.end.y))
+			if not on_edge or taken.has_point(at) or _crowded(placed, at, gap):
+				continue
+			var away := at.distance_squared_to(home) + at.distance_to(raw) * 0.001
+			if away < nearest:
+				nearest = away
+				best = at
+	return best
 
 
 static func _crowded(placed: Array, at: Vector2, gap: float) -> bool:

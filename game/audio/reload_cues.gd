@@ -69,7 +69,7 @@ static func find(data: Resource, total: float, empty: bool) -> Array:
 	var style := str(data.get("reload_style"))
 	var key := "%s %.3f %.3f %.3f %s" % [style, full, shell, total, empty]
 	if not _found.has(key):
-		_found[key] = _shells(total, full * 0.5, shell) if shell > 0.0 \
+		_found[key] = _shells(total, full * 0.5, shell, empty) if shell > 0.0 \
 			else _magazine(style, full, total, empty)
 	return _found[key]
 
@@ -108,7 +108,7 @@ static func _magazine(style: String, full: float, total: float, empty: bool) -> 
 
 ## 한 발씩 넣는 총. 탄은 step이 끝나는 순간 들어간다. 마지막에 펌프를 당기는 동작이 있으면 그 소리를,
 ## 없으면 손이 덮개로 돌아가는 소리를 낸다.
-static func _shells(total: float, lead: float, step: float) -> Array:
+static func _shells(total: float, lead: float, step: float, empty: bool) -> Array:
 	var cues: Array = []
 	for index in roundi((total - lead * 2.0) / step):
 		cues.append(["shell", lead + step * (index + 1)])
@@ -116,7 +116,7 @@ static func _shells(total: float, lead: float, step: float) -> Array:
 	var last := total - lead
 	var at := last
 	while at < total:
-		track.sample_shells(at, total, lead, step)
+		track.sample_shells(at, total, lead, step, empty)
 		if track.pull > 0.05:
 			cues.append(["pump", at])
 			return cues

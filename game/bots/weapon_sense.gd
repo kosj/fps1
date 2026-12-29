@@ -127,7 +127,8 @@ func _read(data: Resource) -> void:
 			pounce = start * 0.9
 			charge = swap * 1.4
 			hold = SCATTER_HOLD
-	var spread := float(data.get("hip_spread_deg"))
+	# 세 발째의 퍼짐으로 잰다: 그보다 먼 적은 겨누고 쏘는 편이 빠르다.
+	var spread := float(data.get("hip_spread_deg")) + float(data.get("hip_bloom_deg")) * 2.0
 	hip = clampf(BODY_HALF * 1.5 / tan(deg_to_rad(maxf(spread, 0.3))), 2.0, 14.0)
 	if style == Style.SCOPE:
 		hip = 3.0

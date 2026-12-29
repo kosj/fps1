@@ -12,6 +12,7 @@ signal bots_should_change(by: int)
 
 const CpuClock := preload("res://game/core/cpu_clock.gd")
 const TickProbe := preload("res://game/core/tick_probe.gd")
+const Participant := preload("res://game/net/participant.gd")
 const PERIOD := 60.0
 ## 60Hz 틱의 간격은 16.7ms다. 두 틱 넘게 벌어지면 늦은 것이다.
 const LATE_MS := 34.0
@@ -23,7 +24,7 @@ const CALM := 0.5
 const CALM_CHECKS := 18
 
 ## 참가자 목록(세션의 것)과, 지난 줄 뒤로 보낸 스냅샷 바이트(net_server.gd가 더한다).
-var peers := {}
+var peers: Dictionary[int, Participant] = {}
 var sent_bytes := 0
 
 var _probe := TickProbe.new()
@@ -85,7 +86,7 @@ func _check(late_share: float) -> void:
 func people() -> int:
 	var count := 0
 	for id: int in peers:
-		count += int(peers[id].get("link") != null)
+		count += int(peers[id].link != null)
 	return count
 
 

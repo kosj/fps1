@@ -4,6 +4,8 @@ extends RefCounted
 
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const AvatarLook := preload("res://game/player/avatar_look.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
+const WeaponMastery := preload("res://game/core/weapon_mastery.gd")
 const MoveClips := preload("res://game/player/move_clips.gd")
 const GunHold := preload("res://game/player/gun_hold.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
@@ -11,8 +13,8 @@ const Armory := preload("res://game/weapons/armory.gd")
 const TICK := 1.0 / 60.0
 const KNIFE := 5
 const PISTOL := 4
-const CLIPS := ["idle", "run_f", "run_l", "crouch_idle", "crouch_walk", "move/jump", "move/fall",
-	"move/slide"]
+const CLIPS := ["idle", "run_f", "run_l", "crouch_idle", "low_f", "low_l", "walk_f", "walk_b",
+	"sprint", "move/jump", "move/fall", "move/slide"]
 
 
 ## 동작 하나의 한 순간을 뼈대에 얹고, 그 위에 총을 쥐게 한다.
@@ -174,7 +176,8 @@ func test_a_gun_swapped_at_death_falls_from_the_hands() -> String:
 	_hold_at(avatar, "idle", 0.0)
 	avatar.set_weapon(PISTOL)
 	avatar._fall()
-	var from: float = avatar._gun_from.origin.y
+	avatar._lie(TICK)
+	var from: float = avatar._rifle.position.y
 	avatar.free()
 	return "" if from > 0.9 else "the new gun falls from %.2f m" % from
 
@@ -211,17 +214,62 @@ func test_sliding_starts_fast_and_does_not_flicker() -> String:
 	return ""
 
 
-## 색을 못 가려도 편을 알 수 있다: 갑옷은 적만 찬다. 왼손은 언제나 한 가지 모양만 보인다.
-func test_only_enemies_wear_the_shoulder_plates() -> String:
-	var armor := 1 << AvatarLook.Part.ARMOR
+## 색을 못 가려도 편을 알 수 있다: 갑옷과 얼굴 가리개는 적만, 둥근 챙은 아군만 찬다. 왼손은 언제나 한 가지
+## 모양만 보인다.
+func test_the_outline_tells_the_side() -> String:
+	var foe := (1 << AvatarLook.Part.ARMOR) | (1 << AvatarLook.Part.ENEMY) \
+		| (1 << AvatarLook.Part.HELMET)
+	var on_helmet := 1 << AvatarLook.Part.NIGHT_VISION
+	var friend := 1 << AvatarLook.Part.ALLY
 	var hands := (1 << AvatarLook.Part.LEFT_SUPPORT) | (1 << AvatarLook.Part.LEFT_WRAP)
 	for kit in AvatarLook.KITS.size():
 		for wrapped: bool in [false, true]:
 			var enemy := AvatarLook.part_mask(wrapped, true, kit)
 			var ally := AvatarLook.part_mask(wrapped, false, kit)
-			if not enemy & armor or ally & armor or enemy & ~armor != ally:
-				return "kit %d: the plates do not mark the side" % kit
+			if enemy & (foe | friend) != foe or ally & (foe | friend) != friend:
+				return "kit %d: the outline does not mark the side" % kit
+			if enemy & ~(foe | on_helmet) != ally & ~friend:
+				return "kit %d: the extra gear depends on the side" % kit
+			if ally & on_helmet:
+				return "kit %d: night vision hangs on a cloth hat" % kit
 			var shown := ally & hands
 			if shown == 0 or shown == hands or not ally & 1:
 				return "kit %d shows the wrong hands" % kit
 	return ""
+
+
+## 저거넛과 감염자는 색이 아니라 모습으로 다르다. 네모난 어깨는 어떤 모습의 적이든 그대로 찬다.
+func test_heavies_and_infected_look_different() -> String:
+	var seen := {}
+	for look: int in Protocol.Look.values():
+		for enemy: bool in [false, true]:
+			var mask := AvatarLook.part_mask(false, enemy, 3, look)
+			if bool(mask & (1 << AvatarLook.Part.ARMOR)) != enemy:
+				return "look %d lost the mark of its side" % look
+			seen[[enemy, mask, AvatarLook.BULK.get(look, 0.0)]] = true
+	if seen.size() != Protocol.Look.size() * 2:
+		return "two looks are drawn the same: %s" % [seen.keys()]
+	var plain := AvatarLook.part_mask(false, true, 0)
+	if plain & (1 << AvatarLook.Part.HEAVY):
+		return "an ordinary enemy wears the heavy armor"
+	return ""
+
+
+## 남이 고른 위장이 그 사람이 든 총에 보이고, 총을 바꾸거나 위장을 벗으면 따라 바뀐다.
+func test_other_players_guns_show_their_camo() -> String:
+	var avatar := _soldier(0)
+	var pattern := func() -> int:
+		var mesh := avatar._rifle.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
+		var set_to: Variant = (mesh.get_active_material(0) as ShaderMaterial).get_shader_parameter("camo")
+		return 0 if set_to == null else int(set_to)
+	var plain: int = pattern.call()
+	avatar.set_camo("tiger")
+	var worn: int = pattern.call()
+	avatar.set_weapon(3)
+	var other: int = pattern.call()
+	avatar.set_camo(WeaponMastery.PLAIN)
+	var bare: int = pattern.call()
+	avatar.free()
+	if worn <= 0 or other != worn:
+		return "the camo is missing: %s" % [[plain, worn, other]]
+	return "" if plain <= 0 and bare <= 0 else "a plain gun is painted: %s" % [[plain, bare]]

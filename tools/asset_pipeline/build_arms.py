@@ -6,8 +6,9 @@ python tools/asset_pipeline/build_arms.py -- <모델 폴더> [--preview <png>]
 모델 폴더에 arms.glb, arm_skin.jpg(색), arm_relief.jpg(노멀 R·G와 거칠기 B)를 쓴다.
 
 장갑은 편 손 하나를 거리장(arm_glove.py)으로 만들어 한 번만 펼치고(UV) 칠한다. 자세(arm_glove.POSES)마다
-그 메시를 굽혀 쓰므로 팔 넷이 텍스처 한 벌을 함께 쓴다: 오른손은 손잡이를 쥐고(arm_r), 왼손은 총열 덮개를
-받치거나(arm_l) 권총을 쥔 오른손을 감싸고(arm_l_grip), 던지는 손은 수류탄을 쥔다(hand_throw).
+그 메시를 굽혀 쓰므로 팔 다섯이 텍스처 한 벌을 함께 쓴다: 오른손은 손잡이를 쥐고(arm_r), 왼손은 총열 덮개를
+받친다(arm_l). 권총은 손잡이 뒤를 덮는 오른손(arm_r_pistol)과 그 위를 감싼 왼손(arm_l_grip)이 쥐고, 던지는 손은
+수류탄을 쥔다(hand_throw).
 소매의 주름은 sleeve_folds.py가 만든 높이다. 큰 굴곡은 메시에, 나머지는 노멀 맵에 넣는다.
 
 정점 색: R 가림(자세마다 다르다. 손가락 사이가 어둡다), G 부위(REGIONS), B 얼룩무늬의 자리(팔마다 다르다).
@@ -36,7 +37,7 @@ import sleeve_folds  # noqa: E402
 ## 부위 번호(정점 색 G). 셰이더가 이 값으로 잔결과 얼룩무늬를 고른다.
 REGIONS = {"sleeve": 0.0, "cuff": 0.2, "glove": 0.4, "strap": 0.6}
 ## 얼룩무늬의 자리(정점 색 B): 두 팔의 무늬가 거울처럼 같아 보이지 않게 한다.
-CAMO_SHIFT = {"arm_r": 0.1, "arm_l": 0.55, "arm_l_grip": 0.55, "hand_throw": 0.8}
+CAMO_SHIFT = {"arm_r": 0.1, "arm_r_pistol": 0.1, "arm_l": 0.55, "arm_l_grip": 0.55, "hand_throw": 0.8}
 ## 가림을 잴 때 쏘는 광선 수와 길이(m).
 RAYS = 72
 RAY_LENGTH = 0.06
@@ -49,7 +50,7 @@ GLOVE_SHARE = 0.64
 WRIST_SIDE = 12
 ## 소매: 손목 쪽 끝과 먼 끝(y), 고리와 칸의 수.
 NEAR, FAR = -0.062, -0.62
-RINGS, SEGMENTS = 34, 32
+RINGS, SEGMENTS = 32, 30
 FLAT, LIFT = 0.88, -0.004
 
 
@@ -528,7 +529,7 @@ def paint_sleeve(folds, size):
                                               mode=("wrap", "nearest"))
     tight = height - ndimage.gaussian_filter(height, (texels[1] * 0.0035, texels[0] * 0.0035),
                                              mode=("wrap", "nearest"))
-    shade = 1.0 + np.clip(valley / 0.0030, -1.0, 0.6) * 0.42 + np.clip(tight / 0.0008, -1.0, 0.6) * 0.20
+    shade = 1.0 + np.clip(valley / 0.0034, -1.0, 0.7) * 0.46 + np.clip(tight / 0.0009, -1.0, 0.7) * 0.24
     dirt = noise_map(height.shape, 7, 21)
     shade = np.where(hem > 0.5, 0.92, shade) * (0.88 + 0.24 * dirt)
     shade -= 0.40 * np.exp(-(seam / 0.0010) ** 2) * (hem < 0.5)
@@ -732,8 +733,9 @@ def main():
     arms = [
         build_arm("arm_r", "grip", glove, sleeve),
         build_arm("arm_l", "support", glove, sleeve, mirror=True),
-        # 권총: 왼손도 손잡이를 쥔 오른손을 감싸 쥔다.
-        build_arm("arm_l_grip", "wrap", glove, sleeve, mirror=True),
+        # 권총: 두 손으로 쥔다.
+        build_arm("arm_r_pistol", "pistol", glove, sleeve),
+        build_arm("arm_l_grip", "cup", glove, sleeve, mirror=True),
         build_arm("hand_throw", "throw", glove, sleeve),
     ]
     for obj in (glove, *sleeve):

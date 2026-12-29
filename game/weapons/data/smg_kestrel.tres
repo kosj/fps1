@@ -1,9 +1,35 @@
-[gd_resource type="Resource" load_steps=5 format=3]
+[gd_resource type="Resource" load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/weapons/weapon_data.gd" id="1_data"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/shot_smg.ogg" id="3_shot"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_in.ogg" id="s_mag_in"]
 [ext_resource type="AudioStream" path="res://game/audio/sfx/mag_out.ogg" id="s_mag_out"]
+[ext_resource type="Script" path="res://game/weapons/recoil_profile.gd" id="k_kick"]
+
+[sub_resource type="Resource" id="kick"]
+script = ExtResource("k_kick")
+attack = 0.018
+frequency = 4.6
+damping = 0.48
+back = 8.5
+rise = 1.2
+pitch = 0.62
+yaw = 0.45
+roll = 1.5
+pivot = Vector3(0, -0.03, 0.36)
+push = 3.0
+push_limit = 12.0
+push_pitch = 0.35
+settle = 0.16
+aim_back = 0.75
+aim_jump = 0.24
+aim_side = 0.14
+aim_roll = 0.8
+aim_time = 0.1
+bolt_time = 0.042
+bolt_travel = 46.0
+holds_open = true
+bolt_slam = 0.1
 
 [resource]
 script = ExtResource("1_data")
@@ -20,6 +46,9 @@ sight_height = 0.0845
 hide_when_aimed = false
 display_name = "Kestrel-9"
 automatic = true
+shot_roll_deg = 0.12
+shot_fov_deg = 0.3
+shot_return = 0.08
 damage = 25.5
 min_damage = 13.0
 headshot_multiplier = 1.94
@@ -32,6 +61,7 @@ reload_time = 1.6
 ads_time = 0.14
 ads_fov = 60.0
 hip_spread_deg = 1.6
+hip_bloom_deg = 0.1
 ads_spread_deg = 0.3
 move_spread_deg = 0.8
 recoil_pattern = PackedVector2Array(0, 0.55, 0.16, 0.5, -0.2, 0.48, 0.3, 0.45, 0.4, 0.42, -0.1, 0.4, -0.44, 0.38, -0.5, 0.36, 0.1, 0.35, 0.48, 0.34, 0.4, 0.33, -0.2, 0.32, -0.48, 0.32, 0.34, 0.3)
@@ -45,3 +75,9 @@ ads_move_scale = 0.8
 swap_time = 0.3
 tracer_every = 3
 recoil_loop = 10
+kick_profile = SubResource("kick")
+carry = "light"
+loose_handle = true
+casing = "9mm"
+eject_point = Vector3(0.022, 0.021, -0.064)
+eject_way = Vector3(2.5, 1.9, -0.3)
