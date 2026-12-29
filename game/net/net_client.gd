@@ -14,6 +14,7 @@ const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const ContentPrint := preload("res://game/net/content_print.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
 const PENDING_LIMIT := 240
 ## 새 스냅샷이 이만큼(틱) 오지 않으면 화면이 낡은 것으로 센다(200ms, 자동 테스트).
 const STALE_AFTER := 12
@@ -35,7 +36,7 @@ var speedhack := false
 
 var _count_bytes := false
 var _print := ""
-var _session: Node
+var _session: SessionApi
 var _stats: Dictionary
 var _seq := 0
 ## 아직 서버 확인을 받지 못한 입력: [번호, 입력, 적용한 뒤의 예측 상태, 장비(Prediction.kit_of)].
@@ -52,7 +53,7 @@ var _low := Vector3.INF
 var _high := -Vector3.INF
 
 
-func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
+func _init(session: SessionApi, stats: Dictionary, count_bytes := false) -> void:
 	_count_bytes = count_bytes
 	_session = session
 	_stats = stats
@@ -110,7 +111,7 @@ func tick(local, view, delta: float) -> bool:
 	for step in 2 if speedhack else 1:
 		_send_input(local, view, delta)
 	while not _outgoing.is_empty() and int(_outgoing[0][0]) <= _tick:
-		_session.call("send_to", 1, &"_rpc_input", [_outgoing.pop_front()[1]])
+		_session.send_to(1, &"_rpc_input", [_outgoing.pop_front()[1]])
 	return fresh
 
 
@@ -145,8 +146,8 @@ func target_positions(own_team: int) -> Array:
 
 
 func _send_input(local, view, delta: float) -> void:
-	var cmd: InputCmd = _session.call("next_cmd", delta)
-	if view.is_frozen() or bool(_session.call("is_loading")):
+	var cmd := _session.next_cmd(delta)
+	if view.is_frozen() or _session.is_loading():
 		# 서버가 움직임을 막는 동안(카운트다운, 결과 화면)은 예측도 멈춘다.
 		cmd.move = Vector2.ZERO
 		cmd.buttons = InputCmd.READY if local.hud.wants_next else 0

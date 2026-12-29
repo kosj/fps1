@@ -5,14 +5,15 @@ const Authority := preload("res://game/net/authority.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
-const CustomRules := preload("res://game/match/custom_rules.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
 const HitEcho := preload("res://game/net/hit_echo.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
 const Participant := preload("res://game/net/participant.gd")
 const People := preload("res://tests/people.gd")
 
 
 class FakeSession:
-	extends Node
+	extends SessionApi
 	static var asked := 0
 
 	func peers() -> Dictionary[int, Participant]:
@@ -22,22 +23,21 @@ class FakeSession:
 
 ## 세션 대신: 참가자와 규칙을 갖고, 접속한 사람에게 보낸 것을 적어 둔다.
 class HurtSession:
-	extends Node
-	var stats := {"blast_hits": 0, "melee_hits": 0, "server_shots": 0, "server_hits": 0}
-	var custom := CustomRules.new()
+	extends SessionApi
+	var plain := MatchRules.new()
 	var everyone: Dictionary[int, Participant] = {}
 	var sent: Array = []
 
 	func peers() -> Dictionary[int, Participant]:
 		return everyone
 
-	func rules() -> HurtSession:
-		return self
+	func rules() -> MatchRules:
+		return plain
 
 	func tick_number() -> int:
 		return 100
 
-	func send_to(id: int, what: String, details: Array) -> void:
+	func send_to(id: int, what: StringName, details: Array) -> void:
 		sent.append([id, what, details])
 
 
@@ -226,7 +226,7 @@ func test_the_damage_mark_points_at_what_hurt_you() -> String:
 			combat.explode(1, blast_at, cause)
 		else:
 			combat.apply_damage(1, 2, 20.0, false, Vector3.UP, cause)
-		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == "_rpc_damaged")
+		var told := session.sent.filter(func(row: Array) -> bool: return row[1] == &"_rpc_damaged")
 		session.free()
 		if told.size() != 1 or int(told[0][0]) != 2:
 			return "%s: the victim was told %d times" % [cause, told.size()]

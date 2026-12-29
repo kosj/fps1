@@ -1,4 +1,4 @@
-extends Node
+extends "res://game/net/session_api.gd"
 ## 게임 한 판(팀 데스매치)을 진행한다. 실행 방식은 네 가지다.
 ## - LOCAL_MATCH: 서버 없이 봇과 대전한다(기본값). 서버와 같은 판정 코드를 한 프로세스에서 돌린다.
 ## - RANGE: 혼자 사격장에서 더미를 쏜다(--range).
@@ -10,10 +10,7 @@ extends Node
 ##
 ## 명령줄 인자는 game/core/launch_args.gd에 적어 두었다.
 
-enum Mode { RANGE, LOCAL_MATCH, SERVER, CLIENT }
-
 const Protocol := preload("res://game/net/net_protocol.gd")
-const InputCmd := preload("res://game/player/input_cmd.gd")
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const Authority := preload("res://game/net/authority.gd")
 const SessionCombat := preload("res://game/net/session_combat.gd")
@@ -31,8 +28,6 @@ const CallingCard := preload("res://game/core/calling_card.gd")
 const Names := preload("res://game/core/names.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const ScriptBot := preload("res://game/bots/script_bot.gd")
-const BotDirector := preload("res://game/bots/bot_director.gd")
-const MatchRules := preload("res://game/match/match_rules.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const CustomCode := preload("res://game/match/custom_code.gd")
 const Roster := preload("res://game/match/roster.gd")
@@ -45,12 +40,9 @@ const PerfLog := preload("res://game/core/perf_log.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const PauseMenu := preload("res://game/ui/pause_menu.gd")
 const PLAYER_SCENE := preload("res://game/player/player.tscn")
-const Participant := preload("res://game/net/participant.gd")
 const DEFAULT_MAP_NAME := "depot"
 const RANGE_MAP := "res://maps/graybox/graybox.tscn"
 const HISTORY_SIZE := 64
-## 봇의 번호는 여기서부터. 접속한 사람의 번호는 훨씬 크다.
-const BOT_ID := 1000
 const LOCAL_ID := 1
 ## 화면 글자를 다시 그리는 간격(틱). 체력처럼 눈에 띄는 칸이 바뀌면 기다리지 않는다.
 const HUD_INTERVAL := 6
@@ -67,46 +59,12 @@ const MatchView := preload("res://game/net/match_view.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const Vitals := preload("res://game/match/vitals.gd")
 const SpawnPicker := preload("res://game/match/spawn_picker.gd")
-const Killstreaks := preload("res://game/match/killstreaks.gd")
 
 ## 한 번이라도 경기에서 시작 화면으로 나왔는지. 화면을 다시 불러와도 남는다.
 static var _left_game := false
 
-var mode := Mode.LOCAL_MATCH
-var stats := {
-	"connected": false,
-	"connects": 0,
-	"grenades": 0,
-	"blast_hits": 0,
-	"flashed": 0,
-	"smokes": 0,
-	"melee_hits": 0,
-	"score_rows": 0,
-	"snapshots": 0,
-	"ticks": 0,
-	"stale_ticks": 0,
-	"corrections": 0,
-	"max_error": 0.0,
-	"shots": 0,
-	"hits": 0,
-	"kills": 0,
-	"remote_travel": 0.0,
-	"peak_players": 0,
-	"server_shots": 0,
-	"server_hits": 0,
-	"rejected_inputs": 0,
-	"total_kills": 0,
-	"matches_finished": 0,
-	"zone_captures": 0,
-	"tags_confirmed": 0,
-	"hill_time": 0,
-	"plants": 0,
-	"defuses": 0,
-}
 ## 판과 판 사이의 흐름(match_flow.gd). 점수와 봇의 수도 거기 있다.
 var flow: MatchFlow
-## 서버가 벅차서 줄인 봇의 수(net_server.gd).
-var fewer_bots := 0
 
 var _args := {}
 var _started := false
@@ -154,6 +112,7 @@ var _team_scores: Array:
 
 func _init() -> void:
 	flow = MatchFlow.new(self, _clock, _rules, _spawns)
+	_combat.flow = flow
 
 
 func _ready() -> void:
@@ -512,7 +471,7 @@ func next_cmd(delta: float) -> InputCmd:
 
 
 func _start_server(port: int) -> void:
-	_server = NetServer.new(self)
+	_server = NetServer.new(self, flow)
 	_server.smoke = _grenades.smoke
 	if _server.listen(port):
 		mode = Mode.SERVER

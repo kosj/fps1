@@ -12,6 +12,8 @@ const Effects := preload("res://game/fx/effects.gd")
 const FlashBlind := preload("res://game/fx/flash_blind.gd")
 const SoundTable := preload("res://game/audio/sound_table.gd")
 const Participant := preload("res://game/net/participant.gd")
+const MatchFlow := preload("res://game/net/match_flow.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
 
 const PIN_REACH := float(SoundTable.WORLD["pin"]["max"])
 ## 피해가 온 자리를 따로 주지 않으면(총, 근접) 쏜 사람의 자리로 본다.
@@ -22,8 +24,10 @@ var view_tick := 0.0
 var lag_comp := true
 ## 피해를 주는 때인지. 판이 끝나 결과가 나온 뒤에는 쏘고 던져도 아무도 다치지 않는다.
 var armed := true
+## 킬을 점수로 바꾸는 쪽. 세션이 넣어 준다.
+var flow: MatchFlow
 
-var _session: Node
+var _session: SessionApi
 var _grenades: Grenades
 ## 마지막으로 던진 것의 번호.
 var _thrown := 0
@@ -31,7 +35,7 @@ var _thrown := 0
 var _shot_hits := {}
 
 
-func _init(session: Node) -> void:
+func _init(session: SessionApi) -> void:
 	_session = session
 
 
@@ -56,7 +60,7 @@ func watch(grenades: Grenades) -> void:
 ## 점착 폭탄이 붙을 수 있는 사람: [[id, 발 위치, 낮은 자세인지, 팀], ...].
 func _standing() -> Array:
 	var found: Array = []
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	for id: int in peers:
 		var player = peers[id].player
 		if player.alive and peers[id].protected <= 0.0:
@@ -68,10 +72,10 @@ func _standing() -> Array:
 ## 되감는 양에는 상한을 두어, 지연이 큰 사용자가 한참 전 위치를 맞히지 못하게 한다.
 ## 피해는 모아 두었다가 이번 발의 탄이 모두 지나간 뒤(_on_shot_resolved) 한 번에 준다.
 func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	if not peers.has(shooter_id):
 		return
-	var stats: Dictionary = _session.stats
+	var stats := _session.stats
 	stats["server_shots"] += 1
 	var shooter = peers[shooter_id].player
 	var reach: float = shooter.weapon.data.max_range
@@ -79,7 +83,7 @@ func resolve_shot(origin: Vector3, direction: Vector3, shooter_id: int) -> void:
 	if not wall.is_empty():
 		reach = origin.distance_to(wall["position"])
 
-	var custom = _session.rules().custom
+	var custom := _session.rules().custom
 	var found := Authority.find_target(peers, shooter_id, origin, direction, reach, _rewind_tick(),
 		custom.friendly_fire())
 	var best_id: int = found[0]
@@ -136,7 +140,7 @@ func apply_damage(
 ) -> void:
 	if not armed:
 		return
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	var shooter_entry: Participant = peers[shooter_id]
 	var shooter = shooter_entry.player
 	var target_entry: Participant = peers[target_id]
@@ -174,7 +178,7 @@ func check_fall(id: int, entry: Participant) -> void:
 
 ## 폭발. 수류탄과 점착 폭탄, 공습은 피해를, 섬광탄은 눈부심을, 연막탄은 연기를 준다.
 func explode(owner_id: int, at: Vector3, kind: String) -> void:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	if not peers.has(owner_id):
 		return
 	if kind == "smoke":
@@ -182,7 +186,7 @@ func explode(owner_id: int, at: Vector3, kind: String) -> void:
 		_grenades.add_smoke(at)
 		_session.tell_all(&"_rpc_smoke", [[[at, 0.0]]])
 		return
-	var friendly: bool = _session.rules().custom.friendly_fire()
+	var friendly := _session.rules().custom.friendly_fire()
 	if kind == "flash":
 		for hit: Array in Authority.flash_hits(peers, owner_id, at):
 			_session.stats["flashed"] += 1
@@ -208,7 +212,7 @@ func _on_killed(
 	peers: Dictionary[int, Participant], shooter_id: int, target_id: int, headshot: bool,
 	cause: String
 ) -> void:
-	var rules = _session.rules()
+	var rules := _session.rules()
 	var shooter_entry: Participant = peers[shooter_id]
 	var target_entry: Participant = peers[target_id]
 	var target = target_entry.player
@@ -222,7 +226,7 @@ func _on_killed(
 	if earned:
 		shooter_entry.last_kill = target_entry.death
 		shooter_entry.kills += 1
-		_session.flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
+		flow.score_kill(shooter_entry, target_entry, target.global_position, cause)
 		_reward(shooter_entry, rules.custom)
 	_session.stats["total_kills"] += 1
 	_session.streaks().on_kill(shooter_entry if earned else null, target_entry)
@@ -259,7 +263,7 @@ func _on_grenade_thrown(
 ) -> void:
 	_session.stats["grenades"] += 1
 	_thrown += 1
-	var team: int = _session.peers()[id].team
+	var team := _session.peers()[id].team
 	var item := [id, origin, direction, kind, cooked, team, _thrown]
 	_grenades.callv("throw", item)
 	_session.tell_all(&"_rpc_grenade", [item])
@@ -267,7 +271,7 @@ func _on_grenade_thrown(
 
 ## 핀을 뽑는 소리는 들릴 만큼 가까운 사람에게만 알린다(벽 뒤의 먼 적을 알려 주지 않는다).
 func _on_pin_pulled(id: int) -> void:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	var at: Vector3 = peers[id].player.global_position
 	for other: int in peers:
 		if other != id and peers[other].kind == "peer" \
@@ -276,7 +280,7 @@ func _on_pin_pulled(id: int) -> void:
 
 
 func _on_melee(origin: Vector3, direction: Vector3, id: int) -> void:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	if not peers.has(id):
 		return
 	var hit := Authority.melee_target(peers, id, origin, direction,

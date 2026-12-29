@@ -6,11 +6,14 @@ extends RefCounted
 const Authority := preload("res://game/net/authority.gd")
 const BotLoadout := preload("res://game/bots/bot_loadout.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
+const MatchRules := preload("res://game/match/match_rules.gd")
 const NextMatch := preload("res://game/net/next_match.gd")
 const Roster := preload("res://game/match/roster.gd")
 const RulesProposal := preload("res://game/match/rules_proposal.gd")
 const ServerDoor := preload("res://game/net/server_door.gd")
+const SpawnPicker := preload("res://game/match/spawn_picker.gd")
 const Participant := preload("res://game/net/participant.gd")
+const SessionApi := preload("res://game/net/session_api.gd")
 
 ## 실행 인자(--seed, --match-seconds, --no-countdown, --no-overtime). 세션이 읽은 것을 함께 쓴다.
 var args := {}
@@ -23,17 +26,19 @@ var bots := 0
 ## 다음 판의 투표와 제안.
 var next: NextMatch
 
-var _session: Node
+var _session: SessionApi
 var _clock: MatchClock
-var _rules: RefCounted
-var _spawns: RefCounted
+var _rules: MatchRules
+var _spawns: SpawnPicker
 ## 봇에게 총을 나눠 주는 쪽(봇이 있을 때만).
 var _guns: BotLoadout
 ## 이번 판을 점수와 상관없이 끝낼지.
 var _cut := false
 
 
-func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCounted) -> void:
+func _init(
+	session: SessionApi, clock: MatchClock, rules: MatchRules, spawns: SpawnPicker
+) -> void:
 	_session = session
 	_clock = clock
 	_rules = rules
@@ -47,7 +52,7 @@ func _init(session: Node, clock: MatchClock, rules: RefCounted, spawns: RefCount
 ## 판을 시작하며 봇을 count명 넣는다.
 func add_bots(count: int) -> void:
 	bots = count
-	next.alone = _session.mode == _session.Mode.LOCAL_MATCH
+	next.alone = _session.mode == SessionApi.Mode.LOCAL_MATCH
 	for index in count:
 		_add_bot(index)
 	_hand_out_guns(true)
@@ -56,8 +61,8 @@ func add_bots(count: int) -> void:
 
 
 func _add_bot(index: int) -> void:
-	var id: int = _session.BOT_ID + index
-	var entry: Participant = _session.add_participant(id, "bot")
+	var id := SessionApi.BOT_ID + index
+	var entry := _session.add_participant(id, "bot")
 	_session.director().add_bot(id, entry, (id + int(args.get("seed", "0"))) * 7919,
 		_level_of(index, entry))
 
@@ -79,7 +84,7 @@ func _level_of(index: int, entry: Participant) -> String:
 func fill_with_bots(coming := 0) -> void:
 	_seat_bots(coming)
 	_hand_out_guns(false)
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	for id: int in Roster.even_out(_rules, peers, false):
 		peers[id].player.alive = false
 		peers[id].respawn = 0.0
@@ -90,7 +95,7 @@ func fill_with_bots(coming := 0) -> void:
 func _seat_bots(coming := 0) -> void:
 	if _rules.custom.custom and not next.special:
 		return
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	var here := peers.keys().filter(
 		func(id: int) -> bool: return peers[id].kind == "bot").size()
 	# 서버가 벅차면 net_server.gd가 봇을 줄여 둔다(fewer_bots).
@@ -100,7 +105,7 @@ func _seat_bots(coming := 0) -> void:
 		_session.remove_participant(Roster.bot_to_leave(peers))
 	for missing in wanted - here:
 		var index := 0
-		while peers.has(_session.BOT_ID + index):
+		while peers.has(SessionApi.BOT_ID + index):
 			index += 1
 		_add_bot(index)
 
@@ -123,7 +128,7 @@ func cut_short() -> void:
 
 ## 판의 한 틱: 점수, 끝났는지, 비겼는지. ready면 결과 화면을 건너뛴다. 다음 판을 시작할 때면 true.
 func tick(delta: float, ready: bool) -> bool:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	if _clock.is_over() and (ready or ServerDoor.everyone_ready(peers)):
 		_clock.skip()
 	if _clock.scoring():
@@ -148,12 +153,12 @@ func tick(delta: float, ready: bool) -> bool:
 
 ## 맵과 규칙을 바꾼 뒤: 방식과 팀을 정하고 모두를 새 판에 세운다. changed는 세부 규칙이 바뀌었는지.
 func open_match(map: Node, game_mode: String, changed: bool) -> void:
-	var peers: Dictionary[int, Participant] = _session.peers()
+	var peers := _session.peers()
 	scores = [0, 0]
 	_rules.next_match(map, game_mode)
 	# 팀을 먼저 나눈다: 개인전에서 온 사람의 팀 번호로는 봇이 들어갈 쪽을 고를 수 없다.
 	Roster.regroup(
-		_rules, peers, _session.BOT_ID, next.alone and _rules.custom.custom, changed)
+		_rules, peers, SessionApi.BOT_ID, next.alone and _rules.custom.custom, changed)
 	_seat_bots()
 	Roster.even_out(_rules, peers, true)
 	_hand_out_guns(true)
@@ -161,7 +166,7 @@ func open_match(map: Node, game_mode: String, changed: bool) -> void:
 	if changed:
 		for id: int in peers:
 			if peers[id].bot != null:
-				peers[id].bot.set_difficulty(_level_of(id - _session.BOT_ID, peers[id]))
+				peers[id].bot.set_difficulty(_level_of(id - SessionApi.BOT_ID, peers[id]))
 	start_clock()
 	# 지난 판의 자리는 스폰을 고를 때 세지 않는다.
 	_spawns.reset()
