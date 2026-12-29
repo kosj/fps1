@@ -274,7 +274,9 @@ func _watch_body(delta: float) -> void:
 ## 내가 내는 신음과 비명. 남의 것보다 작다.
 func _cry(line: String) -> void:
 	var body := get_parent() as Node3D
-	if body != null and _mouth.allows(0, line, Time.get_ticks_msec() * 0.001, randf()):
+	if not Mixer.audible() or body == null:
+		return
+	if _mouth.allows(0, line, Time.get_ticks_msec() * 0.001, randf()):
 		WorldSound.speak(self, OWN_VOICE, line, "own_cry", body.global_position + Vector3.UP * 1.55)
 
 
