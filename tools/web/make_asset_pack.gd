@@ -1,7 +1,8 @@
 extends SceneTree
 ## 웹 빌드의 에셋 팩을 만든다: game/과 maps/ 아래의 가져온(import) 텍스처·모델·소리·글꼴을 나눠 담는다.
-## - heavy: 캐릭터, 팔, 처음 드는 총. 어느 경기에나 필요하고 거의 바뀌지 않는다. 시작할 때 받는다.
-## - light: 효과음, UI(글꼴, 아이콘, 맵 사진). 기능을 넣을 때 자주 바뀐다. 시작할 때 받는다.
+## - heavy: 캐릭터, 팔, 처음 드는 총. 어느 경기에나 필요하고 거의 바뀌지 않는다. 메뉴에는 필요 없어 맵과 함께
+##   받는다: 맵마다의 목록 맨 앞에 넣는다.
+## - light: 효과음, 짧은 음악, UI(글꼴, 아이콘, 맵 사진). 기능을 넣을 때 자주 바뀐다. 시작할 때 받는다.
 ## - map_*: 맵의 하늘과 재질, 배경 소리. 맵을 고를 때 받는다. 여러 맵이 함께 쓰는 재질은 "같은 맵들이 쓰는
 ##   것"끼리 묶어, 한 번 받은 것을 다른 맵에서 다시 받지 않는다. 어떤 맵이 무엇을 쓰는지는 맵을 실제로 지어서
 ##   안다.
@@ -27,12 +28,12 @@ const ContentPrint := preload("res://game/net/content_print.gd")
 const ROOTS := ["res://game", "res://maps"]
 const EXTENSIONS := ["jpg", "png", "glb", "ogg", "wav", "ttf"]
 ## 가벼운 팩에 넣는 폴더.
-const LIGHT_ROOTS := ["res://game/audio/sfx", "res://game/ui"]
+const LIGHT_ROOTS := ["res://game/audio/sfx", "res://game/audio/music", "res://game/ui"]
 ## 이렇게 시작하는 것 가운데 맵이 쓰는 것만 맵 팩으로 간다. 아무 맵도 쓰지 않으면 위의 두 팩에 남는다.
 const MAP_ROOTS := ["res://maps/", "res://game/audio/sfx/ambience_"]
 const VOICE_ROOT := "res://game/audio/voice/"
 const GUN_ROOT := "res://game/weapons/models/"
-## 긴 음악(menu_music.gd와 announcer.gd가 있을 때만 튼다). 판이 끝날 때의 짧은 음악은 heavy에 남는다.
+## 긴 음악(menu_music.gd와 announcer.gd가 있을 때만 튼다). 판이 끝날 때의 짧은 음악은 light에 있다.
 const MUSIC := ["res://game/audio/music/menu_loop.ogg", "res://game/audio/music/tension.ogg"]
 ## 늦게 받는 차례. 이 뒤에 총이 이름순으로 온다(눈앞에 필요한 총은 앞지른다).
 const LATER := ["music", "voice"]
@@ -60,7 +61,7 @@ func _initialize() -> void:
 	var manifest := {"packs": {}, "maps": {}, "later": later_packs(groups.keys()),
 		"print": ContentPrint.of(ContentPrint.contents())}
 	for map_name: String in Catalog.names():
-		manifest["maps"][map_name] = []
+		manifest["maps"][map_name] = ["heavy"]
 	for pack: String in groups:
 		var file := args[0].path_join(pack + ".pck")
 		var hash_text := _pack(groups[pack], file, AssetPack.uid_list(pack))
@@ -79,6 +80,8 @@ func _initialize() -> void:
 
 
 static func is_light(source: String) -> bool:
+	if source in MUSIC:
+		return false
 	for root_dir: String in LIGHT_ROOTS:
 		if source.begins_with(root_dir + "/"):
 			return true

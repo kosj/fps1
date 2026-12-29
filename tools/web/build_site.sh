@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 웹 빌드 전체: Web 프리셋 내보내기(코드와 장면) → 에셋 팩(시작용 둘과 맵별) → GitHub Pages 모양으로 배치.
+# 웹 빌드 전체: Web 프리셋 내보내기(코드와 장면) → 에셋 팩(시작용, 경기용, 맵별, 나머지) → GitHub Pages 모양으로 배치.
 #
 #   GODOT=godot tools/web/build_site.sh [출력 폴더=build/site] [버전=local] [이전 사이트 폴더]
 #

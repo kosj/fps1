@@ -320,13 +320,11 @@ jobs:
 
   # 크롬이 아닌 브라우저 엔진: 경기가 시작되고, 오류가 없고, 그림이 나오고, 소리가 필터를 거쳐 스피커까지 가는지.
   # 크롬도 같은 검사를 돌린다. 이 기계에서 WebGL2를 못 켜는 엔진은 SKIP으로 적힌다(tests/web/engine_check.mjs).
-  # Firefox와 WebKit은 아직 러너에서 도는 것을 본 적이 없어, 실패해도 빨갛게 보일 뿐 배포를 막지 않는다. 한 번
-  # 통과한 것을 보면 continue-on-error 줄을 지운다.
+  # 셋 가운데 하나라도 실패하면 배포하지 않는다. 멈추면 10분 뒤에 끝난다.
   engines:
     needs: build
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.engine != 'chromium' }}
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
