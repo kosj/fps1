@@ -24,10 +24,10 @@ const NUMBER_WIDTH := 24.0
 const PING_AT := 9
 const BADGE_AT := 10
 const LEVEL_WIDTH := 20.0
+## 이름 칸이 이보다 좁으면 칭호를 적지 않는다(가장 긴 칭호가 잘린다).
+const TITLE_WIDTH := 116.0
 
 var compact := false
-## 이름 밑에 칭호를 적는다.
-var titled := true
 ## 개인전: 팀을 나누지 않고 순위대로 왼쪽부터 두 줄에 나눠 싣는다.
 var solo := false
 ## 경기 점수 [내 팀, 적]. 비어 있으면 머리글에 수를 쓰지 않는다. 사람 점수의 합이 아니라 승패를 정한 수다
@@ -39,6 +39,7 @@ var room := 700.0
 var _box: BoxContainer
 var _columns: Array = []
 var _hash := 0
+var _titled := true
 var _style: StyleBoxFlat
 
 
@@ -80,6 +81,11 @@ func set_lines(lines: Array, own_team: int, objective := "") -> void:
 		return _score(a) > _score(b) or (_score(a) == _score(b) and int(a[2]) > int(b[2])))
 	var width := _arrange((0.0 if objective.is_empty() else room_for)
 		+ (PING_WIDTH + 5.0 if pings else 0.0))
+	# 줄의 여백, 레벨, 로봇 표시와 그 사이.
+	var taken := LEVEL_WIDTH + UiStyle.SIZE_XS + 30.0
+	for cell: float in widths:
+		taken += cell + 5.0
+	_titled = not compact and width - taken >= TITLE_WIDTH
 	var half := ceili(ranked.size() / 2.0)
 	for side in 2:
 		var team := own_team if side == 0 else 1 - own_team
@@ -122,7 +128,7 @@ func _add_badge(row: HBoxContainer, badge: Dictionary) -> void:
 	var name_label := row.get_child(0)
 	row.add_child(level)
 	row.move_child(level, 0)
-	if compact or not titled or str(badge["title"]).is_empty():
+	if not _titled or str(badge["title"]).is_empty():
 		return
 	var who := UiStyle.column(-4)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL

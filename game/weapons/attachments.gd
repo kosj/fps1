@@ -41,7 +41,7 @@ const NOTES := {
 	"COMPENSATOR": "A third less climb  ·  a little more side kick, slower aimed steps",
 	"STANDARD": "Fast reload",
 	"EXTENDED": "A third more ammo  ·  slower reload and aim",
-	"P-9": "12 rounds, the fastest swap",
+	"P-9": "12 rounds, fastest swap",
 	"RV-6": "Two hits up close  ·  six rounds, slower swap, hard kick",
 	"FIXED STOCK": "Nothing gained, nothing lost",
 	"HEAVY STOCK": "Steadier: a fifth less kick  ·  slow to fire after a sprint, slower aimed steps",

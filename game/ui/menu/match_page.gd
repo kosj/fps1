@@ -37,8 +37,6 @@ func _init(canvas: Vector2, room: float, info: Dictionary, read: Callable) -> vo
 	_board = Scoreboard.new()
 	_board.compact = short
 	_board.room = room - 16.0
-	# 세워 든 휴대폰에서는 핑까지 넣으면 이름 칸이 좁아 칭호가 잘린다.
-	_board.titled = room > 500.0
 	column.add_child(_board)
 	_voices = HFlowContainer.new()
 	_voices.add_theme_constant_override("h_separation", 8)

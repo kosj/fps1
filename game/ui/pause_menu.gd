@@ -338,7 +338,7 @@ func _build_pause() -> void:
 	_room = _canvas.x - float(margin.get_theme_constant("margin_left")
 		+ margin.get_theme_constant("margin_right")) - (48.0 if wide else 24.0)
 	if not tall:
-		_room -= side + (28.0 if wide else 12.0)
+		_room -= side + 16.0 + (28.0 if wide else 12.0)
 	show_tab(_tab)
 
 
