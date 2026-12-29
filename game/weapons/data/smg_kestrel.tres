@@ -32,6 +32,7 @@ reload_time = 1.6
 ads_time = 0.14
 ads_fov = 60.0
 hip_spread_deg = 1.6
+hip_bloom_deg = 0.1
 ads_spread_deg = 0.3
 move_spread_deg = 0.8
 recoil_pattern = PackedVector2Array(0, 0.55, 0.16, 0.5, -0.2, 0.48, 0.3, 0.45, 0.4, 0.42, -0.1, 0.4, -0.44, 0.38, -0.5, 0.36, 0.1, 0.35, 0.48, 0.34, 0.4, 0.33, -0.2, 0.32, -0.48, 0.32, 0.34, 0.3)

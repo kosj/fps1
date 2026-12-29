@@ -111,6 +111,8 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 @export var ads_spread_deg := 0.15
 ## 최고 속도로 이동할 때 지향 사격에 더해지는 퍼짐.
 @export var move_spread_deg := 1.5
+## 지향 사격으로 이어 쏠 때 한 발마다 더 퍼지는 각도(BLOOM_SHOTS발까지 쌓인다). 끊어 쏘면 돌아온다.
+@export var hip_bloom_deg := 0.0
 ## 공중에 떠 있을 때 더해지는 퍼짐. 정조준 중에도 AIR_ADS_SHARE만큼 더해진다.
 @export var air_spread_deg := 3.0
 

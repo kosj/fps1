@@ -133,12 +133,14 @@ func is_switching() -> bool:
 	return _switch_left > 0.0
 
 
-## 지금 쏘면 조준점에서 벗어날 수 있는 각도(도). 뛰어오르면 크게 벌어지고, 앉으면 조금 준다.
+## 지금 쏘면 조준점에서 벗어날 수 있는 각도(도). 뛰어오르면 크게 벌어지고, 지향 사격은 이어 쏠수록 벌어지며,
+## 앉으면 조금 준다.
 func current_spread_deg() -> float:
 	if data == null:
 		return 0.0
 	var speed_ratio := clampf(_player.horizontal_speed() / 7.5, 0.0, 1.0)
 	var hip := data.hip_spread_deg + data.move_spread_deg * speed_ratio
+	hip += data.hip_bloom_deg * state.bloom()
 	if _player.is_low():
 		hip *= CROUCH_STEADY
 	var spread := lerpf(hip, data.ads_spread_deg, aim_blend)
@@ -299,6 +301,7 @@ func _reload() -> void:
 func _fire(cmd: InputCmd) -> void:
 	if state.phase == WeaponState.Phase.RELOADING:
 		reload_stopped.emit()
+	var loose := current_spread_deg()
 	state.try_fire()
 	if ammo_rule == "bottomless":
 		state.ammo += 1
@@ -309,7 +312,7 @@ func _fire(cmd: InputCmd) -> void:
 
 	_shot_token += 1
 	state.reseed(spread_seed * 31 + (cmd.seq * 4 + slot if cmd.seq > 0 else -_shot_token))
-	var spread := state.roll_spread(current_spread_deg())
+	var spread := state.roll_spread(loose)
 	var view := Basis.from_euler(Vector3(cmd.pitch, cmd.yaw, 0.0))
 	var aim := (-view.z).rotated(view.y, spread.x).rotated(view.x, spread.y).normalized()
 	var origin: Vector3 = _player.eye_position()

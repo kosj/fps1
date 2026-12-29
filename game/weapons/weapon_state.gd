@@ -6,6 +6,9 @@ enum Phase { READY, RELOADING }
 
 const WeaponData := preload("res://game/weapons/weapon_data.gd")
 const ReloadTrack := preload("res://game/weapons/reload_track.gd")
+## 지향 사격의 퍼짐이 쌓이는 발수와, 다음 발을 쏠 때까지 그대로 남는 시간(연사 간격의 몇 배).
+const BLOOM_SHOTS := 6.0
+const BLOOM_KEPT := 1.5
 
 var data: WeaponData
 var ammo := 0
@@ -98,6 +101,13 @@ func cancel_reload() -> void:
 	if phase == Phase.RELOADING:
 		phase = Phase.READY
 		reload_left = 0.0
+
+
+## 이어 쏜 만큼 벌어진 정도(0~BLOOM_SHOTS). 쏘기를 멈추면 반동 순서가 처음으로 돌아올 때까지 고르게 준다.
+func bloom() -> float:
+	var rest := maxf(data.recoil_reset_time - data.fire_interval * BLOOM_KEPT, 0.01)
+	var kept := clampf((data.recoil_reset_time - since_last_shot) / rest, 0.0, 1.0)
+	return minf(shot_index, BLOOM_SHOTS) * kept
 
 
 ## 이번 발의 퍼짐에 쓸 난수. 서버와 클라이언트가 같은 값(입력 번호)을 주면 같은 자리에 박힌다.

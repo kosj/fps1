@@ -3,7 +3,7 @@ extends RefCounted
 ## - 조준경: 가늠자(기본) / 레드 닷 / 홀로그래픽. 조준점이 깔끔하고 살짝 더 당겨 보이지만
 ##   정조준이 조금 느려진다. 저격총은 붙박이 조준경이라 고를 수 없다.
 ## - 총구: 없음 / 소음기(쏴도 적 미니맵에 안 뜨고 소리가 작다. 사거리가 줄고 정조준이 느려진다) /
-##   보정기(위로 튀는 반동이 준다. 좌우로는 훨씬 더 튀고, 앞이 무거워 정조준과 겨눈 채 걷기가 느려진다).
+##   보정기(위로 튀는 반동이 준다. 좌우로는 조금 더 튀고, 앞이 무거워 겨눈 채 걷기가 느려진다).
 ## - 탄창: 기본 / 확장(탄이 1/3 많다. 재장전과 정조준이 느려진다).
 ## - 개머리판: 기본 / 무거운 것(반동과 저격총의 흔들림이 준다. 달리다 쏘기와 겨눈 채 걷기가 느려진다) /
 ##   가벼운 것(달리다 바로 쏘고 겨눈 채 빨리 걷는다. 반동이 세지고 지향 사격이 퍼진다).
@@ -38,7 +38,7 @@ const NOTES := {
 	"HOLOGRAPHIC": "Ring reticle, more zoom  ·  slower aim",
 	"NONE": "Loud, shows you on the enemy minimap",
 	"SUPPRESSOR": "Off the enemy minimap, quiet  ·  a quarter less range, slower aim",
-	"COMPENSATOR": "A quarter less climb  ·  much more side kick, slower aim and aimed steps",
+	"COMPENSATOR": "A third less climb  ·  a little more side kick, slower aimed steps",
 	"STANDARD": "Fast reload",
 	"EXTENDED": "A third more ammo  ·  slower reload and aim",
 	"P-9": "12 rounds, the fastest swap",
@@ -74,9 +74,9 @@ const OPTIC_ADS_COST := [0.0, 0.16, 0.22]
 const OPTIC_ZOOM := [1.0, 0.95, 0.9]
 ## 소음기: 피해가 줄기 시작하는 거리와 최소 피해 거리에 곱한다.
 const SUPPRESSOR_RANGE := 0.75
-const MUZZLE_ADS_COST := [0.0, 0.18, 0.12]
+const MUZZLE_ADS_COST := [0.0, 0.18, 0.04]
 ## 보정기: 반동 패턴의 좌우와 상승에 곱하고, 정조준한 채 걷는 속도에 곱한다.
-const COMPENSATOR_RECOIL := Vector2(1.4, 0.75)
+const COMPENSATOR_RECOIL := Vector2(1.15, 0.65)
 const COMPENSATOR_ADS_MOVE := 0.88
 ## 확장 탄창: 탄 수 × 4/3(반올림), 재장전 시간에 곱하고, 정조준 시간을 이 비율만큼 늘린다.
 const EXTENDED_RATIO := 4.0 / 3.0
@@ -218,7 +218,8 @@ static func _fit_stock(made: Resource, stock: int) -> void:
 	_scale_recoil(made, Vector2.ONE * float(STOCK_RECOIL[stock]))
 	for change: Array in [
 		["sprint_out", STOCK_SPRINT], ["ads_move_scale", STOCK_ADS_MOVE],
-		["hip_spread_deg", STOCK_HIP], ["pellet_spread_deg", STOCK_PELLETS], ["sway_deg", STOCK_SWAY],
+		["hip_spread_deg", STOCK_HIP],
+		["hip_bloom_deg", STOCK_HIP], ["pellet_spread_deg", STOCK_PELLETS], ["sway_deg", STOCK_SWAY],
 	]:
 		made.set(change[0], float(made.get(change[0])) * float(change[1][stock]))
 

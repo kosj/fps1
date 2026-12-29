@@ -33,6 +33,29 @@ func test_sustained_fire_rate_matches_interval() -> String:
 	return ""
 
 
+## 이어 쏘면 지향 사격이 벌어지다 멈추고, 쏘기를 멈추면 반동 순서가 돌아올 때까지 고르게 준다.
+func test_hip_fire_blooms_and_settles() -> String:
+	var state := WeaponState.new(_rifle())
+	if state.bloom() != 0.0:
+		return "the first shot should not be loose"
+	var widest := 0.0
+	for tick in 60:
+		state.update(TICK)
+		state.try_fire()
+		if state.bloom() < widest:
+			return "holding the trigger should never tighten the spread (tick %d)" % tick
+		widest = state.bloom()
+	if widest != WeaponState.BLOOM_SHOTS:
+		return "a long burst should reach the cap, got %.1f" % widest
+	var last := widest
+	for tick in 60:
+		state.update(TICK)
+		if state.bloom() > last or last - state.bloom() > 1.0:
+			return "the spread should settle evenly, went from %.2f to %.2f" % [last, state.bloom()]
+		last = state.bloom()
+	return "" if last == 0.0 else "the spread never settled"
+
+
 func test_cannot_fire_when_empty() -> String:
 	var data := _rifle()
 	data.magazine_size = 1
