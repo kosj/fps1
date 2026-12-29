@@ -82,7 +82,9 @@ func setup(map_name: String, heading: String) -> void:
 	margin.add_child(column)
 	_heading = UiStyle.caption(heading, UiStyle.ACCENT, UiStyle.SIZE_S if short else UiStyle.SIZE_L)
 	column.add_child(_heading)
-	_title = UiStyle.label(Catalog.title_of(map_name).to_upper(), 48 if short or narrow else 84,
+	# 맵을 아직 모르면(접속하기 전, 사격장) 이름 대신 알린다.
+	var title := Catalog.title_of(map_name).to_upper() if map_name != "" else "GEARING UP"
+	_title = UiStyle.label(title, 48 if short or narrow else 84,
 		Color.WHITE, UiStyle.display_font())
 	column.add_child(_title)
 	_tip = MenuKit.note(_pick_tip(), UiStyle.TEXT, UiStyle.SIZE_S if short else UiStyle.SIZE_M)

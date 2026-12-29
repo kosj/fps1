@@ -221,6 +221,10 @@ jobs:
       - name: Play the web build in a phone browser before publishing
         run: tests/web/check_build.sh build/site build/web-check
 
+      # 초대 링크: 메뉴에서 맵을 받은 적이 없는 채로 서버에 바로 접속한다.
+      - name: Join a server straight from a link before publishing
+        run: GODOT="$HOME/godot/godot" tests/web/direct_check.sh build/site build/web-check/direct
+
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true

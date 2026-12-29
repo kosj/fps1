@@ -12,6 +12,9 @@ extends Node
 const OldSave := preload("res://game/core/old_save.gd")
 const GunModels := preload("res://game/weapons/gun_models.gd")
 const BOOT := ["light"]
+## 맵 이름 대신 넘기면 병사와 처음 드는 총만 기다린다: 접속해서 맵을 듣기 전에도, 사격장에서도 몸과 총이 있어야 한다.
+const CREW := ""
+const CREW_PACKS := ["heavy"]
 ## 늦게 받는 팩을 살피는 간격(초).
 const POLL := 0.25
 ## 받기에 실패하면 이만큼 쉬고 다시 받는다(초).
@@ -38,8 +41,9 @@ func _init() -> void:
 		mounted = _mount(pack) and mounted
 	var listed: Variant = JSON.parse_string(
 		str(JavaScriptBridge.eval("JSON.stringify(window.fps1 ? fps1.maps : {})", true)))
-	if listed is Dictionary:
+	if listed is Dictionary and not listed.is_empty():
 		_maps = listed
+		_maps[CREW] = CREW_PACKS
 
 
 ## 늦게 받을 것이 남아 있는 동안만 돈다(웹에서만).
@@ -120,7 +124,7 @@ static func fetch_map(tree: SceneTree, map_name: String) -> bool:
 		if _missing(map_name).is_empty():
 			return true
 		await tree.create_timer(RETRY).timeout
-	push_error("could not download the map %s" % map_name)
+	push_error("could not download the map '%s'" % map_name)
 	return false
 
 

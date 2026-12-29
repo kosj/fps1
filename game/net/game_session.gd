@@ -221,6 +221,14 @@ func _wait_for_map(map_name: String, heading: String) -> bool:
 	return arrived
 
 
+## 맵을 받은 적이 없는 웹에서는 병사와 총 모델도 아직 없다. 몸을 만들기 전에 그것부터 받는다.
+func _wait_for_crew(heading: String) -> bool:
+	if AssetPack.has_map(AssetPack.CREW):
+		return true
+	_wanted_map = AssetPack.CREW
+	return await _wait_for_map(AssetPack.CREW, heading)
+
+
 func is_loading() -> bool:
 	return _loading != null
 
@@ -277,12 +285,15 @@ func _start_from_args() -> void:
 		_start_server(int(_args.get("port", str(Protocol.DEFAULT_PORT))))
 		flow.add_bots(bots)
 	elif _args.has("connect"):
+		if not await _wait_for_crew("ONLINE"):
+			return
 		_start_client(str(_args["connect"]))
 		# 주소창의 ?connect= 링크로 바로 들어온 사람도 일시 정지 화면을 쓸 수 있어야 한다.
 		if DisplayServer.get_name() != "headless":
 			_add_pause_menu()
 	elif _args.has("range"):
-		_start_range()
+		if await _wait_for_crew("SHOOTING RANGE"):
+			_start_range()
 	else:
 		mode = Mode.LOCAL_MATCH
 		if not _args.has("spectate"):
@@ -299,8 +310,12 @@ func _on_start_requested(kind: String, options: Dictionary) -> void:
 	_started = true
 	match kind:
 		"join":
+			if not await _wait_for_crew("ONLINE"):
+				return
 			_start_client(str(options["address"]))
 		"range":
+			if not await _wait_for_crew("SHOOTING RANGE"):
+				return
 			_load_map(RANGE_MAP)
 			_start_range()
 		"custom":
