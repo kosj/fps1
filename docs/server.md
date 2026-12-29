@@ -20,6 +20,7 @@ Region을 **Singapore** 로 고른다.
 
 - 링크로: `https://kosj.github.io/fps1/?connect=wss://fps1-server-xxxx.onrender.com`
   이 링크를 친구에게 보내면 메뉴 없이 바로 서버에 들어온다.
+- 공용 서버로는 `https://kosj.github.io/fps1/?join` 이면 된다(게임의 INVITE FRIENDS가 보내는 링크).
 - 메뉴에서: ONLINE의 **OTHER SERVER**를 눌러 주소 칸에 `wss://fps1-server-xxxx.onrender.com` 을 넣고 **CONNECT**.
 
 ## 설정
@@ -49,6 +50,27 @@ Render의 서비스 → **Environment** 에서 바꾼다. 바꾸면 서버가 �
 PROPOSE에서 규칙을 고르거나 코드를 붙여 넣고 START를 누르면 지금 판이 끝나고 바로 그 규칙으로 새 판이 된다.
 투표도 기다림도 없고, 다른 규칙을 고를 때까지 이어진다. 주인이 나가면 그다음에 들어온 사람이 주인이 된다.
 주소를 아는지 말고는 막는 것이 없다: 비밀번호는 없고, 서버 하나가 방 하나다.
+
+### A private room for friends
+
+(게임의 WITH FRIENDS? 단추가 여는 영어 안내. 위의 내용과 같게 둔다.)
+
+The menu cannot open a private room, because one free server runs one match for everybody. Run a second
+server for your group instead. It is free and takes about ten minutes.
+
+1. Fork `kosj/fps1` on GitHub.
+2. Make a free account at https://render.com and sign in with GitHub.
+3. Press **New → Web Service** and pick the repository. Set Runtime to **Docker** and Instance Type to **Free**.
+4. Under **Environment**, add `ROOM` = `1`. Add `BOTS` = `0` if you want people only.
+5. When the log says `server listening on port 10000`, copy the address at the top of the page, for example
+   `https://my-room.onrender.com`.
+6. Send your friends this link, with your own address in it:
+   `https://kosj.github.io/fps1/?connect=wss://my-room.onrender.com`
+
+Whoever comes in first is the host. The host pauses, opens **PROPOSE**, picks the rules and presses START, and the
+new match begins at once. There is no password: anyone with the link can join. The server sleeps after 15 minutes
+without players and takes up to a minute to wake up. When the public game is updated, press **Manual Deploy** on
+Render, or the room turns people away as out of date.
 
 ## 서버가 지키는 것
 

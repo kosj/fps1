@@ -113,6 +113,10 @@ func _seat_bots(coming := 0) -> void:
 # ---------------------------------------------------------------- 판
 
 
+func clock() -> MatchClock:
+	return _clock
+
+
 ## 새 판의 시계. 생존은 첫 물결 전의 쉬는 시간이 있어 카운트다운이 없다.
 func start_clock() -> void:
 	_cut = false

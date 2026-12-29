@@ -22,6 +22,8 @@ const Sight := preload("res://game/net/sight.gd")
 const Participant := preload("res://game/net/participant.gd")
 const MatchFlow := preload("res://game/net/match_flow.gd")
 const SessionApi := preload("res://game/net/session_api.gd")
+const ServerFacts := preload("res://game/net/server_facts.gd")
+const StatusDesk := preload("res://game/net/status_desk.gd")
 ## 돌려보내는 이유가 먼저 닿도록 이만큼 기다렸다 끊는다(초).
 const FAREWELL := 30.0
 const PUMP_ORDER := 100
@@ -78,6 +80,7 @@ func listen(port: int) -> bool:
 	_load.peers = _session.peers()
 	_load.bots_should_change.connect(_change_bots)
 	_session.add_child(_load)
+	_open_desk(multiplayer)
 	# 화면이 없으니 프레임은 틱만큼만 돌린다. 받은 입력은 틱 바로 앞에서 읽고, 보낸 것은 틱 바로 뒤에 내보낸다.
 	Engine.max_fps = Protocol.TICK_RATE
 	_session.get_tree().multiplayer_poll = false
@@ -87,6 +90,23 @@ func listen(port: int) -> bool:
 		_session.add_child(pump)
 	print("server listening on port %d (content %s)" % [port, _print])
 	return true
+
+
+## 들어오기 전에 묻는 사람에게 답하는 창구를 연다.
+func _open_desk(multiplayer: SceneMultiplayer) -> void:
+	var desk := StatusDesk.new()
+	desk.name = StatusDesk.NODE_NAME
+	desk.answer = _facts
+	multiplayer.peer_disconnected.connect(desk.forget)
+	_session.get_tree().root.add_child.call_deferred(desk)
+
+
+func _facts() -> Dictionary:
+	var rules := _session.rules()
+	var clock := _flow.clock()
+	return ServerFacts.build(_session.peers(), _door.seats, rules.mode, _session.map_name(),
+		clock.time_left, {"over": clock.is_over(), "custom": rules.custom.custom,
+			"room": _flow.next.hosted})
 
 
 ## 서버가 벅차면 봇을 하나씩 줄이고, 한동안 넉넉하면 처음 정한 수까지 되돌린다(server_load.gd).

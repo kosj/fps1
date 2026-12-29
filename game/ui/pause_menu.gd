@@ -26,6 +26,9 @@ const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const ProposeSection := preload("res://game/ui/menu/propose_section.gd")
 const LiveSettings := preload("res://game/ui/menu/live_settings.gd")
 const TouchEditor := preload("res://game/ui/menu/touch_editor.gd")
+const ServerProbe := preload("res://game/net/server_probe.gd")
+const Connector := preload("res://game/net/connector.gd")
+const Invite := preload("res://game/ui/invite.gd")
 ## 시작하고 이만큼(초)은 브라우저가 마우스를 잡아 주기를 기다린다. 그래도 안 되면 CLICK TO PLAY를 띄운다.
 const GRACE := 0.6
 ## 계속하기를 누른 뒤 이만큼(초) 동안 마우스 잡기를 되풀이해 청한다. 크롬은 Esc로 푼 직후 1초 남짓
@@ -51,6 +54,8 @@ var choose_primary := Callable()
 var custom_rules := Callable()
 ## 다음 판의 규칙 코드를 서버에 제안하는 함수. 접속했을 때만 있고, 그때 PROPOSE 탭이 생긴다.
 var propose := Callable()
+## 봇과 놀며 기다리는 공용 서버(ONLINE 판의 BOT MATCH WHILE YOU WAIT). 기다리지 않으면 null.
+var waited_server: ServerProbe
 var resume_button: Button
 ## 아직 한 번도 조작하지 못했는지(CLICK TO PLAY를 띄울 때인지).
 var briefing := true
@@ -69,12 +74,17 @@ var _capture_left := 0.0
 var _capture_next := 0.0
 ## 결과 화면에서 LOADOUT을 눌러 연 상태.
 var _opened := false
+## 공용 서버가 깨어났다고 알렸는지.
+var _told := false
 
 
 func _ready() -> void:
 	layer = 10
 	visibility_changed.connect(_on_visibility_changed)
 	get_viewport().size_changed.connect(_on_resized)
+	var probe: ServerProbe = ServerProbe.find(get_tree())
+	if probe != null and probe.promised and not propose.is_valid():
+		waited_server = probe
 
 
 ## 지금 이 화면이 떠야 하는지. 세션이 매 프레임 묻는다.
@@ -98,10 +108,30 @@ func wanted(player) -> bool:
 
 
 func _process(delta: float) -> void:
+	_tell_server_ready()
 	if not visible:
 		_waited = _waited + delta if _player() != null else 0.0
 		return
 	_try_capture(delta)
+
+
+func _is_server_ready() -> bool:
+	return is_instance_valid(waited_server) and waited_server.state == ServerProbe.READY
+
+
+## 기다리던 공용 서버가 깨어나면 한 번 알린다. 들어가는 단추는 PAUSED 화면에 있다.
+func _tell_server_ready() -> void:
+	var player = _player()
+	if _told or not _is_server_ready() or player == null or player.hud.is_result_open():
+		return
+	_told = true
+	player.hud.show_notice("The server is ready. Pause to join it", "Online")
+
+
+func _join_online() -> void:
+	Connector.next = waited_server.address
+	waited_server.stop()
+	menu_requested.emit()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -345,6 +375,11 @@ func _actions(side: float, tall: bool) -> Control:
 		begin.custom_minimum_size.y = UiScreen.tap(44.0)
 		begin.pressed.connect(_begin_match)
 		list.add_child(begin)
+	if _is_server_ready():
+		var join := MenuKit.icon_button("JOIN ONLINE", "wifi")
+		join.custom_minimum_size.y = UiScreen.tap(44.0)
+		join.pressed.connect(_join_online)
+		list.add_child(join)
 	var tabs: BoxContainer = UiStyle.row(2) if tall else UiStyle.column(2)
 	list.add_child(tabs)
 	var group := ButtonGroup.new()
@@ -371,6 +406,13 @@ func _actions(side: float, tall: bool) -> Control:
 			_share()
 			(share.find_children("*", "Label", true, false)[1] as Label).text = "COPIED")
 		last.add_child(share)
+	if propose.is_valid() and Invite.possible():
+		var invite := MenuKit.icon_button("INVITE", "link")
+		invite.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		invite.pressed.connect(func() -> void:
+			MenuKit.rename(invite, "COPIED" if Invite.send(Connector.last) == Invite.COPIED
+				else "INVITE"))
+		last.add_child(invite)
 	last.add_child(_leave_button())
 	if tall:
 		scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

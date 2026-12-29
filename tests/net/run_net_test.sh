@@ -10,6 +10,8 @@
 #               나간 사람의 자리는 맡아 두지 않는다
 #   restart     서버가 새로 뜬다(SIGTERM). 사람들에게 알리고 끝나며, 사람들은 새 서버를 기다렸다가 다시 붙는다
 #   door        버전이나 내용이 다르면 이유를 듣고 돌아가고, 시계를 빨리 돌리는 사람은 넘친 입력이 버려지다 쫓겨난다
+#   status      들어가기 전에 묻는다: 사람과 봇의 수, 방식, 맵, 응답 시간. 답할 줄 모르는 옛 서버도 준비된 것으로 본다
+#   wake        자고 있던 서버가 깨어나는 동안 봇과 놀다가, 준비됐다는 알림을 보고 JOIN ONLINE으로 들어간다
 #   custom      커스텀 게임 규칙이 클라이언트까지 전해진다
 #   map         서버의 맵과, 서버가 받아 준 로드아웃을 따라간다
 #   gear        고른 장비(점착 폭탄, 연막탄)를 서버가 던지고, 연기는 늦게 들어온 사람에게도 보인다
@@ -175,6 +177,41 @@ door)
   launch other --connect="127.0.0.1:$PORT" --map=$MAP --bot=runner --exit-after=30 \
     --expect-refused=out_of_date
   client cheat --map=$MAP --bot=runner --speedhack --exit-after=30 --expect-refused=too_fast
+  finish ;;
+
+status)
+  # 비어 있을 때와 한 사람이 들어온 뒤에 묻는다. 묻는 사람은 자리를 차지하지 않고 접속한 수에도 들지 않는다.
+  ask() {
+    timeout 60 "$GODOT" --headless --script res://tests/net/ask_status.gd -- "${@:2}" > "$OUT/$1.log" 2>&1 \
+      || problem "$1 got no answer"
+    grep "^status:" "$OUT/$1.log" | sed "s/^/$1 /"
+  }
+  WARM=5 server --map=harbor --mode=dom --bots=5 --max-people=6 --exit-after=50 --expect-players=6
+  until_said server "server listening"
+  ask empty --connect="127.0.0.1:$PORT"
+  client runner --bot=runner --exit-after=20
+  until_said server "joined"
+  ask busy --connect="127.0.0.1:$PORT"
+  ask old --old="$((PORT + 40))"
+  verify() {
+    grep -qE "^status: 5 bots, Domination on Harbor, [0-9]+ ms" "$OUT/empty.log" || problem "wrong empty status"
+    grep -qE "^status: 1 person and 5 bots, Domination on Harbor, [0-9]+ ms" "$OUT/busy.log" \
+      || problem "wrong busy status"
+    grep -qE "^status: nothing \(waking ready\)" "$OUT/old.log" || problem "an old server was not usable"
+    grep -q "SCRIPT ERROR" "$OUT"/empty.log "$OUT"/busy.log "$OUT"/old.log && problem "script errors"
+    [ "$(grep -c " joined " "$OUT/server.log")" = 1 ] || problem "asking counted as joining"
+  }
+  finish ;;
+
+wake)
+  timeout 110 "$GODOT" --headless --script res://tests/net/wait_online.gd -- \
+    --print=test --server-at="127.0.0.1:$PORT" > "$OUT/waiter.log" 2>&1 &
+  WAITING+=($!)
+  NAMES+=(waiter)
+  until_said waiter "WAKE playing bots"
+  server --map=harbor --mode=dom --bots=3 --exit-after=35 --expect-players=4
+  until_said waiter "WAKE joined"
+  verify() { grep "WAKE" "$OUT/waiter.log"; grep -q "WAKE joined" "$OUT/waiter.log" || problem "never got in"; }
   finish ;;
 
 custom)

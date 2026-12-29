@@ -13,6 +13,7 @@ const UiScreen := preload("res://game/ui/ui_screen.gd")
 const PlaySection := preload("res://game/ui/menu/play_section.gd")
 const CustomSection := preload("res://game/ui/menu/custom_section.gd")
 const OnlineSection := preload("res://game/ui/menu/online_section.gd")
+const FriendsDialog := preload("res://game/ui/menu/friends_dialog.gd")
 const Wordmark := preload("res://game/ui/wordmark.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const CareerSection := preload("res://game/ui/menu/career_section.gd")
@@ -29,6 +30,7 @@ const BACKDROP_PICTURE := "res://game/ui/maps/backdrop.jpg"
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
+const QuickMatch := preload("res://game/match/quick_match.gd")
 ## 배경 카메라가 맵 가운데를 도는 반지름, 높이, 한 바퀴 시간(초).
 const ORBIT_RADIUS := 17.0
 const ORBIT_HEIGHT := 5.5
@@ -37,7 +39,7 @@ const ORBIT_PERIOD := 90.0
 const SECTIONS := [
 	["play", "PLAY", "play", "QUICK MATCH", "Against bots, starts at once"],
 	["online", "ONLINE", "wifi", "PLAY ONLINE", "Other people on the public server"],
-	["custom", "CUSTOM", "dice", "CUSTOM GAME", "Your rules, your bots"],
+	["custom", "CUSTOM", "dice", "CUSTOM GAME", "Your rules against bots"],
 	["loadout", "LOADOUT", "gun", "LOADOUT", "Pick a gun and its attachments. Saved at once"],
 	["career", "CAREER", "ranking-star", "CAREER", "Rewards, challenges and your record"],
 	["settings", "SETTINGS", "gear", "SETTINGS", "Saved as you change them"],
@@ -366,6 +368,11 @@ func _make(key: String) -> Control:
 		column.add_child(head)
 		if key == "play" and (body as PlaySection).offer != null:
 			_put_offer(head, about, (body as PlaySection).offer)
+		elif key == "custom":
+			if not _side_nav:
+				about.visible = false
+				head.add_child(UiStyle.spacer(0.0, 0.0, true))
+			head.add_child(FriendsDialog.opener())
 	column.add_child(body)
 	_content.add_child(panel)
 	_sections[key] = [panel, body]
@@ -394,6 +401,8 @@ func _body_of(key: String) -> Control:
 		"online":
 			var online := OnlineSection.new(_canvas, _room)
 			online.start_requested.connect(func(options: Dictionary) -> void: _start("join", options))
+			online.bots_requested.connect(func() -> void:
+				_start.callv(QuickMatch.request(QuickMatch.saved())))
 			return online
 		"loadout":
 			return _loadout()
