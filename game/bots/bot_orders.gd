@@ -8,7 +8,7 @@ extends RefCounted
 ## - 생존: 우리 편은 사람 둘레를 지키고, 적은 맡은 몫대로 몰려온다.
 ## - 감염: 생존자는 함께 버티고, 감염자는 가장 가까운 생존자를 쫓는다.
 ## - 폭탄전: 이 스크립트를 잇는 bomb_orders.gd가 나눈다.
-## 거점을 두고 싸우는 방식에서 크게 뒤진 팀(MatchRules.behind)은 한 명을 더 공격에 보낸다.
+## 하드포인트에서 크게 뒤진 팀(MatchRules.behind)은 한 명을 더 공격에 보낸다.
 ## 자리만 정한다. 싸우고 숨는 것은 봇이 스스로 판단한다(combat_bot.gd).
 
 const BotCalls := preload("res://game/bots/bot_calls.gd")
@@ -107,25 +107,6 @@ func update(
 			teams[team].append(id)
 	for team: int in teams:
 		_assign(peers, views, rules, team, teams[team], now)
-		var zone := _enemy_zone(rules, team)
-		for id: int in teams[team]:
-			peers[id].bot.memory.zone = zone
-
-
-## 상대가 서 있는 거점의 가운데: 다투는 곳, 없으면 상대가 차지하는 곳. 없으면 INF.
-static func _enemy_zone(rules, team: int) -> Vector3:
-	if rules.hardpoint != null:
-		var hill = rules.hardpoint
-		var theirs: bool = hill.active >= 0 and (hill.contested or hill.holder == 1 - team)
-		return hill.centers[hill.active] if theirs else Vector3.INF
-	var found := Vector3.INF
-	if rules.domination != null:
-		for index in rules.domination.centers.size():
-			if rules.domination.contested.has(index):
-				return rules.domination.centers[index]
-			if int(rules.domination.capturing[index]) == 1 - team:
-				found = rules.domination.centers[index]
-	return found
 
 
 ## 일을 마친 봇 하나에게 다음 일을.
@@ -149,7 +130,7 @@ func _assign(
 ) -> void:
 	match rules.mode:
 		"dom":
-			_domination(peers, views, rules.domination, team, ids, now, rules.behind == team)
+			_domination(peers, views, rules.domination, team, ids, now)
 		"hp":
 			_hardpoint(peers, views, rules.hardpoint, team, ids, now, rules.behind == team)
 		"kc":
@@ -177,8 +158,7 @@ func _assign(
 
 
 func _domination(
-	peers: Dictionary[int, Participant], views: Dictionary, zones, team: int, ids: Array, now: float,
-	behind := false
+	peers: Dictionary[int, Participant], views: Dictionary, zones, team: int, ids: Array, now: float
 ) -> void:
 	var held: Array = []
 	var wanted: Array = []
@@ -201,8 +181,6 @@ func _domination(
 	if held.size() + threatened.size() <= 1:
 		for index: int in wanted:
 			slots.append(["attack", index])
-	elif behind and not held_all:
-		slots.append(["attack", wanted[0]])
 	if ids.size() >= 4 or held_all:
 		for index: int in held:
 			slots.append(["defend", index])
@@ -510,8 +488,6 @@ func _give(
 	view.leash = leash
 	view.urgent = urgent
 	view.hot = false
-	if not same:
-		view.watch = []
 	if same and not peers[id].bot.done:
 		return
 	view.via = via

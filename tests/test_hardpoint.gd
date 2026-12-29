@@ -4,7 +4,8 @@ extends RefCounted
 
 const Hardpoint := preload("res://game/match/hardpoint.gd")
 const BotOrders := preload("res://game/bots/bot_orders.gd")
-const Domination := preload("res://game/match/domination.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
+const CombatBot := preload("res://game/bots/combat_bot.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const MatchView := preload("res://game/net/match_view.gd")
 const Participant := preload("res://game/net/participant.gd")
@@ -129,25 +130,28 @@ func test_the_team_far_behind_gets_a_little_help() -> String:
 	return message
 
 
-## 봇의 공습은 상대가 선 거점을 노린다: 다투는 곳이 먼저, 다음은 상대가 차지하는 곳. 우리만 있는 곳은 아니다.
-func test_bots_know_which_zone_the_enemy_stands_on() -> String:
-	var rules := MatchRules.new()
-	rules.hardpoint = Hardpoint.new(ZONES)
-	rules.hardpoint.active = 2
-	rules.hardpoint.holder = 0
-	if BotOrders._enemy_zone(rules, 0) != Vector3.INF \
-			or BotOrders._enemy_zone(rules, 1) != ZONES[2][1]:
-		return "only the team that wants the hill back should strike it"
-	rules.hardpoint = null
-	rules.domination = Domination.new(ZONES)
-	if BotOrders._enemy_zone(rules, 0) != Vector3.INF:
-		return "nobody stands on a zone yet"
-	rules.domination.capturing[0] = 1
-	if BotOrders._enemy_zone(rules, 0) != ZONES[0][1] \
-			or BotOrders._enemy_zone(rules, 1) != Vector3.INF:
-		return "red is taking A"
-	rules.domination.contested[1] = true
-	return "" if BotOrders._enemy_zone(rules, 1) == ZONES[1][1] else "B is fought over"
+## 크게 뒤진 팀의 봇: 한 명이 더 들어가되, 옮길 때가 되면 그러지 않고 바깥 사람이 다음 자리로 먼저 간다.
+func test_bots_of_the_team_far_behind_push_the_hill() -> String:
+	var peers := People.crowd()
+	var ids: Array = []
+	for index in 5:
+		ids.append(1000 + index)
+		peers[1000 + index] = _entry(0, Vector3(-30.0 + index, 0.0, 0.0))
+		peers[1000 + index].bot = CombatBot.new(index + 1)
+	var hill := Hardpoint.new(ZONES)
+	hill.active = 1
+	for row: Array in [[30.0, false, 4], [30.0, true, 5], [8.0, true, 4]]:
+		var views := {}
+		for id: int in ids:
+			views[id] = BotView.new()
+			views[id].feet = peers[id].player.global_position
+		var orders := BotOrders.new()
+		hill.time_left = row[0]
+		orders._hardpoint(peers, views, hill, 0, ids, 0.0, row[1])
+		var sent := ids.filter(func(id: int) -> bool: return orders._jobs[id][0] == "hill").size()
+		if sent != row[2]:
+			return "%d s left, far behind %s: %d bots on the hill" % [row[0], row[1], sent]
+	return ""
 
 
 func test_rules_and_view_switch_in_and_out_of_hardpoint() -> String:

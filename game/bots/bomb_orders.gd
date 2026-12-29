@@ -2,9 +2,7 @@ extends "res://game/bots/bot_orders.gd"
 ## 폭탄전의 할 일을 나눈다. 다른 방식은 bot_orders.gd 그대로다. 봇 감독은 늘 이것을 쓴다.
 ## - 공격팀은 라운드마다 한 자리를 골라 함께 간다(사람이 다른 자리에 가 있으면 그리로 바꾼다). 절반이
 ##   모이거나 시간이 얼마 없으면 가장 가까운 봇이 폭탄을 놓고, 나머지는 둘레의 엄폐물에서 지킨다.
-## - 폭탄이 놓이면 공격팀은 둘레에서 해체하러 오는 사람을 기다린다. 한 명은 늘 폭탄이 보이는 자리에서
-##   폭탄을 본다. 혼자 남은 공격자는 시간이 제 편이다: 폭탄이 보이지 않는 곳에 숨었다가, 해체하는 데
-##   걸리는 시간보다 자주 나와서 본다(상대가 해체하는 것은 아무도 알려 주지 않는다).
+## - 폭탄이 놓이면 공격팀은 둘레에서 해체하러 오는 사람을 기다린다.
 ## - 수비팀은 두 자리에 나눠 선다. 놓이면 모두 그리로 가고, 가장 가까운 봇이 해체한다.
 ## - 사람이 자리에 서 있으면 놓기와 해체는 사람에게 맡긴다. 시간이 없을 때만 봇이 나선다.
 
@@ -19,27 +17,15 @@ const HURRY_SHARE := 0.4
 const YIELD := 5.0
 const POST_ROOM := 6.0
 const WORK_LEASH := 2.5
-## 폭탄을 보는 자리와 숨는 자리의 거리(m), 폭탄 가방과 웅크린 눈의 높이(m).
-const SIGHT_NEAR := 6.0
-const SIGHT_FAR := 20.0
-const BAG_HEIGHT := 0.7
-const EYE_HEIGHT := 1.0
-const SIGHT_TRIES := 14
-## 혼자 남은 공격자: PEEK_TURN초마다 PEEK_TIME초 동안 나와서 본다. 해체(7초)를 놓치지 않는다.
-const PEEK_TURN := 6.0
-const PEEK_TIME := 2.2
 
 ## 이번 라운드에 노리는 자리와, 그것을 고른 라운드.
 var _site := 0
 var _picked_round := -1
-## 폭탄이 보이는 자리와 보이지 않는 자리를 찾아 둔 것: 봇 id -> [보는 자리, 숨는 자리].
-var _lairs := {}
 
 
 func reset() -> void:
 	super()
 	_picked_round = -1
-	_lairs.clear()
 
 
 ## 사람이 자리를 가리켰으면 이번 라운드는 모두 그리로 간다.
@@ -67,7 +53,7 @@ func _assign(
 		return peers.has(id) and peers[id].team == team and peers[id].player.alive \
 			and not calls.is_busy(id, now))
 	if bomb.planted != BombRules.NOWHERE:
-		_after_plant(peers, views, bomb, team, mine, now)
+		_after_plant(peers, views, bomb, team, mine)
 	elif team == bomb.attackers:
 		_attack(peers, views, bomb, team, mine)
 	else:
@@ -79,7 +65,6 @@ func _attack(
 ) -> void:
 	if _picked_round != bomb.number:
 		_picked_round = bomb.number
-		_lairs.clear()
 		_site = randi() % bomb.sites.size()
 	for index in bomb.sites.size():
 		if index != _site and _person_near(peers, team, bomb.sites[index][1], 14.0) \
@@ -119,80 +104,18 @@ func _defend(
 
 
 func _after_plant(
-	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, team: int, ids: Array,
-	now: float
+	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, team: int, ids: Array
 ) -> void:
-	if team == bomb.attackers:
-		_hold_bomb(peers, views, bomb, team, ids, now)
-		return
 	var worker := 0
 	var needed: float = BombRules.DEFUSE_TIME / maxf(bomb.pace, 0.1)
-	# 다 해체할 시간이 남지 않았으면 매달리지 않는다.
-	var hopeless := bomb.fuse_left < needed * (1.0 - bomb.progress)
-	var left_to_bots := bomb.fuse_left < needed + 5.0 \
-		or not _person_near(peers, team, bomb.bomb_at, YIELD)
-	if left_to_bots and not hopeless:
+	if team != bomb.attackers and (bomb.fuse_left < needed + 5.0
+			or not _person_near(peers, team, bomb.bomb_at, YIELD)):
 		worker = _closest(peers, ids, bomb.bomb_at, ["defuse", bomb.planted])
 	for id: int in ids:
 		if id == worker:
 			_use(peers, views, id, "defuse", bomb.planted, bomb.bomb_at)
 		else:
 			_guard_spot(peers, views, id, "bomb", bomb.planted, bomb.bomb_at)
-
-
-## 놓인 폭탄을 지킨다: 한 명은 폭탄을 보고, 나머지는 둘레를 지킨다. 우리 편이 나뿐이면 숨었다 나왔다 한다.
-func _hold_bomb(
-	peers: Dictionary[int, Participant], views: Dictionary, bomb: BombRules, team: int, ids: Array,
-	now: float
-) -> void:
-	var left := 0
-	for id: int in peers:
-		left += int(peers[id].team == team and peers[id].player.alive)
-	if left == 1 and ids.size() == 1:
-		var peeks := fposmod(now, PEEK_TURN) < PEEK_TIME
-		_lurk(peers, views, ids[0], bomb, "peek" if peeks else "hide")
-		return
-	var eye := _closest(peers, ids, bomb.bomb_at, ["peek", bomb.planted])
-	for id: int in ids:
-		if id == eye:
-			_lurk(peers, views, id, bomb, "peek")
-		else:
-			_guard_spot(peers, views, id, "bomb", bomb.planted, bomb.bomb_at)
-
-
-## 폭탄이 보이는 자리(peek)나 보이지 않는 자리(hide)에 선다. 마땅한 곳이 없으면 둘레를 지킨다.
-func _lurk(
-	peers: Dictionary[int, Participant], views: Dictionary, id: int, bomb: BombRules, job: String
-) -> void:
-	if _jobs.get(id, ["", 0]) == [job, bomb.planted]:
-		return
-	if not _lairs.has(id):
-		var sight := _sight_post(views, id, bomb.bomb_at, views[id].feet, true)
-		_lairs[id] = [sight, _sight_post(views, id, bomb.bomb_at, sight, false)]
-	var spot: Vector3 = _lairs[id][0 if job == "peek" else 1]
-	if spot == Vector3.INF:
-		_guard_spot(peers, views, id, "bomb", bomb.planted, bomb.bomb_at)
-		return
-	_job(id, job, bomb.planted)
-	_give(peers, views, id, BotView.Order.HOLD, spot, POST_ROOM, true)
-	if job == "peek":
-		views[id].watch = [bomb.bomb_at]
-
-
-## 폭탄이 보이는(seen) 또는 보이지 않는 엄폐물 가운데 near에서 가까운 곳. 없으면 INF.
-func _sight_post(
-	views: Dictionary, id: int, at: Vector3, near: Vector3, seen: bool
-) -> Vector3:
-	if _cover == null or near == Vector3.INF:
-		return Vector3.INF
-	var posts := _cover.posts(at, SIGHT_NEAR, SIGHT_FAR)
-	posts.sort_custom(func(a: Vector3, b: Vector3) -> bool:
-		return near.distance_squared_to(a) < near.distance_squared_to(b))
-	for post: Vector3 in posts.slice(0, SIGHT_TRIES):
-		var sees: bool = views[id].clear(post + Vector3.UP * EYE_HEIGHT, at + Vector3.UP * BAG_HEIGHT)
-		if sees == seen:
-			return post
-	return Vector3.INF
 
 
 ## 멈춰 서서 놓거나 해체한다. 가는 동안에도 싸우고 숨는 것은 봇이 정한다.

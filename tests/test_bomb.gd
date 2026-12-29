@@ -7,7 +7,6 @@ const BombProp := preload("res://game/match/bomb_prop.gd")
 const BombRules := preload("res://game/match/bomb_rules.gd")
 const BombView := preload("res://game/match/bomb_view.gd")
 const BotView := preload("res://game/bots/bot_view.gd")
-const CoverMap := preload("res://game/bots/cover_map.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const CombatBot := preload("res://game/bots/combat_bot.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
@@ -332,78 +331,6 @@ func test_bots_split_the_work() -> String:
 	if views[1003].order != BotView.Order.USE or views[1002].order == BotView.Order.USE:
 		return "the closest defender should defuse"
 	return "" if views[1000].order == BotView.Order.HOLD else "the attackers should guard the bomb"
-
-
-## 폭탄을 놓은 뒤: 한 명은 폭탄이 보이는 자리에서 폭탄을 본다. 혼자 남으면 보이지 않는 곳에 숨되, 해체하는 데
-## 걸리는 시간 안에 한 번은 나와서 본다. 해체할 시간이 없으면 수비하는 봇도 매달리지 않는다.
-func test_attackers_watch_the_bomb_and_the_last_one_plays_for_time() -> String:
-	var made := _start()
-	var rules: MatchRules = made[0]
-	var peers: Dictionary[int, Participant] = made[1]
-	var bomb := rules.bomb
-	bomb.planted = 0
-	bomb.bomb_at = bomb.sites[0][1]
-	var open := bomb.bomb_at + Vector3(9.0, 0.0, 0.0)
-	var dark := bomb.bomb_at + Vector3(-9.0, 0.0, 2.0)
-	var cover := CoverMap.new()
-	cover.spots = [[dark, 1, 1], [open, 1, 1]]
-	var orders := BombOrders.new()
-	orders._cover = cover
-	var views := {}
-	for id: int in peers:
-		views[id] = BotView.new()
-		peers[id].player.global_position = bomb.bomb_at + Vector3(0.0, 0.0, 12.0 + id - 1000)
-		views[id].feet = peers[id].player.global_position
-		views[id].sees = func(from: Vector3, _to: Vector3) -> bool: return from.x > bomb.bomb_at.x
-	orders.update(peers, views, rules, 1.0)
-	made[3].free()
-	var watching := [1000, 1001].filter(
-		func(id: int) -> bool: return views[id].watch == [bomb.bomb_at] and views[id].spot == open)
-	if watching.size() != 1:
-		return "one attacker should watch the bomb, not %s" % [watching]
-	peers[1001].player.alive = false
-	var hidden := 0
-	var blind_for := 0.0
-	var longest := 0.0
-	for step in 240:
-		orders.update(peers, views, rules, 10.0 + step * STEP)
-		var sees: bool = views[1000].spot == open
-		if not sees and views[1000].spot != dark:
-			return "the last attacker stands at %s" % views[1000].spot
-		hidden += int(not sees)
-		blind_for = 0.0 if sees else blind_for + STEP
-		longest = maxf(longest, blind_for)
-	if hidden < 120 or longest > BombRules.DEFUSE_TIME - 2.0:
-		return "the last attacker hides %d of 240 ticks, %.1f s at a time" % [hidden, longest]
-	bomb.fuse_left = 3.0
-	orders.update(peers, views, rules, 50.0)
-	var tries := [views[1002].order, views[1003].order].has(BotView.Order.USE)
-	return "" if not tries else "three seconds are not enough to defuse"
-
-
-## 사람이 B를 가리키면 공격하는 봇이 모두 그리로 간다. 놓고 있는 봇은 부르지 않는다.
-func test_bots_go_to_the_site_you_ping() -> String:
-	var made := _start()
-	var rules: MatchRules = made[0]
-	var peers: Dictionary[int, Participant] = made[1]
-	var orders := BombOrders.new()
-	var views := {}
-	for id: int in peers:
-		views[id] = BotView.new()
-		peers[id].player.global_position = Vector3(id - 1000.0, 0.0, 30.0 if id < 1002 else -30.0)
-	made[3].free()
-	for wanted in 2:
-		var site: Array = rules.bomb.sites[wanted]
-		var call := [1000, TeamCalls.Kind.ATTACK, "Kim", site[0], site[1]]
-		orders.hear(peers, views, rules, 0, call, 1.0)
-		if orders._site != wanted:
-			return "pinged %s, the attack goes to site %d" % [site[0], orders._site]
-	views[1000].order = BotView.Order.USE
-	views[1001].order = BotView.Order.USE
-	orders.calls.reset()
-	var follow := [1, TeamCalls.Kind.FOLLOW, "Kim", "", Vector3.ZERO]
-	return "" if orders.hear(peers, views, rules, 0, follow, 2.0) == 0 \
-		else "a call pulled the planter off the bomb"
 
 
 ## 봇은 자리에 서면 장전 키를 놓지 않고 가만히 있는다.
