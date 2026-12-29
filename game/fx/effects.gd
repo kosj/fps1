@@ -317,11 +317,11 @@ static func _ground_burst(
 	# 그을음 밑에 옅은 재를 먼저 깐다. 검은 아스팔트에서는 이 밝은 테두리로 터진 자리가 보인다.
 	hub.mark(
 		at, Vector3.UP, 4.4 * size * randf_range(0.9, 1.1), FxHub.CINDER, SCORCH_TIME,
-		Color(color.lerp(ASH, 0.75), 0.5), randf() * TAU
+		Color(color.lerp(ASH, 0.75), 0.6), randf() * TAU
 	)
 	hub.mark(
 		at, Vector3.UP, 3.0 * size * randf_range(0.9, 1.1), FxHub.SCORCH, SCORCH_TIME,
-		Color(0.75, 0.72, 0.68, 0.9), randf() * TAU, true
+		Color(0.5, 0.48, 0.46, 1.0), randf() * TAU, true
 	)
 	var count := ceili(12 * share)
 	for index in count:
