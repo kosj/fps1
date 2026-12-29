@@ -167,6 +167,8 @@ func _ready() -> void:
 	_root.add_child(AreaLabel.new(minimap))
 	calls = CallMarks.new(minimap, _feed, _markers)
 	_root.add_child(calls)
+	# 표시가 안내 카드의 글을 가리지 않게 판들 밑에 둔다(말 바퀴는 스스로 위로 올라온다).
+	_root.move_child(calls, _crosshair.get_index())
 	link = LinkWarning.new(minimap)
 	_root.add_child(link)
 	_ring = DangerRing.new(_crosshair)
