@@ -221,7 +221,7 @@ calls)
   # 아무것도 듣지 못한다. 부른 사람은 자기 신호를 되돌려 받는데, 3초 동안 쏟아부어도 몇 개만 나간다.
   call() {
     timeout 290 "$GODOT" --headless --script res://tests/net/call_team.gd -- --connect="127.0.0.1:$PORT" \
-      --print=test --map=$MAP --bot=idle --role="$2" > "$OUT/$1.log" 2>&1 &
+      --print=test --map=$MAP --bot=runner --role="$2" > "$OUT/$1.log" 2>&1 &
     WAITING+=($!)
     NAMES+=("$1")
     until_said server "joined ($3 players)" 240
