@@ -214,13 +214,15 @@ func _hardpoint(
 	var order := ids.duplicate()
 	order.sort_custom(func(a: int, b: int) -> bool:
 		return _gap(peers, a, center) < _gap(peers, b, center))
-	var within := maxi(ceili(ids.size() * (0.5 if holding else 0.67)) + int(behind), 1)
+	# 크게 뒤진 팀은 빼앗아야 할 때 한 명을 더 넣고, 옮길 때가 되면 바깥 사람이 모두 다음 자리를 먼저 잡으러 간다.
+	var push := int(behind and not holding and not moving)
+	var within := maxi(ceili(ids.size() * (0.5 if holding else 0.67)) + push, 1)
 	var early := 0
 	for rank in order.size():
 		var id: int = order[rank]
 		if rank < within:
 			_stand(peers, views, id, "hill", place, center, rank, not holding)
-		elif moving and early * 2 < ids.size():
+		elif moving and (behind or early * 2 < ids.size()):
 			early += 1
 			_post(peers, views, id, "rotate", hill.next_zone(), hill.centers[hill.next_zone()])
 		elif rank - within < 2:
