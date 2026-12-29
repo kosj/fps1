@@ -46,7 +46,7 @@ class Deploys(unittest.TestCase):
         listed = {name: {"hash": stage_site.hashlib.sha256(text.encode()).hexdigest(), "size": len(text)}
                   for name, text in contents.items()}
         (packs / "packs.json").write_text(
-            json.dumps({"packs": listed, "maps": {"harbor": ["map_harbor"]}, "later": ["music"],
+            json.dumps({"packs": listed, "maps": {"harbor": ["heavy", "map_harbor"]}, "later": ["music"],
                         "print": f"print-of-{version}"}))
         command = [sys.executable, "tools/web/stage_site.py", "--export", export, "--packs", packs,
                    "--version", version, "--out", out]

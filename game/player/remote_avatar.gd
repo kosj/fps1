@@ -6,6 +6,7 @@ extends Node3D
 ## 미끄러지기(move_clips.gd), 맞은 쪽에 따라 다르게 쓰러지기(death_clips.gd)를 더한다.
 ## 저격 조준경의 반짝임은 scope_glint.gd, 소리는 remote_audio.gd가 내고, 군복의 팀 색과 장비, 저사양 그림자는 avatar_look.gd가 맡는다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const HitMath := preload("res://game/combat/hit_math.gd")
 const Effects := preload("res://game/fx/effects.gd")
 const AvatarLook := preload("res://game/player/avatar_look.gd")
@@ -25,7 +26,7 @@ const GunModels := preload("res://game/weapons/gun_models.gd")
 const FLASH_TIME := 0.05
 ## 다른 병사의 총구 화염 배율(멀리서도 쏘는 것이 보이게).
 const FLASH_SIZE := 1.7
-const SOLDIER := preload("res://game/player/models/soldier.glb")
+const SOLDIER := "res://game/player/models/soldier.glb"
 ## 무기 칸 순서. game/player/player.gd의 기본 무장과 같다.
 const Armory := preload("res://game/weapons/armory.gd")
 const MAX_SAMPLES := 40
@@ -190,7 +191,7 @@ func _follow_body(delta: float) -> Vector3:
 func build() -> void:
 	if _model != null:
 		return
-	_model = SOLDIER.instantiate() as Node3D
+	_model = AssetPack.scene(SOLDIER).instantiate() as Node3D
 	# 모델은 +z를 보고 만들어졌고 게임의 정면은 -z다.
 	_model.rotation.y = PI
 	_model.scale = Vector3.ONE * (HitMath.STAND_HEIGHT / MODEL_HEIGHT)

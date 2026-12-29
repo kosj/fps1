@@ -6,6 +6,7 @@ extends Node3D
 ## 재장전과 펌프·노리쇠의 순서는 reload_track.gd가 정하고, 여기서 총·탄창·두 손의 위치로 바꾼다.
 ## 모델은 tools/asset_pipeline/build_weapons.py로 만든 GLB이고, 없으면 임시 상자 모델을 쓴다.
 
+const AssetPack := preload("res://game/core/asset_pack.gd")
 const Spring := preload("res://game/core/spring.gd")
 const GunLook := preload("res://game/weapons/gun_look.gd")
 const HeldDepth := preload("res://game/weapons/held_depth.gd")
@@ -79,7 +80,7 @@ const ACTION_TRAVEL := 0.035
 const HAND_TRAVEL := 0.075
 ## 손으로 넘기는 총(펌프, 볼트액션)은 쏜 뒤 이만큼 있다가 넘긴다(player_audio.gd의 소리와 같은 값).
 const CYCLE_DELAY := 0.24
-const ARMS := preload("res://game/weapons/models/arms.glb")
+const ARMS := "res://game/weapons/models/arms.glb"
 const Effects := preload("res://game/fx/effects.gd")
 const EJECT_TIME := 0.09
 const EJECT_PORT := Vector3(0.03, 0.02, -0.08)
@@ -471,7 +472,7 @@ func muzzle_global() -> Vector3:
 
 func _place_arms() -> void:
 	if _arm_right == null:
-		var arms := ARMS.instantiate() as Node3D
+		var arms := AssetPack.scene(ARMS).instantiate() as Node3D
 		add_child(arms)
 		_arm_right = arms.find_child("arm_r", true, false) as Node3D
 		_arm_left = arms.find_child("arm_l", true, false) as Node3D
