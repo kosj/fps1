@@ -628,6 +628,7 @@ func _tick_authority(delta: float) -> void:
 		Authority.tick_entry(entry, _tick, delta, HISTORY_SIZE)
 		if entry.avatar != null:
 			entry.avatar.follow(player)
+			entry.avatar.set_look(entry.look)
 	if mode == Mode.SERVER:
 		_server.tick(delta)
 	elif _local != null:
@@ -836,12 +837,20 @@ func choose_primary(id: int) -> bool:
 		Armory.Attachments.saved_code(id), Armory.DEFAULT_PRIMARY)
 	if mode == Mode.CLIENT:
 		_rpc_loadout.rpc_id(1, code)
+		_report_badge()
 	elif mode == Mode.RANGE and _local != null:
 		_local.set_primary(code)
 		return true
 	elif _peers.has(LOCAL_ID):
 		return Authority.choose_primary(_peers[LOCAL_ID], code, _rules)
 	return false
+
+
+## 레벨, 칭호, 명함, 총의 위장이 바뀌었으면 서버에 다시 알린다(새 판을 시작할 때와 로드아웃을 고를 때).
+func _report_badge() -> void:
+	if _badge != CallingCard.mine():
+		_badge = CallingCard.mine()
+		_rpc_badge.rpc_id(1, _badge)
 
 
 ## 접속한 뒤에 로드아웃을 바꾼다. 너무 자주 보내면 듣지 않는다.
@@ -851,7 +860,6 @@ func _rpc_loadout(id: int) -> void:
 		_server.take_loadout(multiplayer.get_remote_sender_id(), id, _elapsed)
 
 
-## 레벨, 칭호, 명함이 바뀌었으면 새 판을 시작할 때 다시 알린다.
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_badge(badge: int) -> void:
 	if _server != null:
@@ -907,9 +915,7 @@ func _rpc_map(map_name: String) -> void:
 	var parts := CustomCode.split_map(map_name)
 	_use_rules(parts[1])
 	_change_map(parts[0])
-	if _badge != CallingCard.mine():
-		_badge = CallingCard.mine()
-		_rpc_badge.rpc_id(1, _badge)
+	_report_badge()
 
 
 @rpc("authority", "call_remote", "reliable")

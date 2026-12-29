@@ -14,6 +14,12 @@ uniform vec4 core : source_color = vec4(1.0, 0.72, 0.6, 1.0);
 const float CORE = 0.5;
 const float EDGE_DEG = 0.035;
 const float EDGE_DARK = 0.55;
+// 깊이를 누르는 정도. 내 총의 유리는 HELD_DEPTH, 남이 든 총의 유리는 1(그대로)이다.
+uniform float held = 1.0;
+
+void vertex() {
+	Z_CLIP_SCALE = held;
+}
 
 void fragment() {
 	// VERTEX는 눈 기준 위치다. 화면 한가운데에서 벗어난 각도(도).

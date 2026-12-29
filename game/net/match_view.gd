@@ -3,6 +3,7 @@ extends RefCounted
 ## 경기 진행(game_session.gd)과 분리해, 로컬 대전과 네트워크 클라이언트가 함께 쓴다.
 
 const AssetPack := preload("res://game/core/asset_pack.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
@@ -75,6 +76,8 @@ var death_view := DeathView.new()
 ## 서버가 지금은 보내지 않는 사람들의 몸.
 var pool := AvatarPool.new()
 
+## 참가자가 고른 것(id -> calling_card.gd의 badge). 든 총의 위장을 여기서 읽는다.
+var _badges := {}
 var _markers: Array = []
 ## 나를 마지막으로 죽인 사람. 리스폰을 기다리는 동안 보여 준다.
 var _killed_by := ""
@@ -149,6 +152,7 @@ func learn_names(rows: Array) -> void:
 	for row: Array in rows:
 		if row.size() > 5:
 			names[int(row[0])] = str(row[5])
+		_badges[int(row[0])] = MatchScore.row_badge(row)
 
 
 ## 거점 표시와 HUD를 갱신한다. zones는 맵의 거점 목록([이름, 중심]),
@@ -545,12 +549,15 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		var is_low := (flags & Protocol.FLAG_LOW) != 0
 		var is_alive := (flags & Protocol.FLAG_ALIVE) != 0
 		avatar.push(tick, row[1], row[2], is_low, is_alive, row[5])
-		avatar.set_color(relative_color(int(row[4])))
-		avatar.set_meta("team", int(row[4]))
-		avatar.set_tag(str(names.get(id, "")), int(row[4]) == own_team)
+		var team: int = int(row[4]) & Protocol.TEAM_MASK
+		avatar.set_look(int(row[4]) >> Protocol.LOOK_SHIFT & Protocol.LOOK_MASK)
+		avatar.set_color(relative_color(team))
+		avatar.set_meta("team", team)
+		avatar.set_tag(str(names.get(id, "")), team == own_team)
 		avatar.aiming = (flags & Protocol.FLAG_AIMING) != 0
-		avatar.set_weapon((flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK,
-			(flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK)
+		var weapon := (flags >> Protocol.SLOT_SHIFT) & Protocol.SLOT_MASK
+		avatar.set_weapon(weapon, (flags >> Protocol.BUILD_SHIFT) & Protocol.BUILD_MASK)
+		avatar.set_camo(CallingCard.camo_of(int(_badges.get(id, 0)), weapon))
 		if (flags & Protocol.FLAG_HURT) != 0:
 			avatar.hurt()
 		avatar.set_reloading((flags & Protocol.FLAG_RELOADING) != 0)

@@ -1,7 +1,8 @@
 """병사의 텍스처를 칠한다(dress_soldier.py가 부른다). 구운 지도를 받아 색, ORM, 노멀 그림을 돌려준다.
 
 색(Image_0)  장비는 제 색 그대로, 옷감은 물들이기 전의 회색 무늬(얼룩, 재봉선, 주름, 때, 가림을 곱했다)
-ORM(Image_1) R 팀 색으로 물드는 정도(헬멧·소매 1, 바지 0.5쯤, 장비 0), G 거칠기, B 비움
+ORM(Image_1) R 팀 색으로 물드는 정도(헬멧·소매 1, 짙은 덧감 0.6, 바지 0.5쯤, 장비 0), G 거칠기,
+             B 1이면 눈(저거넛의 눈구멍과 감염자의 두 눈이 빛난다), 0.5면 감염자의 살이 드러나는 얼굴과 손
 노멀(Image_2) 원본의 노멀에 재봉선과 주름의 골을 조금 더한 것
 
 부위는 점마다 자리(3D)와 원본의 밝기로 정한다. 원본의 밝기는 3D로 가까운 점들과 고르게 한 뒤에 나누므로
@@ -17,7 +18,7 @@ import sleeve_folds
 
 MIDDLE = 0.0292
 ZONES = ["gear", "helmet", "shirt", "trousers", "pad", "boot", "glove", "face", "lens", "vest",
-         "pack", "belt", "panel", "plate", "metal", "strap", "roll"]
+         "pack", "belt", "panel", "plate", "metal", "strap", "roll", "brim", "scarf", "slab"]
 Z = {name: index for index, name in enumerate(ZONES)}
 ## 부위마다 [색(sRGB), 물드는 정도, 거칠기]. 물드는 만큼은 색의 밝기만 쓴다(0.68이 팀 색 그대로).
 LOOK = {
@@ -38,7 +39,13 @@ LOOK = {
     "metal": ((0.120, 0.120, 0.120), 0.0, 0.46),
     "strap": ((0.185, 0.180, 0.155), 0.0, 0.80),
     "roll": ((0.31, 0.32, 0.24), 0.0, 0.92),
+    "brim": ((0.50, 0.50, 0.50), 1.0, 0.86),
+    "scarf": ((0.40, 0.40, 0.40), 0.80, 0.94),
+    "slab": ((0.215, 0.215, 0.225), 0.26, 0.48),
 }
+## 팔꿈치의 자리와 짙은 덧감의 색 배율, 물드는 정도.
+ELBOW = 0.262
+DARK_CLOTH, DARK_DYE = 0.56, 0.62
 DUST = np.array([0.44, 0.39, 0.31])
 
 
@@ -158,6 +165,83 @@ def camo(points):
     return tone
 
 
+def tailoring(place, zone):
+    """윗옷과 헬멧 덮개의 재단: [짙은 덧감인지, 솔기의 골 0~1, 실땀의 밝기 0~1]. 한 가지 색으로 칠한 인형처럼 보이지
+    않게, 덧감은 정면의 가슴과 헬멧을 비켜 팔꿈치, 팔 아래쪽, 옆구리, 소매 끝에만 댄다."""
+    x, y, z = place[:, 0] - MIDDLE, place[:, 1], place[:, 2]
+    wide = np.abs(x)
+    shirt = zone == Z["shirt"]
+    arm = shirt & (wide > 0.12) & (z > 0.73)
+    # 팔을 도는 각(0 뒤, 90도 위, -90도 아래).
+    around = np.arctan2(z - 0.788, y - 0.200)
+    under = np.abs(np.arctan2(np.sin(around + 1.75), np.cos(around + 1.75)))
+    elbow = np.abs(np.arctan2(np.sin(around + 0.15), np.cos(around + 0.15)))
+    # 모서리가 둥근 네모: 1보다 작으면 안이다.
+    patch = ((np.abs(wide - ELBOW) / 0.038) ** 4 + (elbow / 1.15) ** 4) ** 0.25
+    strip = np.where((wide > 0.13) & (wide < 0.345), under / 0.62, 9.0)
+    cuff = np.abs(wide - 0.372) / 0.024
+    pocket = ((np.abs(wide - 0.196) / 0.024) ** 6 + (np.abs(around - 1.60) / 0.62) ** 6) ** (1.0 / 6.0)
+    flank = np.where(shirt & (z < 0.73), np.abs(wide - 0.135) / 0.040, 9.0)
+    edges = np.minimum.reduce([np.where(arm, value, 9.0) for value in (patch, strip, cuff)] + [flank])
+    dark = edges < 1.0
+
+    seam, thread = np.zeros(len(x)), np.zeros(len(x))
+
+    def sew(distance, mine, along):
+        """distance는 솔기까지의 거리(m). 골 하나와 그 옆의 실땀 한 줄."""
+        nonlocal seam, thread
+        seam = np.maximum(seam, mine * (1.0 - step(0.0006, 0.0020, np.abs(distance))))
+        dash = np.sin(along * 2.0 * np.pi / 0.0052) > -0.2
+        thread = np.maximum(thread, mine * dash * (1.0 - step(0.0004, 0.0011, np.abs(distance - 0.0030))))
+
+    radius = 0.040
+    sew((patch - 1.0) * 0.036, arm, wide + around * radius)
+    sew((strip - 1.0) * 0.62 * radius, arm & (strip < 5.0), wide)
+    sew((pocket - 1.0) * 0.024, arm, wide + around * radius)
+    sew(around * radius - 1.60 * radius + 0.012, arm & (pocket < 0.98), wide)
+    # 어깨와 소매를 잇는 솔기, 소매 끝.
+    sew(wide - 0.147, arm, around * radius)
+    sew(0.348 - wide, arm, around * radius)
+    helmet = zone == Z["helmet"]
+    back = np.hypot(wide, y - 0.146)
+    sew(wide - 0.0305 - 0.05 * np.clip(0.96 - z, 0.0, 1.0), helmet & (back < 0.12), y)
+    sew(y - 0.146, helmet & (wide > 0.031), z)
+    brim = zone == Z["brim"]
+    for ring in (0.094, 0.103, 0.112):
+        sew(np.hypot(wide * 1.14, y - 0.146) - ring, brim, np.arctan2(x, y - 0.146) * ring)
+    return dark, seam, thread
+
+
+def armour(place, zone, color, dye, rough):
+    """갑옷에 그려 넣는 것: 어깨 판의 고무 띠, 중화기병 판의 홈과 볼트, 가슴·등·허벅지의 팀 색 표지."""
+    x, y, z = place[:, 0] - MIDDLE, place[:, 1], place[:, 2]
+    wide = np.abs(x)
+    shoulder = (zone == Z["plate"]) & (z > 0.74) & (wide > 0.066) & (wide < 0.24)
+    pad = shoulder & (wide < 0.168) & (z > 0.794)
+    rubber = pad & (z < np.interp(wide, [0.074, 0.100, 0.130, 0.160], [0.828, 0.812, 0.801, 0.798]) + 0.0085)
+    rubber |= shoulder & ~pad & (z < np.interp(wide, [0.15, 0.19, 0.224], [0.782, 0.776, 0.779]) + 0.0075)
+    color[rubber], dye[rubber], rough[rubber] = (0.115, 0.115, 0.115), 0.0, 0.66
+
+    slab = zone == Z["slab"]
+    front, back = slab & (y < 0.07), slab & (y > 0.29)
+    chest = slab & (z > 0.66)
+    mark = front & (wide < 0.044) & (np.abs(z - 0.752) < 0.022)
+    mark |= back & (wide < 0.052) & (np.abs(z - 0.768) < 0.018)
+    mark |= slab & (z > 0.36) & (z < 0.52) & (np.abs(z - 0.474) < 0.0065)
+    color[mark], dye[mark], rough[mark] = (0.50, 0.50, 0.50), 1.0, 0.60
+    groove = np.zeros(len(x), bool)
+    for at in (0.7955, 0.7025):
+        groove |= chest & (np.abs(z - at) < 0.0016)
+    groove |= chest & (np.abs(wide - 0.058) < 0.0016)
+    groove |= slab & (z < 0.52) & (z > 0.10) & (np.abs(np.abs(z - np.where(z > 0.3, 0.430, 0.180)) - 0.050) < 0.0014)
+    color[groove] *= 0.45
+    for row in (0.785, 0.713):
+        gap = np.hypot(wide - 0.070, z - row)
+        bolt, socket = chest & (gap < 0.0046), chest & (gap >= 0.0046) & (gap < 0.0064)
+        color[bolt], dye[bolt], rough[bolt] = (0.34, 0.33, 0.32), 0.0, 0.36
+        color[socket] *= 0.45
+
+
 def paint(maps, size):
     place_map = maps["place"]
     inside = maps["place"][:, :, 3] > 0.5
@@ -210,7 +294,7 @@ def paint(maps, size):
     color[patch] *= 0.72
     dye[patch] = 0.42
     # 윗옷과 헬멧 덮개: 같은 무늬를 톤만 달리해 은은하게.
-    tops = np.isin(zone, [Z["shirt"], Z["helmet"]])
+    tops = np.isin(zone, [Z["shirt"], Z["helmet"], Z["brim"]])
     color[tops] *= np.array([1.0, 0.92, 1.05, 0.85])[tone[tops]][:, None]
     # 아래팔과 목은 조금 짙다. 위팔과 어깨가 가장 선명하다.
     sleeve = (zone == Z["shirt"]) & (wide > 0.24)
@@ -219,6 +303,20 @@ def paint(maps, size):
     collar = (zone == Z["shirt"]) & (z > 0.842) & (wide < 0.09)
     dye[collar] = 0.75
     color[collar] *= 0.80
+    dark, seam, thread = tailoring(place, zone)
+    color[dark] *= DARK_CLOTH
+    dye[dark] = DARK_DYE
+    # 덧감은 두 번 누빈 천이라 잔 마름모 무늬가 있다.
+    quilt = np.minimum(np.abs(np.sin((x + z + y) * 2.0 * np.pi / 0.017)),
+                       np.abs(np.sin((x - z - y) * 2.0 * np.pi / 0.017)))
+    color[dark & (quilt < 0.17)] *= 0.86
+    # 목에 두른 두건: 격자무늬.
+    scarf = zone == Z["scarf"]
+    turn = np.arctan2(x, y - 0.158) * 0.075
+    check = (np.abs(np.sin(turn * 2.0 * np.pi / 0.020)) < 0.42) ^ (np.abs(np.sin(z * 2.0 * np.pi / 0.020)) < 0.42)
+    color[scarf & check] *= 0.62
+    drape = 0.5 + 0.5 * np.sin(z * 520.0 + turn * 90.0 + 5.0 * grime)
+    color[scarf] *= (0.74 + 0.36 * drape[scarf])[:, None]
 
     webbing = np.isin(zone, [Z["vest"], Z["pack"]])
     # 주머니마다 톤이 조금씩 다르다(빛바랜 정도).
@@ -230,6 +328,8 @@ def paint(maps, size):
     color[panel] *= (0.94 + 0.10 * fine[panel])[:, None]
     # 갑옷 판: 가장자리의 칠이 벗겨져 쇠가 드러나고, 가운데에 밝은 띠.
     plate = zone == Z["plate"]
+    plate |= zone == Z["slab"]
+    armour(place, zone, color, dye, rough)
     chipped = plate & (edge + (grime - 0.5) * 0.16 > 0.66)
     color[chipped], dye[chipped], rough[chipped] = (0.30, 0.29, 0.28), 0.15, 0.42
     scratch = plate & (fbm(place * [1.0, 5.0, 1.0], 60.0, 81, 2) > 0.765)
@@ -241,6 +341,8 @@ def paint(maps, size):
     color *= fold_shade[:, None]
     power = np.where((wide > 0.15) & tops, 0.35, power)
     color *= (detail ** power)[:, None]
+    # 재단선: 골은 어둡고, 옆의 실땀은 천보다 조금 밝다.
+    color *= (1.0 - 0.50 * seam)[:, None] * (1.0 + 0.26 * thread)[:, None]
     # 뾰족한 데는 닳아 밝고, 패인 데는 때가 껴 어둡다.
     worn = np.clip((edge - 0.5) * 5.0, -0.5, 0.5)
     color *= (1.0 + worn * np.where(dye > 0.0, 0.16, 0.42))[:, None]
@@ -269,7 +371,7 @@ def paint(maps, size):
     height[inside] *= np.where(tops, 0.35, 1.0)
     normal = maps["normal"][:, :, :3] * 2.0 - 1.0
     relief = np.zeros(shape)
-    relief[inside] = folds
+    relief[inside] = folds - 0.0011 * seam + 0.0003 * thread
     # 장갑의 골은 1.8 m 키로 재므로 모델의 크기로 줄인다.
     relief[zone_map == Z["glove"]] = bumps * 1.06 / 1.8
     across, down = slopes(relief, place_map[:, :, :3], inside)
@@ -281,7 +383,12 @@ def paint(maps, size):
     normal[:, :, :2] *= 1.15
     normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-6)
 
-    orm = np.stack([dye, rough, np.zeros(len(place))], axis=1)
+    # 감염자의 두 눈은 고글 자리에 둥글게 그린다. 새로 만든 눈구멍(저거넛)은 통째로 빛난다.
+    glow = ((zone == Z["lens"]) & (given > 0)).astype(float)
+    glow[np.isin(zone, [Z["face"], Z["glove"]])] = 0.5
+    socket = (given == 0) & (y < 0.116) & (np.hypot((wide - 0.0185) / 0.0110, (z - 0.9320) / 0.0066) < 1.0)
+    glow[socket] = 1.0
+    orm = np.stack([dye, rough, glow], axis=1)
     return {
         "Image_0": finish(color, inside, size),
         "Image_1": finish(orm, inside, size),

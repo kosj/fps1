@@ -8,6 +8,7 @@ extends Node3D
 const AssetPack := preload("res://game/core/asset_pack.gd")
 const ARMS := "res://game/weapons/models/arms.glb"
 const GunLook := preload("res://game/weapons/gun_look.gd")
+const HeldDepth := preload("res://game/weapons/held_depth.gd")
 ## 키 프레임: [시각(초), 손목 위치, 팔꿈치 위치, 손목 회전(도)]. 위치는 카메라 기준
 ## (+X 오른쪽, +Y 위, -Z 앞). 시각은 손을 놓는 순간이 KEY_RELEASE초가 되게 적었고,
 ## play에 준 놓는 시각에 맞춰 늘이거나 줄인다.
@@ -228,6 +229,7 @@ static func _part(
 	material.albedo_color = color
 	material.metallic = metallic
 	material.roughness = 0.55
+	HeldDepth.apply(material)
 	mesh.material = material
 	var part := MeshInstance3D.new()
 	part.mesh = mesh

@@ -5,6 +5,13 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 
 #include "res://game/fx/shaders/fx_common.gdshaderinc"
 
+// 내 총의 화염은 총과 함께 깊이를 누른다(game/world/shaders/held.gdshaderinc). 1이면 그대로.
+uniform float held = 1.0;
+
+void vertex() {
+	Z_CLIP_SCALE = held;
+}
+
 void fragment() {
 	float heat = clamp(texture(atlas, UV).g * 1.2, 0.0, 1.0);
 	vec3 color = fire_color(heat, 0.0);
