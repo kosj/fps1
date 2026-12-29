@@ -8,6 +8,7 @@ extends Control
 ## - 상대 카운터 UAV에 방해받으면 지지직거리는 잡음만 보이고 아무것도 표시하지 않는다.
 ## - 공습이 들어오면 폭격 줄과 폭탄 자리를 팀 색으로 보인다(떨어지기 직전엔 깜박인다).
 ## - 킬 컨펌드의 군번줄: 적 것은 호박색, 아군 것은 파란 마름모.
+## - 우리 편의 신호: 퍼지는 고리가 달린 점. 보이는 범위 밖이면 가장자리에 붙인다.
 ## 지도 그림은 arena 그룹의 맵이 기록한 충돌 상자(layout_boxes)를 위에서 본 이미지로 한 번 굽는다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
@@ -27,7 +28,7 @@ const UAV_SWEEP := 3.0
 const UAV_PING_TIME := 3.2
 const SWEEP_RING_TIME := 0.7
 const ZONE_BADGE := 10.0
-const ZONE_TEXT := 14
+const ZONE_TEXT := UiStyle.SIZE_XS
 const ROOF_BOTTOM := 2.0
 const LOW_COVER := 1.6
 const GROUND := Color(0.19, 0.21, 0.24, 1.0)
@@ -69,6 +70,7 @@ var _sweep_age := 99.0
 var _noise := RandomNumberGenerator.new()
 var _strikes: Array = []
 var _tags: Array = []
+var _calls: Array = []
 
 
 func _init() -> void:
@@ -136,6 +138,11 @@ func set_radar(uav: bool, jammed: bool) -> void:
 ## 군번줄 표시. 각 항목은 [위치(Vector3), 아군 것인지].
 func set_tags(tags: Array) -> void:
 	_tags = tags
+
+
+## 우리 편의 신호(call_marks.gd). 각 항목은 [위치(Vector3), 색, 적을 가리킨 것인지].
+func set_calls(calls: Array) -> void:
+	_calls = calls
 
 
 ## 공습 표시. 각 항목은 [폭탄 지점들(Vector3), 우리 편인지, 첫 폭탄까지 남은 시간].
@@ -332,10 +339,27 @@ func _draw_layers() -> void:
 			_marks.ring(at, 4.0 + (1.0 - fresh) * 9.0, 1.5, Color(UiStyle.enemy(), fresh * 0.8))
 		_marks.disc(at, 5.0, Color(0.0, 0.0, 0.0, 0.5 * fade))
 		_marks.disc(at, 3.8, Color(UiStyle.enemy(), fade))
+	for call: Array in _calls:
+		_draw_call(call, half, scale_m)
 	_draw_arrow(half, 0.0, 7.0, UiStyle.own())
 	if _uav:
 		_draw_tag("UAV", UiStyle.ACCENT)
 	_draw_frame()
+
+
+## 신호: 1초마다 퍼지는 고리와, 적이면 속이 찬 점, 갈 곳이면 고리만.
+func _draw_call(call: Array, half: Vector2, scale_m: float) -> void:
+	var world: Vector3 = call[0]
+	var inset := Vector2.ONE * ZONE_INSET
+	var at := to_screen(Vector2(world.x, world.z), _center, _yaw, scale_m, half).clamp(
+		inset, size - inset)
+	var beat := fposmod(Time.get_ticks_msec() / 1000.0, 1.0)
+	_marks.ring(at, 5.0 + beat * 8.0, 1.5, Color(call[1], 1.0 - beat))
+	_marks.disc(at, 6.5, Color(0.0, 0.0, 0.0, 0.7))
+	if call[2]:
+		_marks.disc(at, 5.0, call[1])
+	else:
+		_marks.ring(at, 4.5, 2.5, call[1])
 
 
 func _draw_frame() -> void:

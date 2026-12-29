@@ -1,5 +1,6 @@
 extends Node3D
-## 거점 표시. 바닥의 고리와 그 위로 옅게 피어오르는 띠, 떠 있는 글자로 자리와 소유 팀을 보여 준다.
+## 거점 표시. 바닥의 고리와 그 위로 옅게 피어오르는 띠로 자리와 소유 팀을 보여 준다. 글자는 HUD가 같은 자리에
+## 적는다(objective_markers.gd): 세상에 띄우면 미니맵과 점수 막대 뒤로 비쳐 보인다.
 ## 안쪽 바닥은 거의 그대로 비친다: 거점을 지키는 사람의 화면 아래를 칠로 덮지 않는다.
 ## 모양은 game/world/shaders/zone.gdshader가 그리고, 고리와 띠는 메시 하나다.
 ##
@@ -7,7 +8,6 @@ extends Node3D
 ## 어디까지가 거점인지 보인다. 충돌이 준비된 뒤에 위에서 아래로 광선을 쏘아 높이를 한 번만 잰다.
 
 const Domination := preload("res://game/match/domination.gd")
-const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const SHADER := "res://game/world/shaders/zone.gdshader"
 const SEGMENTS := 96
 ## 고리가 바닥과 겹쳐 깜박이지 않게 띄우는 높이와, 띠의 높이(m).
@@ -27,12 +27,11 @@ const WARM_UP := 3
 static var _flat: ArrayMesh
 
 var _material := ShaderMaterial.new()
-var _label := Label3D.new()
 var _ring := MeshInstance3D.new()
 var _wait := WARM_UP
 
 
-func _init(zone_name: String = "A") -> void:
+func _init() -> void:
 	if _flat == null:
 		_flat = build_mesh(level_ring(0.0), level_ring(0.0))
 	_material.shader = load(SHADER)
@@ -42,15 +41,6 @@ func _init(zone_name: String = "A") -> void:
 	_ring.position.y = LIFT
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_ring)
-	_label.text = zone_name
-	_label.font_size = 160
-	_label.pixel_size = 0.01
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.no_depth_test = true
-	_label.position.y = 3.0
-	# 멀리서는 HUD가 같은 자리에 글자와 거리를 적는다(objective_markers.gd). 둘이 겹쳐 보이지 않게 가까이에서만.
-	_label.visibility_range_end = ObjectiveMarkers.NEAR
-	add_child(_label)
 	set_state(Color(0.7, 0.7, 0.7), 0.0)
 
 
@@ -68,7 +58,6 @@ func _physics_process(_delta: float) -> void:
 func set_state(color: Color, progress: float) -> void:
 	_material.set_shader_parameter("color", color)
 	_material.set_shader_parameter("progress", clampf(progress, 0.0, 1.0))
-	_label.modulate = color
 
 
 ## 조각마다 그 가운데 바닥의 높이(거점 기준, m). 바닥이 없으면 0.

@@ -249,6 +249,7 @@ func set_touch(enabled: bool) -> void:
 	if touch != null or not is_local:
 		return
 	touch = TouchControls.new()
+	touch.calls = input.calls
 	hud.add_child(touch)
 	hud.use_touch_layout(touch)
 	touch.look.connect(_on_touch_look)
@@ -259,6 +260,7 @@ func set_touch(enabled: bool) -> void:
 func set_paused(paused: bool) -> void:
 	_touch_paused = paused
 	input.release()
+	input.calls.cancel()
 	if touch != null:
 		touch.visible = not paused
 		touch.release_all()
@@ -592,6 +594,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("pause"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		set_paused(true)
+	elif input_active() and input.take_call(event):
+		pass
 	elif event.is_action_pressed("weapon_next"):
 		_selected_slot = (_selected_slot + 1) % weapon.loadout.size()
 	elif event.is_action_pressed("sens_down"):
@@ -607,6 +611,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_selected_slot = posmod(_selected_slot - 1, weapon.loadout.size())
 	elif event is InputEventMouseMotion and captured:
 		var motion := event as InputEventMouseMotion
+		if input.calls.steer(motion.relative):
+			return
 		var zoom := weapon.data.ads_fov / BASE_FOV
 		var ads_scale := lerpf(
 			1.0, ADS_SENSITIVITY_SCALE * zoom / 0.6875 * _aim_speed(), weapon.aim_blend

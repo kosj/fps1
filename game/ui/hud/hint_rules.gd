@@ -9,7 +9,7 @@ const SEEN := "hud/hints_seen"
 ## 안내 순서(앞의 것이 먼저): 이름, 보이는 시간(초).
 const ORDER := [
 	["move", 12.0], ["shoot", 12.0], ["reload", 8.0], ["streak", 9.0], ["objective", 9.0],
-	["slide", 8.0], ["grenade", 8.0], ["scores", 7.0],
+	["slide", 8.0], ["grenade", 8.0], ["scores", 7.0], ["ping", 8.0],
 ]
 ## 경기 방식별 목표.
 const OBJECTIVES := {
@@ -38,12 +38,14 @@ const LINES := {
 		"FRAG kills around corners. FLASH blinds."],
 	"scores": [["scoreboard", "pause"], "Hold for scores. Pause to change your loadout.",
 		"Hold the list button for scores. Pause to change your loadout."],
+	"ping": [["ping"], "Mark what you look at for your team. Hold for quick phrases.",
+		"PING marks what you look at. Hold it for quick phrases."],
 }
 
 
 ## 지금 보일 안내의 이름. 없으면 빈 글자.
 ## state: moved(m), fired, ammo(0~1), reloading, streak(준비된 칸 번호, 없으면 -1), seconds(살아 있던 시간),
-## sprinting(초), kills, deaths, dead.
+## sprinting(초), kills, deaths, dead, team(팀 신호를 쓸 수 있는지).
 static func pick(state: Dictionary, seen: Dictionary) -> String:
 	for row: Array in ORDER:
 		var hint: String = row[0]
@@ -75,6 +77,8 @@ static func is_needed(hint: String, state: Dictionary) -> bool:
 			needed = int(state.get("kills", 0)) > 0 and int(state.get("frags", 0)) > 0
 		"scores":
 			needed = int(state.get("deaths", 0)) > 0
+		"ping":
+			needed = bool(state.get("team", false)) and seconds > 20.0
 	return needed
 
 

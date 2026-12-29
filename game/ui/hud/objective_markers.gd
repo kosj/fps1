@@ -1,6 +1,7 @@
 extends Control
 ## 거점과 하드포인트가 어느 쪽 몇 m에 있는지 화면에 겹쳐 보인다.
-## - 화면 안에 있으면 그 자리 위에 글자 칸과 거리. 가까우면(NEAR) 바닥 표시만으로 충분하니 지운다.
+## - 화면 안에 있으면 그 자리 위에 글자 칸과 거리. 가까우면(NEAR) 거리와 가장자리 표시를 빼고, 거점 안에
+##   서면(INSIDE) 바닥 표시와 배지로 충분하니 지운다.
 ## - 화면 밖이면 가장자리 고리 위에 붙이고 방향을 가리키는 화살표를 단다. 고리는 타원이고, 터치 단추가
 ##   있으면 단추를 피한 모양이다(marker_ring.gd).
 ## - 조준선 가까이에서는 옅어지고 거리를 빼, 사격을 가리지 않는다. 조준 중에는 그 둘레에서 아예 사라진다.
@@ -8,6 +9,7 @@ extends Control
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MarkerRing := preload("res://game/ui/hud/marker_ring.gd")
 const NEAR := 9.0
+const INSIDE := 4.5
 const LIFT := 3.0
 const TILE := 24.0
 const FADE_RADIUS := 90.0
@@ -26,6 +28,8 @@ var spots: Array = []
 var ring := PackedFloat32Array()
 ## 정조준한 정도(0~1).
 var aim_blend := 0.0
+## 이번에 그린 표시들의 자리. 팀 신호의 표시(call_marks.gd)가 피해 간다.
+var taken: Array = []
 
 
 func _init() -> void:
@@ -78,21 +82,23 @@ static func strength(away: float, aimed: float) -> float:
 
 func _draw() -> void:
 	set_meta("drawn", true)
+	taken.clear()
 	if spots.is_empty():
 		remove_meta("drawn")
 		return
 	var camera := get_viewport().get_camera_3d()
 	if camera == null:
 		return
-	var taken: Array = []
 	for spot: Array in spots:
 		var world: Vector3 = spot[1] + Vector3.UP * LIFT
 		var distance := camera.global_position.distance_to(spot[1])
-		if distance < NEAR:
+		if distance < INSIDE:
 			continue
 		var seen := camera.unproject_position(world)
 		var behind := camera.is_position_behind(world)
 		var placed := pin(seen, behind, size, OVAL, ring)
+		if placed[1] and distance < NEAR:
+			continue
 		var at: Vector2 = clear_of(placed[0], taken, size) if placed[1] else placed[0]
 		taken.append(at)
 		_draw_spot(at, bool(placed[1]), spot, distance)
@@ -112,10 +118,10 @@ func _draw_spot(at: Vector2, edge: bool, spot: Array, distance: float) -> void:
 	var letter := str(spot[0])
 	var wide := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	_text(at + Vector2(-wide * 0.5, 6.0), letter, 17, alpha)
-	if edge or from_center.length() > METERS_RADIUS:
+	if edge or from_center.length() > METERS_RADIUS and distance >= NEAR:
 		var meters := "%d m" % roundi(distance)
-		wide = font.get_string_size(meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-		_text(at + Vector2(-wide * 0.5, TILE * 0.5 + 16.0), meters, 14, alpha)
+		wide = font.get_string_size(meters, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
+		_text(at + Vector2(-wide * 0.5, TILE * 0.5 + 16.0), meters, UiStyle.SIZE_XS, alpha)
 	if edge:
 		var way := from_center.normalized()
 		var side := way.orthogonal() * 7.0

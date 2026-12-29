@@ -130,6 +130,10 @@ func _ready() -> void:
 		# 링크(?connect=, ?bots=, ?rules=)로 들어왔다가 나온 뒤에는 다시 시작하지 않고 시작 화면을 보여 준다.
 		for key: String in ["connect", "bots", "rules"]:
 			_args.erase(key)
+	if not Connector.next.is_empty():
+		# 봇과 놀며 기다리던 공용 서버가 깨어나 JOIN을 눌렀다(pause_menu.gd).
+		_args["connect"] = Connector.next
+		Connector.next = ""
 	if _args.has("perf"):
 		add_child(PerfLog.new())
 	_exit_after = float(_args.get("exit-after", "0"))
@@ -354,8 +358,10 @@ func _add_pause_menu() -> void:
 	_pause.menu_requested.connect(_return_to_menu)
 	_pause.colors_changed.connect(_recolor_avatars)
 	_pause.custom_rules = func(): return _rules.custom if _rules.custom.custom else null
+	_pause.standings = _view.standings
 	if mode == Mode.CLIENT:
 		_pause.propose = _propose
+		_pause.mute = $TeamRadio.hush
 	add_child(_pause)
 
 

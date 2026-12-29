@@ -21,6 +21,7 @@ const Roster := preload("res://game/match/roster.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const Participant := preload("res://game/net/participant.gd")
 const People := preload("res://tests/people.gd")
+const TeamCalls := preload("res://game/match/team_calls.gd")
 const STEP := 0.1
 
 
@@ -269,8 +270,15 @@ func test_the_words_fit_the_moment() -> String:
 	var hidden := not prompt.visible
 	prompt.show_job(false, false, 2, 0.5)
 	var told: bool = prompt.visible and prompt._text.text == "TEAMMATE DEFUSING"
+	var mine := [prompt.job]
+	for state: Array in [[false, true, 0], [true, true, 0], [true, false, 1], [true, false, 0]]:
+		prompt.show_job(state[0], state[1], state[2], 0.0)
+		mine.append(prompt.job)
 	prompt.free()
-	return "" if hidden and told else "the prompt should follow the work"
+	if not hidden or not told:
+		return "the prompt should follow the work"
+	return "" if mine == ["", "DEFUSE", "PLANT", "PLANT", ""] \
+		else "the touch button should be named after my own work only, got %s" % [mine]
 
 
 ## 봇: 모이면 하나가 놓고, 수비는 나눠 서고, 놓이면 가장 가까운 수비 봇이 해체한다.
@@ -350,6 +358,31 @@ func test_attackers_watch_the_bomb_and_the_last_one_plays_for_time() -> String:
 	orders.update(peers, views, rules, 50.0)
 	var tries := [views[1002].order, views[1003].order].has(BotView.Order.USE)
 	return "" if not tries else "three seconds are not enough to defuse"
+
+
+## 사람이 B를 가리키면 공격하는 봇이 모두 그리로 간다. 놓고 있는 봇은 부르지 않는다.
+func test_bots_go_to_the_site_you_ping() -> String:
+	var made := _start()
+	var rules: MatchRules = made[0]
+	var peers: Dictionary[int, Participant] = made[1]
+	var orders := BombOrders.new()
+	var views := {}
+	for id: int in peers:
+		views[id] = BotView.new()
+		peers[id].player.global_position = Vector3(id - 1000.0, 0.0, 30.0 if id < 1002 else -30.0)
+	made[3].free()
+	for wanted in 2:
+		var site: Array = rules.bomb.sites[wanted]
+		var call := [1000, TeamCalls.Kind.ATTACK, "Kim", site[0], site[1]]
+		orders.hear(peers, views, rules, 0, call, 1.0)
+		if orders._site != wanted:
+			return "pinged %s, the attack goes to site %d" % [site[0], orders._site]
+	views[1000].order = BotView.Order.USE
+	views[1001].order = BotView.Order.USE
+	orders.calls.reset()
+	var follow := [1, TeamCalls.Kind.FOLLOW, "Kim", "", Vector3.ZERO]
+	return "" if orders.hear(peers, views, rules, 0, follow, 2.0) == 0 \
+		else "a call pulled the planter off the bomb"
 
 
 ## 봇은 자리에 서면 장전 키를 놓지 않고 가만히 있는다.

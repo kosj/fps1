@@ -22,6 +22,8 @@ const InputReader := preload("res://game/player/input_reader.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const BombPrompt := preload("res://game/ui/hud/bomb_prompt.gd")
 const BombView := preload("res://game/match/bomb_view.gd")
+const TeamCalls := preload("res://game/match/team_calls.gd")
+const ServerProbe := preload("res://game/net/server_probe.gd")
 const SpectateBar := preload("res://game/ui/hud/spectate_bar.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
@@ -32,24 +34,28 @@ const UiScreen := preload("res://game/ui/ui_screen.gd")
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const DrillCard := preload("res://game/ui/hud/drill_card.gd")
 const DrillRules := preload("res://game/ui/hud/drill_rules.gd")
+const ServerCard := preload("res://game/ui/menu/server_card.gd")
+const FriendsDialog := preload("res://game/ui/menu/friends_dialog.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
-	"menu_play", "menu_play_new", "menu_online", "menu_online_down", "menu_custom",
-	"menu_custom_rounds", "menu_custom_players", "menu_loadout", "menu_loadout_locked",
-	"menu_loadout_kit",
+	"menu_play", "menu_play_new", "menu_online", "menu_online_down",
+	"menu_online_ready", "menu_online_empty", "menu_online_old", "menu_online_waking",
+	"menu_custom", "menu_custom_rounds", "menu_custom_players",
+	"menu_loadout", "menu_loadout_locked", "menu_loadout_kit",
 	"menu_career", "menu_career_goals", "menu_career_record", "menu_career_weapons",
 	"menu_career_backup", "menu_notice",
 ]
 const PAUSE := [
-	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
-	"pause_propose",
+	"pause_briefing", "pause_match", "pause_match_online", "pause_join", "pause_controls",
+	"pause_loadout", "pause_settings", "pause_custom", "pause_propose",
 ]
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
 	"hud_solo_board", "hud_online_board", "hud_result", "hud_result_online", "hud_range",
-	"hud_range_done", "hud_watch", "hud_bomb",
+	"hud_range_done", "hud_watch", "hud_bomb", "hud_calls",
 ]
-const WAIT := ["loading", "connecting"]
+const WAIT := ["loading", "connecting", "friends"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
 	"WWWWWWWWWWWWWW", "Ada", "Quill", "Rook", "Vesper"]
 const SETTINGS_TABS := ["controls", "keys", "video", "audio", "hud", "credits"]
@@ -108,6 +114,8 @@ func show(screen: String) -> void:
 		loading.setup("refinery", "KILL CONFIRMED")
 		loading.progress = 0.42
 		loading.offer_back()
+	elif screen == "friends":
+		_port.add_child(FriendsDialog.new())
 	elif screen == "connecting":
 		var waiting := ConnectScreen.new()
 		_port.add_child(waiting)
@@ -214,8 +222,11 @@ func _add_player() -> FakePlayer:
 	var feed := XpFeed.new()
 	_hud.add_child(feed)
 	_hud.move_child(feed, 0)
+	player.input.calls.enabled = true
+	_hud.calls.wheel.input = player.input.calls
 	if _touch:
 		_pad = TouchControls.new()
+		_pad.calls = player.input.calls
 		_hud.add_child(_pad)
 		_hud.use_touch_layout(_pad)
 		player.touch = _pad
@@ -226,7 +237,7 @@ func _add_player() -> FakePlayer:
 
 func _show_pause(screen: String) -> void:
 	var player := _add_player()
-	_hud.follow(info({"mode": "dom", "limit": 150, "next": {"proposal": [
+	_hud.follow(info({"mode": "dom", "limit": 150, "own": 86, "other": 112, "next": {"proposal": [
 		CustomCode.encode(CustomPresets.rules(3)), "WWWWWWWWWWWWWW", 1, 7]}}))
 	var pause := PauseMenu.new()
 	pause.visible = false
@@ -236,11 +247,20 @@ func _show_pause(screen: String) -> void:
 		var rules := CustomRules.new()
 		rules.custom = true
 		pause.custom_rules = func() -> CustomRules: return rules
-	if screen == "propose":
+	var online := screen in ["propose", "match_online"]
+	if online:
 		pause.propose = func(_code: String) -> void: pass
+		pause.mute = func(_id: int, _on: bool) -> void: pass
+	pause.standings = func() -> Dictionary:
+		return {"lines": lines(6, online), "team": 0, "solo": false, "objective": "CAPS",
+			"friends": [[2, NAMES[0]], [4, NAMES[4]]]}
+	if screen == "join":
+		var probe := ServerProbe.new()
+		probe.state = ServerProbe.READY
+		pause.waited_server = probe
 	_port.add_child(pause)
 	pause.visible = true
-	if screen in ["loadout", "settings", "propose"]:
+	if screen in ["controls", "loadout", "settings", "propose"]:
 		pause.show_tab(screen)
 	_node = pause
 
@@ -306,6 +326,14 @@ func _show_hud(state: String) -> void:
 			_hud.add_child(prompt)
 			prompt.show_job(false, true, 2, 0.6)
 			_hud.show_notice("BOMB PLANTED")
+		"calls":
+			_hud.calls.add([1001, TeamCalls.Kind.ENEMY, NAMES[7], "", Vector3.ZERO], false)
+			_hud.calls.add([1, TeamCalls.Kind.ATTACK, NAMES[0], "B", Vector3.ZERO], true)
+			_hud.calls.add([1002, TeamCalls.Kind.COMING, NAMES[2], "", Vector3.ZERO], false)
+			var calls := _hud.calls.wheel.input
+			calls.press()
+			calls.tick(1.0)
+			calls.steer(Vector2(40.0, 0.0))
 		"watch":
 			var bar := SpectateBar.new()
 			_hud.add_child(bar)
@@ -426,9 +454,10 @@ func _show_menu(screen: String) -> void:
 	match screen:
 		"menu_online", "menu_career", "menu_loadout":
 			menu.show_section(screen.trim_prefix("menu_"))
-		"menu_online_down":
+		"menu_online_down", "menu_online_ready", "menu_online_empty", "menu_online_old", \
+				"menu_online_waking":
 			menu.show_section("online")
-			menu.section("online").call("_set_state", "down")
+			_show_server(menu.section("online").card, screen.trim_prefix("menu_online_"))
 		"menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_career_backup":
 			menu.show_section("career")
 			menu.section("career").show_tab(
@@ -450,6 +479,22 @@ func _show_menu(screen: String) -> void:
 			menu.open_loadout().pick(3)
 		"menu_loadout_kit":
 			menu.open_loadout().open_kit().press_streak("uav")
+
+
+## 공용 서버의 답을 꾸며 넣는다. old는 답을 줄 줄 모르는 옛 서버다.
+func _show_server(card: ServerCard, state: String) -> void:
+	var facts := {"version": Protocol.VERSION, "people": 3, "seats": 12, "bots": 4, "mode": "bomb",
+		"map": "refinery", "left": 221, "over": false, "custom": state == "ready", "room": false}
+	match state:
+		"ready":
+			card.show_state("ready", facts, 48)
+		"empty":
+			facts.merge({"people": 0, "bots": 5, "mode": "dom", "map": "harbor"}, true)
+			card.show_state("ready", facts, 212)
+		"old":
+			card.show_state("ready")
+		_:
+			card.show_state(state, {}, -1, 23.0)
 
 
 ## 미니맵이 그릴 맵.

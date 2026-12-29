@@ -43,8 +43,10 @@ const PALETTES := {
 		Color(0.1, 0.27, 0.8), Color(0.95, 0.85, 0.1)],
 }
 
-## 글자 크기(캔버스 단위. 데스크톱 1280x720, 가로 휴대폰은 약 1040x480).
-const SIZE_XS := 14
+## 글자 크기(캔버스 단위. 데스크톱 1280x720, 가로 휴대폰은 약 1040x480, 세로 휴대폰은 520x1125).
+## 가장 작은 글자도 세로로 든 휴대폰(390 px 너비, 캔버스의 0.75배)에서 11 CSS px을 넘는다. 이보다 작은 글자는
+## 쓰지 않는다(tests/ui/layout_audit.gd가 확인한다).
+const SIZE_XS := 15
 const SIZE_S := 16
 const SIZE_M := 18
 const SIZE_L := 22

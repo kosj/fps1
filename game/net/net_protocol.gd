@@ -8,6 +8,8 @@ enum Look {PLAIN, HEAVY, BOSS, INFECTED}
 ## 접속할 때 서로 확인해, 다르면 새로 고치라고 알린다(tests/test_wire.gd가 형식이 바뀐 것을 알아챈다).
 const VERSION := 10
 const DEFAULT_PORT := 7777
+## 누구나 들어오는 공용 서버(Render 무료 요금제. 아무도 없으면 잠든다). 이미 나간 링크에도 적혀 있다.
+const PUBLIC_SERVER := "wss://fps1-server.onrender.com"
 const TICK_RATE := 60
 ## 서버가 스냅샷을 보내는 간격(틱). 2틱이면 초당 30회.
 const SNAPSHOT_INTERVAL := 2

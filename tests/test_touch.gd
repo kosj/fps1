@@ -1,6 +1,7 @@
 extends RefCounted
 ## 터치 조작의 입력 해석. 화면 크기는 기본값 1280x720을 쓴다.
 
+const BombRules := preload("res://game/match/bomb_rules.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const TouchControls := preload("res://game/ui/touch_controls.gd")
 const Options := preload("res://game/core/options.gd")
@@ -270,6 +271,24 @@ func test_holding_a_throw_keeps_it_pressed_and_aims() -> String:
 		if (let_go & int(bits[button])) != 0:
 			return "letting go of %s should release it" % button
 	return ""
+
+
+## 폭탄을 놓고 해체하려면 몇 초 동안 눌려 있어야 한다(bomb_rules.gd).
+func test_a_thumb_on_reload_can_plant_the_bomb() -> String:
+	var touch := TouchControls.new()
+	var at := _at(touch, "reload")
+	touch.handle_touch(3, at, true)
+	var held := 0.0
+	while held < BombRules.PLANT_TIME and (touch.buttons() & InputCmd.RELOAD) != 0:
+		touch._process(0.1)
+		held += 0.1
+	touch.handle_touch(3, at, false)
+	_wait(touch)
+	var let_go := touch.buttons()
+	touch.free()
+	if held < BombRules.PLANT_TIME:
+		return "holding RELOAD lasted only %.1f s, the bomb needs %.1f" % [held, BombRules.PLANT_TIME]
+	return "" if (let_go & InputCmd.RELOAD) == 0 else "letting go should stop planting"
 
 
 ## 뛰면서 도는 데 손가락이 하나 더 들지 않는다. 가만히 누를 때의 떨림으로는 돌지 않는다.

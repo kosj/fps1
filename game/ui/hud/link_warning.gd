@@ -66,7 +66,7 @@ func _process(_delta: float) -> void:
 	if _minimap == null or not visible:
 		return
 	position = _minimap.position + Vector2(0.0, _minimap.size.y)
-	size = Vector2(_minimap.size.x, HEIGHT)
+	size = Vector2(maxf(_minimap.size.x, _wide() + ICON_ROOM + 10.0), HEIGHT)
 	queue_redraw()
 
 
@@ -80,9 +80,10 @@ func _draw() -> void:
 	draw_string(UiStyle.FONT_ICONS, Vector2(7.0, 14.5), glyph, HORIZONTAL_ALIGNMENT_LEFT, -1, 11,
 		color)
 	var text := text_of(state, _ping)
-	var font := UiStyle.FONT_BOLD
-	var room := size.x - ICON_ROOM - 8.0
-	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x
-	var points := int(UiStyle.SIZE_XS * minf(room / maxf(wide, 1.0), 1.0))
-	draw_string(font, Vector2(ICON_ROOM + 4.0, HEIGHT * 0.5 + points * 0.36), text,
-		HORIZONTAL_ALIGNMENT_LEFT, room, points, Color.WHITE)
+	draw_string(UiStyle.FONT_BOLD, Vector2(ICON_ROOM + 4.0, HEIGHT * 0.5 + UiStyle.SIZE_XS * 0.36),
+		text, HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS, Color.WHITE)
+
+
+func _wide() -> float:
+	return UiStyle.FONT_BOLD.get_string_size(
+		text_of(state, _ping), HORIZONTAL_ALIGNMENT_LEFT, -1, UiStyle.SIZE_XS).x

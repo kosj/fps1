@@ -31,6 +31,9 @@ const SIZES := [
 	[Vector2(390, 844), true, 1.5, Vector4(0.0, 0.056, 0.0, 0.04), 2.0],
 	[Vector2(390, 844), true, 2.0, Vector4(0.0, 0.056, 0.0, 0.04), 2.0],
 ]
+## 휴대폰에서 가장 작은 글자(CSS px). 스스로 UI를 작게 한 사람(1.0)은 그대로 둔다.
+const LEAST_PX := 11.0
+const PHONE_SCALE := 1.5
 ## 화면을 띄우고 배치가 자리 잡기를 기다리는 프레임 수.
 const SETTLE := 5
 const STORE := "user://ui_check.cfg"
@@ -93,6 +96,8 @@ func _check(screen: String, size: Array, tag: String) -> void:
 	await get_tree().process_frame
 	var audit := Audit.new()
 	audit.min_target = UiScreen.MIN_TAP if size[1] else 0.0
+	if size[1] and float(size[2]) >= PHONE_SCALE:
+		audit.min_font = ceili(LEAST_PX * canvas.x / size[0].x)
 	var problems := audit.check(port, canvas.round())
 	problems.append_array(screens.extra_problems(canvas.round()))
 	_checked += 1

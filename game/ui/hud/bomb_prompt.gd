@@ -1,6 +1,7 @@
 extends PanelContainer
 ## 폭탄전의 안내: 자리에 서면 "[R] HOLD TO PLANT", 누르고 있으면 PLANTING과 채워지는 막대. 우리 편이 하고
-## 있으면 그것도 알린다. 화면 가운데 아래에 스스로 자리를 잡는다. 언제 보일지는 bomb_view.gd가 정한다.
+## 있으면 그것도 알린다. 터치 화면에서는 재장전 단추가 PLANT/DEFUSE로 바뀐다(job, touch_controls.gd).
+## 화면 가운데 아래에 스스로 자리를 잡는다. 언제 보일지는 bomb_view.gd가 정한다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
@@ -15,6 +16,9 @@ const WIDTH := 170.0
 ## 눕힌 터치 화면에서는 오른쪽 단추들을 피해 왼쪽으로 비킨다(화면 너비에 대한 비율). 세운 화면에서는
 ## 단추가 없는 조준점 위에 놓는다.
 const TOUCH_SIDE := 0.145
+
+## 내가 지금 할 수 있거나 하고 있는 일("PLANT", "DEFUSE", 없으면 빈 글자).
+var job := ""
 
 var _key: Control
 var _text: Label
@@ -55,16 +59,17 @@ func _ready() -> void:
 ## (0 아무도, 1 나, 2 우리 편), done은 끝난 정도(0~1).
 func show_job(attacking: bool, able: bool, who: int, done: float) -> void:
 	visible = able or who > 0
+	var verb := "PLANT" if attacking else "DEFUSE"
+	job = verb if who == 1 or able and who == 0 else ""
 	if not visible:
 		return
 	var touch := Settings.touch_enabled()
 	_key.visible = who == 0 and not touch
 	_bar.visible = who > 0
 	_bar.value = done
-	var verb := "PLANT" if attacking else "DEFUSE"
 	match who:
 		0:
-			_text.text = ("HOLD RELOAD TO %s" if touch else "HOLD TO %s") % verb
+			_text.text = ("HOLD %s" if touch else "HOLD TO %s") % verb
 		1:
 			_text.text = "PLANTING" if attacking else "DEFUSING"
 		_:

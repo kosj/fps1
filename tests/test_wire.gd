@@ -5,10 +5,12 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 const Codec := preload("res://game/net/snapshot_codec.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const GameSession := preload("res://game/net/game_session.gd")
+const StatusDesk := preload("res://game/net/status_desk.gd")
+const TeamRadio := preload("res://game/net/team_radio.gd")
 const InputCmd := preload("res://game/player/input_cmd.gd")
 const CustomRules := preload("res://game/match/custom_rules.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
-## 지금 VERSION의 형식 지문. 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
+## 지금 VERSION의 형식 지문(세션, 안내 창구, 팀 신호의 RPC 모두). 아래 테스트가 실패하면 net_protocol.gd의 VERSION을 올리고
 ## 실패 메시지에 나온 새 지문을 여기에 적는다.
 const VERSION := 10
 const PRINT := 1529602959
@@ -140,10 +142,8 @@ func _own(at: Vector3, mantle: float) -> Array:
 		Vector2(mantle, 0.0).x, 37, 1.25, 1.5, true, 0.5, 0.125]
 
 
-func _rpc_names() -> Array:
-	var node := GameSession.new()
-	var names: Array = (node.get_script() as Script).get_rpc_config().keys()
-	node.free()
+func _rpc_names(script: Script = GameSession) -> Array:
+	var names: Array = script.get_rpc_config().keys()
 	names.sort_custom(func(a: Variant, b: Variant) -> bool: return str(a) < str(b))
 	return names.map(func(name: Variant) -> String: return str(name))
 
@@ -151,13 +151,13 @@ func _rpc_names() -> Array:
 ## RPC의 이름과 인자, 상태 칸, 입력, 규칙 칸, 스냅샷 바이트를 한 수로 줄인다.
 func _fingerprint() -> int:
 	var parts := PackedStringArray()
-	var script: Script = GameSession
-	var rpcs := _rpc_names()
-	for method: Dictionary in script.get_script_method_list():
-		if str(method["name"]) in rpcs:
-			var types: Array = (method["args"] as Array).map(
-				func(arg: Dictionary) -> int: return int(arg["type"]))
-			parts.append("%s%s" % [method["name"], types])
+	for script: Script in [GameSession, StatusDesk, TeamRadio]:
+		var rpcs := _rpc_names(script)
+		for method: Dictionary in script.get_script_method_list():
+			if str(method["name"]) in rpcs:
+				var types: Array = (method["args"] as Array).map(
+					func(arg: Dictionary) -> int: return int(arg["type"]))
+				parts.append("%s%s" % [method["name"], types])
 	parts.sort()
 	parts.append(str(MatchStatus.Field))
 	parts.append(str(InputCmd.new().to_array().size()))
