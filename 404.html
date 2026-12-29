@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>IRONYARD</title>
+<script>
+const path = location.pathname;
+const inside = path.match(/^(.*?\/)(?:v|engine|assets)\//);
+const project = location.hostname.endsWith('.github.io') ? path.match(/^\/[^\/]+\//) : null;
+const root = inside ? inside[1] : (project ? project[0] : '/');
+if (path !== root) location.replace(root + location.search + location.hash);
+</script>
+<p>This page has moved. <a href="/">Go to the game</a></p>
