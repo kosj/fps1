@@ -313,15 +313,9 @@ static func add_mountains(
 	_add_range(tool, radius, height, low, high, 7)
 	# 앞에 선 낮은 능선은 조금 더 짙어 겹겹의 깊이가 보인다.
 	_add_range(tool, radius * 0.78, height * 0.42, low.darkened(0.12), high.lerp(low, 0.55), 23)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.vertex_color_use_as_albedo = true
-	material.vertex_color_is_srgb = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	material.disable_fog = true
 	var instance := MeshInstance3D.new()
 	instance.mesh = tool.commit()
-	instance.material_override = material
+	instance.material_override = Surfaces.ridge()
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(instance)
 
@@ -366,6 +360,8 @@ static func _add_range(
 				corner, corner + 1, corner + wide, corner + 1, corner + wide + 1, corner + wide
 			]:
 				tool.set_color(colors[spot])
+				var along := float(spot % wide) / SEGMENTS * 48.0
+				tool.set_uv(Vector2(along, float(spot - spot % wide) / wide * 0.16))
 				tool.add_vertex(points[spot])
 
 

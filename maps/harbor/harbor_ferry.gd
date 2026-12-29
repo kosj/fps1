@@ -5,6 +5,7 @@ extends RefCounted
 
 const Sculpt := preload("res://game/world/sculpt.gd")
 const Kit := preload("res://maps/arena_kit.gd")
+const Breeze := preload("res://game/world/breeze.gd")
 
 const NAVY := Color(0.17, 0.23, 0.31)
 const BOOT := Color(0.34, 0.15, 0.12)
@@ -18,11 +19,16 @@ const TYRE := Color(0.09, 0.09, 0.09)
 const ROPE := Color(0.56, 0.47, 0.32)
 const BOAT := Color(0.72, 0.38, 0.14)
 const AMBER := Color(0.86, 0.66, 0.18)
+const SIGNALS := [
+	Color(0.62, 0.16, 0.12), Color(0.88, 0.87, 0.82), Color(0.84, 0.64, 0.16), Color(0.14, 0.26, 0.44),
+]
 
 ## 뱃전의 바깥면(x), 바다 쪽 뱃전(x), 배의 끝(z), 난간벽 윗면, 갑판, 물 밑.
 const SIDE := 16.8
 const SEAWARD := 35.5
 const STERN := 27.2
+## 선교 위 돛대의 밑동.
+const MAST := Vector3(30.2, 10.6, 0.0)
 const RAIL := 4.25
 const FLOOR := 3.2
 const KEEL := -2.2
@@ -119,11 +125,11 @@ static func _upper(work: Sculpt) -> void:
 	work.box(Vector3(28.38, 4.2, 2.6), Vector3(0.05, 2.0, 0.9), DARK)
 	work.box(Vector3(28.36, 4.2, 2.6), Vector3(0.05, 1.86, 0.76), CREAM)
 	work.ring(Vector3(28.33, 4.75, 2.6), Vector3.LEFT, 0.15, 0.03, STEEL)
-	work.box(Vector3(28.37, 5.0, 0.7), Vector3(0.05, 0.7, 1.2), GLASS)
+	work.pane(Vector3(28.37, 5.0, 0.7), Vector3(0.05, 0.7, 1.2), GLASS)
 	work.box(Vector3(30.0, 6.2, 4.05), Vector3(4.0, 0.12, 0.2), NAVY)
 	# 선교(x 25.8 ~ 33.4, 높이 6.2 ~ 9.2): 둘러친 창과 창살, 옆으로 내민 날개, 난간
-	work.box(Vector3(25.78, 8.1, 2.7), Vector3(0.06, 1.0, 5.3), GLASS)
-	work.box(Vector3(29.6, 8.1, 5.52), Vector3(7.4, 1.0, 0.06), GLASS)
+	work.pane(Vector3(25.78, 8.1, 2.7), Vector3(0.06, 1.0, 5.3), GLASS)
+	work.pane(Vector3(29.6, 8.1, 5.52), Vector3(7.4, 1.0, 0.06), GLASS)
 	for index in 6:
 		work.box(Vector3(25.76, 8.1, index * 1.08), Vector3(0.1, 1.0, 0.1), WHITE)
 		work.box(Vector3(26.0 + index * 1.45, 8.1, 5.54), Vector3(0.1, 1.0, 0.1), WHITE)
@@ -139,7 +145,7 @@ static func _upper(work: Sculpt) -> void:
 	work.box(Vector3(33.0, 6.0, 11.4), Vector3(2.4, 3.2, 12.0), WHITE)
 	work.box(Vector3(33.0, 7.7, 11.4), Vector3(2.8, 0.14, 12.4), NAVY)
 	for index in 7:
-		work.box(Vector3(31.78, 6.3, 6.4 + index * 1.66), Vector3(0.05, 0.8, 1.0), GLASS)
+		work.pane(Vector3(31.78, 6.3, 6.4 + index * 1.66), Vector3(0.05, 0.8, 1.0), GLASS)
 	# 굴뚝: 남색 띠와 검은 머리
 	var funnel := Vector3(32.8, 7.7, 9.4)
 	work.box(funnel + Vector3(0, 2.4, 0), Vector3(1.9, 4.8, 3.0), CREAM)
@@ -184,17 +190,21 @@ static func _car_deck(work: Sculpt) -> void:
 
 ## 선교 위의 레이더 돛대.
 static func _mast(work: Sculpt) -> void:
-	var foot := Vector3(30.2, 10.6, 0.0)
+	var foot := MAST
 	work.lattice(foot, foot + Vector3.UP * 6.5, Vector2(1.5, 0.5), 0.12, WHITE, 6)
 	for y: float in [3.4, 5.2]:
 		work.beam(foot + Vector3(0, y, -2.4), foot + Vector3(0, y, 2.4), 0.1, WHITE)
-	work.box(foot + Vector3(-0.5, 3.8, 0), Vector3(0.3, 0.3, 3.4), CREAM, Basis(Vector3.UP, 0.4))
-	work.box(foot + Vector3(0, 6.7, 0), Vector3(0.24, 0.24, 2.2), CREAM, Basis(Vector3.UP, 1.1))
 	work.tube(foot + Vector3.UP * 6.8, foot + Vector3.UP * 9.0, 0.05, WHITE, 0.02, 6)
 	work.dome(Vector3(28.6, 10.6, 1.8), 0.6, WHITE)
 	work.dome(Vector3(28.6, 10.6, -1.8), 0.45, WHITE)
-	# 돛대에서 배 끝까지 맨 줄
+
+
+## 움직이는 것: 돛대의 레이더 막대 둘과, 돛대에서 배의 양 끝까지 맨 신호기 줄.
+static func stir(breeze: Breeze) -> void:
+	breeze.work.box(MAST + Vector3(-0.9, 3.8, 0), Vector3(0.3, 0.3, 3.0), CREAM)
+	breeze.spin(MAST + Vector3(-0.9, 3.8, 0), 2.4)
+	breeze.work.box(MAST + Vector3(0, 6.7, 0), Vector3(0.24, 0.24, 2.2), CREAM)
+	breeze.spin(MAST, -1.8)
 	for end: float in [-1.0, 1.0]:
-		work.tube(
-			foot + Vector3.UP * 6.3, Vector3(24.0, 6.5, end * (STERN - 0.3)), 0.025, DARK, -1.0, 5
-		)
+		var stern := Vector3(24.0, 6.5, end * (STERN - 0.3))
+		breeze.pennants(MAST + Vector3.UP * 6.3, stern, 1.1, 0.95, SIGNALS)
