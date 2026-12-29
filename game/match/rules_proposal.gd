@@ -4,6 +4,7 @@ extends RefCounted
 ## - 코드는 서버가 읽어 본다. 너무 길거나 틀렸으면 버린다. 글은 싣지 못한다(코드는 값의 번호뿐이다).
 ## - 남을 괴롭히거나 서버를 무겁게 하는 값은 낮춘다(LIMITS): 아군 사격, 끝없는 수류탄, 긴 판.
 ##   봇은 코드가 적은 수가 아니라 서버가 평소에 두는 수만큼만 나온다.
+## - 생존만은 시간을 깎지 않고 넉넉히 준다(SURVIVAL_TIME): 물결 열 개에 8~10분이 걸리고 막는 사람이 많으면 더 길다.
 ## - 한 번에 하나만 받는다. 제안한 사람이 나가면 사라진다.
 ## - 들어오자마자는 못 한다(SETTLE). 한 번 제안한 사람은 REST판을 쉬고, 누가 냈든 GAP초에 하나만
 ##   받는다. 그래야 한 사람이 자리를 차지하거나, 나갔다 들어오며 도배하지 못한다.
@@ -21,6 +22,8 @@ const GAP := 60.0
 ## 공개 서버에서 허락하는 가장 큰 값.
 const LIMITS := {"time": 600, "frags": 4, "flashes": 2}
 const FORBIDDEN := {"friendly": false}
+## 생존의 시간(초). 끝은 물결과 목숨이 정하고, 시계는 아무도 끝내지 못하는 판을 끊을 뿐이다.
+const SURVIVAL_TIME := 1200
 ## 생존은 막을 적이 있어야 한다. 사람이 많아 봇이 모두 비켜 준 서버에서도 이만큼은 나온다.
 const FEWEST_ENEMIES := 4
 
@@ -101,6 +104,7 @@ static func tamed(wanted: CustomRules, room := false) -> CustomRules:
 	if str(made.value("mode")) == "surv":
 		# 지키는 쪽은 사람이다. 봇은 모두 적이 된다.
 		made.set_value("allies", 0)
+		made.set_value("time", SURVIVAL_TIME)
 	return made
 
 
