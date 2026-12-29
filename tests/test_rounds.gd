@@ -158,6 +158,9 @@ func test_every_wave_brings_something_else() -> String:
 		titles[Survival.plan(number)[0]] = true
 		if number > 1 and Survival.wave_size(number, 6) < Survival.wave_size(number, 1):
 			return "more defenders should face more enemies"
+		if Survival.together(number, 1) > Survival.together(number, 6) \
+				or Survival.together(number) > Survival.wave_size(number):
+			return "the crowd of wave %d does not fit its defenders" % number
 	if titles.size() != 10:
 		return "ten waves use only %d kinds" % titles.size()
 	if int(Survival.plan(10)[2]) != 2 or Survival.wave_size(13) <= Survival.wave_size(3):
@@ -185,6 +188,27 @@ func test_wave_soldiers_differ_and_get_their_speed_back() -> String:
 		return "the juggernaut should be tough and slow: %s" % [seen[5]]
 	if int(seen[6][3]) < 3 or int(seen[3][3]) != 2:
 		return "only grenadiers carry extra frags: %s" % [seen]
+	return ""
+
+
+func test_the_second_juggernaut_comes_halfway() -> String:
+	var survival := Survival.new()
+	var peers := {1: _entry(0), 2: _entry(0), 3: _entry(0), 1000: _entry(1)}
+	survival.wave = 10
+	survival.break_left = 0.01
+	survival.tick(peers, 0.1)
+	var size := survival.waiting
+	var came: Array = []
+	for turn in size:
+		peers[1000]["player"].alive = false
+		survival.tick(peers, 2.0)
+		if not survival.admit(peers[1000]):
+			return "enemy %d could not enter" % turn
+		peers[1000]["player"].alive = true
+		if bool(peers[1000]["boss"]):
+			came.append(turn)
+	if came.size() != 2 or came[0] != 0 or absi(int(came[1]) * 2 - size) > 1:
+		return "of %d enemies the juggernauts were number %s" % [size, came]
 	return ""
 
 

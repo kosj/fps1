@@ -4,6 +4,7 @@ extends RefCounted
 ## - 라운드 시간(ROUND_TIME)이 다 되면 더 많이 남은 팀이, 수가 같으면 남은 체력이 많은 팀이 딴다.
 ##   그것도 같으면 점수 없이 다음 라운드로 간다.
 ## - 늦게 들어온 사람은 다음 라운드부터 뛴다.
+## 폭탄을 두고 싸우는 방식(bomb_rules.gd)이 라운드의 뼈대를 물려받는다.
 ## 판정 권한이 있는 쪽에서만 돌고, 노드와 무관해 단위 테스트할 수 있다.
 
 const WIN_ROUNDS := 4
@@ -36,16 +37,32 @@ func fighting() -> bool:
 
 ## 한 틱. 새 라운드를 시작하는 순간이면 true(세션이 READY초 동안 모두를 세워 둔다).
 func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
-	if break_left > 0.0:
-		break_left -= delta
-		if break_left > 0.0:
-			return false
-		break_left = 0.0
-		number += 1
-		time_left = ROUND_TIME
-		_recall(peers)
-		return true
+	if not fighting():
+		return _rest(peers, delta)
 	time_left -= delta
+	var count := _count(peers)
+	var standing: Array = count[0]
+	if (count[2] as Array).has(0):
+		time_left = maxf(time_left, 1.0)
+	elif time_left <= 0.0 or standing.has(0):
+		_finish(_judge(standing, count[1]), team_scores)
+	return false
+
+
+## 쉬는 동안의 한 틱. 새 라운드를 시작하는 순간이면 true.
+func _rest(peers: Dictionary, delta: float) -> bool:
+	break_left -= delta
+	if break_left > 0.0:
+		return false
+	break_left = 0.0
+	number += 1
+	time_left = ROUND_TIME
+	_recall(peers)
+	return true
+
+
+## 팀마다 [서 있는 사람 수, 그 체력의 합, 모두의 수].
+static func _count(peers: Dictionary) -> Array:
 	var standing := [0, 0]
 	var health := [0.0, 0.0]
 	var members := [0, 0]
@@ -56,15 +73,14 @@ func tick(peers: Dictionary, delta: float, team_scores: Array) -> bool:
 		if player.alive:
 			standing[team] += 1
 			health[team] += float(player.health)
-	if members[0] == 0 or members[1] == 0:
-		time_left = maxf(time_left, 1.0)
-		return false
-	if time_left <= 0.0 or standing[0] == 0 or standing[1] == 0:
-		last_winner = _judge(standing, health)
-		if last_winner != NOBODY:
-			team_scores[last_winner] = int(team_scores[last_winner]) + 1
-		break_left = BREAK
-	return false
+	return [standing, health, members]
+
+
+func _finish(winner: int, team_scores: Array) -> void:
+	last_winner = winner
+	if winner != NOBODY:
+		team_scores[winner] = int(team_scores[winner]) + 1
+	break_left = BREAK
 
 
 ## 이번 라운드에 아직 나오지 않은 사람만 나온다.

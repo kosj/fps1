@@ -128,6 +128,27 @@ func test_bot_moves_to_the_range_of_its_weapon() -> String:
 	return ""
 
 
+## 한 발이 귀한 총은 겨눠졌을 때만 쏜다: 40 m 밖의 적에게 방아쇠를 당기는 순간의 조준이 소총보다 가깝다.
+func test_a_sniper_waits_for_the_shot() -> String:
+	var gaps := {}
+	for id: int in [RIFLE, SNIPER]:
+		var sum := 0.0
+		var shots := 0
+		for number in 6:
+			var bot := CombatBot.new(40 + number)
+			var view := _view(id, Vector3(0.0, 0.0, -40.0))
+			for tick in 360:
+				if _step(bot, view).has(InputCmd.FIRE):
+					sum += bot.aim.off_target
+					shots += 1
+		if shots == 0:
+			return "weapon %d never fired at an enemy 40 m away" % id
+		gaps[id] = sum / shots
+	if gaps[SNIPER] > gaps[RIFLE] * 0.8:
+		return "off by %.3f with the sniper, %.3f with the rifle" % [gaps[SNIPER], gaps[RIFLE]]
+	return ""
+
+
 ## 칼(칼전 규칙)을 든 봇은 달려가서 휘두른다.
 func test_knife_bot_charges_and_swings() -> String:
 	var bot := CombatBot.new(9)

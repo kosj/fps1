@@ -71,7 +71,7 @@ static func score_rows(peers: Dictionary) -> Array:
 			str(entry["kind"]) == "bot", str(entry["name"]),
 			MatchScore.score_of(entry), MatchScore.objective_of(entry),
 			int(entry.get("assists", 0)), int(entry.get("assist_xp", 0)),
-			link.ping() if link != null else -1,
+			link.ping() if link != null else -1, int(entry.get("badge", 0)),
 		])
 	MatchScore.sort_rows(rows)
 	return rows
@@ -284,6 +284,8 @@ static func new_entry(kind: String, player, team: int, entry_name: String) -> Di
 		"kills": 0,
 		"deaths": 0,
 		"name": entry_name,
+		# 레벨, 칭호, 명함(game/core/calling_card.gd). 봇은 0이다.
+		"badge": 0,
 	}
 
 

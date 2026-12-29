@@ -8,6 +8,7 @@ const ZoneMarker := preload("res://game/match/zone_marker.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const AvatarPool := preload("res://game/net/avatar_pool.gd")
 const Protocol := preload("res://game/net/net_protocol.gd")
 const XpTracker := preload("res://game/match/xp_tracker.gd")
 const Announcer := preload("res://game/audio/announcer.gd")
@@ -23,9 +24,10 @@ const CustomCode := preload("res://game/match/custom_code.gd")
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const TagMarker := preload("res://game/match/tag_marker.gd")
 const HillView := preload("res://game/match/hill_view.gd")
+const BombView := preload("res://game/match/bomb_view.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const Medals := preload("res://game/match/medals.gd")
-const DeathCam := preload("res://game/player/death_cam.gd")
+const DeathView := preload("res://game/net/death_view.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
 const Grenades := preload("res://game/combat/grenades.gd")
 const SmokeField := preload("res://game/combat/smoke_field.gd")
@@ -67,8 +69,10 @@ var last_kill: Array = []
 ## 경기의 세부 규칙과, 서버가 함께 보내는 그 밖의 상태(Roster.extra_status).
 var custom := CustomRules.new()
 var extra := {}
-## 데스캠을 켠 횟수(자동 검사 보고).
-var death_cams := 0
+## 죽어 있는 동안의 화면: 데스캠과 관전.
+var death_view := DeathView.new()
+## 서버가 지금은 보내지 않는 사람들의 몸.
+var pool := AvatarPool.new()
 
 var _markers: Array = []
 ## 나를 마지막으로 죽인 사람. 리스폰을 기다리는 동안 보여 준다.
@@ -94,6 +98,8 @@ var _streak_said := {}
 var _strikes_seen := {}
 ## 하드포인트 표시.
 var _hill := HillView.new()
+## 폭탄전 표시.
+var _bomb := BombView.new()
 ## 지난 점수판에서 본 내 목표 기록(점령 경험치를 셀 기준). 음수면 아직 못 봤다.
 var _own_objective := -1
 ## 지난 점수판에서 본 내 도움의 [수, 점수]. 음수면 아직 못 봤다.
@@ -107,9 +113,7 @@ var _own_id := 0
 var _avatars := {}
 ## 서버가 답하기 전에 미리 보인 명중.
 var _echo := HitEcho.new()
-## 데스캠과 그동안 쉬는 플레이어 카메라, 지금 죽어 있는지.
-var _death_cam: DeathCam
-var _player_camera: Camera3D
+## 지금 죽어 있는지.
 var _dead := false
 ## 다음 판의 투표와 제안(상태의 NEXT 칸), 미리 받기 시작한 맵.
 var _next := {}
@@ -211,6 +215,7 @@ func _leave_domination(hud) -> void:
 ## 맵이 바뀌면 거점 표시를 지운다. 다음 show_zones가 새 맵의 거점으로 다시 만든다.
 func clear_zones() -> void:
 	_hill.clear_markers()
+	_bomb.clear_markers()
 	_zone_owners.clear()
 	for marker: Node in _markers:
 		marker.queue_free()
@@ -345,6 +350,14 @@ func _team_of(id: int, fallback: int) -> int:
 	return fallback
 
 
+## 점수판 줄에서 본 id의 레벨과 칭호와 명함. 봇이거나 모르면 0.
+func _badge_of(id: int) -> int:
+	for row: Array in _rows:
+		if int(row[0]) == id:
+			return MatchScore.row_badge(row)
+	return 0
+
+
 ## team에서 점수가 가장 높은 사람(KINGSLAYER 메달). 개인전은 모두 가운데서 찾는다. 모두 0점이면 -1.
 func _leader(team: int) -> int:
 	var best := -1
@@ -366,6 +379,7 @@ func present(parent: Node, hud, map: Node, status: Array, rows: Array, own_id: i
 	_follow_next(hud, status[AT.NEXT])
 	show_zones(parent, hud, map, status[AT.ZONES])
 	show_hill(parent, hud, map, status[AT.HILL])
+	_bomb.show(self, parent, hud, map, extra)
 	show_tags(parent, hud, status[AT.TAGS])
 	show_match(hud, [
 		own_team, status[AT.SCORE_A], status[AT.SCORE_B], status[AT.TIME],
@@ -482,7 +496,7 @@ func show_scores(hud: Node, rows: Array, own_id: int, force: bool) -> void:
 			var player_name := str(names.get(id, name_of(id, -1)))
 			lines.append([int(row[1]), player_name, int(row[2]), int(row[3]), id == own_id,
 				bool(row[4]), MatchScore.row_score(row), MatchScore.row_objective(row),
-				MatchScore.row_assists(row), MatchScore.row_ping(row)])
+				MatchScore.row_assists(row), MatchScore.row_ping(row), MatchScore.row_badge(row)])
 	var objective := MatchScore.objective_title(_current_mode(_kill_confirmed))
 	hud.set_rule("solo", is_solo())
 	hud.set_scoreboard(shown, lines, own_team, objective)
@@ -500,6 +514,8 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 			if _domination:
 				for capture in maxi(objective - _own_objective, 0):
 					xp.on_capture()
+			elif extra.has("bomb") and objective > _own_objective:
+				xp.on_bomb(int(extra["bomb"][0]) == own_team)
 			elif str(extra.get("mode", "")) == "inf":
 				xp.on_held(_own_objective, objective)
 		_own_objective = objective
@@ -509,7 +525,8 @@ func _check_own_row(rows: Array, own_id: int) -> void:
 		_own_assists = assists
 
 
-## 서버 스냅샷의 다른 참가자 줄로 아바타를 만들고, 움직이고, 떠난 사람은 지운다.
+## 서버 스냅샷의 다른 참가자 줄로 아바타를 움직인다. 서버는 보이거나 들리는 사람만 보내므로(sight.gd) 줄이 없는
+## 사람은 숨겨 두고(쓰러진 몸은 다 보인 뒤에), 점수판에도 없으면 떠난 것이라 지운다.
 ## avatars는 id -> RemoteAvatar 사전이고 이 함수가 내용을 바꾼다.
 func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array) -> void:
 	_avatars = avatars
@@ -518,9 +535,10 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 		var id: int = row[0]
 		seen[id] = true
 		if not avatars.has(id):
-			var created := RemoteAvatar.new()
-			parent.add_child(created)
-			avatars[id] = created
+			# 못 본 사이에 쓰러진 사람은 이제 와서 쓰러뜨리지 않는다.
+			if (int(row[3]) & Protocol.FLAG_ALIVE) == 0:
+				continue
+			avatars[id] = pool.take(parent, id, row[1])
 		var avatar: RemoteAvatar = avatars[id]
 		var flags: int = row[3]
 		var is_low := (flags & Protocol.FLAG_LOW) != 0
@@ -542,15 +560,15 @@ func update_avatars(parent: Node, avatars: Dictionary, tick: int, others: Array)
 			if not quiet:
 				avatar.set_meta("fired_at", Time.get_ticks_msec())
 	for id: int in avatars.keys():
-		if not seen.has(id):
-			avatars[id].queue_free()
-			avatars.erase(id)
+		if not seen.has(id) and not avatars[id].is_lying():
+			pool.put(avatars, id)
+	pool.tidy(parent, avatars, _rows, _own_id)
 
 
 ## 매 틱 다른 참가자를 살펴 터치 조준 보조 대상과 미니맵을 갱신한다.
 ## others는 클라이언트면 원격 아바타(id → RemoteAvatar), 아니면 참가자 목록(id → 항목)이다.
 func track_others(local, others: Dictionary, avatars: bool) -> void:
-	_update_death_cam(local, others, avatars)
+	death_view.follow(self, local, others, avatars, death_info, _was_over)
 	if local.touch != null or local.input.assisted():
 		var eye: Vector3 = local.eye_position()
 		local.assist_targets = Authority.assist_targets(local, others, avatars, own_team).filter(
@@ -572,7 +590,10 @@ func track_others(local, others: Dictionary, avatars: bool) -> void:
 				continue
 			rows.append([id, player.global_position, player.rotation.y,
 				int(entry["team"]) == own_team, player.get("alive"), int(entry.get("fired_at", 0))])
-	hud.minimap.set_view(local.global_position, local.rotation.y)
+	var center: Node3D = death_view.watched_body(others, avatars)
+	if center == null:
+		center = local
+	hud.minimap.set_view(center.global_position, center.rotation.y)
 	hud.minimap.set_others(rows)
 
 
@@ -719,35 +740,10 @@ func _show_death(hud, dead: bool) -> void:
 		color = hud_color(int(info[6]))
 		if killer.is_empty():
 			killer = name_of(int(info[0]), -1)
-	hud.set_death(dead, killer, info, color)
+	hud.set_death(dead, killer, info, color, _badge_of(int(info[0])) if not info.is_empty() else 0)
 
 
 ## 죽은 뒤 데스캠이 죽인 사람을 비추는 동안. Call of Duty처럼 점수판을 저절로 띄우지 않는다
 ## (Tab이나 점수판 버튼으로는 볼 수 있다). 자폭이나 사정을 모르면(옛 서버) 예전처럼 띄운다.
 func _death_focus() -> bool:
-	return _dead and death_info.size() > 6 and not _was_over
-
-
-## 죽인 사람이 보이면 데스캠을 켜고, 살아나거나 판이 끝나면 플레이어 카메라로 돌아간다.
-## 자폭이나 사정을 모르면(옛 서버) 켜지 않는다.
-func _update_death_cam(local, others: Dictionary, avatars: bool) -> void:
-	var killer_id := int(death_info[0]) if death_info.size() > 6 else -1
-	if local.alive or _was_over or killer_id < 0:
-		if _death_cam != null:
-			if is_instance_valid(_player_camera):
-				_player_camera.make_current()
-			_death_cam.queue_free()
-			_death_cam = null
-		return
-	var eye: Camera3D = local.get_viewport().get_camera_3d()
-	if _death_cam != null or eye == null or not others.has(killer_id):
-		return
-	_player_camera = eye
-	_death_cam = DeathCam.new()
-	_death_cam.others = others
-	death_cams += 1
-	local.get_parent().add_child(_death_cam)
-	var killer: Node3D = others[killer_id] if avatars else others[killer_id]["player"]
-	_death_cam.start(eye.global_transform, local.global_position, eye.fov, killer,
-		name_of(killer_id, -1), hud_color(int(death_info[6])))
-	_death_cam.make_current()
+	return _dead and (death_info.size() > 6 or death_view.watched != 0) and not _was_over

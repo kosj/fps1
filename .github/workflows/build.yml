@@ -1,6 +1,7 @@
 name: build
 
-# 차례: build(검사, 내보내기, 휴대폰 크기의 브라우저로 해 보기) → windows-run(실제 Windows에서 실행)
+# 차례: build(검사, 내보내기, 휴대폰 크기의 브라우저로 해 보기)
+#   → 나란히: windows-run(실제 Windows에서 실행), perf(맵마다 웹의 성능 예산), engines(Firefox와 사파리의 엔진)
 #   → main에 병합된 것이면 publish(웹 빌드를 GitHub Pages로)
 #   → v로 시작하는 태그면 release(Windows와 서버 파일을 GitHub Releases로)
 # 앞의 검사가 하나라도 실패하면 아무것도 내보내지 않는다.
@@ -112,13 +113,25 @@ jobs:
         run: |
           docker build -q -t fps1-server .
           docker run -d --name fps1-server -p 10000:10000 -e BOTS=2 fps1-server
-          sleep 15
+          # 이미지의 HEALTHCHECK가 접속을 받는다고 할 때까지.
+          for wait in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' fps1-server)" = healthy ] && break
+            sleep 1
+          done
+          docker inspect -f '{{.State.Health.Status}}' fps1-server | grep -qx healthy
           timeout 120 ~/godot/godot --headless -- --connect=127.0.0.1:10000 --bot=shooter \
             --exit-after=20 2>&1 | tee container.log
-          docker logs fps1-server 2>&1 | tail -20
+          # 호스팅이 새 버전으로 바꿀 때처럼 멈춘다(SIGTERM): 스스로 끝나야 한다(죽이면 137).
+          docker stop -t 15 fps1-server
+          docker logs fps1-server 2>&1 | tee server.log | tail -20
+          docker inspect -f '{{.State.ExitCode}}' fps1-server | grep -qx 0
           docker rm -f fps1-server
           grep -q "NETTEST client:shooter ok" container.log
-          ! grep -q "SCRIPT ERROR" container.log
+          grep -q "stopping: telling" server.log
+          # 이미지의 내용 지문. 뒤에서 웹 빌드의 것과 견준다: 다르면 아무도 접속하지 못한다.
+          grep -oE "content [0-9a-f]{16}" server.log | head -1 | cut -d' ' -f2 | tee server.print
+          test -s server.print
+          ! grep -q "SCRIPT ERROR" container.log server.log
 
       # 실제 인터넷의 공용 서버에 접속해 본다. PR 제목이나 커밋 메시지에 server-check가 있을 때만 돈다.
       # 서버가 쉬고 있으면 깨어나는 데 1분쯤 걸리므로 넉넉히 기다리고, 실패해도 빌드는 막지 않는다.
@@ -142,8 +155,8 @@ jobs:
         run: |
           base="https://${GITHUB_REPOSITORY%/*}.github.io/${GITHUB_REPOSITORY#*/}"
           page=$(curl -s "$base/index.html")
-          version=$(echo "$page" | grep -oE 'v/[0-9a-f]+' | head -1 || true)
-          engine=$(echo "$page" | grep -oE 'engine/[0-9a-f]+' | head -1 || true)
+          version=$(echo "$page" | grep -oE 'v/[0-9a-f]{7,}' | head -1 || true)
+          engine=$(echo "$page" | grep -oE 'engine/[0-9a-f]{7,}' | head -1 || true)
           packs=$(echo "$page" | grep -oE 'assets/[0-9a-f]+\.pck' | sort -u | tr '\n' ' ' || true)
           echo "live build: $version engine: ${engine:-none} packs: ${packs:-none}"
           files="$version/index.pck $engine/index.wasm $engine/index.js $packs"
@@ -196,6 +209,8 @@ jobs:
           GODOT="$HOME/godot/godot" tools/web/build_site.sh build/site "${GITHUB_SHA::7}" /tmp/previous
           test -s "build/site/v/${GITHUB_SHA::7}/index.pck"
           python3 tests/web/test_stage_site.py
+          grep -q "$(cat server.print)" build/site/index.html \
+            || { echo "the web build and the server image have different contents"; exit 1; }
 
       # 올리기 전에 휴대폰 크기의 크롬으로 열어 메뉴에서 경기까지 들어가 보고, 그 위에 한 번 더 배포했을 때
       # 열려 있던 탭과 새로 고침, 옛 링크가 되는지 본다. 실패하면 배포하지 않는다.
@@ -205,13 +220,6 @@ jobs:
 
       - name: Play the web build in a phone browser before publishing
         run: tests/web/check_build.sh build/site build/web-check
-
-      # 봇 아홉과 하는 경기의 틱 계산과 그리는 양이 예산 안인지. 러너의 빠르기와 상관없는 값만 본다
-      # (고른 까닭은 tests/web/perf_check.sh와 docs/decisions.md).
-      - name: Performance budget of the web build
-        run: |
-          tests/web/perf_check.sh build/site depot
-          cp build/live/perf_* build/web-check/
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -264,6 +272,100 @@ jobs:
     outputs:
       builds: builds-${{ github.run_id }}-${{ github.run_attempt }}
 
+  # 봇 아홉과 하는 경기의 틱 계산과 그리는 양이 맵마다 예산 안인지. 러너의 빠르기와 상관없는 값만 한도로 삼는다
+  # (고른 까닭은 tests/web/perf_check.sh와 docs/decisions.md). 맵마다 2~4분이라 나란히 돌린다.
+  # slowdown 4는 네 배 느린 휴대폰 흉내다: 한 틱이 몇 ms인지 기록에 남기려는 것이라, 실패해도 배포를 막지 않는다.
+  perf:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.slowdown != 1 }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        map: [depot, compound, outpost, harbor, refinery]
+        slowdown: [1]
+        include:
+          - map: depot
+            slowdown: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: ${{ needs.build.outputs.builds }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Performance budget
+        env:
+          SLOWDOWN: ${{ matrix.slowdown }}
+          WAIT: ${{ matrix.slowdown == 1 && 240000 || 420000 }}
+          LIMIT: ${{ matrix.slowdown == 1 && 330 || 600 }}
+        run: |
+          tests/web/perf_check.sh build/site ${{ matrix.map }} | tee perf.txt
+          tail -n 1 perf.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: perf-${{ matrix.map }}-x${{ matrix.slowdown }}
+          path: build/live
+
+  # 크롬이 아닌 브라우저 엔진: 경기가 시작되고, 오류가 없고, 그림이 나오고, 소리가 필터를 거쳐 스피커까지 가는지.
+  # 크롬도 같은 검사를 돌린다. 이 기계에서 WebGL2를 못 켜는 엔진은 SKIP으로 적힌다(tests/web/engine_check.mjs).
+  # Firefox와 WebKit은 아직 러너에서 도는 것을 본 적이 없어, 실패해도 빨갛게 보일 뿐 배포를 막지 않는다. 한 번
+  # 통과한 것을 보면 continue-on-error 줄을 지운다.
+  engines:
+    needs: build
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.engine != 'chromium' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/site
+            build/windows
+            build/server
+          key: ${{ needs.build.outputs.builds }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the browser engine
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Play and listen
+        run: |
+          mkdir -p build/live
+          python3 tests/web/pages_server.py build/site 8125 > build/live/requests.log 2>&1 &
+          sleep 1
+          REQUIRE=chromium node tests/web/engine_check.mjs http://127.0.0.1:8125/fps1/ build/live ${{ matrix.engine }} | tee engine.txt
+          head -n 1 engine.txt >> "$GITHUB_STEP_SUMMARY"
+          # 건너뛴 엔진은 초록으로 지나가지 않고 노란 경고로 남는다. 크롬은 건너뛸 수 없다.
+          sed -n 's/^SKIP/::warning::skipped/p' engine.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          retention-days: 3
+          name: engine-${{ matrix.engine }}
+          path: build/live
+
   # 내보낸 Windows 실행 파일이 실제 Windows에서 뜨고 봇 경기를 끝까지 도는지 확인한다.
   # 화면 없이(--headless) 돌리므로 렌더링은 확인하지 못한다.
   windows-run:
@@ -296,7 +398,7 @@ jobs:
   # 빌드 파일로 저장소가 커지지 않도록 매번 커밋 하나로 덮어쓴다. 지난 빌드 둘의 파일은 사이트 안에 남아 있다
   # (tools/web/stage_site.py). 되돌리려면 되돌릴 커밋을 main에 올리거나, 예전 실행을 다시 돌린다.
   publish:
-    needs: [build, windows-run]
+    needs: [build, windows-run, perf, engines]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -330,7 +432,7 @@ jobs:
   # v로 시작하는 태그를 올렸을 때만: 검사를 모두 지난 Windows 빌드와 전용 서버를 GitHub Releases에 올린다.
   # 설명은 CHANGELOG.md에서 그 버전의 절을 옮긴다(없으면 실패한다: 태그 앞에 바뀐 점부터 적는다).
   release:
-    needs: [build, windows-run]
+    needs: [build, windows-run, perf, engines]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 15

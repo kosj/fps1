@@ -16,9 +16,9 @@ const MAX_PARTICIPANTS := 12
 ## 규칙 목록. 각 항목은 [이름, 공유 코드 글자, 묶음, 화면 이름, 값, 보일 글자, 기본 번호].
 const FIELDS := [
 	["mode", "A", "MATCH", "Game mode",
-		["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim"],
+		["tdm", "dom", "kc", "hp", "ffa", "gun", "surv", "inf", "elim", "bomb"],
 		["TEAM DEATHMATCH", "DOMINATION", "KILL CONFIRMED", "HARDPOINT", "FREE-FOR-ALL",
-			"GUN GAME", "SURVIVAL", "INFECTED", "ELIMINATION"], 0],
+			"GUN GAME", "SURVIVAL", "INFECTED", "ELIMINATION", "SEARCH & DESTROY"], 0],
 	["map", "B", "MATCH", "Map",
 		["depot", "compound", "outpost", "harbor", "refinery"],
 		["DEPOT", "COMPOUND", "OUTPOST", "HARBOR", "REFINERY"], 0],
@@ -94,6 +94,7 @@ const IDLE := {
 	"surv": ["rotate"],
 	"inf": ["allies", "ally_skill", "friendly", "score", "lives"],
 	"elim": ["lives", "respawn"],
+	"bomb": ["lives", "respawn"],
 }
 ## 체력 회복: [맞은 뒤 기다리는 시간(초), 초당 회복량].
 const REGEN := {
@@ -171,7 +172,7 @@ func applies(key: String) -> bool:
 		return bool(value("streaks"))
 	var mode := str(value("mode"))
 	if key == "capture":
-		return mode in ["dom", "hp"]
+		return mode in ["dom", "hp", "bomb"]
 	return not (IDLE.get(mode, []) as Array).has(key)
 
 

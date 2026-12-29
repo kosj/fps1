@@ -28,6 +28,8 @@ var _left := 0.0
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 위의 목표 줄이 넓어도 제 글만큼만 자리를 차지한다.
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

@@ -3,6 +3,7 @@ extends RefCounted
 ## 값은 career_data.gd(전적은 game/match/career.gd의 summary)에서 온다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const CardArt := preload("res://game/ui/card_art.gd")
 const UiScreen := preload("res://game/ui/ui_screen.gd")
 const MenuKit := preload("res://game/ui/menu_kit.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
@@ -12,10 +13,10 @@ const Challenges := preload("res://game/match/challenges.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 const TILE := Vector2(132.0, 128.0)
 const TILE_SHORT := Vector2(122.0, 108.0)
-## 보상 종류의 이름과 아이콘(총은 그림을 쓴다).
+## 보상 종류의 이름과 아이콘(총과 명함은 그림을 쓴다).
 const KINDS := {
 	"weapon": ["Weapon", "gun"], "part": ["Attachment", "crosshairs"],
-	"charm": ["Charm", "star"], "title": ["Title", "ranking-star"],
+	"charm": ["Charm", "star"], "title": ["Title", "ranking-star"], "card": ["Calling card", ""],
 }
 ## 부착물 칸(조준기, 총구, 탄창, 보조 무기, 개머리판)의 아이콘.
 const PART_ICONS := ["crosshairs", "burst", "table-list", "right-left", "person-rifle"]
@@ -100,6 +101,9 @@ static func _reward_tile(reward: Array, size: Vector2, earned: bool, next: bool)
 	var picture: Control
 	if kind == "weapon":
 		picture = MenuKit.picture(Armory.ICONS[reward[2]], Vector2(size.x - 24.0, 34.0))
+	elif kind == "card":
+		picture = CardArt.swatch(reward[2])
+		picture.custom_minimum_size.y = 26.0
 	else:
 		var ink := UiStyle.TEXT
 		var glyph: String = KINDS[kind][1]

@@ -19,6 +19,10 @@ const CustomRules := preload("res://game/match/custom_rules.gd")
 const ModeLine := preload("res://game/match/mode_line.gd")
 const ResultScreen := preload("res://game/ui/hud/result_screen.gd")
 const InputReader := preload("res://game/player/input_reader.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
+const BombPrompt := preload("res://game/ui/hud/bomb_prompt.gd")
+const BombView := preload("res://game/match/bomb_view.gd")
+const SpectateBar := preload("res://game/ui/hud/spectate_bar.gd")
 const Career := preload("res://game/match/career.gd")
 const Challenges := preload("res://game/match/challenges.gd")
 const CareerData := preload("res://game/ui/menu/career_data.gd")
@@ -32,7 +36,8 @@ const ScreenRules := preload("res://tests/ui/screen_rules.gd")
 const MENU := [
 	"menu_play", "menu_play_new", "menu_online", "menu_online_down", "menu_custom",
 	"menu_custom_players", "menu_loadout", "menu_loadout_locked", "menu_loadout_kit",
-	"menu_career", "menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_notice",
+	"menu_career", "menu_career_goals", "menu_career_record", "menu_career_weapons",
+	"menu_career_backup", "menu_notice",
 ]
 const PAUSE := [
 	"pause_briefing", "pause_controls", "pause_loadout", "pause_settings", "pause_custom",
@@ -41,7 +46,7 @@ const PAUSE := [
 const HUD := [
 	"hud_tdm", "hud_dom", "hud_hp", "hud_start", "hud_dead", "hud_dead_board", "hud_board",
 	"hud_solo_board", "hud_online_board", "hud_result", "hud_result_online", "hud_range",
-	"hud_range_done",
+	"hud_range_done", "hud_watch", "hud_bomb",
 ]
 const WAIT := ["loading", "connecting"]
 const NAMES := ["SilverFalcon77", "Moss", "Kestrel_Actual", "Bram", "Night Heron", "Ilse", "Tor",
@@ -78,9 +83,10 @@ static func names(touch: bool) -> Array:
 func show(screen: String) -> void:
 	var xp := 2700
 	if screen.begins_with("menu_career"):
-		xp = 23600
+		xp = 330000
 		CareerData.sample = career_sample()
-		Settings.write(CareerData.TITLE_KEY, "SHARPSHOOTER")
+		Settings.write(CallingCard.TITLE_KEY, "SHARPSHOOTER")
+		Settings.write(CallingCard.CARD_KEY, "ember")
 	Settings.write(Progression.XP_KEY, 0 if screen.ends_with("_locked") or screen.ends_with("_new")
 		else xp)
 	if screen.begins_with("menu_") or screen.begins_with("settings_"):
@@ -168,6 +174,9 @@ static func hud_rects(hud: Hud) -> Dictionary:
 	for feed in hud.get_tree().get_nodes_in_group(&"hud_popups"):
 		if hud.is_ancestor_of(feed) and feed.visible:
 			parts["awards"] = feed._awards
+	for child in hud.get_children():
+		if child is BombPrompt:
+			parts["prompt"] = child
 	for part: String in parts:
 		var node: Control = parts[part]
 		if node == null or not node.is_visible_in_tree() or node.modulate.a < 0.05:
@@ -267,7 +276,7 @@ func _show_hud(state: String) -> void:
 		_hud.add_kill(NAMES[index], UiStyle.ally(), NAMES[7 - index], UiStyle.enemy(),
 			index == 1, index == 2)
 	var mode: String = {"dom": "dom", "hp": "hp", "dead_board": "dom", "board": "hp",
-		"solo_board": "ffa", "result": "dom", "start": "kc"}.get(state, "tdm")
+		"solo_board": "ffa", "result": "dom", "start": "kc", "bomb": "bomb"}.get(state, "tdm")
 	var data := info({"mode": mode, "limit": 150 if mode == "dom" else 45})
 	_hud.set_match_score(128, 97, 251, data["limit"], ModeLine.text(mode, data["limit"], {}))
 	if mode == "dom":
@@ -288,13 +297,28 @@ func _show_hud(state: String) -> void:
 			_tip("objective", mode)
 		"start":
 			_hud.banner.show_state(mode, 25, {"start": 3.0})
+		"bomb":
+			_hud.hill.visible = true
+			_hud.hill.set_state("B", BombView.duty(false, 1, "B"), UiStyle.enemy(), true, 34, 0.7,
+				"", "N WAREHOUSE")
+			var prompt := BombPrompt.new()
+			_hud.add_child(prompt)
+			prompt.show_job(false, true, 2, 0.6)
+			_hud.show_notice("BOMB PLANTED")
+		"watch":
+			var bar := SpectateBar.new()
+			_hud.add_child(bar)
+			bar.show_watched("OUT OF LIVES", "WWWWWWWWWWWWWW", UiStyle.ally(), true, _touch)
+			_hud.set_rule("watching", true)
+			_hud.set_death(true, "")
 	var online := state == "online_board"
 	var board := state in ["dead_board", "board", "solo_board", "online_board"]
 	if online:
 		_hud.link.follow(0.4, 86, 0.0)
 	if state.begins_with("dead"):
 		_hud.set_scoreboard(board, lines(6), 0, "CAPS" if board else "")
-		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy())
+		_hud.set_death(true, "WWWWWWWWWWWWWW", [1001, "gun", 3, 64, 23, true, 1], UiStyle.enemy(),
+			badge(6))
 		data["extra"]["respawn"] = 2.4
 	if state.begins_with("result"):
 		_hud.result.can_skip = true
@@ -309,8 +333,9 @@ func _show_hud(state: String) -> void:
 			data["next"]["proposal"] = [
 				CustomCode.encode(CustomPresets.rules(3)), "WWWWWWWWWWWWWW", 1, 7]
 		_hud.set_result("victory" if state == "result" else "defeat", 150, 97, [
-			["SilverFalcon77", true, 2450, 21, 8, true], ["WWWWWWWWWWWWWW", false, 1900, 17, 9, false],
-			["Moss", true, 1500, 12, 11, false]])
+			["SilverFalcon77", true, 2450, 21, 8, true, badge(2)],
+			["WWWWWWWWWWWWWW", false, 1900, 17, 9, false, badge(6)],
+			["Moss", true, 1500, 12, 11, false, 0]])
 	if board or state.begins_with("result"):
 		_hud.set_rule("solo", state == "solo_board")
 		_hud.set_scoreboard(true, lines(6, online), 0, {"dom": "CAPS", "hp": "TIME"}.get(mode, ""))
@@ -340,8 +365,17 @@ static func lines(count: int, online := false) -> Array:
 	for index in count * 2:
 		found.append([index % 2, NAMES[index], 21 - index, 8 + index, index == 2,
 			index > 3 if online else index != 2, 2450 - index * 170, 65 + index * 7, 12 - index,
-			18 + index * 91 if online and index < 4 else -1])
+			18 + index * 91 if online and index < 4 else -1,
+			badge(index) if index % 2 == 0 else 0])
 	return found
+
+
+## 사람마다 다른 레벨, 칭호(가장 긴 것부터), 명함.
+static func badge(index: int) -> int:
+	var titles := CallingCard.names_of("title")
+	titles.sort_custom(func(a: String, b: String) -> bool: return a.length() > b.length())
+	var cards := CallingCard.names_of("card")
+	return CallingCard.pack(99 - index * 7, titles[index % titles.size()], cards[index % cards.size()])
 
 
 ## 한참 한 사람의 전적(가장 긴 글과 끝낸 과제가 섞이게).
@@ -394,10 +428,10 @@ func _show_menu(screen: String) -> void:
 		"menu_online_down":
 			menu.show_section("online")
 			menu.section("online").call("_set_state", "down")
-		"menu_career_goals", "menu_career_record", "menu_career_weapons":
+		"menu_career_goals", "menu_career_record", "menu_career_weapons", "menu_career_backup":
 			menu.show_section("career")
 			menu.section("career").show_tab(
-				["goals", "record", "weapons"].find(screen.trim_prefix("menu_career_")) + 1)
+				["goals", "record", "weapons", "backup"].find(screen.trim_prefix("menu_career_")) + 1)
 		"menu_custom":
 			menu.custom.load_rules(CustomPresets.rules(3))
 			menu.show_section("custom")

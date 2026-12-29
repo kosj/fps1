@@ -13,7 +13,7 @@ extends SceneTree
 ## 실행(가져오기를 마친 프로젝트에서):
 ##   godot --headless --script res://tools/web/make_asset_pack.gd -- <출력 폴더(절대 경로)>
 ## 결과: 팩 파일들과 packs.json({"packs": {이름: {"hash", "size"}}, "maps": {맵: [팩 이름, ...]},
-##   "later": [팩 이름, ...]}).
+##   "later": [팩 이름, ...], "print": 접속할 때 견줄 내용 지문(game/net/content_print.gd)}).
 ##   해시는 원본 파일과 .import 파일, 엔진 버전으로 만든 sha256.
 ##
 ## 본 팩의 UID 목록에는 빠진 에셋이 없으므로, 팩마다 에셋의 UID와 경로를 목록 파일로 함께 넣어
@@ -23,6 +23,7 @@ const AssetPack := preload("res://game/core/asset_pack.gd")
 const Catalog := preload("res://maps/catalog.gd")
 const MapFiles := preload("res://game/world/map_files.gd")
 const GunModels := preload("res://game/weapons/gun_models.gd")
+const ContentPrint := preload("res://game/net/content_print.gd")
 const ROOTS := ["res://game", "res://maps"]
 const EXTENSIONS := ["jpg", "png", "glb", "ogg", "wav", "ttf"]
 ## 가벼운 팩에 넣는 폴더.
@@ -56,7 +57,8 @@ func _initialize() -> void:
 		for source: String in await _used_by(map_name):
 			users.get_or_add(source, []).append(map_name)
 	var groups := merge_small(split(sources, users), _imported_size)
-	var manifest := {"packs": {}, "maps": {}, "later": later_packs(groups.keys())}
+	var manifest := {"packs": {}, "maps": {}, "later": later_packs(groups.keys()),
+		"print": ContentPrint.of(ContentPrint.contents())}
 	for map_name: String in Catalog.names():
 		manifest["maps"][map_name] = []
 	for pack: String in groups:

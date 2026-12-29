@@ -25,6 +25,24 @@ func test_path_follows_edges_and_ends_at_goal() -> String:
 	return ""
 
 
+## 산탄총은 조금 돌아가더라도 멀리서 보이지 않는 길로 간다.
+func test_quiet_routes_avoid_the_open() -> String:
+	var graph := NavGraph.new({
+		"points": [Vector3.ZERO, Vector3(10.0, 0.0, 0.0), Vector3(20.0, 0.0, 0.0),
+			Vector3(10.0, 0.0, 6.0)],
+		"edges": [[0, 1], [1, 2], [0, 3], [3, 2]],
+	})
+	var goal := Vector3(20.0, 0.0, 0.0)
+	var open_yard := Vector3(10.0, 0.0, 0.0)
+	if not graph.path(Vector3.ZERO, goal, 0, true).has(goal):
+		return "before the map is known the quiet route is just a route"
+	graph.hush(PackedFloat32Array([1.0, 30.0, 1.0, 2.0]))
+	for who in 12:
+		if graph.path(Vector3.ZERO, goal, who, true).has(open_yard):
+			return "bot %d took the shotgun through the open yard" % who
+	return ""
+
+
 func test_path_skips_a_node_already_passed() -> String:
 	var graph := NavGraph.new(GRAPH)
 	# 0번 지점을 지나 1번 쪽으로 3 m 간 상태. 0번으로 되돌아가면 안 된다.

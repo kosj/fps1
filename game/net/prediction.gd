@@ -10,31 +10,43 @@ const Protocol := preload("res://game/net/net_protocol.gd")
 ## 서버가 last_seq까지 적용한 결과(own)를 그 시점의 내 예측과 비교한다.
 ## 다르면 서버 상태로 되돌리고, 그 뒤에 보낸 입력을 다시 돌려 현재 상태를 새로 계산한다.
 ## coasted는 그 뒤로 입력이 끊겨 서버가 마지막 이동을 대신 이은 틱 수다. 그만큼 뒤의 예측과 비교한다.
+## placed면 서버가 몸을 새 자리에 세운 것이라(태어남) 따라가기만 하고, 예측이 틀린 것으로 세지 않는다.
 static func reconcile(
-	local, pending: Array, last_seq: int, own: Array, delta: float, stats: Dictionary, coasted := 0
+	local, pending: Array, last_seq: int, own: Array, delta: float, stats: Dictionary, coasted := 0,
+	placed := false
 ) -> void:
 	while not pending.is_empty() and int(pending[0][0]) < last_seq:
 		pending.pop_front()
 	if pending.is_empty() or int(pending[0][0]) != last_seq:
-		# 비교할 예측이 없으면(접속 직후) 서버 상태를 그대로 따른다.
+		# 비교할 예측이 없으면(접속 직후) 서버 상태에서 다시 시작한다.
 		if last_seq == 0:
-			local.restore_state(own)
+			_replay(local, pending, 0, own, delta)
 		return
 	var at := coasted if coasted < pending.size() else 0
 	var predicted: Array = pending[at][2]
 	var predicted_position: Vector3 = predicted[0]
 	var server_position: Vector3 = own[0]
 	var error := predicted_position.distance_to(server_position)
-	stats["max_error"] = maxf(stats["max_error"], error)
+	if not placed:
+		stats["max_error"] = maxf(stats["max_error"], error)
 	if error <= Protocol.RECONCILE_TOLERANCE and int(predicted[2]) == int(own[2]):
 		return
-	stats["corrections"] += 1
+	stats["corrections"] += 0 if placed else 1
 	var before: Vector3 = local.global_position
+	_replay(local, pending, at + 1, own, delta)
+	# 여기까지의 예측은 서버의 답으로 바꿔 둔다. 새 입력이 닿기 전에 같은 답이 또 오면(회선이 고르지 않을 때)
+	# 이미 고친 예전 자리와 다시 견주게 된다.
+	for index in at + 1:
+		pending[index][2] = own.duplicate()
+	local.add_visual_offset(before - local.global_position)
+
+
+## 서버 상태로 되돌리고 from번째부터의 입력을 다시 돌린다.
+static func _replay(local, pending: Array, from: int, own: Array, delta: float) -> void:
 	local.restore_state(own)
-	for index in range(at + 1, pending.size()):
+	for index in range(from, pending.size()):
 		local.simulate(pending[index][1], delta, true)
 		pending[index][2] = local.capture_state()
-	local.add_visual_offset(before - local.global_position)
 
 
 ## 지금 들고 있는 것: [무기 칸, 탄, 수류탄, 섬광탄].

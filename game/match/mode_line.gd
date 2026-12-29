@@ -6,7 +6,7 @@ const GunGame := preload("res://game/match/gun_game.gd")
 const TITLES := {
 	"tdm": "TEAM DEATHMATCH", "dom": "DOMINATION", "kc": "KILL CONFIRMED", "hp": "HARDPOINT",
 	"ffa": "FREE-FOR-ALL", "gun": "GUN GAME", "surv": "SURVIVAL",
-	"inf": "INFECTED", "elim": "ELIMINATION",
+	"inf": "INFECTED", "elim": "ELIMINATION", "bomb": "SEARCH & DESTROY",
 }
 ## 이기는 방법(카운트다운에 보인다). %d는 목표 점수.
 const GOALS := {
@@ -17,6 +17,7 @@ const GOALS := {
 	"surv": "HOLD OUT FOR %d WAVES",
 	"elim": "ONE LIFE PER ROUND  ·  FIRST TO %d ROUNDS",
 	"inf": "SURVIVE UNTIL TIME RUNS OUT",
+	"bomb": "PLANT THE BOMB OR STOP IT  ·  FIRST TO %d ROUNDS",
 }
 
 
@@ -36,7 +37,8 @@ static func text(mode: String, limit: int, extra: Dictionary) -> String:
 	elif extra.has("round"):
 		parts.append("ROUND %d" % int(extra["round"][0]))
 		parts.append("FIRST TO %d" % limit)
-		if not bool(extra["round"][3]):
+		# 폭탄전의 시계는 점수 막대 아래 칸에 있다(놓인 뒤에는 폭탄의 시계다).
+		if not bool(extra["round"][3]) and not extra.has("bomb"):
 			parts.append("%d S" % int(extra["round"][1]))
 	elif extra.has("outbreak"):
 		parts.append(_outbreak_part(extra))
@@ -57,6 +59,9 @@ static func text(mode: String, limit: int, extra: Dictionary) -> String:
 ## 지난 상태에서 지금 상태로 오며 생긴 일. 알릴 것이 없으면 빈 글자.
 static func event(before: Dictionary, now: Dictionary) -> String:
 	for key: String in ["wave", "round", "outbreak", "tier"]:
+		# 폭탄전의 라운드는 공격과 수비까지 함께 bomb_view.gd가 알린다.
+		if key == "round" and now.has("bomb"):
+			continue
 		if now.has(key) and before.has(key):
 			var line := _mode_event(key, before, now)
 			if not line.is_empty():

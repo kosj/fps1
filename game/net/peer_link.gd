@@ -53,6 +53,8 @@ const PING_SHARE := 0.05
 const TOO_FAST := "Your game runs too fast for this server. Reload the page."
 const BAD_INPUT := "The server did not understand this client. Reload the page."
 const IDLE := "You were away for too long."
+## 입력이 아주 끊겼다(회선이 죽었거나 탭이 숨었다). 듣지 못할 이유를 보내지 않고 끊고, 자리는 맡아 둔다(seats.gd).
+const SILENT := "No input for a while."
 
 ## 받아서 아직 처리하지 않은 입력(InputCmd).
 var queue: Array = []
@@ -138,7 +140,9 @@ func tick(seconds: float) -> String:
 		return BAD_INPUT
 	if _lead > LEAD_LIMIT:
 		return TOO_FAST
-	return IDLE if _silent > SILENT_TIME or _still > IDLE_TIME else ""
+	if _silent > SILENT_TIME:
+		return SILENT
+	return IDLE if _still > IDLE_TIME else ""
 
 
 ## 이번 틱에 처리할 입력들. 밀렸으면 두 개까지 따라잡되 시간 예산 안에서만.

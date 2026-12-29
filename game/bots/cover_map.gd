@@ -134,6 +134,14 @@ func exposure(index: int) -> float:
 	return _open_counts[index] if index < _open_counts.size() else 0
 
 
+## 지점 차례대로 모은 exposure. 아직 다 더듬지 않았으면 모두 0이다.
+func exposures() -> PackedFloat32Array:
+	var all := PackedFloat32Array()
+	for index in points.size():
+		all.append(exposure(index))
+	return all
+
+
 ## 가장 멀리 보이는 지점들(저격 자리), 좋은 차례로.
 func overlooks(count: int) -> Array:
 	return (_best_views if not _best_views.is_empty() else points).slice(0, count)

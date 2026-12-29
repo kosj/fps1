@@ -11,7 +11,8 @@ extends RefCounted
 ## - 보급: 나와 12 m 안의 우리 편이 체력을 다 채우고 방탄복(체력 +50, 저절로 차오르지 않는다)을 입고,
 ##   탄창과 수류탄을 채운다.
 ## - 융단 폭격: 정밀 공습과 같은 식으로 여섯 발씩 두 줄, 모두 열두 발이 떨어진다.
-## - 봇은 얻자마자 쓴다(공습은 가장 가까운 적에게, 카운터 UAV는 상대 UAV가 떠 있을 때).
+## - 봇은 쓸모 있을 때까지 아껴 둔다: UAV는 우리 UAV가 없을 때, 카운터 UAV는 상대 UAV가 떠 있을 때, 공습은
+##   방금 본 적이 지붕 없는 곳에 있을 때(bot_memory.gd의 strike_spot).
 ## 판정 권한이 있는 쪽(서버, 혼자 하는 경기)에서만 돌고, 클라이언트는 status_for 결과를 받는다.
 
 ## 번호를 저장하고 주고받으므로 차례를 바꾸지 않고 뒤에만 붙인다.
@@ -147,8 +148,10 @@ func use(entry: Dictionary, kind: String, id := 0, peers := {}) -> bool:
 		return false
 	var team := int(entry["team"])
 	_make_room(team)
+	if kind == "uav" and str(entry.get("kind", "")) == "bot" and float(uav_left[team]) > 0.0:
+		return false
 	if kind in STRIKES:
-		var points := _strike_points_for(entry, id, peers, kind == "carpet")
+		var points := _strike_points_for(entry, kind == "carpet")
 		if points.is_empty():
 			return false
 		call_strike(id, team, points)
@@ -309,8 +312,8 @@ func _drop_bombs(delta: float) -> Array:
 	return bombs
 
 
-## 공습을 노릴 곳. 사람은 조준한 곳, 봇은 가장 가까운 살아 있는 적.
-func _strike_points_for(entry: Dictionary, id: int, peers: Dictionary, carpet: bool) -> Array:
+## 공습을 노릴 곳. 사람은 조준한 곳, 봇은 방금 본 적이 있는 곳(지붕 아래면 기다린다).
+func _strike_points_for(entry: Dictionary, carpet: bool) -> Array:
 	var player = entry["player"]
 	if not player is Node3D or not (player as Node3D).is_inside_tree():
 		return []
@@ -323,16 +326,8 @@ func _strike_points_for(entry: Dictionary, id: int, peers: Dictionary, carpet: b
 		var head := body.get_node_or_null("Head") as Node3D
 		var aim := -(head if head != null else body).global_transform.basis.z
 		return strike_points(player.eye_position(), aim, aim, ray, carpet)
-	var nearest: Node3D = null
-	for other: int in peers:
-		var target = peers[other]["player"]
-		if other == id or int(peers[other]["team"]) == int(entry["team"]) or not target.alive:
-			continue
-		if nearest == null or body.global_position.distance_to(target.global_position) \
-				< body.global_position.distance_to(nearest.global_position):
-			nearest = target
-	if nearest == null:
+	var spot: Vector3 = entry["bot"].memory.strike_spot()
+	if spot == Vector3.INF or ray.call(spot + Vector3.UP * 1.5, Vector3.UP) != null:
 		return []
-	var heading := nearest.global_position - body.global_position
 	return strike_points(
-		nearest.global_position + Vector3.UP * 30.0, Vector3.DOWN, heading, ray, carpet)
+		spot + Vector3.UP * 30.0, Vector3.DOWN, spot - body.global_position, ray, carpet)

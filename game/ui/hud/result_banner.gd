@@ -4,6 +4,8 @@ extends VBoxContainer
 ## 상위 3명을 빼서, 이번 판에 얻은 것(performance.gd)이 스크롤 없이 보이게 한다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const CardArt := preload("res://game/ui/card_art.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const TITLES := {"victory": "VICTORY", "defeat": "DEFEAT", "draw": "DRAW"}
 
 var compact := false
@@ -45,7 +47,7 @@ func _init() -> void:
 
 
 ## outcome은 victory, defeat, draw.
-## podium은 상위 인원 [[이름, 아군인지, 점수, 킬, 데스, 나인지], ...](점수 순).
+## podium은 상위 인원 [[이름, 아군인지, 점수, 킬, 데스, 나인지, 명함], ...](점수 순).
 func show_result(outcome: String, mine: int, theirs: int, podium: Array = []) -> void:
 	var color := UiStyle.TEXT
 	if outcome == "victory":
@@ -77,6 +79,7 @@ func _show_podium(podium: Array) -> void:
 
 
 ## 한 사람 칸: 위에 순위(1등은 별과 MVP, 호박색 테두리), 이름(팀 색, 나는 흰색), 점수와 킬/데스.
+## 사람이면 레벨과 칭호가 한 줄 더 붙고, 고른 명함이 뒤에 깔린다.
 func _card(index: int, entry: Array) -> Control:
 	var team_color := UiStyle.ally() if bool(entry[1]) else UiStyle.enemy()
 	var me := bool(entry[5])
@@ -85,6 +88,9 @@ func _card(index: int, entry: Array) -> Control:
 	var style := UiStyle.box(back, border, 2 if index == 0 else 1)
 	var plate := UiStyle.panel(UiStyle.margins(style, 14, 7))
 	plate.custom_minimum_size = Vector2(_wide, 0.0)
+	var badge := CallingCard.unpack(int(entry[6]) if entry.size() > 6 else 0)
+	plate.draw.connect(func() -> void:
+		CardArt.paint(plate, Rect2(Vector2.ZERO, plate.size).grow(-2.0), badge["card"]))
 	var column := UiStyle.column(0)
 	plate.add_child(column)
 	var top := UiStyle.row(6)
@@ -101,6 +107,11 @@ func _card(index: int, entry: Array) -> Control:
 	name_label.set_meta("may_trim", true)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(name_label)
+	if int(badge["level"]) > 0:
+		var about := "LEVEL %d" % badge["level"]
+		if not str(badge["title"]).is_empty():
+			about += "  ·  " + str(badge["title"])
+		column.add_child(UiStyle.caption(about, UiStyle.TEXT, UiStyle.SIZE_XS))
 	column.add_child(UiStyle.caption("%d pts  ·  %d K  %d D" % [
 		int(entry[2]), int(entry[3]), int(entry[4])], UiStyle.TEXT_DIM, UiStyle.SIZE_XS))
 	return plate

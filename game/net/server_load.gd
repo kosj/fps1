@@ -37,7 +37,7 @@ var _began := Time.get_ticks_usec()
 var _check_ticks := 0
 var _check_late := 0
 var _calm := 0
-## 켠 뒤로 가장 바빴던 줄의 평균과 늦은 틱(자동 테스트의 --max-tick-ms와 --max-late가 본다).
+## 켠 뒤로 가장 바빴던 줄의 한 틱의 일(work_ms)과 늦은 틱(자동 테스트의 --max-tick-ms와 --max-late가 본다).
 var _worst_mean := 0.0
 var _total_late := 0
 var _total := 0
@@ -100,7 +100,7 @@ func report() -> void:
 		_people, _others, summary(_spent), 100.0 * _late / _spent.size(),
 		"%.0f %%" % (100.0 * (cpu - _cpu_before) / seconds) if cpu > 0.0 else "?",
 		sent_bytes / 1000.0 / seconds])
-	_worst_mean = maxf(_worst_mean, mean(_spent))
+	_worst_mean = maxf(_worst_mean, work_ms(mean(_spent), cpu - _cpu_before, _spent.size()))
 	sent_bytes = 0
 	_spent.clear()
 	_people = 0
@@ -113,6 +113,14 @@ func report() -> void:
 func totals() -> Dictionary:
 	return {"tick_ms": snappedf(_worst_mean, 0.01),
 		"late_share": snappedf(100.0 * _total_late / maxi(_total, 1), 0.01)}
+
+
+## 한 틱의 일(ms): 틱에 걸린 시간에는 다른 프로세스에 CPU를 뺏겨 멈춰 있던 때도 들어 있다. 프로세스가 쓴 CPU를
+## 틱마다 나눈 것보다 클 수는 없으니 작은 쪽을 쓴다. cpu_seconds는 리눅스가 아니면 0이다.
+static func work_ms(wall_ms: float, cpu_seconds: float, ticks: int) -> float:
+	if cpu_seconds <= 0.0 or ticks <= 0:
+		return wall_ms
+	return minf(wall_ms, 1000.0 * cpu_seconds / ticks)
 
 
 static func mean(times: PackedFloat32Array) -> float:

@@ -122,6 +122,12 @@ func on_capture() -> void:
 	_count("captures")
 
 
+## 폭탄전에서 폭탄을 놓았거나(planted) 해체했을 때.
+func on_bomb(planted: bool) -> void:
+	_add(Progression.CAPTURE_XP, "BOMB PLANTED" if planted else "BOMB DEFUSED")
+	_count("bombs")
+
+
 ## 도움(game/match/assists.gd). count번에 모두 amount점을 받았다.
 func on_assist(count: int, amount: int) -> void:
 	_add(amount, "ASSIST")

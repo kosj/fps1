@@ -28,6 +28,7 @@ const DAILY := [
 	["d_zones", "Capture %d zones in Domination", "captures", 4, 700, 2],
 	["d_tags", "Collect %d dog tags in Kill Confirmed", "tags", 10, 700, 2],
 	["d_hill", "Hold hardpoints for %d seconds", "hill", 60, 700, 2],
+	["d_bombs", "Plant or defuse %d bombs in Search & Destroy", "bombs", 2, 700, 2],
 	["d_waves", "Clear %d waves in Survival", "waves", 6, 700, 2],
 ]
 const WEEKLY := [
@@ -42,6 +43,7 @@ const WEEKLY := [
 	["w_zones", "Capture %d zones in Domination", "captures", 25, 3000, 2],
 	["w_tags", "Collect %d dog tags in Kill Confirmed", "tags", 50, 3000, 2],
 	["w_hill", "Hold hardpoints for %d seconds", "hill", 400, 3000, 2],
+	["w_bombs", "Plant or defuse %d bombs in Search & Destroy", "bombs", 12, 3000, 2],
 	["w_waves", "Clear %d waves in Survival", "waves", 30, 3000, 2],
 	["w_solo", "Win %d matches of Free-for-All or Gun Game", "solo_wins", 4, 3000, 2],
 ]
@@ -57,6 +59,7 @@ const FEATS := [
 	["tags", "COLLECTOR", "Collect %d dog tags", "tags", [25, 150, 600], [500, 1500, 4000]],
 	["hill", "KING OF THE HILL", "Hold hardpoints for %d seconds", "hill",
 		[120, 900, 3600], [500, 1500, 4000]],
+	["bombs", "SAPPER", "Plant or defuse %d bombs", "bombs", [5, 30, 120], [500, 1500, 4000]],
 	["waves", "LAST LINE", "Clear %d survival waves", "waves", [10, 60, 250], [500, 1500, 4000]],
 	["medals", "DECORATED", "Earn %d medals", "medals", [50, 300, 1500], [500, 1500, 4000]],
 	["triple", "TRIPLE THREAT", "Get %d triple kills", "TRIPLE KILL", [3, 15, 60], [500, 1500, 4000]],

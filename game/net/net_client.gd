@@ -1,6 +1,7 @@
 extends RefCounted
 ## 서버에 접속한 쪽의 한 판: 내 입력을 먼저 적용해 보이고(예측), 서버 결과와 다르면 되돌려 다시
-## 계산하고(보정), 다른 참가자는 조금 과거 시점으로 보간해 그린다.
+## 계산하고(보정), 다른 참가자는 조금 과거 시점으로 보간해 그린다. 경기 중에 끊기면(connector.gd) 멈춰 있다가,
+## 다시 붙으면 번호부터 새로 시작한다. 그때 서버가 준 표(token)를 내밀어 자리와 점수를 돌려받는다.
 ## RPC는 game_session.gd가 받아 여기로 넘긴다(RPC는 양쪽에 같은 노드가 있어야 한다).
 
 const Protocol := preload("res://game/net/net_protocol.gd")
@@ -12,12 +13,16 @@ const PerfLog := preload("res://game/core/perf_log.gd")
 const MatchStatus := preload("res://game/net/match_status.gd")
 const AT := MatchStatus.Field
 const RemoteAvatar := preload("res://game/player/remote_avatar.gd")
+const ContentPrint := preload("res://game/net/content_print.gd")
 const PENDING_LIMIT := 240
 ## 새 스냅샷이 이만큼(틱) 오지 않으면 화면이 낡은 것으로 센다(200ms, 자동 테스트).
 const STALE_AFTER := 12
 ## 렌더 시점이 이만큼(틱)보다 더 어긋나면 천천히 맞추지 않고 바로 옮긴다.
 const RENDER_SNAP := 6.0
-
+## 경기 중에 끊겨 다시 접속하는 동안인지.
+var away := false
+## 서버가 준 표(seats.gd). 끊겼다가 돌아올 때 내민다.
+var token := ""
 ## id -> RemoteAvatar.
 var avatars := {}
 ## 서버가 알려 준 내 상태(MatchStatus)와 점수판 줄.
@@ -29,6 +34,7 @@ var line := TestLine.new()
 var speedhack := false
 
 var _count_bytes := false
+var _print := ""
 var _session: Node
 var _stats: Dictionary
 var _seq := 0
@@ -55,6 +61,30 @@ func _init(session: Node, stats: Dictionary, count_bytes := false) -> void:
 		Engine.max_fps = Protocol.TICK_RATE
 
 
+## 접속이 끊겼다. 서버와 주고받던 번호를 모두 잊고, 다시 붙을 때까지 쉰다.
+func leave(view) -> void:
+	away = true
+	_seq = 0
+	_latest_tick = -1
+	_render_tick = 0.0
+	status.clear()
+	for queue: Array in [_pending, _outgoing, _incoming]:
+		queue.clear()
+	view.pool.put_all(avatars)
+
+
+## 접속하기 전에 내용 지문을 마련한다. 데스크톱은 셈하는 데 1초쯤 걸려, 접속한 뒤에 하면 서버가 기다리다 끊을 수 있다.
+func prepare(args: Dictionary) -> void:
+	_print = str(args.get("print", "")) if args.has("print") else ContentPrint.value()
+
+
+## 첫 인사에 붙일 것: 내용의 지문과, 있으면 자리 표.
+func greeting() -> Dictionary:
+	away = false
+	_fresh_at = _tick
+	return {"print": _print, "token": token}
+
+
 ## 서버가 보낸 스냅샷. data는 SnapshotCodec, changes는 MatchStatus의 달라진 칸.
 func on_snapshot(data: PackedByteArray, changes: Array) -> void:
 	if _count_bytes:
@@ -65,6 +95,8 @@ func on_snapshot(data: PackedByteArray, changes: Array) -> void:
 ## 한 틱: 도착한 스냅샷을 반영하고, 입력을 만들어 적용하고 보낸다. 화면을 다시 그려야 하면 true.
 func tick(local, view, delta: float) -> bool:
 	_tick += 1
+	if away:
+		return false
 	var fresh := false
 	while not _incoming.is_empty() and int(_incoming[0][0]) <= _tick:
 		var packet: Array = _incoming.pop_front()
@@ -102,12 +134,13 @@ func remote_span() -> float:
 	return maxf(_high.x - _low.x, _high.z - _low.z)
 
 
-## 살아 있는 다른 참가자의 위치(테스트용 봇이 겨눈다).
-func target_positions() -> Array:
+## 살아 있는 적의 위치(테스트용 봇이 겨눈다).
+func target_positions(own_team: int) -> Array:
 	var found: Array = []
 	for id: int in avatars:
-		if (avatars[id] as RemoteAvatar).alive:
-			found.append((avatars[id] as RemoteAvatar).position)
+		var avatar: RemoteAvatar = avatars[id]
+		if avatar.alive and int(avatar.get_meta("team", -1)) != own_team:
+			found.append(avatar.position)
 	return found
 
 
@@ -154,7 +187,8 @@ func _apply(
 	view.update_avatars(_session, avatars, int(parts[0]), parts[4])
 	if local == null:
 		return false
-	var kit := [local.weapon.spread_seed, local.loadout_code, local.alive]
+	var life: int = local.weapon.spread_seed
+	var kit := [life, local.loadout_code, local.alive]
 	local.apply_net_status(
 		float(status[AT.HEALTH]), bool(status[AT.ALIVE]), int(status[AT.LOADOUT]),
 		int(status[AT.LIFE])
@@ -165,5 +199,6 @@ func _apply(
 			item[3] = Prediction.kit_of(local)
 	Prediction.reconcile_kit(local, _pending, int(parts[1]), [status[AT.SLOT], status[AT.AMMO],
 		status[AT.GRENADES], status[AT.FLASHES]])
-	Prediction.reconcile(local, _pending, int(parts[1]), parts[3], delta, _stats, int(parts[2]))
+	Prediction.reconcile(local, _pending, int(parts[1]), parts[3], delta, _stats, int(parts[2]),
+		life != local.weapon.spread_seed)
 	return true

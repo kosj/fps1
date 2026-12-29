@@ -72,6 +72,15 @@ static func has_map(map_name: String) -> bool:
 	return _missing(map_name).is_empty()
 
 
+## 아직 맵을 고른 적이 없는 사람에게 먼저 고를 맵. 웹은 받을 것이 가장 적은 맵(tools/web/stage_site.py), 받을 것이
+## 없는 빌드는 usual.
+static func first_map(usual: String) -> String:
+	if _maps.is_empty():
+		return usual
+	var lightest := str(JavaScriptBridge.eval("fps1.lightest", true))
+	return lightest if _maps.has(lightest) else usual
+
+
 ## 맵의 팩을 받기 시작한다(이미 받는 중이면 그대로 둔다). 다음 판의 맵을 미리 받을 때도 쓴다.
 static func prefetch(map_name: String) -> void:
 	for pack: String in _missing(map_name):

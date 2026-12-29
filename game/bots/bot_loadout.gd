@@ -6,6 +6,7 @@ extends RefCounted
 ## - 넓은 맵에서는 붙어야 이기는 총(산탄총)을 주머니에 한 번 걸러 넣는다.
 ## - 부착물과 장비, 킬스트릭은 저마다 아무렇게나 고른다(서로 다른 연막탄과 폭격을 만나게 된다).
 ## - 저마다 두 벌을 받는다. 킬 없이 DRY_LIVES번 쓰러지면 다시 나올 때 다른 한 벌로 바꾼다(사람도 그렇게 한다).
+##   저격총과 산탄총은 맞는 거리가 좁아, 자리가 안 맞으면 한 번 만에 바꾼다.
 
 const Armory := preload("res://game/weapons/armory.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
@@ -14,7 +15,7 @@ const FieldKit := preload("res://game/match/field_kit.gd")
 const WeaponSense := preload("res://game/bots/weapon_sense.gd")
 const DRY_LIVES := 2
 ## 무기를 스스로 고르는 방식(다른 방식은 규칙이 무기를 정한다).
-const FREE_MODES := ["tdm", "dom", "kc", "hp", "ffa", "elim"]
+const FREE_MODES := ["tdm", "dom", "kc", "hp", "ffa", "elim", "bomb"]
 
 var _rng := RandomNumberGenerator.new()
 var _bag: Array = []
@@ -51,7 +52,7 @@ func reconsider(entry: Dictionary, rules) -> void:
 		return
 	if int(entry["kills"]) != int(entry["kit_kills"]):
 		_count_from(entry)
-	elif int(entry["deaths"]) - int(entry["kit_deaths"]) >= DRY_LIVES:
+	elif int(entry["deaths"]) - int(entry["kit_deaths"]) >= _patience(entry["kit"][0]):
 		(entry["kit"] as Array).reverse()
 		_count_from(entry)
 		Authority.choose_primary(entry, entry["kit"][0], rules)
@@ -107,6 +108,12 @@ func _dress(id: int) -> int:
 static func _count_from(entry: Dictionary) -> void:
 	entry["kit_kills"] = int(entry.get("kills", 0))
 	entry["kit_deaths"] = int(entry.get("deaths", 0))
+
+
+## 이 총으로 킬 없이 몇 번 쓰러지면 바꿀지.
+static func _patience(code: int) -> int:
+	var sense := WeaponSense.of(Armory.WEAPONS[Attachments.primary_of(code)])
+	return 1 if sense.wants_close() or sense.style == WeaponSense.Style.SCOPE else DRY_LIVES
 
 
 static func _wants_close(id: int) -> bool:

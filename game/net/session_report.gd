@@ -5,7 +5,7 @@ extends RefCounted
 ## 실제 시간의 이만큼도 돌지 못했으면(다른 프로그램이 CPU를 쓰느라) 회선과 서버의 품질은 판단하지 않는다.
 const FAIR_SPEED := 0.9
 ## 컴퓨터가 바쁘면 나빠지는 한도.
-const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late"]
+const QUALITY := ["max-corrections", "max-stale", "max-tick-ms", "max-late", "max-error"]
 
 
 ## 끝날 때만 아는 통계를 더한다. remote_span은 화면에서 본 원격 플레이어가 바닥에서 움직인 폭(없으면 음수).
@@ -22,7 +22,7 @@ static func collect(stats: Dictionary, local, view, streaks_used: int, remote_sp
 		stats["names"] = view.names.values()
 	if remote_span > 0.0:
 		stats["remote_travel"] = remote_span
-	stats["death_cams"] = view.death_cams
+	stats["death_cams"] = view.death_view.death_cams
 
 
 ## 이 프로세스가 제 속도로 돌지 못했으면 QUALITY를 뺀 조건을, 아니면 그대로 돌려준다. seconds는 게임에서
@@ -60,12 +60,16 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 	_at_least(failures, args, stats, "expect-rejected", "rejected_inputs", "rejected inputs")
 	_at_least(failures, args, stats, "expect-kills", "total_kills", "kills")
 	_at_least(failures, args, stats, "expect-hits", "hits", "hits")
+	_at_least(failures, args, stats, "expect-server-hits", "server_hits", "hits by guns")
+	_at_least(failures, args, stats, "expect-connects", "connects", "connections")
 	_at_least(failures, args, stats, "expect-grenades", "grenades", "grenades thrown")
 	_at_least(failures, args, stats, "expect-blast-hits", "blast_hits", "grenade hits")
 	_at_least(failures, args, stats, "expect-smokes", "smokes", "smoke clouds heard of")
 	_at_least(failures, args, stats, "expect-zone-captures", "zone_captures", "zone captures")
 	_at_least(failures, args, stats, "expect-streaks", "streaks_used", "killstreaks used")
 	_at_least(failures, args, stats, "expect-tags", "tags_confirmed", "dog tags confirmed")
+	_at_least(failures, args, stats, "expect-plants", "plants", "bombs planted")
+	_at_least(failures, args, stats, "expect-defuses", "defuses", "bombs defused")
 	_at_least(failures, args, stats, "expect-hill-time", "hill_time", "seconds of hardpoint held")
 	_at_least(failures, args, stats, "expect-matches", "matches_finished", "matches finished")
 	_at_least(failures, args, stats, "expect-death-cams", "death_cams", "death cams shown")
@@ -88,8 +92,8 @@ static func check(is_client: bool, args: Dictionary, stats: Dictionary) -> Packe
 		if stale > float(args["max-stale"]):
 			failures.append("stale %.1f %% of the time (limit %s)" % [stale, args["max-stale"]])
 	for limit: Array in [["max-tick-ms", "tick_ms"], ["max-late", "late_share"],
-			["max-rejected", "rejected_inputs"]]:
-		# 서버의 한 틱에 드는 평균 시간(ms), 늦게 시작한 틱의 비율(%), 버린 입력의 수.
+			["max-rejected", "rejected_inputs"], ["max-error", "max_error"]]:
+		# 서버의 한 틱의 일(ms, 기다린 시간은 뺀다), 늦게 시작한 틱의 비율(%), 버린 입력의 수, 예측이 가장 크게 틀린 거리(m).
 		if args.has(limit[0]) and float(stats.get(limit[1], 0.0)) > float(args[limit[0]]):
 			failures.append("%s is %s (limit %s)" % [limit[1], stats[limit[1]], args[limit[0]]])
 	var shots := int(stats["shots"])

@@ -22,6 +22,7 @@ const Killstreaks := preload("res://game/match/killstreaks.gd")
 const KeyCap := preload("res://game/ui/key_cap.gd")
 const GearIcon := preload("res://game/ui/gear_icon.gd")
 const InputSetup := preload("res://game/core/input_setup.gd")
+const ShapeBatch := preload("res://game/ui/shape_batch.gd")
 const TILE := 50.0
 const TILE_SMALL := 40.0
 const GAP := 14.0
@@ -148,18 +149,26 @@ func _draw() -> void:
 			UiStyle.ACCENT if ready else UiStyle.TEXT)
 
 
-## 칸 하나를 그린다(HUD 칸과 터치 버튼이 함께 쓴다). key가 비어 있지 않으면 왼쪽 위에 키를 보인다.
-static func draw_tile(canvas: CanvasItem, rect: Rect2, state: Array, key: String) -> void:
+## 칸 하나를 그린다(HUD 칸과 터치 버튼이 함께 쓴다). key가 비어 있지 않으면 왼쪽 위에 키를 보인다. shapes를 주면
+## 상자는 거기에 모은다.
+static func draw_tile(canvas: CanvasItem, rect: Rect2, state: Array, key: String,
+		shapes: ShapeBatch = null) -> void:
 	var ready: bool = state[2]
 	var fill := Color(UiStyle.ACCENT, 0.95) if ready else Color(0.02, 0.025, 0.03, 0.72)
 	var ring := UiStyle.ACCENT if ready else Color(1.0, 1.0, 1.0, 0.3)
-	canvas.draw_style_box(UiStyle.box(fill, ring, 2, 6), rect)
+	if shapes != null:
+		shapes.box(rect, fill, ring, 2.0, 6.0)
+	else:
+		canvas.draw_style_box(UiStyle.box(fill, ring, 2, 6), rect)
 	var ink := UiStyle.ACCENT_DARK if ready else Color(1.0, 1.0, 1.0, 0.72)
 	GearIcon.draw(canvas, state[0], rect.get_center(), rect.size.y * 0.5, ink)
 	if not ready and float(state[1]) > 0.0:
 		var bar := Rect2(rect.position + Vector2(5.0, rect.size.y - 8.0),
 			Vector2((rect.size.x - 10.0) * float(state[1]), 3.0))
-		canvas.draw_rect(bar, UiStyle.ACCENT)
+		if shapes != null:
+			shapes.box(bar, UiStyle.ACCENT)
+		else:
+			canvas.draw_rect(bar, UiStyle.ACCENT)
 	if not key.is_empty():
 		var wide := UiStyle.FONT_BOLD.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			UiStyle.SIZE_XS).x

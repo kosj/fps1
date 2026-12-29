@@ -6,9 +6,10 @@ const Progression := preload("res://game/core/progression.gd")
 const Attachments := preload("res://game/weapons/attachments.gd")
 const Settings := preload("res://game/core/settings.gd")
 const Career := preload("res://game/match/career.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 
 ## 고른 칭호(없으면 빈 글자).
-const TITLE_KEY := "career/title"
+const TITLE_KEY := CallingCard.TITLE_KEY
 
 ## 화면 검사(tests/ui)가 넣는 견본. 비어 있으면 저장된 전적을 읽는다.
 static var sample := {}
@@ -21,9 +22,12 @@ static func summary() -> Dictionary:
 
 ## 고른 칭호. 아직 얻지 못한 것이면 빈 글자.
 static func title() -> String:
-	var chosen := str(Settings.read(TITLE_KEY, ""))
-	var earned := Progression.earned_rewards("title", Progression.saved_level())
-	return chosen if earned.has(chosen) else ""
+	return str(CallingCard.unpack(CallingCard.mine())["title"])
+
+
+## 고른 명함. 고르지 않았으면 빈 글자.
+static func card() -> String:
+	return str(CallingCard.unpack(CallingCard.mine())["card"])
 
 
 ## 보상(Progression.REWARDS의 줄)의 이름을 보통 글로: "Red Dot", "Skull", "Sharpshooter".
@@ -35,6 +39,8 @@ static func reward_name(reward: Array) -> String:
 			return str(Progression.CHARMS[reward[2]][0]).capitalize()
 		"title":
 			return str(reward[2]).capitalize()
+		"card":
+			return "%s card" % str(Progression.CARDS[reward[2]][0]).capitalize()
 	return Progression.reward_title(reward)
 
 

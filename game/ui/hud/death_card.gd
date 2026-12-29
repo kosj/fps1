@@ -1,11 +1,14 @@
 extends PanelContainer
 ## 죽었을 때 화면 아래 가운데에 뜨는 카드.
-##   왼쪽: KILLED BY / 죽인 사람(팀 색) / [무기 그림] 무기 · 남은 체력 · 거리 · HEADSHOT
+##   왼쪽: KILLED BY(사람이면 레벨과 칭호까지) / 죽인 사람(팀 색) / [무기 그림] 무기 · 남은 체력 · 거리 · HEADSHOT
+##   뒤에는 죽인 사람이 고른 명함(card_art.gd)이 깔린다.
 ##   오른쪽: 다시 나올 때까지 남은 초(크게). 목숨이 없으면 OUT.
 ## 사정(Authority.death_info)을 모르면(자폭, 옛 서버) 이름 또는 남은 초만 보인다.
 ## TF2의 데스캠 화면처럼 죽인 사람의 이름, 남은 체력, 무기를 보여 준다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
+const CardArt := preload("res://game/ui/card_art.gd")
+const CallingCard := preload("res://game/core/calling_card.gd")
 const Armory := preload("res://game/weapons/armory.gd")
 ## 총이 아닌 원인의 이름과 아이콘(ui_style.gd의 ICONS).
 ## 이보다 좁으면 작은 그림을 뺀다.
@@ -33,6 +36,7 @@ var brief := false
 var room := 700.0
 
 var _killer: VBoxContainer
+var _card := ""
 var _divider: ColorRect
 var _style: StyleBoxFlat
 var _caption: Label
@@ -142,8 +146,17 @@ func _init() -> void:
 
 
 ## killer가 비어 있으면 남은 초만 보인다. info는 Authority.death_info(비어 있으면 이름만),
-## color는 죽인 사람의 팀 색.
-func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> void:
+## color는 죽인 사람의 팀 색, badge는 그 사람의 레벨과 칭호와 명함(calling_card.gd, 봇은 0).
+func show_killer(
+	killer: String, info: Array = [], color := UiStyle.enemy(), badge := 0
+) -> void:
+	var who := CallingCard.unpack(badge)
+	_caption.text = "KILLED BY"
+	if int(who["level"]) > 0:
+		_caption.text += "  ·  LEVEL %d  %s" % [who["level"], who["title"]]
+	if _card != who["card"]:
+		_card = who["card"]
+		queue_redraw()
 	_killer.visible = not killer.is_empty() and not brief
 	_divider.visible = _killer.visible
 	_name.text = killer
@@ -170,6 +183,12 @@ func show_killer(killer: String, info: Array = [], color := UiStyle.enemy()) -> 
 	_headshot.visible = bool(info[5])
 	for icon: Label in _small_icons:
 		icon.visible = not _tight
+
+
+func _draw() -> void:
+	if _killer.visible:
+		CardArt.paint(self, Rect2(0.0, 3.0, _divider.position.x + _divider.get_parent().position.x,
+			size.y - 3.0), _card)
 
 
 func _apply_size() -> void:

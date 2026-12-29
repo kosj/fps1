@@ -27,6 +27,13 @@ func test_only_the_right_version_gets_in() -> String:
 	return "" if not door.is_leaving(7) else "someone who left is still being turned away"
 
 
+func test_a_newer_client_waits_for_the_server() -> String:
+	# 페이지가 더 새것이면 새로 고쳐도 소용없다.
+	var door := Door.new()
+	door.arrive(5)
+	return "" if door.hello(5, 3, 2, 0) == Door.OLD_SERVER else "told a newer client to reload"
+
+
 func test_a_weak_server_opens_fewer_seats() -> String:
 	var door := Door.new()
 	door.seats = 6
@@ -38,8 +45,38 @@ func test_a_weak_server_opens_fewer_seats() -> String:
 	return "" if answer.contains("6 players") else "a server for six told the seventh '%s'" % answer
 
 
+func test_other_content_is_told_to_reload() -> String:
+	# 형식의 번호는 같아도 맵이나 총이 다른 빌드다(content_print.gd).
+	var door := Door.new()
+	door.arrive(5)
+	return "" if door.hello(5, 2, 2, 0, false) == Door.OLD_CLIENT else "different content got in"
+
+
+func test_silent_sockets_cannot_crowd_the_door() -> String:
+	var door := Door.new()
+	for id in Door.MAX_WAITING:
+		if not door.arrive(id + 1):
+			return "socket %d was turned away" % id
+	if door.arrive(900):
+		return "too many sockets may wait without a word"
+	# 인사한 사람은 더 기다리지 않으므로 자리가 난다.
+	door.hello(1, 2, 2, 0)
+	return "" if door.arrive(901) else "the door stays shut after a hello"
+
+
+func test_sockets_turned_away_count_until_they_leave() -> String:
+	var door := Door.new()
+	for id in range(1, Door.MAX_WAITING + 1):
+		door.arrive(id)
+		door.hello(id, 1, 2, 0)
+	if door.arrive(900):
+		return "refused sockets can pile up"
+	door.leave(1)
+	return "" if door.arrive(901) else "the door stays shut after one left"
+
+
 func test_silent_connections_are_dropped_once() -> String:
-	# 쫓겨나는 사람은 이유를 듣는 0.5초 동안에도 목록에 있다. 그동안 다시 쫓아내면 안 된다.
+	# 쫓겨나는 사람은 이유를 듣고 스스로 끊을 때까지 접속해 있다. 그동안 다시 쫓아내면 안 된다.
 	var door := Door.new()
 	door.arrive(5)
 	var gone := _wait(door, {}, Door.HELLO_TIME + 3.0)
