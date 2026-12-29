@@ -54,8 +54,12 @@ const HOLDS := {
 }
 ## 누른 순간만 뜻이 있는 버튼.
 const TAPS := {"reload": InputCmd.RELOAD, "melee": InputCmd.MELEE}
-## 누른 채 끌면 시선도 도는 버튼.
+## 누른 채 끌어도 시선이 돌지 않는 것. 나머지 단추는 엄지가 DRAG_START만큼 움직이면 시선도 돌린다
+## (뛰면서 도는 데 손가락이 하나 더 들지 않고, 단추가 덮은 자리가 죽지 않는다).
+const NO_LOOK := ["", "stick", "pause", "score"]
+## 끌면서 겨누는 것이라 조금만 움직여도 바로 도는 버튼.
 const DRAG_LOOKS := ["look", "fire", "grenade", "tactical", "streak_1", "streak_2", "streak_3"]
+const DRAG_START := 8.0
 ## 자동 발사가 적을 알아보고 쏘기까지의 틱 수(약 0.1초).
 const AUTO_WAIT := 6
 
@@ -95,6 +99,8 @@ var _stick_index := -1
 var _stick_origin := Vector2.ZERO
 ## 터치 번호 -> 역할("stick", "look", 또는 버튼 이름).
 var _roles := {}
+## 터치 번호 -> 누른 뒤 끌린 거리(NO_LOOK이 아닌 단추).
+var _pulled := {}
 var _held := {}
 var _aim_on := false
 var _crouch_on := false
@@ -200,6 +206,7 @@ func release_all() -> void:
 	if _held.has("score"):
 		Input.action_release("scoreboard")
 	_roles.clear()
+	_pulled.clear()
 	_held.clear()
 	_tap_left.clear()
 	_aim_on = false
@@ -213,6 +220,7 @@ func handle_touch(index: int, at: Vector2, pressed: bool) -> void:
 	if not pressed:
 		var role: String = _roles.get(index, "")
 		_roles.erase(index)
+		_pulled.erase(index)
 		_held.erase(role)
 		if role == "score":
 			Input.action_release("scoreboard")
@@ -242,6 +250,11 @@ func handle_drag(index: int, at: Vector2, relative: Vector2) -> void:
 			_crouch_on = false
 	elif role in DRAG_LOOKS or (role == "aim" and _hold_aim):
 		look.emit(relative)
+	elif role not in NO_LOOK:
+		var pulled: float = _pulled.get(index, 0.0) + relative.length()
+		_pulled[index] = pulled
+		if pulled > DRAG_START:
+			look.emit(relative)
 
 
 ## 고른 장비와 킬스트릭. HUD가 넣어 준다.

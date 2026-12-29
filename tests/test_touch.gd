@@ -272,6 +272,25 @@ func test_holding_a_throw_keeps_it_pressed_and_aims() -> String:
 	return ""
 
 
+## 뛰면서 도는 데 손가락이 하나 더 들지 않는다. 가만히 누를 때의 떨림으로는 돌지 않는다.
+func test_dragging_from_any_combat_button_turns_the_view() -> String:
+	for button: String in ["jump", "crouch", "melee", "weapon", "reload", "aim"]:
+		var touch := TouchControls.new()
+		var seen: Array = []
+		touch.look.connect(func(relative: Vector2) -> void: seen.append(relative))
+		var at := _at(touch, button)
+		touch.handle_touch(3, at, true)
+		touch.handle_drag(3, at + Vector2(4.0, 0.0), Vector2(4.0, 0.0))
+		var trembled := seen.size()
+		touch.handle_drag(3, at + Vector2(24.0, 0.0), Vector2(20.0, 0.0))
+		touch.free()
+		if trembled != 0:
+			return "a resting thumb on %s should not turn the view" % button
+		if seen != [Vector2(20.0, 0.0)]:
+			return "dragging from %s should turn the view, got %s" % [button, seen]
+	return ""
+
+
 func test_automatic_fire_is_off_until_chosen() -> String:
 	var touch := TouchControls.new()
 	var shots := _auto_shots(touch, Vector3(0.0, 0.0, -10.0), true, 60)

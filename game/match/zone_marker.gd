@@ -7,6 +7,7 @@ extends Node3D
 ## 어디까지가 거점인지 보인다. 충돌이 준비된 뒤에 위에서 아래로 광선을 쏘아 높이를 한 번만 잰다.
 
 const Domination := preload("res://game/match/domination.gd")
+const ObjectiveMarkers := preload("res://game/ui/hud/objective_markers.gd")
 const SHADER := "res://game/world/shaders/zone.gdshader"
 const SEGMENTS := 96
 ## 고리가 바닥과 겹쳐 깜박이지 않게 띄우는 높이와, 띠의 높이(m).
@@ -47,6 +48,8 @@ func _init(zone_name: String = "A") -> void:
 	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_label.no_depth_test = true
 	_label.position.y = 3.0
+	# 멀리서는 HUD가 같은 자리에 글자와 거리를 적는다(objective_markers.gd). 둘이 겹쳐 보이지 않게 가까이에서만.
+	_label.visibility_range_end = ObjectiveMarkers.NEAR
 	add_child(_label)
 	set_state(Color(0.7, 0.7, 0.7), 0.0)
 

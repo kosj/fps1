@@ -403,6 +403,7 @@ func set_reloading(reloading: bool) -> void:
 func set_crosshair(spread_deg: float, aim_blend: float, fov: float, scope := 0.0) -> void:
 	_crosshair.spread_deg = spread_deg
 	_crosshair.aim_blend = aim_blend
+	_markers.aim_blend = aim_blend
 	_crosshair.fov = fov
 	_crosshair.scope_blend = scope
 

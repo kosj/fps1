@@ -122,6 +122,14 @@ func test_notices_wait_their_turn_and_do_not_repeat() -> String:
 	return ""
 
 
+func test_objective_markers_leave_the_sights_clear() -> String:
+	if ObjectiveMarkers.strength(0.0, 1.0) > 0.0 or ObjectiveMarkers.strength(30.0, 1.0) > 0.15:
+		return "while aiming, nothing may cover the sight"
+	if ObjectiveMarkers.strength(0.0, 0.0) > 0.2 or ObjectiveMarkers.strength(200.0, 1.0) < 0.85:
+		return "a marker should be faint on the crosshair and clear away from it"
+	return ""
+
+
 func test_objective_markers_stay_on_screen() -> String:
 	var area := Vector2(1280, 720)
 	var oval := Vector2(0.8, 0.7)

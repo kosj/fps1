@@ -3,7 +3,7 @@ extends Control
 ## - 화면 안에 있으면 그 자리 위에 글자 칸과 거리. 가까우면(NEAR) 바닥 표시만으로 충분하니 지운다.
 ## - 화면 밖이면 가장자리 고리 위에 붙이고 방향을 가리키는 화살표를 단다. 고리는 타원이고, 터치 단추가
 ##   있으면 단추를 피한 모양이다(marker_ring.gd).
-## - 조준선 가까이에서는 옅어져 사격을 가리지 않는다.
+## - 조준선 가까이에서는 옅어지고 거리를 빼, 사격을 가리지 않는다. 조준 중에는 그 둘레에서 아예 사라진다.
 
 const UiStyle := preload("res://game/ui/ui_style.gd")
 const MarkerRing := preload("res://game/ui/hud/marker_ring.gd")
@@ -11,6 +11,10 @@ const NEAR := 9.0
 const LIFT := 3.0
 const TILE := 24.0
 const FADE_RADIUS := 90.0
+## 조준선에서 이만큼 안이면 거리(m)를 적지 않는다. 칸 아래에 붙어 십자선을 가로지른다.
+const METERS_RADIUS := 48.0
+## 조준선 위에서 남는 진하기: 허리에서 쏠 때와 다 조준했을 때.
+const CENTER_ALPHA := Vector2(0.14, 0.0)
 ## 단추가 없는 화면에서 고리의 반지름(화면 절반에 대한 비율).
 const OVAL := Vector2(0.74, 0.66)
 ## 가장자리에 붙은 표시끼리 떨어져 있어야 하는 거리(칸과 그 아래 거리 글자).
@@ -20,6 +24,8 @@ const APART := Vector2(40.0, 48.0)
 var spots: Array = []
 ## 터치 단추를 피한 고리의 반지름들(marker_ring.gd). 비어 있으면 OVAL을 쓴다.
 var ring := PackedFloat32Array()
+## 정조준한 정도(0~1).
+var aim_blend := 0.0
 
 
 func _init() -> void:
@@ -64,6 +70,12 @@ static func clear_of(at: Vector2, taken: Array, area: Vector2) -> Vector2:
 	return placed
 
 
+## 화면 안에 있는 표시의 진하기. away는 조준선에서 떨어진 거리.
+static func strength(away: float, aimed: float) -> float:
+	var clear := clampf(away / FADE_RADIUS, 0.0, 1.0)
+	return lerpf(lerpf(CENTER_ALPHA.x, CENTER_ALPHA.y, aimed), 0.9, clear * clear)
+
+
 func _draw() -> void:
 	set_meta("drawn", true)
 	if spots.is_empty():
@@ -88,8 +100,9 @@ func _draw() -> void:
 
 func _draw_spot(at: Vector2, edge: bool, spot: Array, distance: float) -> void:
 	var from_center := at - size * 0.5
-	var clearness := clampf(from_center.length() / FADE_RADIUS, 0.0, 1.0)
-	var alpha := 0.95 if edge else lerpf(0.3, 0.9, clearness)
+	var alpha := 0.95 if edge else strength(from_center.length(), aim_blend)
+	if alpha <= 0.01:
+		return
 	var color: Color = spot[2]
 	var tile := Rect2(at - Vector2(TILE, TILE) * 0.5, Vector2(TILE, TILE))
 	draw_rect(tile.grow(2.0), Color(0.0, 0.0, 0.0, 0.6 * alpha))
@@ -99,9 +112,10 @@ func _draw_spot(at: Vector2, edge: bool, spot: Array, distance: float) -> void:
 	var letter := str(spot[0])
 	var wide := font.get_string_size(letter, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 	_text(at + Vector2(-wide * 0.5, 6.0), letter, 17, alpha)
-	var meters := "%d m" % roundi(distance)
-	wide = font.get_string_size(meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
-	_text(at + Vector2(-wide * 0.5, TILE * 0.5 + 16.0), meters, 14, alpha)
+	if edge or from_center.length() > METERS_RADIUS:
+		var meters := "%d m" % roundi(distance)
+		wide = font.get_string_size(meters, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		_text(at + Vector2(-wide * 0.5, TILE * 0.5 + 16.0), meters, 14, alpha)
 	if edge:
 		var way := from_center.normalized()
 		var side := way.orthogonal() * 7.0
