@@ -171,11 +171,19 @@ func _domination(
 	var held_all := wanted.is_empty()
 	for index: int in wanted:
 		slots.append(["attack", index])
-	if held.size() + threatened.size() <= 1:
+	if behind and not held_all:
+		# 크게 뒤진 팀은 가장 가까운 거점에 한 명을 더 보낸다. 거점이 거의 없으면 셋으로 나뉘지 않고 둘로 몰려간다:
+		# 하나씩 가면 지키는 쪽에 하나씩 쓰러진다.
+		if held.size() + threatened.size() <= 1:
+			var second: int = wanted[mini(1, wanted.size() - 1)]
+			slots.resize(threatened.size())
+			for index: int in [wanted[0], wanted[0], second, wanted[0], second]:
+				slots.append(["attack", index])
+		else:
+			slots.append(["attack", wanted[0]])
+	elif held.size() + threatened.size() <= 1:
 		for index: int in wanted:
 			slots.append(["attack", index])
-	elif behind and not held_all:
-		slots.append(["attack", wanted[0]])
 	if ids.size() >= 4 or held_all:
 		for index: int in held:
 			slots.append(["defend", index])

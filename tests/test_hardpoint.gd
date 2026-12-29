@@ -4,6 +4,8 @@ extends RefCounted
 
 const Hardpoint := preload("res://game/match/hardpoint.gd")
 const BotOrders := preload("res://game/bots/bot_orders.gd")
+const BotView := preload("res://game/bots/bot_view.gd")
+const CombatBot := preload("res://game/bots/combat_bot.gd")
 const Domination := preload("res://game/match/domination.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
 const MatchView := preload("res://game/net/match_view.gd")
@@ -127,6 +129,41 @@ func test_the_team_far_behind_gets_a_little_help() -> String:
 		message = "team deathmatch should not help anyone"
 	map.free()
 	return message
+
+
+## 크게 뒤진 팀의 봇(공격하는 수): 점령전에서는 셋으로 나뉘지 않고 가까운 두 거점에 몰려가고, 거점이 둘이면 한 명을 더
+## 공격에 보낸다. 하드포인트에서는 한 명이 더 들어가되, 옮길 때가 되면 그러지 않고 다음 자리로 먼저 간다.
+func test_bots_of_the_team_far_behind_attack_together() -> String:
+	var peers := People.crowd()
+	var ids: Array = []
+	for index in 5:
+		ids.append(1000 + index)
+		peers[1000 + index] = _entry(0, Vector3(-30.0 + index, 0.0, 0.0))
+		peers[1000 + index].bot = CombatBot.new(index + 1)
+	var zones := Domination.new(ZONES)
+	var hill := Hardpoint.new(ZONES)
+	hill.active = 1
+	for row: Array in [[[-1, 1, 1], false, [2, 2, 1]], [[-1, 1, 1], true, [3, 2, 0]],
+			[[0, 0, 1], false, [0, 0, 2]], [[0, 0, 1], true, [0, 0, 3]],
+			[30.0, false, [0, 4, 0]], [30.0, true, [0, 5, 0]], [8.0, true, [0, 4, 0]]]:
+		var views := {}
+		for id: int in ids:
+			views[id] = BotView.new()
+			views[id].feet = peers[id].player.global_position
+		var orders := BotOrders.new()
+		if row[0] is Array:
+			zones.owners = row[0]
+			orders._domination(peers, views, zones, 0, ids, 0.0, row[1])
+		else:
+			hill.time_left = row[0]
+			orders._hardpoint(peers, views, hill, 0, ids, 0.0, row[1])
+		var sent := [0, 0, 0]
+		for id: int in ids:
+			var job: Array = orders._jobs[id]
+			sent[int(job[1])] += int(str(job[0]) in ["attack", "hill"])
+		if sent != row[2]:
+			return "%s, far behind %s: %s bots at A, B, C" % [row[0], row[1], sent]
+	return ""
 
 
 ## 봇의 공습은 상대가 선 거점을 노린다: 다투는 곳이 먼저, 다음은 상대가 차지하는 곳. 우리만 있는 곳은 아니다.
