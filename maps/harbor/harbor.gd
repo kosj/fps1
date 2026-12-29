@@ -85,18 +85,18 @@ const HALF_OBJECTS := [
 	[Vector3(-0.6, 0.6, 9.4), Vector3(2.0, 1.2, 2.0), "crate"],
 	[Vector3(-5.0, 0.5, 21.8), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(-5.6, 0.6, 5.0), Vector3(3.0, 1.2, 1.2), "crate"],
-	[Vector3(6.6, 0.5, 9.6), Vector3(1.4, 1.0, 1.4), "barrels"],
+	[Vector3(6.6, 0.6, 9.6), Vector3(2.0, 1.2, 2.0), "crate", 20.0],
 	[Vector3(-2.6, 1.2, 1.9), Vector3(1.4, 2.4, 2.6), "machine"],
 	# 탑승교 밑(하드포인트 4): 상자와 컨테이너가 가운데를 둘러싸고, 가운데의 방호벽은 CENTER_OBJECTS에 있다.
 	[Vector3(0.6, 0.6, 2.4), Vector3(2.0, 1.2, 2.0), "crate", 18.0],
 	[Vector3(8.0, 1.25, 4.0), Vector3(3.0, 2.5, 1.5), CONTAINER, -24.0],
 	# 부두 마당과 크레인 길을 나누는 2단 40피트 컨테이너
 	[Vector3(7.8, 1.3, 17.4), Vector3(2.45, 2.6, 12.2), STACK],
-	# 크레인 길(부두에서 가장 긴 길): 허리 높이의 엄폐물만 있어 끝에서 끝까지 50 m 넘게 보인다. 양 끝의 방호벽이
-	# 먼 총의 자리이고, 옆을 치는 길은 컨테이너 줄 뒤(부두 마당), 트랩 위의 갑판, 배의 옆문이다.
+	# 크레인 길(부두에서 가장 긴 길): 허리 높이의 엄폐물만 있어 곧게 트여 있다. 41 m 떨어져 마주 보는 두 상자
+	# (z 20.4)가 먼 총의 자리이고, 옆을 치는 길은 컨테이너 줄 뒤(부두 마당), 트랩 위의 갑판, 배의 옆문이다.
 	[Vector3(12.6, 0.5, 9.4), Vector3(3.0, 1.0, 0.6), "barrier"],
 	[Vector3(10.6, 0.6, 14.4), Vector3(2.0, 1.2, 2.0), "crate", 28.0],
-	[Vector3(12.0, 0.5, 25.0), Vector3(3.0, 1.0, 0.6), "barrier"],
+	[Vector3(12.0, 0.6, 20.4), Vector3(3.0, 1.2, 1.2), "crate"],
 	[Vector3(15.4, 0.6, 5.0), Vector3(2.0, 1.2, 2.0), "crate"],
 	# 트랩의 계단참과 다리
 	[Vector3(15.4, PLANK, 14.4), Vector3(2.8, 0.25, 2.8), DECK],
@@ -267,6 +267,10 @@ const HOLD := Vector3(23.4, 0.0, 0.0)
 const HILLS := [
 	HOLD, HOME_ZONE, Vector3(-17.2, 0.0, -13.2), Vector3(4.0, 0.0, 0.0), Vector3(SHED_X, 0.0, 0.0),
 ]
+## 먼 총의 길: 크레인 길의 두 상자 뒤.
+const LONG_LANE := [Vector3(12.0, 0.0, 21.5), Vector3(12.0, 0.0, -21.5)]
+## 폭탄전: 터미널의 우리 쪽 매표소(위층에서 내려다보인다), 배의 옆문 안. 서쪽부터 적는다.
+const BOMB_SITES := [Vector3(-14.6, 0.0, 5.4), Vector3(22.8, 0.0, 6.2)]
 
 ## 뜻이 있는 지점만 적는다. 나머지는 nav_bake가 채운다(Nav.POINTS, Nav.CENTER).
 const HALF_NODES := [
@@ -296,6 +300,9 @@ func _init() -> void:
 	home_zone = HOME_ZONE
 	center_zone = HOLD
 	hills = HILLS
+	bomb_sites = BOMB_SITES
+	byways = ["GALLERY", "SHIP BRIDGE"]
+	long_lanes = [LONG_LANE]
 	half_nodes = HALF_NODES + Nav.POINTS
 	half_drops = HALF_DROPS
 	center_nodes = CENTER_NODES + Nav.CENTER
