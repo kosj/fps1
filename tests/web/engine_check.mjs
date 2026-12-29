@@ -133,9 +133,18 @@ async function check(playwright, name) {
       await sleep(500);
       loudest = Math.max(loudest, await page.evaluate(readLevel));
     }
-    const route = await page.evaluate(readRoute);
+    // 사파리는 소리를 스스로 끊기도 한다("interrupted": 전화, 다른 탭, 초점 없는 창). 엔진은 다음 누름에서 다시 켠다.
+    let route = await page.evaluate(readRoute);
+    const again = Date.now() + 30000;
+    while (route.state !== 'running' && Date.now() < again) {
+      await page.mouse.click(SIZE.width / 2, SIZE.height / 2);
+      await sleep(250);
+      route = await page.evaluate(readRoute);
+    }
     const picture = await page.screenshot({ path: `${out}/engine_${name}.png` });
-    const errors = logs.filter((line) => /EXCEPTION|SCRIPT ERROR|asset pack .* is missing|Failed loading resource/.test(line));
+    // 화면 없는 WebKit의 창은 초점을 얻지 못해 마우스 잠금을 거절한다. 게임은 잠기지 않은 채로 이어지므로 오류로 세지 않는다.
+    const errors = logs.filter((line) => /EXCEPTION|SCRIPT ERROR|asset pack .* is missing|Failed loading resource/.test(line)
+      && !/Pointer lock requires the window to have focus/.test(line));
     // 버린 그리기: 크롬은 GL_INVALID_OPERATION, 사파리는 INVALID_OPERATION, 파이어폭스는 "WebGL warning: draw...".
     const dropped = logs.filter((line) => /INVALID_(OPERATION|FRAMEBUFFER|ENUM|VALUE)|WebGL warning: draw/.test(line));
     if (dropped.length) errors.push(`${dropped.length} drawing errors, first: ${dropped[0].slice(0, 200)}`);
