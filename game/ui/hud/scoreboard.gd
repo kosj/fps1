@@ -10,7 +10,7 @@ const MenuKit := preload("res://game/ui/menu_kit.gd")
 const CallingCard := preload("res://game/core/calling_card.gd")
 const MatchScore := preload("res://game/match/match_score.gd")
 const HEADERS := ["YOUR TEAM", "ENEMY"]
-const COLUMN_WIDTH := 306.0
+const COLUMN_WIDTH := 328.0
 const MIN_COLUMN := 246.0
 const GAP := 18.0
 const PADDING := 14.0
@@ -130,7 +130,7 @@ func _add_badge(row: HBoxContainer, badge: Dictionary) -> void:
 	row.move_child(level, 0)
 	if not _titled or str(badge["title"]).is_empty():
 		return
-	var who := UiStyle.column(-4)
+	var who := UiStyle.column(-5)
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.remove_child(name_label)
 	who.add_child(name_label)
