@@ -12,10 +12,11 @@ const MOST := 3
 ## 마지막으로 쏜 뒤 이만큼(초)은 지나야 들린다.
 const CLEAR := 0.2
 ## 총(sound_table.gd의 GEAR)마다 탄피의 높낮이: 큰 탄피일수록 낮다. 없는 총(리볼버와 칼)은 쏠 때 뱉지 않는다.
-const PITCH := {"smg": 1.12, "pistol": 1.12, "rifle": 1.0, "lmg": 0.94, "dmr": 0.9, "sniper": 0.8,
-	"shotgun": 0.78}
+const PITCH := {"smg": 1.12, "pistol": 1.12, "rifle": 1.0, "lmg": 0.94, "dmr": 0.9,
+	"sniper": 0.8, "shotgun": 0.78}
 ## 바닥의 재질(surface_sound.gd) → sound_table.gd의 CASINGS.
-const FLOORS := {"concrete": "hard", "metal": "hard", "wood": "wood", "dirt": "soft", "snow": "soft"}
+const FLOORS := {
+	"concrete": "hard", "metal": "hard", "wood": "wood", "dirt": "soft", "snow": "soft"}
 
 ## 공중에 있는 탄피마다 떨어지기까지 남은 시간(초).
 var _left: Array[float] = []
