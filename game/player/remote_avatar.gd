@@ -98,6 +98,7 @@ var _skeleton: Skeleton3D
 var _rifle: Node3D
 var _data: WeaponData
 var _weapon_code := -1
+var _camo := GunLook.WeaponMastery.PLAIN
 var _flash: Node3D
 var _flash_left := 0.0
 ## 조준경이 다음에 반짝일 때까지(초).
@@ -224,6 +225,21 @@ func set_tag(text: String, shown: bool) -> void:
 	_tag.visible = shown and alive
 
 
+## 남다른 모습(net_protocol.gd의 Look): 중화기병, 저거넛, 감염자.
+func set_look(look: int) -> void:
+	if _look != null:
+		_look.set_look(look)
+
+
+## 든 총의 위장(weapon_mastery.gd의 CAMOS). 총을 바꾸면 그 총의 것을 다시 알려 준다.
+func set_camo(camo: String) -> void:
+	if camo == _camo:
+		return
+	_camo = camo
+	if _rifle != null:
+		GunLook.dress(_rifle, _data, false, camo)
+
+
 ## 들고 있는 무기를 바꾼다. 모델과 발사음이 그 무기 것으로 바뀐다.
 ## id는 game/weapons/armory.gd의 무기 번호, attachments는 부착물 빌드 코드(attachments.gd).
 func set_weapon(id: int, attachments := 0) -> void:
@@ -241,7 +257,7 @@ func set_weapon(id: int, attachments := 0) -> void:
 	_rifle = _data.model.instantiate() as Node3D
 	add_child(_rifle)
 	_flash = Effects.muzzle_flash(FLASH_SIZE)
-	_flash.position = GunLook.prepare(_rifle, _data, false)
+	_flash.position = GunLook.prepare(_rifle, _data, false, _camo)
 	_rifle.add_child(_flash)
 	_hold.set_weapon(_rifle, _data)
 	# 바꾼 바로 그 프레임에 쓰러져도 총이 발밑이 아니라 쥐고 있던 자리에서 떨어지게 한다.

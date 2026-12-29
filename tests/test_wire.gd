@@ -50,6 +50,20 @@ func test_snapshot_round_trip() -> String:
 	return ""
 
 
+## 저거넛과 감염자의 모습은 팀 칸에 얹혀 간다. 사람이 가장 많은 개인전의 팀 번호와 함께여도 섞이지 않는다.
+func test_the_look_travels_with_the_team() -> String:
+	for team in 12:
+		for look: int in Protocol.Look.values():
+			var row := [3, Vector3.ONE, 1.0, 2, team | look << Protocol.LOOK_SHIFT, 0.5]
+			var back: Array = Codec.unpack(Codec.pack(1, 1, 0, _own(Vector3.ONE, 0.0), [row]))
+			var side := int(back[4][0][4])
+			if side & Protocol.TEAM_MASK != team:
+				return "team %d with look %d became team %d" % [team, look, side & Protocol.TEAM_MASK]
+			if side >> Protocol.LOOK_SHIFT & Protocol.LOOK_MASK != look:
+				return "look %d of team %d was lost" % [look, team]
+	return ""
+
+
 func test_snapshot_keeps_a_mantle_in_progress() -> String:
 	var own := _own(Vector3(1.0, 2.0, 3.0), 0.4)
 	var back := Codec.unpack(Codec.pack(1, 1, 0, own, []))

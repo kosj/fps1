@@ -1,12 +1,16 @@
 extends RefCounted
-## 다른 병사의 겉모습: 팀 색으로 물든 군복과 테두리 빛(game/world/shaders/avatar.gdshaderinc), 적만 차는
-## 네모난 어깨 갑옷(색을 못 가려도 윤곽으로 편을 알 수 있다), 사람마다 다른 덧장비, 저사양에서 발밑에 까는
-## 그림자. 갑옷과 장비는 모두 병사 메시 하나에 들어 있고(tools/asset_pipeline/dress_soldier.py) 셰이더가 고른
-## 것만 펼치므로 그리기 호출이 늘지 않는다. 동작과 쓰러지기는 remote_avatar.gd가 맡는다.
+## 다른 병사의 겉모습: 팀 색으로 물든 군복과 테두리 빛(game/world/shaders/avatar.gdshaderinc), 편마다 다른 차림,
+## 사람마다 다른 덧장비, 남다른 모습(중화기병, 저거넛, 감염자), 저사양에서 발밑에 까는 그림자.
+## 색을 못 가려도 윤곽으로 편을 안다: 적은 네모난 어깨 갑옷과 각진 얼굴 가리개, 아군은 둥근 챙과 목의 두건.
+## 이것들은 모두 병사 메시 하나에 들어 있고(tools/asset_pipeline/dress_soldier.py) 셰이더가 고른 것만
+## 펼치므로 그리기 호출이 늘지 않는다. 동작과 쓰러지기는 remote_avatar.gd가 맡는다.
 
 ## 병사 메시의 부품 번호(dress_soldier.py의 PARTS와 같다). 정점 색의 R에 적혀 있다.
-enum Part {BODY, LEFT_SUPPORT, LEFT_WRAP, ARMOR, NIGHT_VISION, BEDROLL, RADIO, HOLSTER}
+enum Part {
+	BODY, LEFT_SUPPORT, LEFT_WRAP, ARMOR, NIGHT_VISION, BEDROLL, RADIO, HOLSTER, ALLY, ENEMY, HEAVY,
+}
 
+const Protocol := preload("res://game/net/net_protocol.gd")
 const Settings := preload("res://game/core/settings.gd")
 const WorldLight := preload("res://game/world/world_light.gd")
 
@@ -15,6 +19,13 @@ const KITS := [
 	[], [Part.NIGHT_VISION], [Part.BEDROLL], [Part.RADIO], [Part.HOLSTER],
 	[Part.RADIO, Part.HOLSTER], [Part.NIGHT_VISION, Part.BEDROLL], [Part.BEDROLL, Part.HOLSTER],
 ]
+
+## 남다른 모습마다 몸을 부풀리는 두께(모델 좌표. 1.8 m 키로는 1.8배)와 눈구멍이 내는 빛의 색(없으면 검정).
+## 부풀려도 어깨너비가 맞는 자리(hit_math.gd의 BODY_RADIUS)를 넘지 않는다.
+const BULK := {Protocol.Look.HEAVY: 0.006, Protocol.Look.BOSS: 0.014}
+const EYES := {
+	Protocol.Look.BOSS: Color(1.0, 0.42, 0.08), Protocol.Look.INFECTED: Color(0.75, 1.0, 0.25),
+}
 
 ## 저사양에서 발밑에 까는 둥근 그림자(실시간 그림자 지도가 없다)의 지름과 띄우는 높이. 모델 좌표다.
 const BLOB_SIZE := 0.62
@@ -28,6 +39,7 @@ var _blob: MeshInstance3D
 var _wrapped := false
 var _enemy := false
 var _kit := 0
+var _look: int = Protocol.Look.PLAIN
 
 
 ## model은 soldier.glb 인스턴스. 텍스처를 팀 색 셰이더로 옮긴다. 병사마다 색이 달라 재질도 따로다.
@@ -72,6 +84,17 @@ func set_person(name: String) -> void:
 		_show_parts()
 
 
+## 남다른 모습(net_protocol.gd의 Look)으로 바꾼다. 매 스냅샷 부르므로 달라졌을 때만 고친다.
+func set_look(look: int) -> void:
+	if look == _look or _material == null:
+		return
+	_look = look
+	_material.set_shader_parameter("bulk", BULK.get(look, 0.0))
+	_material.set_shader_parameter("eyes", EYES.get(look, Color.BLACK))
+	_material.set_shader_parameter("sick", 1.0 if look == Protocol.Look.INFECTED else 0.0)
+	_show_parts()
+
+
 ## 왼손의 모양: 권총을 쥔 오른손을 감싸는 손(true)과 총열 덮개를 받치는 손(false).
 func show_wrap(on: bool) -> void:
 	_wrapped = on
@@ -79,11 +102,17 @@ func show_wrap(on: bool) -> void:
 
 
 ## 셰이더에 넘기는 비트: 켜진 자리의 부품만 펼친다.
-static func part_mask(wrapped: bool, enemy: bool, kit: int) -> int:
+static func part_mask(wrapped: bool, enemy: bool, kit: int, look: int = Protocol.Look.PLAIN) -> int:
 	var mask := 1 << Part.BODY
 	mask |= 1 << (Part.LEFT_WRAP if wrapped else Part.LEFT_SUPPORT)
 	if enemy:
 		mask |= 1 << Part.ARMOR
+	if look == Protocol.Look.INFECTED:
+		# 장비를 다 잃고 얼굴이 드러난다.
+		return mask
+	mask |= 1 << (Part.ENEMY if enemy else Part.ALLY)
+	if look != Protocol.Look.PLAIN:
+		return mask | 1 << Part.HEAVY
 	for part: int in KITS[kit]:
 		mask |= 1 << part
 	return mask
@@ -91,7 +120,7 @@ static func part_mask(wrapped: bool, enemy: bool, kit: int) -> int:
 
 func _show_parts() -> void:
 	if _material != null:
-		_material.set_shader_parameter("shown_parts", part_mask(_wrapped, _enemy, _kit))
+		_material.set_shader_parameter("shown_parts", part_mask(_wrapped, _enemy, _kit, _look))
 
 
 ## 저사양 그림자를 두 발 사이에 놓는다. middle은 모델 좌표에서 몸의 가운데.

@@ -82,6 +82,7 @@ static func use_rules(entry: Participant, custom) -> void:
 	entry.base_speed = Participant.UNSET
 	entry.base_frags = Participant.UNSET
 	entry.max_health = 0.0
+	entry.look = Protocol.Look.PLAIN
 	entry.player.apply_rules(custom)
 
 
@@ -90,7 +91,7 @@ static func reset_match_stats(entry: Participant) -> void:
 	MatchScore.reset(entry)
 
 
-## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀, 고개 각도]. 발사 표시는 읽으면서 지운다.
+## 스냅샷에 싣는 참가자 줄: [id, 위치, 방향, 플래그, 팀과 남다른 모습, 고개 각도]. 발사 표시는 읽으면서 지운다.
 ## 고개 각도는 총구와 예광탄이 위아래로도 맞는 쪽을 향하게 하는 데 쓴다.
 static func snapshot_rows(peers: Dictionary[int, Participant]) -> Array:
 	var rows: Array = []
@@ -115,8 +116,8 @@ static func snapshot_rows(peers: Dictionary[int, Participant]) -> Array:
 		var gun = player.weapon.get("state")
 		if gun != null and gun.reload_left > 0.0:
 			flags |= Protocol.FLAG_RELOADING
-		rows.append([id, player.global_position, player.rotation.y, flags, peers[id].team,
-			player.view_pitch])
+		var side := peers[id].team | peers[id].look << Protocol.LOOK_SHIFT
+		rows.append([id, player.global_position, player.rotation.y, flags, side, player.view_pitch])
 	return rows
 
 

@@ -4,6 +4,7 @@ extends RefCounted
 const CustomPresets := preload("res://game/match/custom_presets.gd")
 const Elimination := preload("res://game/match/elimination.gd")
 const Infection := preload("res://game/match/infection.gd")
+const Protocol := preload("res://game/net/net_protocol.gd")
 const Killstreaks := preload("res://game/match/killstreaks.gd")
 const MatchClock := preload("res://game/match/match_clock.gd")
 const MatchRules := preload("res://game/match/match_rules.gd")
@@ -73,8 +74,9 @@ func test_the_infection_starts_with_a_bot_and_spreads() -> String:
 	if not Roster.may_respawn(rules, peers[1]):
 		return "the fallen should come back as infected"
 	peers[1].player.alive = true
-	if peers[1].team != Infection.INFECTED or peers[1].primary != Armory.KNIFE:
-		return "an infected should carry the knife, got %d" % peers[1].primary
+	if peers[1].team != Infection.INFECTED or peers[1].primary != Armory.KNIFE \
+			or peers[1].look != Protocol.Look.INFECTED:
+		return "an infected should carry the knife and look sick, got %s" % People.text(peers[1])
 	if Roster.team_for(rules, "peer", 5, peers, false) != Infection.INFECTED:
 		return "late joiners should be infected"
 	return ""
@@ -184,12 +186,14 @@ func test_wave_soldiers_differ_and_get_their_speed_back() -> String:
 		if not survival.admit(entry):
 			return "wave %d let nobody in" % number
 		seen[number] = [Attachments.primary_of(entry.primary), entry.max_health,
-			entry.player.speed_scale, entry.player.frags_per_life]
+			entry.player.speed_scale, entry.player.frags_per_life, entry.look]
 		entry.player.alive = false
 	if int(seen[7][0]) != Armory.KNIFE or float(seen[7][2]) < 1.5:
 		return "blades should be fast and carry knives: %s" % [seen[7]]
 	if float(seen[5][1]) < 500.0 or float(seen[5][2]) >= 1.0:
 		return "the juggernaut should be tough and slow: %s" % [seen[5]]
+	if int(seen[5][4]) != Protocol.Look.BOSS or int(seen[1][4]) != Protocol.Look.PLAIN:
+		return "only the juggernaut should look like one: %s" % [seen]
 	if int(seen[6][3]) < 3 or int(seen[3][3]) != 2:
 		return "only grenadiers carry extra frags: %s" % [seen]
 	return ""

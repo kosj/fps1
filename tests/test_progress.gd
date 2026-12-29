@@ -106,6 +106,26 @@ func test_the_badge_others_see_cannot_claim_unearned_things() -> String:
 	return "" if CallingCard.unpack(0)["level"] == 0 else "a bot should have no level"
 
 
+## 총마다 고른 위장은 badge에 실려 서버를 거쳐도 그대로이고, 없는 위장은 무늬 없음이 된다.
+func test_others_learn_the_camo_of_every_gun() -> String:
+	var names: Array = WeaponMastery.CAMOS.keys()
+	var badge := CallingCard.pack(32, "LEGEND", "stripes")
+	for weapon in Armory.WEAPONS.size():
+		badge = CallingCard.with_camo(badge, weapon, names[(weapon * 5 + 2) % names.size()])
+	var back := CallingCard.clean(badge)
+	for weapon in Armory.WEAPONS.size():
+		var camo := CallingCard.camo_of(back, weapon)
+		if camo != names[(weapon * 5 + 2) % names.size()]:
+			return "gun %d arrived in %s" % [weapon, camo]
+		if CallingCard.camo_of(CallingCard.pack(99, "", ""), weapon) != WeaponMastery.PLAIN:
+			return "gun %d wears a camo nobody picked" % weapon
+		if not names.has(CallingCard.camo_of(9223372036854775807, weapon)):
+			return "a broken badge gave gun %d an unknown camo" % weapon
+	if CallingCard.unpack(back) != {"level": 32, "title": "LEGEND", "card": "stripes"}:
+		return "the camos broke the badge: %s" % [CallingCard.unpack(back)]
+	return ""
+
+
 ## 저장 코드: 다른 기기에 옮기면 레벨과 전적이 그대로이고, 틀린 코드는 아무것도 바꾸지 않는다.
 func test_a_save_code_carries_everything_over() -> String:
 	var career := Career.new()
