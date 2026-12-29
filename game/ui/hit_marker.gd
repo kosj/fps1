@@ -43,6 +43,7 @@ var _left := 0.0
 var _time := 0.0
 var _age := INF
 var _number_left := 0.0
+## 보일 숫자. 설정에서 꺼 두었으면 비어 있다.
 var _number := ""
 var _ended := false
 
@@ -67,7 +68,7 @@ func hit(is_headshot: bool, is_kill: bool, dealt: float, is_armored: bool) -> vo
 	total += dealt
 	_ended = killed
 	_number_left = HitCue.SUM_TIME
-	_number = str(roundi(total))
+	_number = str(roundi(total)) if Options.on("damage_numbers") else ""
 
 
 ## 막혔다. 방금 다른 것을 보였으면(산탄의 다른 알) 그대로 두고 거짓을 돌려준다.
@@ -99,7 +100,7 @@ func lines_alpha() -> float:
 
 
 func draw(canvas: CanvasItem, center: Vector2) -> void:
-	if _number_left > 0.0 and Options.on("damage_numbers"):
+	if _number_left > 0.0 and not _number.is_empty():
 		_draw_number(canvas, center)
 	if _left <= 0.0:
 		return
